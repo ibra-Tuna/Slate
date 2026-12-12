@@ -43,7 +43,7 @@
 .searchText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .divider { flex: none; width: 1px; height: 18px; background: var(--border-default); margin: 0 var(--space-1); }
 @media (max-width: 1180px) { .pillBranch { max-width: 8ch; } .search { width: 30px; padding: 0; } .searchText { display: none; } }
-@media (max-width: 900px) { .pill { display: none; } }
+@media (max-width: 900px) { .pill, .search { display: none; } }
 .controls { display: flex; align-items: center; align-self: stretch; flex: none; }
 .winBtn {
   display: grid; place-items: center;
