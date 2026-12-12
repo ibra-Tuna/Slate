@@ -25,6 +25,9 @@ use crate::services::http_egress::{HttpEgress, META_TIMEOUT};
 // would reject current daemons (0.1x-0.3x versions are current as of Dec 2026).
 pub const MIN_OLLAMA_VERSION: (u64, u64, u64) = (0, 9, 0);
 
+/// Alias of the default chat model.
+pub const DEFAULT_CHAT_MODEL: &str = "slate-chat";
+
 /// Unloading may have to wait for an in-flight generation to release the runner.
 const UNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
@@ -93,7 +96,10 @@ impl OllamaMeta {
 
     pub async fn list_models(&self) -> Result<Vec<ModelSummary>, AppError> {
         let tags: WireTags = self.get_json("api/tags").await?;
-        Ok(tags.models.into_iter().map(map_tag).collect())
+        let mut models: Vec<ModelSummary> = tags.models.into_iter().map(map_tag).collect();
+        // The default chat alias leads the list (stable: the rest keep Ollama's order).
+        models.sort_by_key(|m| !is_default_chat(&m.name));
+        Ok(models)
     }
 
     pub async fn show_model(&self, model: &str) -> Result<ModelCapabilities, AppError> {
@@ -362,6 +368,14 @@ fn validate_model_name(model: &str) -> Result<&str, AppError> {
         return Err(AppError::Config("model name is invalid".into()));
     }
     Ok(m)
+}
+
+/// `slate-chat` (any tag): the model the chat UI selects by default.
+pub fn is_default_chat(name: &str) -> bool {
+    name == DEFAULT_CHAT_MODEL
+        || name
+            .strip_prefix(DEFAULT_CHAT_MODEL)
+            .is_some_and(|t| t.starts_with(':'))
 }
 
 /// Map a non-2xx Ollama response (`{"error": "..."}`) to `AppError`.
