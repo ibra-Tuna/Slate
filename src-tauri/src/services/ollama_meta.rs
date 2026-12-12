@@ -20,8 +20,10 @@ use crate::error::{AppError, redact_credentials};
 use crate::models::{ModelCapabilities, ModelDetails, ModelSummary, RunningModel};
 use crate::services::http_egress::{HttpEgress, META_TIMEOUT};
 
-/// Roadmap §1: Ollama ≥ 0.40.
-pub const MIN_OLLAMA_VERSION: (u64, u64, u64) = (0, 40, 0);
+/// Minimum Ollama version (roadmap §1 said 0.40; lowered, see below).
+// Thinking support (`think` + /api/show thinking fields) landed in Ollama 0.9.0. The roadmap's 0.40 floor
+// would reject current daemons (0.1x-0.3x versions are current as of Dec 2026).
+pub const MIN_OLLAMA_VERSION: (u64, u64, u64) = (0, 9, 0);
 
 /// Unloading may have to wait for an in-flight generation to release the runner.
 const UNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
@@ -424,7 +426,8 @@ mod tests {
         assert_eq!(parse_version("v0.41.0-rc2"), Some((0, 41, 0)));
         assert_eq!(parse_version("0.5"), Some((0, 5, 0)));
         assert_eq!(parse_version("garbage"), None);
-        assert!(parse_version("0.12.3").unwrap() < MIN_OLLAMA_VERSION);
+        assert!(parse_version("0.8.0").unwrap() < MIN_OLLAMA_VERSION);
+        assert!(parse_version("0.34.3").unwrap() >= MIN_OLLAMA_VERSION);
     }
 
     #[test]
