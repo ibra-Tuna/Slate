@@ -8,12 +8,12 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
 
+use serde_json::json;
 use slate_lib::error::AppError;
 use slate_lib::models::*;
 use slate_lib::services::logging::{REDACTED, redact};
 use slate_lib::services::persistence::{Persistence, write_atomic, write_atomic_with};
 use slate_lib::services::workspace::{WorkspaceStore, merge_tabs};
-use serde_json::json;
 use tempfile::TempDir;
 
 fn setup() -> (TempDir, Arc<Persistence>) {

@@ -8,11 +8,11 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use common::*;
+use serde_json::{Value, json};
 use slate_lib::error::AppError;
 use slate_lib::services::http_egress::HttpEgress;
 use slate_lib::services::ollama_daemon::{DaemonConfig, OllamaDaemon, Ownership};
 use slate_lib::services::ollama_meta::{CapabilityExt, OllamaMeta};
-use serde_json::{Value, json};
 
 fn meta_for(base: &str) -> OllamaMeta {
     OllamaMeta::new(HttpEgress::new(base, false).unwrap())
