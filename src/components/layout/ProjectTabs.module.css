@@ -38,7 +38,7 @@
 .closeBtn:hover { background: var(--surface-active); color: var(--text-primary); }
 .closeBtn::before { content: ""; position: absolute; inset: -2px; }
 
-@media (max-width: 520px) {
+@media (max-width: 680px) {
   .tab { min-width: 64px; }
 }
 .tab:active:not(.active) { background: var(--surface-active); }
