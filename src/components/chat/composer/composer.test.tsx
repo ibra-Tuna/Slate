@@ -27,7 +27,7 @@ function setup(handlers: Parameters<typeof mockBackend>[0] = {}) {
       { path: 'src/App.tsx', name: 'App.tsx', isDir: false, children: null },
       { path: 'src/main.tsx', name: 'main.tsx', isDir: false, children: null },
     ] }],
-    add_attachment: a => ({ id: `id_${String(a.fileName)}`, fileName: a.fileName, mimeType: a.mimeType, relativePath: 'x', sizeBytes: 4 }),
+    attachment_put: () => ({ id: 'id_1', fileName: 'x', mimeType: 'text/plain', relativePath: 'x', sizeBytes: 4 }),
     remove_attachment: () => null,
     stream_chat: a => { emitToChannel(a.channel, [{ type: 'textDelta', data: 'ok' }, done]); return null; },
     ...handlers,
@@ -48,7 +48,7 @@ describe('composer attachments', () => {
     const list = await screen.findByRole('list', { name: 'Attachments' });
     await waitFor(() => expect(composerOf(store.getState(), tab(store)).attachments[0]?.status).toBe('ready'));
     expect(list).toHaveTextContent('notes.txt');
-    expect(calls.filter(c => c.cmd === 'add_attachment')).toHaveLength(1);
+    expect(calls.filter(c => c.cmd === 'attachment_put')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
     expect(screen.queryByRole('list', { name: 'Attachments' })).toBeNull();
     expect(calls.some(c => c.cmd === 'remove_attachment')).toBe(true);
@@ -60,7 +60,7 @@ describe('composer attachments', () => {
     await user.upload(screen.getByTestId('file-input'), file('big.bin', 'application/octet-stream', MAX_ATTACHMENT_BYTES + 1));
     expect((await screen.findAllByText(/Too large/)).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-    expect(calls.some(c => c.cmd === 'add_attachment')).toBe(false);
+    expect(calls.some(c => c.cmd === 'attachment_put')).toBe(false);
   });
 
   it('pasted image becomes an image chip; attachments-only send is enabled and sends', async () => {
