@@ -113,3 +113,29 @@ describe('models view', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Ollama is not running');
   });
 });
+
+describe('models view re-verify', () => {
+  it('calls verify_model_manifest with the models folder and lists per-file states', async () => {
+    const { user, calls } = setup({
+      verify_model_manifest: () => [
+        { path: 'a.gguf', expected: 'x', actual: 'x', state: 'ok' },
+        { path: 'b.gguf', expected: 'x', actual: 'y', state: 'mismatch' },
+        { path: 'c.gguf', expected: 'x', actual: null, state: 'missing' },
+        { path: 'd.txt', expected: null, actual: null, state: 'unlisted' },
+      ],
+    });
+    await user.click(await screen.findByRole('button', { name: 'Re-verify' }));
+    const list = await screen.findByRole('list', { name: 'Verification results' });
+    expect(within(list).getByText('b.gguf').closest('li')).toHaveTextContent('Mismatch');
+    expect(within(list).getByText('c.gguf').closest('li')).toHaveTextContent('Missing');
+    expect(within(list).getByText('d.txt').closest('li')).toHaveTextContent('Not in manifest');
+    expect(screen.getByRole('status')).toHaveTextContent('2 files failed verification.');
+    expect(JSON.stringify(calls)).toContain('verify_model_manifest');
+  });
+
+  it('shows a plain error when there is no manifest', async () => {
+    const { user } = setup({ verify_model_manifest: () => Promise.reject({ kind: 'Config', message: 'no MANIFEST.json in the folder' }) });
+    await user.click(await screen.findByRole('button', { name: 'Re-verify' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('no MANIFEST.json');
+  });
+});
