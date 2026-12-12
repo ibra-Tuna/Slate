@@ -1,0 +1,10 @@
+/* History pane. Tokens only. */
+.pane { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
+.note { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-inset); color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-prose); }
+.error { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-inset); }
+.meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--text-primary); }
+.time { font-size: var(--fs-xs); color: var(--text-faint); font-family: var(--font-mono); }
+.badge { align-self: flex-start; margin-top: var(--space-1); }

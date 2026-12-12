@@ -14,6 +14,7 @@ import { EmptyState } from './EmptyState';
 import s from './Shell.module.css';
 
 const FilesPane = lazy(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
+const HistoryPane = lazy(() => import('../history/HistoryPane').then(m => ({ default: m.HistoryPane })));
 
 const TITLES: Record<LeftPane, string> = { threads: 'Threads', history: 'History', files: 'Files' };
 
@@ -69,7 +70,7 @@ export function LeftDrawer() {
         )}
         {pane === 'history' && (
           <div className={s.paneScroll}>
-            <EmptyState glyph="history-empty" title="Checkpoints need a Git repository" hint="Open a folder that is a Git repository to save and restore checkpoints." />
+            <Suspense fallback={null}><HistoryPane /></Suspense>
           </div>
         )}
         {pane === 'files' && (

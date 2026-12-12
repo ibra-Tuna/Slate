@@ -5,6 +5,7 @@ import { Button } from '../../primitives/Button';
 import { Segmented } from '../../primitives/Segmented';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from '../layout/EmptyState';
+import { createCheckpointQuiet } from '../history/historyApi';
 import { refreshChanges, revertAllChanges, revertChangeFile, revertChangeHunk } from './changesApi';
 import { DiffView, diffStats, type DiffMode } from './DiffView';
 import s from './Changes.module.css';
@@ -27,8 +28,11 @@ export function SessionChanges() {
 
   const revertAll = async () => {
     if (!conversationId) return;
-    const ok = await store.getState().requestConfirm({ title: 'Revert all changes?', body: `${list.length} ${list.length === 1 ? 'file' : 'files'} will be restored to how they were before Slate edited them.`, confirmLabel: 'Revert all', danger: true });
-    if (ok) await revertAllChanges(store, conversationId);
+    const ok = await store.getState().requestConfirm({ title: 'Revert all changes?', body: `${list.length} ${list.length === 1 ? 'file' : 'files'} will be restored to how they were before Slate edited them. Slate saves a checkpoint of the current files first, so you can bring them back from History.`, confirmLabel: 'Revert all', danger: true });
+    if (ok) {
+      if (tabId) await createCheckpointQuiet(tabId, 'before revert all');
+      await revertAllChanges(store, conversationId);
+    }
   };
 
   if (all.length === 0) return <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />;
