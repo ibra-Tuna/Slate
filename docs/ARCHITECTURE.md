@@ -53,9 +53,49 @@ command appears, or if the allowlist and the capability file disagree.
 - `AppSettings.modelRoot` defaults to an empty string; Task 0.8 resolves the documented
   backup path on the owner's machine.
 
+## Ollama metadata, daemon and process guard (Task 0.3)
+
+- `services/http_egress.rs`: `HttpEgress` is the only way Rust builds outbound HTTP. It holds
+  one `reqwest::Client` (3 s connect timeout; loopback traffic bypasses system proxies) and
+  `client_for(url)` refuses anything not under the Ollama base URL or an enabled provider
+  endpoint (`PermissionDenied`). A non-loopback Ollama URL needs `allowRemoteOllama`.
+  Loopback = `localhost`, `*.localhost`, 127/8, `::1`; `0.0.0.0` is not loopback.
+- `services/ollama_meta.rs`: `OllamaMeta` (cheap clone, `reconfigure(egress)` after a settings
+  change) implements `health_check` (`GET /api/version`, 2 s), `list_models` (`/api/tags`),
+  `show_model` (`/api/show`), `list_running_models` (`/api/ps`), `unload_model`
+  (`/api/generate {model, keep_alive: 0}`) and `check_version` (>= 0.40). Context length is
+  `model_info["<general.architecture>.context_length"]`, else the largest top-level
+  `*.context_length`. Missing `thinking` block on a model with the `thinking` capability is
+  treated as `values: [false, true]`. `CapabilityExt` adds `supports_tools()` etc. and
+  `thinking_toggle_visible()` (false for `values: [false]`). Non-2xx `{error}` bodies map to
+  `ModelNotFound` (404 / "not found"), `OllamaUnavailable` (502/503/504) or `Http`.
+- `services/ollama_daemon.rs`: `OllamaDaemon::ensure_running(&OllamaMeta) -> Ownership`
+  (the roadmap's `(base_url, app_handle)` became the meta client, which carries the base URL
+  and egress). Reachable -> `Adopted`; unreachable + remote -> `OllamaUnavailable`, never
+  spawned; unreachable + loopback -> `ollama serve` via `ProcessGuard` with
+  `OLLAMA_HOST=<loopback>:<port>`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`,
+  `OLLAMA_KEEP_ALIVE=30m`, polled 20 x 250 ms -> `Owned`; the child exiting with "address
+  already in use" (or the Windows WSAEADDRINUSE text) -> re-ping -> `Adopted`. `shutdown()`
+  stops only an owned daemon. `OllamaDaemon::recommended_env()` is for diagnostics (1.1) on an
+  adopted daemon. `run()` calls `ensure_running` from `setup` (async task) and `shutdown` on
+  `RunEvent::Exit`; `health_check` never spawns.
+- `services/process_guard.rs`: `ProcessGuard::spawn(tokio Command) -> GuardedChild` via
+  process-wrap 11: Windows `CreationFlags(CREATE_NO_WINDOW)` + `JobObject` + `KillOnDrop`;
+  Unix `ProcessSession` (+ `PropagateThreadDeath` = `PR_SET_PDEATHSIG` on Linux). Dropping the
+  guard kills the whole group/job; `shutdown(grace)` sends SIGTERM to the group, waits
+  `grace` (default 2 s), then kills. On Windows a `CREATE_NO_WINDOW` child has no console for
+  Ctrl-C, so shutdown terminates the job directly. PDEATHSIG fires when the spawning
+  *thread* exits: spawn from async tasks on the multi-thread runtime, never `spawn_blocking`.
+- Tests: `tests/common/mod.rs` (`mock_ollama(router)`, axum on 127.0.0.1:0 - never a real
+  Ollama), `tests/ollama_meta.rs`, `tests/process_guard.rs` (Windows job test runs on Windows
+  CI only; the `cfg(windows)` code was checked with `cargo clippy --target
+  x86_64-pc-windows-gnu`).
+
 ## State
 
-`AppState` (`src-tauri/src/state.rs`) holds per-key cancellation tokens with a generation id:
+`AppState` (`src-tauri/src/state.rs`) holds the `OllamaMeta` client and `OllamaDaemon`
+(built from `AppSettings::default()` until Task 1.1 loads settings; a rejected URL falls back
+to the default), and per-key cancellation tokens with a generation id:
 `begin(key)` cancels any previous run for that key, `finish(key, &run)` removes only its own
 generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
 

@@ -23,6 +23,10 @@ fn export_bindings() {
         "Channel<OllamaStreamChunk>",
         "sizeVramBytes: number",
         "streamChat",
+        "healthCheck",
+        "showModel: (model: string",
+        "listRunningModels",
+        "unloadModel",
     ] {
         assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
     }

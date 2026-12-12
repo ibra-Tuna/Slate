@@ -174,6 +174,7 @@ async fn drop_kills_job_tree_windows() {
         "only the outsider's timeout survives: {remaining:?}"
     );
     let _ = outsider.kill();
+    let _ = outsider.wait();
     let _ = StdCommand::new("taskkill")
         .args(["/F", "/PID", &remaining[0].to_string()])
         .output();
