@@ -20,7 +20,7 @@ function setup(confirm = true) {
   const cid = store.getState().ensureConversation(tabId);
   const list = [rec('one'), rec('two')].map(r => ({ ...r, tabId, conversationId: cid }));
   store.getState().setChanges(tabId, list);
-  const calls = mockBackend({ list_changes: () => list, revert_file: () => null, revert_hunk: () => null, revert_session: () => null });
+  const calls = mockBackend({ list_changes: () => list, revert_file: () => null, revert_hunk: () => null, revert_session: () => null, create_checkpoint: () => ({ id: 'z' }) });
   return { store, calls, tabId, cid };
 }
 
@@ -45,6 +45,7 @@ describe('SessionChanges (CHG-1)', () => {
     const r2 = renderWithStore(<SessionChanges />, { store: yes.store });
     await r2.user.click(screen.getByRole('button', { name: 'Revert all' }));
     await waitFor(() => expect(yes.calls.find(c => c.cmd === 'revert_session')?.args).toMatchObject({ conversationId: yes.cid }));
+    expect(yes.calls.map(c => c.cmd).filter(c => c === 'create_checkpoint' || c === 'revert_session')).toEqual(['create_checkpoint', 'revert_session']);
   });
 
   it('unified/split toggle is kept in the store', async () => {

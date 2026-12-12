@@ -8,7 +8,7 @@
  * `stream_chat` with `StreamAborted`, like the Rust bridge (Task 1.3).
  */
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { ChatRequest, FileNode, ModelCapabilities, ModelSummary, OllamaStreamChunk, RunningModel, SkillInfo } from '../shared/bindings';
+import type { CheckpointRecord, ChatRequest, FileNode, ModelCapabilities, ModelSummary, OllamaStreamChunk, RunningModel, SkillInfo } from '../shared/bindings';
 import { modelMockHandlers } from './mockModels';
 import { approxTokens, planFor } from './mockStreams';
 
@@ -294,3 +294,24 @@ mockHandlers.revert_hunk = args => {
   return null;
 };
 mockHandlers.revert_session = () => { MOCK_CHANGES.length = 0; return null; };
+
+/* ---------------- checkpoints / History (Tasks 3.5, 3.6) ---------------- */
+const MOCK_CHECKPOINTS: CheckpointRecord[] = [
+  { id: 'cp3', tabId: '', commitSha: 'c3', treeSha: 't3', refName: 'refs/slate/cp3', createdAt: '2026-12-12T09:40:00Z', label: 'before agent run', isPreRestore: false },
+  { id: 'cp2', tabId: '', commitSha: 'c2', treeSha: 't2', refName: 'refs/slate/cp2', createdAt: '2026-12-12T09:10:00Z', label: 'pre-restore', isPreRestore: true },
+  { id: 'cp1', tabId: '', commitSha: 'c1', treeSha: 't1', refName: 'refs/slate/cp1', createdAt: '2026-12-11T17:02:00Z', label: 'Manual checkpoint', isPreRestore: false },
+];
+let mockCpSeq = 3;
+mockHandlers.git_status = () => ({ isRepo: !new URLSearchParams(window.location.search).has('nogit'), branch: 'main', changedFiles: ['src/App.tsx'] });
+mockHandlers.list_checkpoints = args => MOCK_CHECKPOINTS.map(c => ({ ...c, tabId: String(args.tabId) }));
+mockHandlers.create_checkpoint = args => {
+  const rec: CheckpointRecord = { id: `cp${++mockCpSeq}`, tabId: String(args.tabId), commitSha: `c${mockCpSeq}`, treeSha: `t${mockCpSeq}`, refName: `refs/slate/cp${mockCpSeq}`, createdAt: new Date().toISOString(), label: String(args.label), isPreRestore: false };
+  MOCK_CHECKPOINTS.unshift(rec);
+  return rec;
+};
+mockHandlers.restore_checkpoint = args => {
+  if (!MOCK_CHECKPOINTS.some(c => c.id === String(args.checkpointId))) throw { kind: 'Conflict', message: 'unknown checkpoint' };
+  const rec: CheckpointRecord = { id: `cp${++mockCpSeq}`, tabId: String(args.tabId), commitSha: `c${mockCpSeq}`, treeSha: `t${mockCpSeq}`, refName: `refs/slate/cp${mockCpSeq}`, createdAt: new Date().toISOString(), label: 'pre-restore', isPreRestore: true };
+  MOCK_CHECKPOINTS.unshift(rec);
+  return rec;
+};
