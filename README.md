@@ -29,6 +29,23 @@
 - **12 themes**: dark, OLED, Nocturne, Moss, Dusk, Espresso, Nord, Oceanic, light, Sand, Mist, Lavender. Keyboard-first, with a command palette (`Ctrl+K`).
 - **Voice**: planned, not built yet.
 
+## Screenshots
+
+Captured from the app running against its mock backend at 1600×900.
+
+| | |
+|---|---|
+| ![Empty workspace](docs/screenshots/01-empty-state.png) | ![Chat](docs/screenshots/02-chat.png) |
+| An empty workspace: threads, the stage and the capsule composer | A streamed reply with thinking, markdown and a code block |
+| ![Agent approvals](docs/screenshots/03-agent-approval.png) | ![Review diff](docs/screenshots/05-review-diff.png) |
+| The agent asks before it edits or runs anything | The Review pane: per-file and per-hunk diffs |
+| ![Models](docs/screenshots/06-models.png) | ![Settings](docs/screenshots/07-settings.png) |
+| Local models with capabilities and context size | Settings, including the model root and appearance |
+| ![Light theme](docs/screenshots/13-theme-light.png) | ![Nord theme](docs/screenshots/14-theme-nord.png) |
+| Light | Nord — one of 12 themes |
+
+More in [`docs/screenshots`](docs/screenshots): history, file preview, terminal, command palette, narrow layout.
+
 ## Quick start (Windows)
 
 1. Install [Ollama](https://ollama.com) (version 0.9.0 or newer) and start it.
