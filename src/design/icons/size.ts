@@ -18,7 +18,7 @@ export function iconStroke(size: number): number {
 
 /** Inline size + stroke for an icon root. */
 export function iconStyle(size: number): Record<string, string | number> {
-  return { width: size, height: size, '--icon-stroke': iconStroke(size) };
+  return { width: size, height: size, '--icon-stroke': iconStroke(size), '--icon-scale': +(size / 24).toFixed(4) };
 }
 
 export const cx = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(' ');

@@ -61,6 +61,7 @@
   box-shadow: var(--highlight-panel);
   overflow: hidden;
 }
+.panel[hidden] { display: none; }
 .drawer { border-right: 1px solid var(--border-subtle); }
 .inspector { border-left: 1px solid var(--border-subtle); }
 .panelInner { width: var(--panel-w); flex: 1; min-height: 0; display: flex; flex-direction: column; }
