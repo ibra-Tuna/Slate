@@ -29,9 +29,9 @@ describe('settings view', () => {
   it('model folder is editable and offers the default path verbatim', async () => {
     const { user, store } = renderWithStore(<SettingsView />);
     const input = screen.getByLabelText('Model folder');
-    expect(input).toHaveAttribute('placeholder', 'C:\\Users\\Ibra\\Documents\\Karen-Model-Backup-2026-11-29\\models');
+    expect(input).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\Slate-Models\\models');
     await user.click(screen.getByRole('button', { name: 'Use default path' }));
-    expect(store.getState().settings.modelRoot).toBe('C:\\Users\\Ibra\\Documents\\Karen-Model-Backup-2026-11-29\\models');
+    expect(store.getState().settings.modelRoot).toBe('C:\\Users\\you\\Documents\\Slate-Models\\models');
   });
 
   it('appearance: 12 themes, font size and density update the store', async () => {
