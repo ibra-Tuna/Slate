@@ -136,7 +136,49 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
 - Commands: `lib/commands.ts` is the single registry (palette, title menus, shortcuts sheet,
   tooltips, `useGlobalShortcuts`). Commands for later tasks stay listed but disabled ("Coming soon",
   `task` field names the roadmap task). `lib/shortcuts.ts` canonical combos `Mod+Shift+K`.
-- Icons: `src/design/icons/` is an interim inline set with the `<Icon name size />` API that Task
-  0.6's generator replaces.
 - Mock backend: `src/dev/mockBackend.ts`, loaded only in `vite --mode mock` (`npm run build:mock`);
   e2e (`e2e/*.spec.ts`) runs against it. Production builds render without Tauri (window controls no-op).
+
+## Icons (Task 0.6)
+
+- Sources are vendored in `icons/` (`src/{static,animated,pixel}`, `SPEC.md`, `INTEGRATION.md`,
+  `tools/pixel-gen.mjs`, `manifest.upstream.json`), copied from the shared icon team folder with the
+  C2PA `<metadata>` blocks stripped. Edit a source, then run `npm run icons`
+  (`scripts/build-icons.mjs`); CI runs `--check` and fails on stale output.
+- Generated (do not edit): `src/design/icons/sprite.svg` (also inlined once in `index.html` between
+  the `icons:sprite` markers), `names.ts` (`IconName`, `AnimatedIconName`, `PixelGlyphName`,
+  `AnimatedIconStates`, `ANIMATED_META`), `generated/<name>.tsx` (one React component per animated
+  icon / pixel glyph; per-file, so a direct import tree-shakes), `generated/registry.ts` (all, for
+  `<AnimatedIcon name>`), `generated/hover.ts` (hover drop-ins only), `animated.css`.
+  Hand-written: `Icon.tsx`, `AnimatedIcon.tsx`, `icons.css`, `size.ts`, `roadmap.ts`.
+- The roadmap lists `Icon.tsx` / `AnimatedIcon.tsx` as generated; they are hand-written over
+  generated data instead, which keeps them reviewable. No `dangerouslySetInnerHTML`: the generator
+  turns SVG into JSX at build time.
+- `<Icon name size animate?>`: sprite `<use href="#i-name">`. Size and `--icon-stroke` (optical
+  compensation, 2.15 at 10px … 1.6 at 16px … 1.35 at 48px) are inline per instance; `--icon-scale`
+  converts non-scaling strokes. `animate` swaps in the hover drop-in when one exists (its parts move
+  while the host button / link / menu item / `.si-host` is hovered or focused). `IconButton`,
+  `Button`, menu items and the rail pass `animate`.
+- `<AnimatedIcon name state? play? paused? hover?>`: `state` is typed per icon (first state is the
+  default); `play` is a counter, each new truthy value restarts `si-play` (present at mount = plays
+  on mount); hover icons can also be played (`.si-NAME:is(.si-hover, .si-play)`). Mask / clipPath
+  ids get a per-instance `useId` prefix.
+- Reduced motion: the generator rewrites `html[data-reduce-motion="on"]` to
+  `html[data-motion="reduce"]` and scopes the `prefers-reduced-motion` blocks with
+  `html:not([data-motion="full"])`, so Karen's appearance store drives icons like everything else.
+  Those rules are boosted with `.si.si.si` so they beat hover rules on `:is(host):hover`.
+  Tone fallbacks (`var(--amber, #hex)`) become `var(--status-*)`.
+- Roadmap §5.10 names map to set names in `src/design/icons/roadmap.ts` (`sun-moon` →
+  `theme-toggle`, `spinner-dots` → `spinner`, `needs-input` → `status-approval`, `mic`⇄`mic-off` →
+  `mic-toggle`, `chevron` → `chevron-toggle`, `audio-lines` loop → `voice-wave`). Karen added
+  `panel-left-toggle` / `panel-right-toggle` (state open/closed) and static `panel-right`,
+  `zoom-in`, `zoom-out`. Upstream fix: `theme-toggle`'s carving mask covered only the 24-unit box,
+  so it clipped the sun once shifted.
+- Swapped today: window controls (`window-minimize`, `window-toggle` state, `window-close`), title
+  bar theme toggle (`theme-toggle`, new), inspector toggle (`panel-right-toggle`), empty states
+  (pixel glyphs `empty-chat`, `history-empty`, `files-empty`, `all-reviewed`, `no-results`,
+  `terminal-empty`, `thinking-glyph`), toasts (`check-draw` / `error`, played on show). Pending
+  their components: `send-stop` and `copy-check` (1.4), `thinking` / `streaming` (1.4), status
+  glyphs on thread rows (1.4/3.x), `context-ring` (1.5), `spinner` / `downloading` (1.6),
+  `mic-toggle` / `voice-wave` (voice), `status-approval` (3.1), `drop-files` (2.4).
+- Dev contact sheet: `npm run dev:mock`, open `/#icons` (every icon, toggle states, play once).
