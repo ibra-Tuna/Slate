@@ -120,7 +120,7 @@ async fn list_models_maps_tags() {
 async fn old_daemon_version_is_rejected() {
     let r = Router::new().route(
         "/api/version",
-        axum::routing::get(|| async { Json(json!({"version":"0.12.3"})) }),
+        axum::routing::get(|| async { Json(json!({"version":"0.8.1"})) }),
     );
     let srv = mock_ollama(r).await;
     assert!(matches!(
