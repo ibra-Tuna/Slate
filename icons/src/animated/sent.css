@@ -1,0 +1,12 @@
+.si-sent .si-old { opacity: 0; }
+.si-sent .si-shaft, .si-sent .si-hl, .si-sent .si-hr { stroke-dasharray: 1 1.01; }
+.si-sent.si-play .si-old { animation: si-sent-exit 300ms cubic-bezier(.5,0,.75,0) both; }
+.si-sent.si-play .si-shaft { animation: si-sent-draw 300ms 260ms var(--si-ease-out) both; }
+.si-sent.si-play .si-hl, .si-sent.si-play .si-hr { animation: si-sent-draw 220ms 420ms var(--si-ease-out) both; }
+@keyframes si-sent-exit { 0% { opacity: 1; transform: translateY(0); } 99% { opacity: 1; transform: translateY(-20px); } 100% { opacity: 0; transform: translateY(-20px); } }
+@keyframes si-sent-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-sent.si-sent.si-sent .si-old, .si-sent.si-sent.si-sent .si-shaft, .si-sent.si-sent.si-sent .si-hl, .si-sent.si-sent.si-sent .si-hr { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-sent.si-sent.si-sent .si-old, html[data-reduce-motion="on"] .si-sent.si-sent.si-sent .si-shaft, html[data-reduce-motion="on"] .si-sent.si-sent.si-sent .si-hl, html[data-reduce-motion="on"] .si-sent.si-sent.si-sent .si-hr { animation: none; transition: none; }

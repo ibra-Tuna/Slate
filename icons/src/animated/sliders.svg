@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Tune with a hover: the knobs slide along their tracks and settle." data-tags="sliders,tune,adjust" data-states="" data-replaces="" data-use="Model parameters / quick settings button">
+  <path d="M3 6h18M3 12h18M3 18h18"/>
+  <path class="si-k1" d="M15 3.5v5"/>
+  <path class="si-k2" d="M8 9.5v5"/>
+  <path class="si-k3" d="M13 15.5v5"/></svg>

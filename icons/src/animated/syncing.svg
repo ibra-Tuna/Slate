@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Syncing: light travels along both arcs of a refresh loop toward the arrowheads." data-tags="sync,syncing,refresh,update,cloud,loop" data-states="" data-replaces="" data-use="Sync status in the sidebar footer and remote-repo indicators">
+  <path class="si-t" d="M4 12A8 8 0 0 1 19 8"/>
+  <path class="si-t" d="M20 12A8 8 0 0 1 5 16"/>
+  <path class="si-c" d="M4 12A8 8 0 0 1 19 8" pathLength="1"/>
+  <path class="si-c" d="M20 12A8 8 0 0 1 5 16" pathLength="1"/>
+  <path d="M19 3.5V8h-4.5"/>
+  <path d="M5 20.5V16h4.5"/></svg>

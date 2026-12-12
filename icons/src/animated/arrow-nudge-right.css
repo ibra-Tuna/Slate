@@ -1,0 +1,12 @@
+/* arrow-nudge-right — hover */
+.si-arrow-nudge-right .si-shaft { transform-box: view-box; transform-origin: 5px 12px; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-arrow-nudge-right .si-shaft,
+.si-arrow-nudge-right.si-hover .si-shaft { animation: si-arrow-nudge-right-shaft 460ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-arrow-nudge-right .si-head,
+.si-arrow-nudge-right.si-hover .si-head { animation: si-arrow-nudge-right-head 460ms var(--si-ease-out) both; }
+@keyframes si-arrow-nudge-right-shaft { 42% { transform: scaleX(1.143); } 74% { transform: scaleX(.97); } 100% { transform: none; } }
+@keyframes si-arrow-nudge-right-head { 42% { transform: translateX(2px); } 74% { transform: translateX(-.4px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-arrow-nudge-right .si-shaft, .si-arrow-nudge-right .si-head { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-arrow-nudge-right .si-shaft, html[data-reduce-motion="on"] .si-arrow-nudge-right .si-head { animation: none; transition: none; }

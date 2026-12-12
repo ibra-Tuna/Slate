@@ -1,0 +1,94 @@
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { Icon } from '../../design/icons/Icon';
+import { IconButton } from '../../primitives/IconButton';
+import { Menu } from '../../primitives/Menu';
+import { useAppStore } from '../../store/StoreProvider';
+import s from './ProjectTabs.module.css';
+
+/**
+ * Project tabs (§5.1): title, worktree badge, close on hover/focus, middle-click closes,
+ * ←/→ roving focus, overflow ▾ menu. The strip background is a drag region; tabs are not.
+ */
+export function ProjectTabs() {
+  const { tabs, activeTabId, setActiveTab, closeTab, addTab } = useAppStore(
+    useShallow(st => ({ tabs: st.tabs, activeTabId: st.activeTabId, setActiveTab: st.setActiveTab, closeTab: st.closeTab, addTab: st.addTab })),
+  );
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = stripRef.current;
+    if (!el) return;
+    const check = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [tabs.length]);
+
+  useLayoutEffect(() => {
+    stripRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeTabId]);
+
+  const focusTab = (i: number) => {
+    const btns = stripRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    if (!btns?.length) return;
+    const n = (i + btns.length) % btns.length;
+    btns[n]!.focus();
+    setActiveTab(tabs[n]!.id);
+  };
+  const onKeyDown = (e: KeyboardEvent, i: number) => {
+    const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 } as Record<string, number>)[e.key];
+    if (to !== undefined) { e.preventDefault(); focusTab(to); }
+    else if (e.key === 'Delete') { e.preventDefault(); closeTab(tabs[i]!.id); }
+  };
+  const onAux = (e: MouseEvent, id: string) => {
+    if (e.button === 1) { e.preventDefault(); closeTab(id); }
+  };
+
+  return (
+    <div className={s.wrap}>
+      <div ref={stripRef} className={s.strip} role="tablist" aria-label="Project tabs" data-tauri-drag-region data-overflow={overflow ? '' : undefined}>
+        {tabs.map((t, i) => {
+          const active = t.id === activeTabId;
+          return (
+            <div key={t.id} className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                tabIndex={active ? 0 : -1}
+                className={s.tabBtn}
+                title={t.workspaceRoot || t.title}
+                onClick={() => setActiveTab(t.id)}
+                onKeyDown={e => onKeyDown(e, i)}
+              >
+                <span className={s.title}>{t.title}</span>
+                {t.isWorktree && (
+                  <span className={s.wt}><Icon name="branch" size={11} />{t.worktreeBranch}</span>
+                )}
+              </button>
+              <button type="button" className={s.closeBtn} tabIndex={-1} aria-label={`Close ${t.title}`} onClick={() => closeTab(t.id)}>
+                <Icon name="x" size={12} />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {overflow && (
+        <Menu
+          label="All project tabs"
+          align="end"
+          trigger={<IconButton icon="chevron-down" iconSize={14} size="sm" label="All tabs" />}
+          items={[{
+            type: 'radio', id: 'tabs', value: activeTabId ?? '',
+            options: tabs.map(t => ({ value: t.id, label: t.title })),
+            onChange: setActiveTab,
+          }]}
+        />
+      )}
+      <IconButton icon="plus" iconSize={14} size="sm" label="New project tab" shortcut="Mod+T" onClick={() => addTab()} />
+    </div>
+  );
+}

@@ -1,0 +1,9 @@
+/* x-draw — once */
+.si-x-draw .si-a, .si-x-draw .si-b { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+.si-x-draw.si-play .si-a { animation: si-x-draw-draw 260ms var(--si-ease-out) both; }
+.si-x-draw.si-play .si-b { animation: si-x-draw-draw 260ms var(--si-ease-out) 130ms both; }
+@keyframes si-x-draw-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-x-draw .si-a, .si-x-draw .si-b { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-x-draw .si-a, html[data-reduce-motion="on"] .si-x-draw .si-b { animation: none; transition: none; }

@@ -1,0 +1,18 @@
+.si-star-toggle .si-fill { opacity: 0; transform: scale(.3); transition: transform var(--si-dur-2) var(--si-ease-out), opacity var(--si-dur-1) linear; }
+.si-star-toggle[data-state="on"] .si-fill { opacity: 1; transform: scale(1); transition: transform var(--si-dur-3) var(--si-ease-spring), opacity var(--si-dur-1) linear; }
+.si-star-toggle .si-px { opacity: 0; }
+.si-star-toggle[data-state="on"] .si-px { animation: si-star-toggle-burst 480ms 80ms var(--si-ease-out) both; }
+.si-star-toggle .si-px1 { --si-star-toggle-dx: -1.5px; --si-star-toggle-dy: -1.5px; }
+.si-star-toggle .si-px2 { --si-star-toggle-dx: 1.5px; --si-star-toggle-dy: -1.5px; }
+.si-star-toggle .si-px3 { --si-star-toggle-dx: -1.5px; --si-star-toggle-dy: 1px; }
+.si-star-toggle .si-px4 { --si-star-toggle-dx: 1.5px; --si-star-toggle-dy: 1px; }
+@keyframes si-star-toggle-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4); }
+  35% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--si-star-toggle-dx), var(--si-star-toggle-dy)) scale(.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-star-toggle.si-star-toggle.si-star-toggle .si-fill, .si-star-toggle.si-star-toggle.si-star-toggle .si-px { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-star-toggle.si-star-toggle.si-star-toggle .si-fill, html[data-reduce-motion="on"] .si-star-toggle.si-star-toggle.si-star-toggle .si-px { animation: none; transition: none; }

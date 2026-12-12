@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Monitor; on hover scan lines shimmer across the screen." data-tags="monitor,screen,display" data-states="" data-replaces="" data-use="Screen-share and display buttons (hover)">
+  <rect x="2" y="3" width="20" height="14" rx="2.5"/>
+  <path d="M12 17v4"/>
+  <path d="M8 21h8"/>
+  <path class="si-r1" d="M6 8h8" pathLength="1"/>
+  <path class="si-r2" d="M6 12h12" pathLength="1"/></svg>

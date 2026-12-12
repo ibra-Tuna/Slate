@@ -1,0 +1,21 @@
+.si-listening .si-a2 { opacity: .45; }
+.si-listening .si-a1 { animation: si-listening-in 1.6s var(--si-ease-io) infinite; }
+.si-listening .si-a2 { animation: si-listening-out 1.6s var(--si-ease-io) infinite; }
+.si-listening .si-l { --si-listening-dx: -1px; }
+.si-listening .si-r { --si-listening-dx: 1px; }
+.si-listening.si-paused * { animation-play-state: paused; }
+@keyframes si-listening-in {
+  0%, 100% { opacity: .25; transform: translateX(0); }
+  30% { opacity: 1; transform: translateX(var(--si-listening-dx)); }
+  65% { opacity: .25; transform: translateX(0); }
+}
+@keyframes si-listening-out {
+  0%, 15%, 100% { opacity: .15; transform: translateX(0); }
+  50% { opacity: 1; transform: translateX(var(--si-listening-dx)); }
+  85% { opacity: .15; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-listening.si-listening.si-listening .si-a1, .si-listening.si-listening.si-listening .si-a2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-listening.si-listening.si-listening .si-a1, html[data-reduce-motion="on"] .si-listening.si-listening.si-listening .si-a2 { animation: none; transition: none; }

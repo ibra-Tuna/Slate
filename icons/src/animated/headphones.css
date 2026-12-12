@@ -1,0 +1,19 @@
+.si-headphones .si-s1, .si-headphones .si-s2, .si-headphones .si-s3 { opacity: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-headphones .si-s1,
+.si-headphones.si-hover .si-s1 { animation: si-headphones-sound 520ms 40ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-headphones .si-s2,
+.si-headphones.si-hover .si-s2 { animation: si-headphones-sound 520ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-headphones .si-s3,
+.si-headphones.si-hover .si-s3 { animation: si-headphones-sound 520ms 80ms var(--si-ease-out) both; }
+@keyframes si-headphones-sound {
+  0% { opacity: 0; transform: scaleY(0); }
+  30% { opacity: 1; transform: scaleY(1.15); }
+  55% { opacity: 1; transform: scaleY(.6); }
+  75% { opacity: 1; transform: scaleY(1); }
+  100% { opacity: 0; transform: scaleY(.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-headphones.si-headphones.si-headphones .si-s1, .si-headphones.si-headphones.si-headphones .si-s2, .si-headphones.si-headphones.si-headphones .si-s3 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-headphones.si-headphones.si-headphones .si-s1, html[data-reduce-motion="on"] .si-headphones.si-headphones.si-headphones .si-s2, html[data-reduce-motion="on"] .si-headphones.si-headphones.si-headphones .si-s3 { animation: none; transition: none; }

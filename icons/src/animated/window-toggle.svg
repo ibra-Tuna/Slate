@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Maximize ⇄ restore caption button: the window shrinks into the corner and the back window draws in." data-tags="window,maximize,restore,title-bar,caption" data-states="maximize restore" data-replaces="" data-use="Tauri title bar maximize / restore button (state = action shown)">
+  <rect class="si-front" x="6.5" y="6.5" width="11" height="11" rx="1.5" vector-effect="non-scaling-stroke"/>
+  <path class="si-back" d="M9 9V8a1.5 1.5 0 0 1 1.5-1.5h5.5A1.5 1.5 0 0 1 17.5 8v5.5a1.5 1.5 0 0 1-1.5 1.5h-1" pathLength="1"/></svg>

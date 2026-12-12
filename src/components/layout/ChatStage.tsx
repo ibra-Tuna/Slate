@@ -1,0 +1,52 @@
+import { forwardRef } from 'react';
+import { BRAND } from '../../design/brand';
+import { Kbd } from '../../primitives/Kbd';
+import { Wordmark } from '../brand/Wordmark';
+import { MessageList } from '../chat/MessageList';
+import { PromptCapsule } from '../chat/PromptCapsule';
+import { SetupNotice } from '../chat/SetupNotice';
+import { activeConversationId, messagesOf } from '../../store/slices/chat';
+import { useAppStore } from '../../store/StoreProvider';
+import s from './Shell.module.css';
+import dock from '../chat/Composer.module.css';
+
+/** Center stage: chat header, transcript (or the empty hero), first-run notice and composer. */
+export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
+  const title = useAppStore(st => {
+    const cid = activeConversationId(st);
+    return st.convMeta[cid ?? '']?.title && messagesOf(st, cid).length ? st.convMeta[cid!]!.title : (st.tabs.find(t => t.id === st.activeTabId)?.title ?? BRAND.name);
+  });
+  const hasMessages = useAppStore(st => messagesOf(st, activeConversationId(st)).length > 0);
+  return (
+    <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1}>
+      <div className={s.chatHead}>
+        <span className={s.threadTitle}>{title}</span>
+      </div>
+      {hasMessages ? (
+        <MessageList />
+      ) : (
+        <div className={s.stage}>
+          <Wordmark height={36} className={s.hero} label={BRAND.wordmark} />
+          <p className={s.heroText}>A local-first workspace. Open a project, then ask Slate to read, edit and run it, with every change reviewable.</p>
+          <div className={s.heroKeys}>
+            <span className={s.heroKey}><Kbd combo="Mod+K" /> Commands</span>
+            <span className={s.heroKey}><Kbd combo="Mod+B" /> Threads</span>
+            <span className={s.heroKey}><Kbd combo="Mod+I" /> Inspector</span>
+            <span className={s.heroKey}><Kbd combo="Mod+J" /> Terminal</span>
+          </div>
+        </div>
+      )}
+      <SetupDock />
+    </main>
+  );
+});
+
+/** Notice + composer share one bottom dock so the notice sits above the capsule. */
+function SetupDock() {
+  return (
+    <div className={dock.dock}>
+      <SetupNotice />
+      <PromptCapsule />
+    </div>
+  );
+}

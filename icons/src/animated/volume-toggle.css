@@ -1,0 +1,13 @@
+.si-volume-toggle .si-w1, .si-volume-toggle .si-w2 { transition: opacity var(--si-dur-2) var(--si-ease-out), transform var(--si-dur-3) var(--si-ease-out); }
+.si-volume-toggle .si-w1 { transition-delay: 60ms; }
+.si-volume-toggle .si-x1, .si-volume-toggle .si-x2 { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; transition: stroke-dashoffset var(--si-dur-1) var(--si-ease-out); }
+.si-volume-toggle[data-state="off"] .si-w1, .si-volume-toggle[data-state="off"] .si-w2 { opacity: 0; transform: translateX(-3px) scaleY(.6); transition-delay: 0ms; }
+.si-volume-toggle[data-state="off"] .si-w1 { transition-delay: 50ms; }
+.si-volume-toggle[data-state="off"] .si-x1, .si-volume-toggle[data-state="off"] .si-x2 { stroke-dashoffset: 0; transition-duration: var(--si-dur-2); }
+.si-volume-toggle[data-state="off"] .si-x1 { transition-delay: 140ms; }
+.si-volume-toggle[data-state="off"] .si-x2 { transition-delay: 220ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-w1, .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-w2, .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-x1, .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-x2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-w1, html[data-reduce-motion="on"] .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-w2, html[data-reduce-motion="on"] .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-x1, html[data-reduce-motion="on"] .si-volume-toggle.si-volume-toggle.si-volume-toggle .si-x2 { animation: none; transition: none; }

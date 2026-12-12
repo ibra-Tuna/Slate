@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Voice mode waveform; bars ripple on hover." data-tags="voice,waveform,audio" data-states="" data-replaces="" data-use="Composer voice-mode button (hover)">
+  <path class="si-b1" d="M4 10.5v3"/>
+  <path class="si-b2" d="M8 7.5v9"/>
+  <path class="si-b3" d="M12 4v16"/>
+  <path class="si-b4" d="M16 8v8"/>
+  <path class="si-b5" d="M20 10v4"/></svg>

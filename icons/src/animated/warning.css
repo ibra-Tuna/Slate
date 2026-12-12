@@ -1,0 +1,12 @@
+.si-warning .si-tri { stroke-dasharray: 1 1.01; }
+.si-warning.si-play .si-tri { animation: si-warning-draw 420ms var(--si-ease-out) both; }
+.si-warning.si-play .si-bar { animation: si-warning-drop 300ms 300ms var(--si-ease-out) both; }
+.si-warning.si-play .si-dot { animation: si-warning-pop 260ms 480ms var(--si-ease-spring) both; }
+@keyframes si-warning-drop { 0% { opacity: 0; transform: translateY(-4px); } 100% { opacity: 1; transform: translateY(0); } }
+@keyframes si-warning-pop { 0% { opacity: 0; transform: scale(0); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes si-warning-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-warning.si-warning.si-warning .si-tri, .si-warning.si-warning.si-warning .si-bar, .si-warning.si-warning.si-warning .si-dot { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-warning.si-warning.si-warning .si-tri, html[data-reduce-motion="on"] .si-warning.si-warning.si-warning .si-bar, html[data-reduce-motion="on"] .si-warning.si-warning.si-warning .si-dot { animation: none; transition: none; }

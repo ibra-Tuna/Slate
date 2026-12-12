@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Pin off / on: the pin head fills with a spring press." data-tags="pin,pinned,toggle" data-states="off on" data-replaces="pin" data-use="Pin a chat or message to the top">
+  <path d="M8 3h8"/>
+  <path d="M9.5 3v6L6 13.5v2h12v-2L14.5 9V3"/>
+  <path d="M12 15.5V21"/>
+  <path class="si-fill" d="M9.5 3v6L6 13.5v2h12v-2L14.5 9V3Z" fill="currentColor"/></svg>

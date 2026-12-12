@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Needs approval: warning triangle whose exclamation mark pulses. Pair with .si-tone-warn." data-tags="status,approval,warning,attention,permission,pending" data-states="" data-replaces="" data-use="Thread list status slot and tab badge when a tool call waits for approval">
+  <path d="M10.27 4.5a2 2 0 0 1 3.46 0l7 12.1a2 2 0 0 1-1.73 3H5a2 2 0 0 1-1.73-3z"/>
+  <path class="si-bar" d="M12 9.25v3.5"/>
+  <rect class="si-dot" x="11" y="15" width="2" height="2" rx="0.5" fill="currentColor" stroke="none"/></svg>

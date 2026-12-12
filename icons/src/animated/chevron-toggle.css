@@ -1,0 +1,9 @@
+/* chevron-toggle — state */
+.si-chevron-toggle .si-chev { transition: transform 280ms var(--si-ease-out); }
+.si-chevron-toggle .si-wb { transform-box: view-box; transform-origin: 15px 12px; transition: transform 280ms var(--si-ease-out); }
+.si-chevron-toggle[data-state="expanded"] .si-chev { transform: translate(-3px, 3px); }
+.si-chevron-toggle[data-state="expanded"] .si-wb { transform: rotate(-180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .si-chevron-toggle .si-chev, .si-chevron-toggle .si-wb { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-chevron-toggle .si-chev, html[data-reduce-motion="on"] .si-chevron-toggle .si-wb { animation: none; transition: none; }

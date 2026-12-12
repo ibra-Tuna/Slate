@@ -1,0 +1,11 @@
+.si-copy-check .si-back { transition: transform var(--si-dur-2) var(--si-ease-out) 60ms, opacity var(--si-dur-1) linear 60ms; }
+.si-copy-check .si-front { transition: transform var(--si-dur-2) var(--si-ease-out) 60ms, opacity var(--si-dur-1) linear 60ms; }
+.si-copy-check .si-check { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; transition: stroke-dashoffset var(--si-dur-1) var(--si-ease-out); }
+.si-copy-check[data-state="copied"] .si-back { opacity: 0; transform: translate(3px, 3px) scale(.85); transition-delay: 0ms; }
+.si-copy-check[data-state="copied"] .si-front { opacity: 0; transform: translate(-2px, -2px) scale(.7); transition-delay: 0ms; }
+.si-copy-check[data-state="copied"] .si-check { stroke-dashoffset: 0; transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out) 80ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-copy-check.si-copy-check.si-copy-check .si-back, .si-copy-check.si-copy-check.si-copy-check .si-front, .si-copy-check.si-copy-check.si-copy-check .si-check { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-copy-check.si-copy-check.si-copy-check .si-back, html[data-reduce-motion="on"] .si-copy-check.si-copy-check.si-copy-check .si-front, html[data-reduce-motion="on"] .si-copy-check.si-copy-check.si-copy-check .si-check { animation: none; transition: none; }

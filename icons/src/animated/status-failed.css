@@ -1,0 +1,21 @@
+/* status-failed — builder D */
+.si-status-failed .si-ring, .si-status-failed .si-x1, .si-status-failed .si-x2 { stroke-dasharray: 1 1.01; }
+.si-status-failed.si-play .si-ring { animation: si-status-failed-draw 300ms var(--si-ease-out) both; }
+.si-status-failed.si-play .si-x1 { animation: si-status-failed-draw 160ms var(--si-ease-out) 140ms both; }
+.si-status-failed.si-play .si-x2 { animation: si-status-failed-draw 160ms var(--si-ease-out) 220ms both; }
+.si-status-failed.si-play .si-x { animation: si-status-failed-shake 300ms var(--si-ease-out) 380ms both; }
+@keyframes si-status-failed-draw {
+  from { stroke-dashoffset: 1.01; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes si-status-failed-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-1.5px); }
+  45% { transform: translateX(1.2px); }
+  70% { transform: translateX(-.6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-status-failed * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-status-failed * { animation: none; transition: none; }

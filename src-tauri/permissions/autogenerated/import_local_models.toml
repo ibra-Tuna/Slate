@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-local-models"
+description = "Enables the import_local_models command without any pre-configured scope."
+commands.allow = ["import_local_models"]
+
+[[permission]]
+identifier = "deny-import-local-models"
+description = "Denies the import_local_models command without any pre-configured scope."
+commands.deny = ["import_local_models"]

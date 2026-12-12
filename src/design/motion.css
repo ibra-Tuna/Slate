@@ -1,0 +1,28 @@
+/* The one place that turns motion down (roadmap §5.4, §5.9 #7).
+   !important is allowed in this file only (check-tokens). */
+
+/* MOTION-4: nothing transitions before the first frame after mount. */
+html.preload *, html.preload *::before, html.preload *::after { transition: none !important; animation: none !important; }
+
+/* Theme switch: one frame without transitions, so colors don't sweep. */
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
+
+html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: min(var(--dur-1), 120ms) !important;
+  transition-timing-function: linear !important;
+  scroll-behavior: auto !important;
+}
+/* Reduced motion keeps fades only: no translate, scale or blur in transitions. */
+html[data-motion="reduce"] [data-anim] { transform: none !important; filter: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: min(var(--dur-1), 120ms) !important;
+    scroll-behavior: auto !important;
+  }
+  html:not([data-motion="full"]) [data-anim] { transform: none !important; filter: none !important; }
+}

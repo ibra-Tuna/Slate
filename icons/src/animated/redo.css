@@ -1,0 +1,12 @@
+/* redo — hover */
+.si-redo .si-arc { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-redo .si-arc,
+.si-redo.si-hover .si-arc { animation: si-redo-arc 480ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-redo .si-head,
+.si-redo.si-hover .si-head { animation: si-redo-head 480ms var(--si-ease-out) both; }
+@keyframes si-redo-arc { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@keyframes si-redo-head { 45% { transform: none; } 72% { transform: translateX(1.5px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-redo .si-arc, .si-redo .si-head { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-redo .si-arc, html[data-reduce-motion="on"] .si-redo .si-head { animation: none; transition: none; }

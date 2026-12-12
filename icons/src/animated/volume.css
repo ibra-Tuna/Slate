@@ -1,0 +1,15 @@
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-volume .si-w1,
+.si-volume.si-hover .si-w1 { animation: si-volume-pulse 480ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-volume .si-w2,
+.si-volume.si-hover .si-w2 { animation: si-volume-pulse 480ms 90ms var(--si-ease-out) both; }
+@keyframes si-volume-pulse {
+  0% { opacity: 1; transform: translateX(0); }
+  25% { opacity: 0; transform: translateX(-2px); }
+  26% { opacity: 0; transform: translateX(-2px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-volume.si-volume.si-volume .si-w1, .si-volume.si-volume.si-volume .si-w2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-volume.si-volume.si-volume .si-w1, html[data-reduce-motion="on"] .si-volume.si-volume.si-volume .si-w2 { animation: none; transition: none; }

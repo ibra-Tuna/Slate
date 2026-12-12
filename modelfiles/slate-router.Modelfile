@@ -1,0 +1,13 @@
+# slate-router: LFM2.5-230M, Q8_0. Tiny intent/router model. ChatML-style LFM2 format.
+FROM @@GGUF@@
+TEMPLATE """{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ if $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}"""
+PARAMETER stop <|im_end|>
+PARAMETER stop <|endoftext|>
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.1

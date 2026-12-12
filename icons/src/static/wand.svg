@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-tags="wand,magic,auto,improve,fix" data-desc="Magic action: auto-fix, improve prompt, smart action.">
+  <path d="M3.5 20.5l9-9"/>
+  <path d="M17 3.5Q17.4 6.6 20.5 7Q17.4 7.4 17 10.5Q16.6 7.4 13.5 7Q16.6 6.6 17 3.5Z"/>
+  <rect x="6" y="4" width="2" height="2" rx=".5" fill="currentColor" stroke="none"/>
+  <rect x="19" y="13.5" width="2" height="2" rx=".5" fill="currentColor" stroke="none"/></svg>

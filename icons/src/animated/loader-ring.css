@@ -1,0 +1,23 @@
+/* loader-ring — builder D */
+.si-loader-ring .si-track { opacity: .2; }
+.si-loader-ring .si-arc { stroke-dasharray: .3 .9; animation: si-loader-ring-spin 1.4s linear infinite; }
+@keyframes si-loader-ring-spin {
+  0% { stroke-dasharray: 0.07 1.13; stroke-dashoffset: 0; }
+  8.333% { stroke-dasharray: 0.103 1.097; stroke-dashoffset: -0.113; }
+  16.667% { stroke-dasharray: 0.195 1.005; stroke-dashoffset: -0.219; }
+  25% { stroke-dasharray: 0.32 0.88; stroke-dashoffset: -0.31; }
+  33.333% { stroke-dasharray: 0.445 0.755; stroke-dashoffset: -0.385; }
+  41.667% { stroke-dasharray: 0.537 0.663; stroke-dashoffset: -0.447; }
+  50% { stroke-dasharray: 0.57 0.63; stroke-dashoffset: -0.5; }
+  58.333% { stroke-dasharray: 0.537 0.663; stroke-dashoffset: -0.553; }
+  66.667% { stroke-dasharray: 0.445 0.755; stroke-dashoffset: -0.615; }
+  75% { stroke-dasharray: 0.32 0.88; stroke-dashoffset: -0.69; }
+  83.333% { stroke-dasharray: 0.195 1.005; stroke-dashoffset: -0.781; }
+  91.667% { stroke-dasharray: 0.103 1.097; stroke-dashoffset: -0.887; }
+  100% { stroke-dasharray: 0.07 1.13; stroke-dashoffset: -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-loader-ring * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-loader-ring * { animation: none; transition: none; }

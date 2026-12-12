@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-revert-file"
+description = "Enables the revert_file command without any pre-configured scope."
+commands.allow = ["revert_file"]
+
+[[permission]]
+identifier = "deny-revert-file"
+description = "Denies the revert_file command without any pre-configured scope."
+commands.deny = ["revert_file"]

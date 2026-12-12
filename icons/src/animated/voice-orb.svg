@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Voice orb: a tiny dot-matrix disc (5x5 Slate pixels, corners off) breathing from the centre outward, the mini voice stage orb." data-tags="voice,orb,live,voice mode,dot matrix" data-states="" data-replaces="" data-use="Voice pill (minimized voice stage) and voice-mode entry points">
+  <rect class="si-r2" x="6.75" y="2.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="10.75" y="2.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="14.75" y="2.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="2.75" y="6.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="6.75" y="6.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="10.75" y="6.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="14.75" y="6.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="18.75" y="6.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="2.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="6.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r0" x="10.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="14.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="18.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="2.75" y="14.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="6.75" y="14.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="10.75" y="14.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r1" x="14.75" y="14.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="18.75" y="14.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="6.75" y="18.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="10.75" y="18.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-r2" x="14.75" y="18.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/></svg>

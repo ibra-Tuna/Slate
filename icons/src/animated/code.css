@@ -1,0 +1,15 @@
+/* code — hover */
+.si-code .si-s { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-code .si-l,
+.si-code.si-hover .si-l { animation: si-code-l 480ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-code .si-r,
+.si-code.si-hover .si-r { animation: si-code-r 480ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-code .si-s,
+.si-code.si-hover .si-s { animation: si-code-s 480ms var(--si-ease-out) both; }
+@keyframes si-code-l { 40% { transform: translateX(-1.5px); } 100% { transform: none; } }
+@keyframes si-code-r { 40% { transform: translateX(1.5px); } 100% { transform: none; } }
+@keyframes si-code-s { 0%, 15% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-code .si-l, .si-code .si-r, .si-code .si-s { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-code .si-l, html[data-reduce-motion="on"] .si-code .si-r, html[data-reduce-motion="on"] .si-code .si-s { animation: none; transition: none; }

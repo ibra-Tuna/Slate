@@ -1,0 +1,8 @@
+/* share — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-share .si-arrow,
+.si-share.si-hover .si-arrow { animation: si-share-lift 480ms var(--si-ease-out) both; }
+@keyframes si-share-lift { 40% { transform: translateY(-2px); } 72% { transform: translateY(.4px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-share .si-arrow { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-share .si-arrow { animation: none; transition: none; }

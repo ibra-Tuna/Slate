@@ -1,0 +1,8 @@
+.si-attach-once .si-clip { stroke-dasharray: 1 1.01; }
+.si-attach-once.si-play .si-clip { animation: si-attach-once-draw 620ms var(--si-ease-io) both; }
+@keyframes si-attach-once-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-attach-once.si-attach-once.si-attach-once .si-clip { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-attach-once.si-attach-once.si-attach-once .si-clip { animation: none; transition: none; }

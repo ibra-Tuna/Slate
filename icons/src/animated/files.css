@@ -1,0 +1,12 @@
+/* files — hover drop-in; rest pose = static files */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-files .si-l1,
+.si-files.si-hover .si-l1 { animation: si-files-draw 440ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-files .si-l2,
+.si-files.si-hover .si-l2 { animation: si-files-draw 440ms 90ms var(--si-ease-out) both; }
+.si-files .si-l1, .si-files .si-l2 { stroke-dasharray: 1 1.01; }
+@keyframes si-files-draw { 0% { stroke-dashoffset: 1.01; opacity: 0; } 15% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-files .si-l1, .si-files .si-l2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-files .si-l1,
+html[data-reduce-motion="on"] .si-files .si-l2 { animation: none; transition: none; }

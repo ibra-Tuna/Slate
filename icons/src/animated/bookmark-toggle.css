@@ -1,0 +1,8 @@
+.si-bookmark-toggle .si-fill { opacity: 0; transform: scale(.3); transition: transform var(--si-dur-2) var(--si-ease-out), opacity var(--si-dur-1) linear; }
+.si-bookmark-toggle[data-state="on"] .si-fill { opacity: 1; transform: scale(1); transition: transform var(--si-dur-3) var(--si-ease-spring), opacity var(--si-dur-1) linear; }
+.si-bookmark-toggle .si-fill { transform-box: view-box; transform-origin: 12px 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-bookmark-toggle.si-bookmark-toggle.si-bookmark-toggle .si-fill { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-bookmark-toggle.si-bookmark-toggle.si-bookmark-toggle .si-fill { animation: none; transition: none; }
