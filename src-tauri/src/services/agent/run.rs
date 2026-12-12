@@ -23,6 +23,7 @@ use crate::models::{
     ApprovalDecision, ChatRequest, MessageStatus, OllamaStreamChunk, TokenUsage, ToolCallStatus,
     ToolCategory,
 };
+use crate::services::git::GitService;
 use crate::services::ollama_bridge::stream_chat_turn_with;
 use crate::services::shell_policy::{assess as shell_assess, parse_invocation};
 use crate::services::snapshots::{ChangeCtx, SnapshotStore};
@@ -39,6 +40,8 @@ pub struct AgentDeps<'a> {
     pub settings: AppSettings,
     pub run_id: String,
     pub cancel: RunToken,
+    /// Used for the automatic "before agent run" checkpoint; `None` skips it.
+    pub git: Option<Arc<GitService>>,
 }
 
 const MAX_MENTION_CHARS: usize = 20_000;
@@ -72,6 +75,8 @@ struct Run<'a, 's> {
     sink: EventSink<'s>,
     gone: bool,
     last_usage: Option<TokenUsage>,
+    /// The automatic checkpoint is taken at most once per run.
+    checkpointed: bool,
 }
 
 impl Run<'_, '_> {
@@ -84,6 +89,28 @@ impl Run<'_, '_> {
     fn finish(&mut self, status: MessageStatus) {
         let usage = self.last_usage.clone();
         self.emit(AgentEvent::Finished { status, usage });
+    }
+
+    /// Snapshots the workspace before the first write/edit runs (approved or auto-allowed). A
+    /// failure is logged and never fails the run.
+    async fn checkpoint_before_first_edit(
+        &mut self,
+        req: &AgentRunRequest,
+        category: ToolCategory,
+    ) {
+        if category != ToolCategory::Edit || self.checkpointed {
+            return;
+        }
+        self.checkpointed = true;
+        let deps = self.deps;
+        let Some(git) = deps.git.as_ref() else { return };
+        match git
+            .create_checkpoint(deps.sandbox.root(), &req.tab_id, "before agent run")
+            .await
+        {
+            Ok(rec) => self.emit(AgentEvent::Checkpoint(rec)),
+            Err(e) => tracing::warn!("automatic checkpoint failed: {}", e.message()),
+        }
     }
 
     fn stopped(&self) -> bool {
@@ -135,6 +162,7 @@ pub async fn run_agent(deps: &AgentDeps<'_>, req: AgentRunRequest, sink: EventSi
         sink,
         gone: false,
         last_usage: None,
+        checkpointed: false,
     };
     run.drive(req).await;
 }
@@ -437,6 +465,7 @@ impl Run<'_, '_> {
                 }
             }
         }
+        self.checkpoint_before_first_edit(req, category).await;
         self.tool_event(
             call_id,
             name,
