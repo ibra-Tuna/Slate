@@ -68,9 +68,13 @@ export function useAppearance(store: AppStore) {
       () => apply(true),
     );
     const unsubHints = store.subscribe(st => st.settings.ui.showHints, () => apply(false));
+    // §5.9 #11: <html lang> follows the Language setting
+    const setLang = (lang: string) => { document.documentElement.lang = lang || 'en'; };
+    setLang(store.getState().settings.ui.language);
+    const unsubLang = store.subscribe(st => st.settings.ui.language, setLang);
     const mqs = ['(prefers-color-scheme: light)', '(prefers-reduced-motion: reduce)'].map(q => window.matchMedia?.(q)).filter(Boolean) as MediaQueryList[];
     const onChange = () => apply(false);
     mqs.forEach(m => m.addEventListener?.('change', onChange));
-    return () => { unsub(); unsubHints(); mqs.forEach(m => m.removeEventListener?.('change', onChange)); };
+    return () => { unsub(); unsubHints(); unsubLang(); mqs.forEach(m => m.removeEventListener?.('change', onChange)); };
   }, [store]);
 }
