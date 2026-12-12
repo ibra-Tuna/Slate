@@ -10,3 +10,6 @@
 }
 .opt:hover { color: var(--text-primary); }
 .opt[aria-checked="true"] { background: var(--surface-hover); color: var(--text-primary); box-shadow: var(--highlight-inset), var(--shadow-raise); }
+.opt:active { background: var(--surface-active); }
+.opt:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.opt:disabled { opacity: .5; cursor: default; }

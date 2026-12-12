@@ -186,3 +186,9 @@
   display: grid; place-items: center;
   color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs);
 }
+/* QA states: rail, terminal, avatar */
+.railBtn:active:not(:disabled) { background: var(--surface-active); }
+.railBtn:disabled { opacity: .5; cursor: default; }
+.avatar:active { background: var(--surface-active); }
+.termBtn:active:not(:disabled) { background: var(--surface-active); }
+.termToggle:focus-visible, .railBtn:focus-visible, .avatar:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

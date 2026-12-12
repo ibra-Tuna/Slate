@@ -37,6 +37,8 @@ pub const COMMANDS: &[&str] = &[
     "diagnostics_bundle",
     // 2.x files
     "read_directory",
+    "watch_workspace",
+    "unwatch_workspace",
     "read_file",
     "grep_search",
     "revert_file",

@@ -17,6 +17,7 @@ import { DropOverlay } from './composer/DropOverlay';
 import { QueuedChip } from './composer/QueuedChip';
 import { TriggerMenu, type MenuItem } from './composer/TriggerMenu';
 import { ModelPicker } from './ModelPicker';
+import { RuntimeChip } from '../telemetry/RuntimeChip';
 import s from './Composer.module.css';
 import cs from './composer/composer.module.css';
 
@@ -168,6 +169,7 @@ export function PromptCapsule() {
             <Icon name="paperclip" size={16} />
           </button>
           <ModelPicker />
+          <RuntimeChip />
           <span className={s.hint} aria-hidden="true">Enter to send · Shift+Enter for newline · @ file · / skill</span>
           {busy ? (
             <button type="button" className={s.send} data-mode="stop" aria-label="Stop" onClick={() => ctl.stop(tabId)}>

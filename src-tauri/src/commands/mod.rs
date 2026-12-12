@@ -14,8 +14,10 @@
 pub mod attachments;
 pub mod conversations;
 pub mod diagnostics;
+pub mod files;
 pub mod manifest;
 pub mod ollama;
+pub mod telemetry;
 pub mod workspace;
 
 use tauri::State;

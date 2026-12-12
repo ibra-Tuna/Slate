@@ -19,3 +19,6 @@ button.chip:hover { background: var(--surface-hover); color: var(--text-primary)
 .danger { border-color: var(--status-danger); background: var(--status-danger-soft); color: var(--text-primary); }
 .danger .ico { color: var(--status-danger); }
 .ico { width: 12px; height: 12px; }
+button.chip:active:not(:disabled) { background: var(--surface-active); }
+button.chip:disabled, button.chip[aria-disabled="true"] { opacity: .5; cursor: default; }
+button.chip:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
