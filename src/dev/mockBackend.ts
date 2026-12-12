@@ -110,7 +110,7 @@ export const mockHandlers: Record<string, Handler> = {
   list_skills: () => SKILLS,
   read_directory: () => TREE,
   conversation_save: () => null,
-  add_attachment: args => ({ id: `att_mock_${Math.random().toString(36).slice(2, 8)}`, fileName: String(args.fileName), mimeType: String(args.mimeType), relativePath: `attachments/${String(args.fileName)}`, sizeBytes: (args.bytes as number[] | undefined)?.length ?? 0 }),
+  attachment_put: args => { const n = Math.random().toString(36).slice(2, 8); return { id: `att_mock_${n}`, fileName: `upload-${n}`, mimeType: 'application/octet-stream', relativePath: `attachments/${n}`, sizeBytes: (args as unknown as { byteLength?: number }).byteLength ?? 0 }; },
   remove_attachment: () => null,
   // window plugin calls from the title bar
   'plugin:window|minimize': () => null,

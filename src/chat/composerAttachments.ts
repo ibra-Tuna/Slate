@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { AttachmentMeta } from '../shared/bindings';
+import { commands, type AttachmentMeta } from '../shared/bindings';
 import type { PendingAttachment } from '../shared/uiTypes';
 import type { AppStore } from '../store/createAppStore';
 import { composerOf } from '../store/slices/composer';
@@ -15,14 +15,11 @@ export const formatBytes = (n: number): string =>
 let seq = 0;
 const localId = () => `att_${Date.now().toString(36)}_${(seq++).toString(36)}`;
 
-/**
- * Backend seam. Task 1.x backend adds `add_attachment` / `remove_attachment`; they are invoked
- * by name until the generated bindings carry them (swap to `commands.*` then).
- */
+/** Backend seam: raw-body `attachment_put` (bytes + headers) and `remove_attachment`. */
 export const attachmentApi = {
-  add: async (fileName: string, mimeType: string, bytes: number[]) =>
-    invoke<AttachmentMeta>('add_attachment', { fileName, mimeType, bytes }),
-  remove: async (id: string) => { await invoke('remove_attachment', { id }); },
+  add: async (fileName: string, mimeType: string, bytes: Uint8Array) =>
+    invoke<AttachmentMeta>('attachment_put', bytes, { headers: { fileName: encodeURIComponent(fileName), mimeType } }),
+  remove: async (id: string) => { await commands.removeAttachment(id); },
 };
 
 const readBytes = (file: File): Promise<ArrayBuffer> =>
@@ -51,7 +48,7 @@ export async function attachFiles(store: AppStore, tabId: string, files: File[])
   S().addAttachments(tabId, items.map(i => i.chip));
   await Promise.all(items.filter(i => i.chip.status === 'uploading').map(async ({ chip, file }) => {
     try {
-      const meta = await attachmentApi.add(chip.fileName, chip.mimeType, Array.from(new Uint8Array(await readBytes(file))));
+      const meta = await attachmentApi.add(chip.fileName, chip.mimeType, new Uint8Array(await readBytes(file)));
       if (composerOf(S(), tabId).attachments.some(a => a.localId === chip.localId)) {
         S().updateAttachment(tabId, chip.localId, { status: 'ready', attachmentId: meta.id });
       } else void attachmentApi.remove(meta.id).catch(() => {});
