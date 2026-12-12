@@ -49,6 +49,7 @@ pub fn resolve_target(sb: &Sandbox, name: &str, args: &Value) -> Result<Target, 
         "read_file" => (arg_str(args, "path"), Intent::Read),
         "list_directory" => (Some(arg_str(args, "path").unwrap_or("")), Intent::List),
         "grep_search" => (Some(arg_str(args, "path").unwrap_or("")), Intent::List),
+        "run_terminal_command" => (Some(arg_str(args, "cwd").unwrap_or("")), Intent::List),
         "write_file" | "edit_file" => (arg_str(args, "path"), Intent::Create),
         _ => return Ok(Target::default()),
     };

@@ -1,0 +1,51 @@
+name: Release
+
+# Builds the Windows installer (NSIS setup.exe) and publishes it as a GitHub release.
+# Runs on a version tag (v0.1.0 ...) or by hand from the Actions tab.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build NSIS setup.exe
+        run: npx tauri build --bundles nsis
+      - name: Locate installer
+        id: find
+        shell: bash
+        run: |
+          f=$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' | head -n1)
+          test -n "$f" || { echo "no setup.exe produced"; exit 1; }
+          echo "path=$f" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$f")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.find.outputs.name }}
+          path: ${{ steps.find.outputs.path }}
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" "${{ steps.find.outputs.path }}" \
+            --title "Slate. $TAG" \
+            --notes "Windows installer (setup.exe). Requires Ollama 0.9.0 or newer for local models. See the README for setup." \
+            --verify-tag || gh release upload "$TAG" "${{ steps.find.outputs.path }}" --clobber

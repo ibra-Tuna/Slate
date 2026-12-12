@@ -37,9 +37,9 @@ Without Rust or Ollama you can still look at the UI against the mock backend: `n
 
 ## 4. Import your local models into Ollama
 
-Your GGUF files are used in place (never copied, never modified). Default model folder:
+Your GGUF files are used in place (never copied, never modified). The script auto-discovers a `Documents\*\models` folder that holds .gguf files; for example:
 
-`C:\Users\Ibra\Documents\Karen-Model-Backup-2026-11-29\models`
+`C:\Users\you\Documents\Slate-Models\models`
 
 Override with `$env:SLATE_MODEL_ROOT = 'D:\other\models'` or `-ModelRoot`.
 
