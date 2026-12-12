@@ -2,11 +2,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
-import type { ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
+import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { IMPORT_SCRIPT } from '../chat/blocks/ErrorBlock';
 import { CommandSnippet } from '../chat/CommandSnippet';
 import { useMainView } from '../settings/viewStore';
+import { modelsApi, toView, friendlyError } from './api';
 import { ctxLabel, gb, isLocalImport } from './format';
 import { cancelPull, deleteModel, percentOf, pullModel, refreshAll, unloadModel, useModelsRuntime, validModelName, type PullState } from './modelsRuntime';
 import s from './ModelsView.module.css';
@@ -24,6 +25,44 @@ function CapBadges({ caps }: { caps: ModelCapabilities | undefined }) {
       {has('vision') && <Chip font="sans" icon="eye">Vision</Chip>}
       {ctx && <Chip font="sans" icon="layers">ctx {ctx}</Chip>}
     </>
+  );
+}
+
+const STATE_LABEL: Record<ManifestFileStatus['state'], string> = { ok: 'OK', mismatch: 'Mismatch', missing: 'Missing', unlisted: 'Not in manifest' };
+
+/** Re-verify: Rust stream-hashes every MANIFEST.json entry; no file content reaches the webview. */
+function ReverifyPanel({ root }: { root: string }) {
+  const [busy, setBusy] = useState(false);
+  const [rows, setRows] = useState<ManifestFileStatus[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = () => {
+    setBusy(true); setError(null);
+    modelsApi.verifyManifest(root)
+      .then(setRows, (e: unknown) => { setRows(null); setError(friendlyError(toView(e), 'verify the models folder')); })
+      .finally(() => setBusy(false));
+  };
+  const bad = rows ? rows.filter(r => r.state === 'mismatch' || r.state === 'missing').length : 0;
+  const good = rows ? rows.filter(r => r.state === 'ok').length : 0;
+  return (
+    <div className={s.verify}>
+      <Button size="sm" icon="refresh" onClick={run} disabled={busy} aria-busy={busy}>{busy ? 'Verifying…' : 'Re-verify'}</Button>
+      {error && <p className={s.error} role="alert"><Icon name="alert-circle" size={14} />{error}</p>}
+      {rows && (
+        <>
+          <p className={s.hintText} role="status">
+            {rows.length === 0 ? 'The manifest lists no files.' : bad === 0 ? `All ${good} listed files match.` : `${bad} file${bad === 1 ? '' : 's'} failed verification.`}
+          </p>
+          <ul className={s.verifyList} aria-label="Verification results">
+            {rows.map(r => (
+              <li key={r.path} className={s.verifyRow} data-state={r.state} title={r.state === 'mismatch' ? `expected ${r.expected ?? ''}\nactual ${r.actual ?? ''}` : undefined}>
+                <code className={s.path}>{r.path}</code>
+                <span className={s.verifyState}>{STATE_LABEL[r.state]}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -169,6 +208,7 @@ export function ModelsView() {
           </p>
           <CommandSnippet command={IMPORT_SCRIPT} />
           <p className={s.hintText}>Models folder: <code className={s.path}>{modelRoot || DEFAULT_MODEL_ROOT}</code></p>
+          <ReverifyPanel root={modelRoot || DEFAULT_MODEL_ROOT} />
         </aside>
       </div>
     </section>

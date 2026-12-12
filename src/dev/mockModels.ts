@@ -75,5 +75,11 @@ export const modelMockHandlers: Record<string, Handler> = {
     running = running.filter(r => r.name !== name);
     return null;
   },
+  verify_model_manifest: () => new Promise(res => setTimeout(() => res([
+    { path: "Qwen3.5-4B-Q4_K_M.gguf", expected: "a1".repeat(32), actual: "a1".repeat(32), state: "ok" },
+    { path: "LFM2.5-230M-Q8_0.gguf", expected: "b2".repeat(32), actual: "c3".repeat(32), state: "mismatch" },
+    { path: "mmproj-Qwen2.5-VL-3B-Q8_0.gguf", expected: "d4".repeat(32), actual: null, state: "missing" },
+    { path: "notes.txt", expected: null, actual: null, state: "unlisted" },
+  ]), 600)),
   ollama_version: () => '0.13.2',
 };
