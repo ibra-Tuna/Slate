@@ -253,3 +253,7 @@ mod tests {
         assert_eq!(2 + 2, 4);
     }
 }
+            commands::files::read_directory,
+            commands::files::read_file,
+            commands::files::watch_workspace,
+            commands::files::unwatch_workspace,

@@ -40,6 +40,8 @@
     "allow-close-tab",
     "allow-diagnostics-bundle",
     "allow-read-directory",
+    "allow-watch-workspace",
+    "allow-unwatch-workspace",
     "allow-read-file",
     "allow-grep-search",
     "allow-revert-file",
