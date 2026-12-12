@@ -1,0 +1,37 @@
+import type { PendingAttachment } from '../../../shared/uiTypes';
+import { formatBytes } from '../../../chat/composerAttachments';
+import { Icon } from '../../../design/icons/Icon';
+import s from './composer.module.css';
+
+export interface AttachmentChipsProps {
+  items: PendingAttachment[];
+  onRemove: (chip: PendingAttachment) => void;
+  onShowInField: (chip: PendingAttachment) => void;
+}
+
+/** Row of attachment chips: image thumbnail or file icon, size, remove; error chips carry their message. */
+export function AttachmentChips({ items, onRemove, onShowInField }: AttachmentChipsProps) {
+  if (items.length === 0) return null;
+  return (
+    <ul className={s.chips} aria-label="Attachments">
+      {items.map(a => (
+        <li key={a.localId} className={s.chip} data-status={a.status} data-kind={a.kind}>
+          {a.previewUrl
+            ? <img className={s.thumb} src={a.previewUrl} alt="" />
+            : <span className={s.chipIcon}><Icon name={a.kind === 'image' ? 'image' : a.kind === 'pastedText' ? 'clipboard' : 'file'} size={14} /></span>}
+          <span className={s.chipText}>
+            <span className={s.chipName}>{a.fileName}</span>
+            <span className={s.chipMeta}>
+              {a.status === 'error' ? <><Icon name="alert-circle" size={11} /> {a.error ?? 'Failed'}</>
+                : a.status === 'uploading' ? 'Uploading…' : formatBytes(a.sizeBytes)}
+            </span>
+          </span>
+          {a.kind === 'pastedText' && <button type="button" className={s.chipLink} onClick={() => onShowInField(a)}>Show in field</button>}
+          <button type="button" className={s.chipX} aria-label={`Remove ${a.fileName}`} onClick={() => onRemove(a)}>
+            <Icon name="x" size={12} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
