@@ -13,6 +13,7 @@ use dashmap::DashMap;
 use tokio_util::sync::CancellationToken;
 
 use crate::models::{AppSettings, ModelCapabilities};
+use crate::services::agent::approvals::Approvals;
 use crate::services::attachments::AttachmentStore;
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
@@ -35,6 +36,10 @@ pub struct AppState {
     attachments: OnceLock<Arc<AttachmentStore>>,
     /// `settings.keepAlive`, sent with every chat request.
     keep_alive: Mutex<String>,
+    /// Pending agent approvals and session allowances (Task 3.1).
+    pub approvals: Arc<Approvals>,
+    /// Active agent run id per tab (one run per tab).
+    agent_runs: DashMap<String, String>,
 }
 
 impl Default for AppState {
@@ -75,6 +80,8 @@ impl AppState {
             model_caps: DashMap::new(),
             attachments: OnceLock::new(),
             keep_alive: Mutex::new(settings.keep_alive.clone()),
+            approvals: Arc::default(),
+            agent_runs: DashMap::new(),
         }
     }
 
@@ -147,6 +154,19 @@ impl AppState {
     /// Forget cached `/api/show` results (all models).
     pub fn clear_model_cache(&self) {
         self.model_caps.clear();
+    }
+
+    pub fn has_agent_run(&self, tab_id: &str) -> bool {
+        self.agent_runs.contains_key(tab_id)
+    }
+
+    pub fn register_agent_run(&self, tab_id: &str, run_id: &str) {
+        self.agent_runs
+            .insert(tab_id.to_string(), run_id.to_string());
+    }
+
+    pub fn unregister_agent_run(&self, tab_id: &str, run_id: &str) {
+        self.agent_runs.remove_if(tab_id, |_, r| r == run_id);
     }
 
     /// Whether work is registered under `key`.
