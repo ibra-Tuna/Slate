@@ -21,7 +21,7 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 | Files | 2.0 to 2.5 | cap-std sandbox (Windows final-path check written, not run), file tree and watcher, grep_search, snapshots and revert, previewer |
 | Agent | 3.1 to 3.6, 3.8 | Rust agent loop, tool policy and approvals, shell tool, loop guards, JSON repair, git checkpoints with undoable restore, History pane, Changes pane with hunk revert |
 | Terminal | 4.1 | PTY manager in Rust (batched output, tree kill). Frontend is a small VT screen, mock-tested only |
-| UI revamp | | floating panels, pill title bar, icon rail, Threads cards, capsule composer, Review inspector (reference image) |
+| UI revamp | | floating panels, pill title bar, icon rail, Threads cards, capsule composer, Review inspector (verified against `docs/screenshots`) |
 | Branding | | logo, banner, installer icons, screenshots, README |
 
 ## Not done, in suggested order
@@ -40,7 +40,7 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 - Sandbox I/O uses cap-std handles; the Windows `GetFinalPathNameByHandleW` check compiled in isolation only. macOS `F_GETPATH` untested.
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
-- Title bar at 760 px and narrower overlaps the tab strip when a folder is open (cosmetic, listed in QA notes).
+- Title bar at 760 px and narrower: fixed — the search pill hides below 900 px, so the tab strip no longer collides with it (verified at 760 x 800 against the running build).
 - Entry JS is about 192 KB gzip against a 200 KB budget: lazy-load every new panel.
 - Settings `modelRoot` is stored but the import script reads `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`.
 
