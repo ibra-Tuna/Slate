@@ -63,7 +63,7 @@ command appears, or if the allowlist and the capability file disagree.
 - `services/ollama_meta.rs`: `OllamaMeta` (cheap clone, `reconfigure(egress)` after a settings
   change) implements `health_check` (`GET /api/version`, 2 s), `list_models` (`/api/tags`),
   `show_model` (`/api/show`), `list_running_models` (`/api/ps`), `unload_model`
-  (`/api/generate {model, keep_alive: 0}`) and `check_version` (>= 0.40). Context length is
+  (`/api/generate {model, keep_alive: 0}`) and `check_version` (>= 0.9.0; the roadmap's 0.40 would reject current daemons). Context length is
   `model_info["<general.architecture>.context_length"]`, else the largest top-level
   `*.context_length`. Missing `thinking` block on a model with the `thinking` capability is
   treated as `values: [false, true]`. `CapabilityExt` adds `supports_tools()` etc. and
