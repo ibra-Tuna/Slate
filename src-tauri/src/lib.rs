@@ -29,6 +29,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     use models::*;
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
+            commands::ollama::health_check,
+            commands::ollama::list_models,
+            commands::ollama::show_model,
+            commands::ollama::list_running_models,
+            commands::ollama::unload_model,
             commands::stream_chat,
             commands::abort_stream
         ])
@@ -132,8 +137,29 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(builder.invoke_handler())
-        .run(tauri::generate_context!())
-        .expect("error while running the Karen application");
+        .setup(|app| {
+            // Start (or adopt) the local Ollama daemon in the background. Runs on a tokio
+            // worker thread, which lives as long as the runtime (PR_SET_PDEATHSIG caveat in
+            // `process_guard`).
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<AppState>();
+                match state.daemon.ensure_running(&state.ollama).await {
+                    Ok(ownership) => log::info!("Ollama daemon ready ({ownership:?})"),
+                    Err(e) => log::warn!("Ollama daemon not available: {e}"),
+                }
+            });
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building the Karen application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                // Stops only a daemon Karen spawned; an adopted daemon is never touched.
+                let state = app.state::<AppState>();
+                tauri::async_runtime::block_on(state.daemon.shutdown());
+            }
+        });
 }
 
 #[cfg(test)]

@@ -11,13 +11,27 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use dashmap::DashMap;
 use tokio_util::sync::CancellationToken;
 
+use crate::models::AppSettings;
+use crate::services::http_egress::HttpEgress;
+use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
+use crate::services::ollama_meta::OllamaMeta;
+
 /// Shared state for every command handler.
-#[derive(Default)]
 pub struct AppState {
+    /// Ollama metadata client; `reconfigure` it when `ollamaBaseUrl`/`allowRemoteOllama` change.
+    pub ollama: OllamaMeta,
+    /// Local daemon lifecycle (spawn-or-adopt at start, stop only an owned daemon at exit).
+    pub daemon: Arc<OllamaDaemon>,
     /// Active cancellable work keyed by an owner id (tab id for chat streams, run id for agent
     /// runs). Used by `abort_stream` (1.3) / `agent_abort` (3.2).
     cancellations: Arc<DashMap<String, (u64, CancellationToken)>>,
     next_generation: AtomicU64,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::with_settings(&AppSettings::default())
+    }
 }
 
 /// A cancellation token plus the generation that identifies this particular `begin` call.
@@ -35,6 +49,23 @@ impl Deref for RunToken {
 }
 
 impl AppState {
+    /// State for `settings`. An Ollama URL that `HttpEgress` refuses (remote without
+    /// `allowRemoteOllama`, malformed) falls back to the default loopback URL so the app still
+    /// starts; Settings (Task 1.7) reports the error when the user saves it.
+    pub fn with_settings(settings: &AppSettings) -> Self {
+        let egress = HttpEgress::from_settings(settings).unwrap_or_else(|e| {
+            log::warn!("Ollama URL rejected ({e}); using the default");
+            HttpEgress::from_settings(&AppSettings::default())
+                .expect("the default Ollama URL is loopback and valid")
+        });
+        Self {
+            ollama: OllamaMeta::new(egress),
+            daemon: Arc::new(OllamaDaemon::new(DaemonConfig::default())),
+            cancellations: Arc::default(),
+            next_generation: AtomicU64::new(0),
+        }
+    }
+
     /// Registers a fresh token for `key`, cancelling any previous one with the same key.
     pub fn begin(&self, key: impl Into<String>) -> RunToken {
         let token = CancellationToken::new();

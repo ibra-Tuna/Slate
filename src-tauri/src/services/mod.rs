@@ -9,3 +9,8 @@
 //! - 3.x: `agent/{mod, run, registry, policy, approvals, repair, prompt, tools/{fs, shell, mcp}}`, `git`
 //! - 4.x: `pty_manager`, `dev_server`, `preview_server`, `proxy`, `mcp_host`, `skills`,
 //!   `voice/{session, mel, stt_parakeet, tts_chatterbox, chunker, ort_env}`
+
+pub mod http_egress;
+pub mod ollama_daemon;
+pub mod ollama_meta;
+pub mod process_guard;
