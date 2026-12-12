@@ -144,7 +144,8 @@ impl Run<'_, '_> {
         let max_steps = deps.settings.max_tool_steps.max(1);
         let mentions: HashSet<String> = req.mentions.iter().map(|m| norm(m)).collect();
         let dynamic = mention_context(&deps.sandbox, &req.mentions);
-        let mut messages = vec![req.user_message.clone()];
+        let mut messages = req.history.clone();
+        messages.push(req.user_message.clone());
         let mut call_history: Vec<(String, String)> = Vec::new();
         let (mut steps, mut repairs_used, mut tainted) = (0u32, 0u32, false);
 
