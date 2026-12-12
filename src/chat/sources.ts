@@ -24,13 +24,27 @@ function flatten(nodes: FileNode[], out: MentionCandidate[] = []): MentionCandid
   return out;
 }
 
-export async function listMentionCandidates(tabId: string): Promise<MentionCandidate[]> {
+/** Walks the workspace breadth-first (read_directory lists one level; folders load lazily), capped for huge trees. */
+export async function listMentionCandidates(tabId: string, maxEntries = 2000, maxDirs = 120): Promise<MentionCandidate[]> {
+  const out: MentionCandidate[] = [];
+  const queue: string[] = [''];
+  let dirs = 0;
   try {
-    const tree = await invoke<FileNode[]>('read_directory', { tabId, path: '', depth: 6 });
-    return flatten(tree).filter(c => !c.isDir);
+    while (queue.length && out.length < maxEntries && dirs < maxDirs) {
+      const path = queue.shift()!;
+      dirs++;
+      const nodes = await invoke<FileNode[]>('read_directory', { tabId, path, depth: 1 });
+      for (const n of nodes) {
+        if (n.isDir) {
+          if (n.children) flatten(n.children, out);
+          else queue.push(n.path);
+        } else out.push({ path: n.path, name: n.name, isDir: false });
+      }
+    }
   } catch {
-    return [];
+    // Partial results beat none: the daemon or workspace may vanish mid-walk.
   }
+  return out.filter(c => !c.isDir);
 }
 
 /** Ranks paths for a query: name prefix > path segment prefix > substring. */

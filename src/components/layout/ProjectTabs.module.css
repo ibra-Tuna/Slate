@@ -41,3 +41,4 @@
 @media (max-width: 520px) {
   .tab { min-width: 64px; }
 }
+.tab:active:not(.active) { background: var(--surface-active); }

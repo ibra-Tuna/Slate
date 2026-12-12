@@ -104,11 +104,26 @@ export const commands = {
 	 */
 	diagnosticsBundle: (options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsBundle>("diagnostics_bundle", undefined, options),
 	/**
+	 * Lists one directory of the tab's workspace (`path` relative to the root, `""` = root).
+	 * `depth` defaults to 1: sub-folders come back with `children: null` and are loaded lazily.
+	 */
+	readDirectory: (tabId: string, path: string, depth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FileNode[]>("read_directory", { tabId, path, depth }, options),
+	/** Reads a text file (2 MB cap, `truncated` flag, `binary` flag). Lines are 1-based, inclusive. */
+	readFile: (tabId: string, path: string, startLine: number | null, endLine: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FileRead>("read_file", { tabId, path, startLine, endLine }, options),
+	/**
+	 * Starts the debounced (150 ms) watcher for the tab's folder; batches arrive on `channel`.
+	 * A second call for the same tab replaces the first.
+	 */
+	watchWorkspace: (tabId: string, channel: Channel<FsChange[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_workspace", { tabId, channel }, options),
+	/** Stops the tab's watcher. Idempotent. */
+	unwatchWorkspace: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unwatch_workspace", { tabId }, options),
+	/**
 	 * Stream-hashes every file listed in `MANIFEST.json` (model root, or its parent) and reports
 	 * `ok | mismatch | missing | unlisted` per file. `model_root` defaults to `settings.modelRoot`.
 	 * Paths that leave the root are reported as `missing` and never opened.
 	 */
 	verifyModelManifest: (modelRoot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ManifestFileStatus[]>("verify_model_manifest", { modelRoot }, options),
+	gpuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatus>("gpu_status", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -412,7 +427,17 @@ export type FileRead = {
 	startLine: number,
 	totalLines: number,
 	truncated: boolean,
+	/**  Binary file (NUL in the first 8 KiB): `content` is empty. */
+	binary: boolean,
 };
+
+/**  One debounced change. `path` is workspace-relative with `/`. */
+export type FsChange = {
+	kind: FsChangeKind,
+	path: string,
+};
+
+export type FsChangeKind = "created" | "modified" | "removed" | "renamed";
 
 export type GitStatus = {
 	isRepo: boolean,

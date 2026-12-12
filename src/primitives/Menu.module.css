@@ -37,3 +37,4 @@
 }
 @keyframes menuIn { from { opacity: 0; transform: scale(.96); } }
 @keyframes menuOut { to { opacity: 0; transform: scale(.98); } }
+.item:active { background: var(--surface-active); }

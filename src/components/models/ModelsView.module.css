@@ -73,3 +73,5 @@
 .verifyRow[data-state='ok'] .verifyState { color: var(--status-ok); }
 .verifyRow[data-state='mismatch'], .verifyRow[data-state='missing'] { border-color: var(--status-danger); background: var(--status-danger-soft); }
 .verifyRow[data-state='mismatch'] .verifyState, .verifyRow[data-state='missing'] .verifyState { color: var(--status-danger); }
+.input:hover:not(:disabled) { border-color: var(--border-strong); }
+.input:disabled { opacity: .5; cursor: default; }
