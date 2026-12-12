@@ -1,0 +1,11 @@
+/* Placeholder base styles. Task 0.4 replaces this with tokens.css / themes.css / base.css. */
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #0b0b0c;
+  color: #e7e7e9;
+}
+html, body, #root { height: 100%; margin: 0; }
+.app-root { display: grid; place-content: center; height: 100%; text-align: center; gap: 4px; }
+.app-root__brand { margin: 0; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+.app-root__tagline { margin: 0; opacity: 0.6; font-size: 14px; }

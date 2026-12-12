@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-dev-server"
+description = "Enables the start_dev_server command without any pre-configured scope."
+commands.allow = ["start_dev_server"]
+
+[[permission]]
+identifier = "deny-start-dev-server"
+description = "Denies the start_dev_server command without any pre-configured scope."
+commands.deny = ["start_dev_server"]
