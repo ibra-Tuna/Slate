@@ -6,6 +6,7 @@ import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule } from '../chat/PromptCapsule';
 import { ActivityTray } from '../chat/ActivityTray';
+import { ChatHeader } from '../chat/ChatHeader';
 import { SetupNotice } from '../chat/SetupNotice';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { useAppStore } from '../../store/StoreProvider';
@@ -33,7 +34,7 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
   return (
     <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1}>
       <div className={s.chatHead}>
-        <span className={s.threadTitle}>{title}</span>
+        <ChatHeader title={title} />
       </div>
       {hasMessages ? (
         <MessageList />
