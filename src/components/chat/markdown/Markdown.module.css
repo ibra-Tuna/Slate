@@ -23,7 +23,7 @@
 .md :not(pre) > code {
   padding: 1px var(--space-1); border-radius: var(--r-xs);
   border: 1px solid var(--border-default); background: var(--surface-elevated);
-  color: var(--text-primary); font-family: var(--font-mono); font-size: .86em;
+  color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code);
   overflow-wrap: anywhere;
 }
 .link { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
@@ -69,7 +69,7 @@
   color: var(--text-secondary); white-space: pre;
 }
 .codeBody:focus-visible { outline-offset: -2px; }
-.code[data-collapsed] .codeBody { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+.code[data-collapsed] .codeBody { -webkit-mask-image: linear-gradient(to bottom, currentColor 70%, transparent); mask-image: linear-gradient(to bottom, currentColor 70%, transparent); }
 .codeMore {
   display: block; width: 100%; height: var(--hit-min);
   border-top: 1px solid var(--border-subtle);

@@ -7,7 +7,7 @@
 
 .mark {
   display: grid; place-items: center; flex: none;
-  width: 30px; height: 30px; border-radius: 7px;
+  width: 30px; height: 30px; border-radius: var(--r-sm);
   color: var(--ink);
   transition: background-color var(--dur-1) var(--ease-out);
 }
