@@ -2,6 +2,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { useState } from 'react';
 import { Button } from '../../primitives/Button';
 import { commands } from '../../shared/bindings';
+import { openFileInPreview } from '../../lib/openFile';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from '../layout/EmptyState';
 import { FileTree } from './FileTree';
@@ -27,7 +28,7 @@ export function FilesPane() {
     }
   };
 
-  if (tab?.workspaceRoot) return <FileTree key={tab.id} tabId={tab.id} />;
+  if (tab?.workspaceRoot) return <FileTree key={tab.id} tabId={tab.id} onOpenFile={path => openFileInPreview(useStore, path, tab.id)} />;
   return (
     <EmptyState glyph="files-empty" title="No folder open" hint={error ?? 'Open a folder to browse its files.'}>
       <Button variant="secondary" icon="folder" onClick={() => void openFolder()}>Open folder</Button>

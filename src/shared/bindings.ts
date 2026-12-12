@@ -117,6 +117,18 @@ export const commands = {
 	watchWorkspace: (tabId: string, channel: Channel<FsChange[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_workspace", { tabId, channel }, options),
 	/** Stops the tab's watcher. Idempotent. */
 	unwatchWorkspace: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unwatch_workspace", { tabId }, options),
+	grepSearch: (tabId: string, pattern: string, options: GrepOptions | null, _options?: InvokeOptions) => __TAURI_INVOKE<GrepResult>("grep_search", { tabId, pattern, options }, _options),
+	/** Open (not fully reverted) changes of a tab, oldest first; `conversation_id` narrows it. */
+	listChanges: (tabId: string, conversationId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FileChangeRecord[]>("list_changes", { tabId, conversationId }, options),
+	/**
+	 * Restores the file to its pre-edit state (deletes it if the agent created it). `Conflict`
+	 * if the file changed since the edit.
+	 */
+	revertFile: (tabId: string, changeId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_file", { tabId, changeId }, options),
+	/** Reverts one hunk of a change. `Conflict` (nothing written) if its lines changed since. */
+	revertHunk: (tabId: string, changeId: string, hunkIndex: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_hunk", { tabId, changeId, hunkIndex }, options),
+	/** Reverts every open change of the conversation, newest first. */
+	revertSession: (tabId: string, conversationId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_session", { tabId, conversationId }, options),
 	/**
 	 * Stream-hashes every file listed in `MANIFEST.json` (model root, or its parent) and reports
 	 * `ok | mismatch | missing | unlisted` per file. `model_root` defaults to `settings.modelRoot`.
@@ -224,7 +236,7 @@ export type ApiToolFunction = {
 	arguments: Value,
 };
 
-export type AppError = { kind: "NotAGitRepo"; message: string } | { kind: "PathEscape"; message: string } | { kind: "Io"; message: string } | { kind: "Http"; message: string } | { kind: "StreamAborted"; message: string } | { kind: "JsonRepairFailed"; message: string } | { kind: "ToolLoopDetected"; message: string } | { kind: "StepLimitExceeded"; message: string } | { kind: "PermissionDenied"; message: string } | { kind: "Config"; message: string } | { kind: "OllamaUnavailable"; message: string } | { kind: "ModelNotFound"; message: string } | { kind: "GpuBudget"; message: string } | { kind: "ApprovalRequired"; message: string } | { kind: "Busy"; message: string } | { kind: "Secret"; message: string } | { kind: "Migration"; message: string } | { kind: "Internal"; message: string };
+export type AppError = { kind: "NotAGitRepo"; message: string } | { kind: "PathEscape"; message: string } | { kind: "Io"; message: string } | { kind: "Http"; message: string } | { kind: "StreamAborted"; message: string } | { kind: "JsonRepairFailed"; message: string } | { kind: "ToolLoopDetected"; message: string } | { kind: "StepLimitExceeded"; message: string } | { kind: "PermissionDenied"; message: string } | { kind: "Config"; message: string } | { kind: "OllamaUnavailable"; message: string } | { kind: "ModelNotFound"; message: string } | { kind: "GpuBudget"; message: string } | { kind: "ApprovalRequired"; message: string } | { kind: "Busy"; message: string } | { kind: "Conflict"; message: string } | { kind: "Secret"; message: string } | { kind: "Migration"; message: string } | { kind: "Internal"; message: string };
 
 /**  Serializable view of an `AppError` for embedding in data (`ChatMessage.error`, stream frames). */
 export type AppErrorView = {
@@ -458,6 +470,38 @@ export type GrepHit = {
 	line: number,
 	column: number,
 	text: string,
+	/**  Context lines before the match (`contextLines` option), oldest first. */
+	before: string[],
+	/**  Context lines after the match. */
+	after: string[],
+};
+
+export type GrepOptions = {
+	/**  File or folder (workspace-relative) to search; empty = whole workspace. */
+	path?: string | null,
+	/**  Treat the pattern as plain text. */
+	literal?: boolean,
+	/**  Default false (case-insensitive). */
+	caseSensitive?: boolean,
+	/**  Gitignore-style globs the file path must match, e.g. `["*.rs", "src/**"]`. */
+	include?: string[],
+	/**  Gitignore-style globs to exclude. */
+	exclude?: string[],
+	/**  Lines of context before and after each hit (max 10). */
+	contextLines?: number,
+	/**  Hit cap (max 500). */
+	maxResults?: number | null,
+};
+
+export type GrepResult = {
+	hits: GrepHit[],
+	/**  The hit cap was reached. */
+	truncated: boolean,
+	/**  The 5 s budget ran out: `hits` is partial. */
+	timedOut: boolean,
+	/**  The search was cancelled (a newer search for the same tab, or the caller). */
+	cancelled: boolean,
+	filesSearched: number,
 };
 
 /**  One row of `verify_model_manifest`. `path` is relative to the model root (`/`-separated). */

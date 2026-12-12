@@ -12,11 +12,13 @@
 //! commands to `collect_commands!` in `lib.rs`.
 
 pub mod attachments;
+pub mod changes;
 pub mod conversations;
 pub mod diagnostics;
 pub mod files;
 pub mod manifest;
 pub mod ollama;
+pub mod search;
 pub mod telemetry;
 pub mod workspace;
 

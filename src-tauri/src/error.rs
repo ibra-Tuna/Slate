@@ -39,6 +39,8 @@ pub enum AppError {
     ApprovalRequired(String),
     #[error("busy: {0}")]
     Busy(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
     #[error("secret store error: {0}")]
     Secret(String),
     #[error("migration error: {0}")]
@@ -65,6 +67,7 @@ impl AppError {
             AppError::GpuBudget(_) => "GpuBudget",
             AppError::ApprovalRequired(_) => "ApprovalRequired",
             AppError::Busy(_) => "Busy",
+            AppError::Conflict(_) => "Conflict",
             AppError::Secret(_) => "Secret",
             AppError::Migration(_) => "Migration",
             AppError::Internal(_) => "Internal",
@@ -88,6 +91,7 @@ impl AppError {
             | AppError::GpuBudget(m)
             | AppError::ApprovalRequired(m)
             | AppError::Busy(m)
+            | AppError::Conflict(m)
             | AppError::Secret(m)
             | AppError::Migration(m)
             | AppError::Internal(m) => m,
