@@ -114,6 +114,17 @@ export function PromptCapsule() {
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.caret, r.caret); });
   };
 
+  const insertTrigger = (ch: '@' | '/') => {
+    const el = ref.current;
+    const caret = el?.selectionStart ?? draft.length;
+    const before = draft.slice(0, caret);
+    const lead = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+    const next = before + lead + ch + draft.slice(caret);
+    const pos = before.length + lead.length + 1;
+    store.getState().setDraft(tabId, next);
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(pos, pos); syncTrigger(next, pos); });
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (open) {
@@ -149,7 +160,7 @@ export function PromptCapsule() {
         <label htmlFor="composer-input" className="sr-only">Message Slate</label>
         <textarea
           id="composer-input" ref={ref} className={s.input} rows={1} value={draft}
-          placeholder="Ask Slate…" aria-keyshortcuts="Enter"
+          placeholder="Ask Slate... @ to add files, / for skills" aria-keyshortcuts="Enter"
           aria-controls={open ? MENU_ID : undefined} aria-autocomplete="list" aria-haspopup={open ? 'listbox' : undefined}
           aria-activedescendant={open && items.length ? `${MENU_ID}-${active}` : undefined}
           onChange={e => { store.getState().setDraft(tabId, e.target.value); setDismissed(null); syncTrigger(e.target.value, e.target.selectionStart); setNote(''); }}
@@ -165,21 +176,25 @@ export function PromptCapsule() {
         )}
         <div className={s.bar}>
           <input ref={fileRef} type="file" multiple hidden data-testid="file-input" onChange={onPick} />
-          <button type="button" className={cs.attachBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}>
-            <Icon name="paperclip" size={16} />
-          </button>
-          <ModelPicker />
-          <RuntimeChip />
-          <span className={s.hint} aria-hidden="true">Enter to send · Shift+Enter for newline · @ file · / skill</span>
-          {busy ? (
-            <button type="button" className={s.send} data-mode="stop" aria-label="Stop" onClick={() => ctl.stop(tabId)}>
-              <AnimatedIcon name="send-stop" size={16} state="stop" />
-            </button>
-          ) : (
-            <button type="button" className={s.send} aria-label="Send" disabled={!canSend} onClick={submit}>
-              <AnimatedIcon name="send-stop" size={16} state="send" />
-            </button>
-          )}
+          <div className={s.barLeft}>
+            <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>file</span></button>
+            <button type="button" className={s.chipBtn} onClick={() => insertTrigger('/')}><Icon name="slash" size={14} /><span>skill</span></button>
+            <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} /><span>Attach</span></button>
+            <button type="button" className={`${s.chipBtn} ${s.chipHint}`} aria-label="Open command palette" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} /><span>⌘K</span></button>
+          </div>
+          <div className={s.barRight}>
+            <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
+            <button type="button" className={s.voiceBtn} aria-label="Voice input (not available yet)" disabled><Icon name="mic" size={16} /></button>
+            {busy ? (
+              <button type="button" className={s.send} data-mode="stop" aria-label="Stop" onClick={() => ctl.stop(tabId)}>
+                <AnimatedIcon name="send-stop" size={16} state="stop" />
+              </button>
+            ) : (
+              <button type="button" className={s.send} aria-label="Send" disabled={!canSend} onClick={submit}>
+                <AnimatedIcon name="send-stop" size={16} state="send" />
+              </button>
+            )}
+          </div>
         </div>
         {open && (
           <TriggerMenu

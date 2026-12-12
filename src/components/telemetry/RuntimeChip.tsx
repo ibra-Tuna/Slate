@@ -9,7 +9,7 @@ import { useRuntimeInfo } from './useRuntimeInfo';
 import s from './Telemetry.module.css';
 
 /** Composer-bar chip: model, context ring and %, opening the runtime popover (polls only while open). */
-export function RuntimeChip() {
+export function RuntimeChip({ compact }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   useTelemetryPolling(open);
   const info = useRuntimeInfo();
@@ -24,8 +24,8 @@ export function RuntimeChip() {
           aria-label={`Runtime: ${label}${info.usage ? `, ${formatPercent(f)} context used` : ''}`}
         >
           <ContextRing meter={info.meter} />
-          <span className={s.chipModel}>{label}</span>
-          {info.usage && <span className={s.chipMeta}>{formatPercent(f)} ctx</span>}
+          {!compact && <span className={s.chipModel}>{label}</span>}
+          {info.usage && <span className={s.chipMeta}>{formatPercent(f)}{compact ? '' : ' ctx'}</span>}
         </button>
       }
     >

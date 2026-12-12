@@ -28,7 +28,7 @@ for (const w of WIDTHS) {
       await noOverflow(page, `left ${name}`);
       await page.keyboard.press('Escape');
     }
-    for (const tab of ['Changes', 'Preview', 'Run', 'Session']) {
+    for (const tab of ['Review', 'Files', 'Terminal', 'Session']) {
       const toggle = page.getByRole('button', { name: 'Toggle inspector' });
       if ((await toggle.getAttribute('aria-pressed')) !== 'true') await toggle.click();
       await page.getByRole('tab', { name: tab }).click();

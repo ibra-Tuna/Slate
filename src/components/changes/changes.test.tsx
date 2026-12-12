@@ -37,13 +37,13 @@ describe('SessionChanges (CHG-1)', () => {
   it('Revert all asks first and calls revert_session; declining does nothing', async () => {
     const no = setup(false);
     const r1 = renderWithStore(<SessionChanges />, { store: no.store });
-    await r1.user.click(screen.getByRole('button', { name: 'Revert all' }));
+    await r1.user.click(screen.getByRole('button', { name: 'Reject' }));
     await new Promise(r => setTimeout(r, 20));
     expect(no.calls.some(c => c.cmd === 'revert_session')).toBe(false);
     r1.unmount();
     const yes = setup(true);
     const r2 = renderWithStore(<SessionChanges />, { store: yes.store });
-    await r2.user.click(screen.getByRole('button', { name: 'Revert all' }));
+    await r2.user.click(screen.getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(yes.calls.find(c => c.cmd === 'revert_session')?.args).toMatchObject({ conversationId: yes.cid }));
     expect(yes.calls.map(c => c.cmd).filter(c => c === 'create_checkpoint' || c === 'revert_session')).toEqual(['create_checkpoint', 'revert_session']);
   });
