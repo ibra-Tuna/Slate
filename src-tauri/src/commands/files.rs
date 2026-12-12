@@ -38,7 +38,7 @@ pub async fn read_file(
 ) -> Result<FileRead, AppError> {
     let sb = store.sandbox_for_tab(&tab_id)?;
     let file = sb.resolve(&path, Intent::Read)?;
-    tokio::task::spawn_blocking(move || read_text_file(&file, start_line, end_line))
+    tokio::task::spawn_blocking(move || read_text_file(&sb, &file, start_line, end_line))
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?
 }
