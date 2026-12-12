@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { bootstrap, hydrate } from './bootstrap';
-import { isTauri } from './lib/platform';
 import './design/index.css';
 
 const root = document.getElementById('root');
@@ -17,5 +16,5 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
       <App store={store} boot />
     </StrictMode>,
   );
-  if (isTauri()) hydrate(store);
+  hydrate(store);
 });
