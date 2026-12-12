@@ -19,6 +19,8 @@
   overflow: visible;
 }
 .si * { transform-box: fill-box; transform-origin: center; }
+/* Non-scaling strokes are in screen px: convert the 24-unit stroke so they match their neighbours. */
+.si [vector-effect="non-scaling-stroke"] { stroke-width: calc(var(--icon-stroke) * var(--icon-scale, .6667)); }
 .si .si-thin { stroke-width: calc(var(--icon-stroke) * .75); }
 .si .si-accent { color: var(--si-accent, currentColor); }
 .si-pixel { fill: currentColor; stroke: none; }
