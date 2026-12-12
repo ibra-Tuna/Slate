@@ -1,10 +1,12 @@
-import { Activity, type CSSProperties } from 'react';
+import { Activity, useEffect, type CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { openFileInPreview, registerFileOpener } from '../../lib/openFile';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { Tabs, TabsList, TabsTrigger } from '../../primitives/Tabs';
 import type { RightDrawerTab } from '../../shared/bindings';
 import { inspectorVisible, panelMode, resolvedInspectorWidth } from '../../store/slices/layout';
-import { useAppStore } from '../../store/StoreProvider';
+import { PreviewPane } from '../preview/PreviewPane';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { SessionPane } from '../telemetry/SessionPane';
 import { EmptyState } from './EmptyState';
 import s from './Shell.module.css';
@@ -26,6 +28,11 @@ export function RightDrawer() {
     pane: st.tabs.find(t => t.id === st.activeTabId)?.rightDrawerTab ?? 'changes',
     setPane: st.setRightDrawerTab, closeOverlay: st.closeOverlayPanel,
   })));
+  const store = useAppStoreApi();
+  useEffect(() => {
+    registerFileOpener(path => openFileInPreview(store, path));
+    return () => registerFileOpener(null);
+  }, [store]);
   const overlay = mode === 'overlay';
   useLayer(overlay && open, { kind: 'panel', onEscape: closeOverlay });
   return (
@@ -49,7 +56,7 @@ export function RightDrawer() {
           <Activity key={p.id} mode={p.id === pane ? 'visible' : 'hidden'}>
             <div className={s.inspPane} role="tabpanel" aria-label={p.label}>
               {p.id === 'changes' && <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />}
-              {p.id === 'preview' && <EmptyState glyph="no-results" title="Nothing to preview" hint="Open a file from the tree or a message to preview it." />}
+                            {p.id === 'preview' && <PreviewPane />}
               {p.id === 'run' && <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />}
               {p.id === 'session' && <SessionPane visible={p.id === pane && open} />}
             </div>

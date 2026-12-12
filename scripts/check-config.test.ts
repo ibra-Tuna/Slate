@@ -37,4 +37,25 @@ describe('tauri config invariants', () => {
     expect(connect).not.toContain('127.0.0.1');
     expect(connect).not.toContain('localhost:');
   });
+
+  const directive = (name: string) => cspString().split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) ?? '';
+
+  it('CSP connect-src is exactly ipc', () => {
+    expect(directive('connect-src')).toBe('connect-src ipc: http://ipc.localhost');
+  });
+
+  it('CSP allows asset previews and the loopback range server only for media', () => {
+    expect(directive('img-src')).toContain('asset: http://asset.localhost');
+    expect(directive('media-src')).toContain('http://127.0.0.1:*');
+    expect(directive('frame-src')).toContain('http://127.0.0.1:*');
+    expect(directive('script-src')).toBe("script-src 'self'");
+  });
+
+  it('CSP never uses unsafe-eval or unsafe-inline outside style-src', () => {
+    expect(cspString()).not.toContain('unsafe-eval');
+    for (const d of cspString().split(';').map((x) => x.trim()).filter((x) => !x.startsWith('style-src'))) {
+      expect(d).not.toContain('unsafe-');
+    }
+    expect(directive('object-src')).toBe("object-src 'none'");
+  });
 });
