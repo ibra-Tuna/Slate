@@ -66,6 +66,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::files::read_file,
             commands::files::watch_workspace,
             commands::files::unwatch_workspace,
+            commands::search::grep_search,
             commands::changes::list_changes,
             commands::changes::revert_file,
             commands::changes::revert_hunk,

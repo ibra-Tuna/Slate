@@ -721,6 +721,10 @@ pub struct GrepHit {
     pub line: u32,
     pub column: u32,
     pub text: String,
+    /// Context lines before the match (`contextLines` option), oldest first.
+    pub before: Vec<String>,
+    /// Context lines after the match.
+    pub after: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]

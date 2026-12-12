@@ -18,6 +18,7 @@ pub mod diagnostics;
 pub mod files;
 pub mod manifest;
 pub mod ollama;
+pub mod search;
 pub mod telemetry;
 pub mod workspace;
 

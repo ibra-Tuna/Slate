@@ -117,6 +117,7 @@ export const commands = {
 	watchWorkspace: (tabId: string, channel: Channel<FsChange[]>, options?: InvokeOptions) => __TAURI_INVOKE<null>("watch_workspace", { tabId, channel }, options),
 	/** Stops the tab's watcher. Idempotent. */
 	unwatchWorkspace: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unwatch_workspace", { tabId }, options),
+	grepSearch: (tabId: string, pattern: string, options: GrepOptions | null, _options?: InvokeOptions) => __TAURI_INVOKE<GrepResult>("grep_search", { tabId, pattern, options }, _options),
 	/** Open (not fully reverted) changes of a tab, oldest first; `conversation_id` narrows it. */
 	listChanges: (tabId: string, conversationId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<FileChangeRecord[]>("list_changes", { tabId, conversationId }, options),
 	/**
@@ -469,6 +470,38 @@ export type GrepHit = {
 	line: number,
 	column: number,
 	text: string,
+	/**  Context lines before the match (`contextLines` option), oldest first. */
+	before: string[],
+	/**  Context lines after the match. */
+	after: string[],
+};
+
+export type GrepOptions = {
+	/**  File or folder (workspace-relative) to search; empty = whole workspace. */
+	path?: string | null,
+	/**  Treat the pattern as plain text. */
+	literal?: boolean,
+	/**  Default false (case-insensitive). */
+	caseSensitive?: boolean,
+	/**  Gitignore-style globs the file path must match, e.g. `["*.rs", "src/**"]`. */
+	include?: string[],
+	/**  Gitignore-style globs to exclude. */
+	exclude?: string[],
+	/**  Lines of context before and after each hit (max 10). */
+	contextLines?: number,
+	/**  Hit cap (max 500). */
+	maxResults?: number | null,
+};
+
+export type GrepResult = {
+	hits: GrepHit[],
+	/**  The hit cap was reached. */
+	truncated: boolean,
+	/**  The 5 s budget ran out: `hits` is partial. */
+	timedOut: boolean,
+	/**  The search was cancelled (a newer search for the same tab, or the caller). */
+	cancelled: boolean,
+	filesSearched: number,
 };
 
 /**  One row of `verify_model_manifest`. `path` is relative to the model root (`/`-separated). */
