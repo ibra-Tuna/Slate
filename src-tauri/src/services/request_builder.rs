@@ -79,6 +79,8 @@ pub struct BuildOptions {
     pub fit_context: Option<u32>,
     /// Where image attachment ids are read from. `None` + images = error.
     pub attachments: Option<Arc<dyn AttachmentSource>>,
+    /// `keep_alive` for the request (`"5m"`, `"0"`, `"-1"`). `None` leaves Ollama's default.
+    pub keep_alive: Option<String>,
 }
 
 impl std::fmt::Debug for BuildOptions {
@@ -91,6 +93,7 @@ impl std::fmt::Debug for BuildOptions {
             )
             .field("fit_context", &self.fit_context)
             .field("attachments", &self.attachments.is_some())
+            .field("keep_alive", &self.keep_alive)
             .finish()
     }
 }
@@ -224,6 +227,13 @@ pub fn build_payload(
         body.insert("tools".into(), TOOLS.clone());
     }
     body.insert("options".into(), json!({ "num_ctx": num_ctx }));
+    if let Some(k) = opts.keep_alive.as_deref() {
+        // Ollama reads a bare number as seconds and a string as a duration.
+        let v = k
+            .parse::<i64>()
+            .map_or_else(|_| Value::String(k.to_string()), Value::from);
+        body.insert("keep_alive".into(), v);
+    }
     Ok(Value::Object(body))
 }
 

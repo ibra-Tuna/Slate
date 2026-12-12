@@ -33,6 +33,12 @@ pub async fn save_workspace(
     Ok(())
 }
 
+/// Current settings (same value as `load_workspace().settings`).
+#[tauri::command]
+pub async fn get_settings(store: State<'_, Arc<WorkspaceStore>>) -> Result<AppSettings, AppError> {
+    Ok(store.settings())
+}
+
 /// Validates and persists settings, then applies the Ollama URL. A non-loopback URL without
 /// `allowRemoteOllama` fails with `PermissionDenied` and nothing is saved.
 #[tauri::command]
@@ -52,6 +58,7 @@ pub fn apply_settings(
     let egress = HttpEgress::from_settings(settings)?;
     let previous = store.settings();
     let saved = store.update_settings(settings)?;
+    state.set_keep_alive(&saved.keep_alive);
     if previous.ollama_base_url != saved.ollama_base_url
         || previous.allow_remote_ollama != saved.allow_remote_ollama
     {

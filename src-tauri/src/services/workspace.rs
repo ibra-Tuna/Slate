@@ -256,5 +256,26 @@ pub fn validate_settings(s: &AppSettings) -> Result<(), AppError> {
             s.max_tool_steps
         )));
     }
+    validate_keep_alive(&s.keep_alive)?;
     Ok(())
+}
+
+/// `"0"`, `"-1"` or a Go duration such as `"5m"`, `"1h30m"`, `"300s"`.
+pub fn validate_keep_alive(v: &str) -> Result<(), AppError> {
+    let ok = !v.is_empty()
+        && v.len() <= 32
+        && (v == "-1"
+            || v.bytes().all(|b| b.is_ascii_digit())
+            || (v
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'h' | b'm' | b's'))
+                && v.as_bytes()[0].is_ascii_digit()
+                && v.as_bytes()[v.len() - 1].is_ascii_alphabetic()));
+    if ok {
+        Ok(())
+    } else {
+        Err(AppError::Config(format!(
+            "keep alive `{v}` is invalid (use e.g. 5m, 1h, 0 or -1)"
+        )))
+    }
 }

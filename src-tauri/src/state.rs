@@ -7,11 +7,13 @@
 use std::ops::Deref;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
 
 use dashmap::DashMap;
 use tokio_util::sync::CancellationToken;
 
 use crate::models::{AppSettings, ModelCapabilities};
+use crate::services::attachments::AttachmentStore;
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
 use crate::services::ollama_meta::OllamaMeta;
@@ -29,6 +31,10 @@ pub struct AppState {
     /// `/api/show` results per model, so each chat turn does not re-query. Cleared when the
     /// Ollama URL changes or a model is pulled / deleted / re-imported.
     model_caps: DashMap<String, ModelCapabilities>,
+    /// Attachment folder, set once persistence is up (`set_attachments`).
+    attachments: OnceLock<Arc<AttachmentStore>>,
+    /// `settings.keepAlive`, sent with every chat request.
+    keep_alive: Mutex<String>,
 }
 
 impl Default for AppState {
@@ -67,6 +73,8 @@ impl AppState {
             cancellations: Arc::default(),
             next_generation: AtomicU64::new(0),
             model_caps: DashMap::new(),
+            attachments: OnceLock::new(),
+            keep_alive: Mutex::new(settings.keep_alive.clone()),
         }
     }
 
@@ -111,6 +119,29 @@ impl AppState {
         let caps = self.ollama.show_model(model).await?;
         self.model_caps.insert(model.to_string(), caps.clone());
         Ok(caps)
+    }
+
+    /// Installs the attachment store (once, at startup).
+    pub fn set_attachments(&self, store: Arc<AttachmentStore>) {
+        let _ = self.attachments.set(store);
+    }
+
+    /// The attachment store, if persistence has started.
+    pub fn attachments(&self) -> Option<Arc<AttachmentStore>> {
+        self.attachments.get().cloned()
+    }
+
+    pub fn set_keep_alive(&self, value: &str) {
+        if let Ok(mut k) = self.keep_alive.lock() {
+            *k = value.to_string();
+        }
+    }
+
+    pub fn keep_alive(&self) -> String {
+        self.keep_alive
+            .lock()
+            .map(|k| k.clone())
+            .unwrap_or_default()
     }
 
     /// Forget cached `/api/show` results (all models).
