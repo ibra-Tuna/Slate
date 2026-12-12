@@ -361,9 +361,14 @@ pub fn check_path_syntax(raw: &str, windows: bool) -> Result<(), AppError> {
             return Err(bad("UNC or device path"));
         }
         let skip = norm.strip_prefix("\\\\?\\").unwrap_or(&norm).to_string();
-        // Drop a leading `C:` drive designator; any other `:` is an alternate data stream.
+        // Drop a leading `C:` drive designator, but only when it is followed by a separator (or
+        // ends the string). `a:b.txt` is a drive-relative path or the stream `b.txt` of file `a`,
+        // never a plain name. Any other `:` is an alternate data stream.
         let b = skip.as_bytes();
         let after_drive = if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            if b.len() > 2 && b[2] != b'\\' {
+                return Err(bad("alternate data stream or drive-relative path"));
+            }
             &skip[2..]
         } else {
             &skip[..]
@@ -604,8 +609,8 @@ impl Sandbox {
                     actual.display()
                 )));
             }
-            if (!self.allow_outside && !actual.starts_with(&self.root))
-                || self.deny_dirs.iter().any(|d| actual.starts_with(d))
+            if (!self.allow_outside && !path_under(&actual, &self.root))
+                || self.deny_dirs.iter().any(|d| path_under(&actual, d))
             {
                 return Err(AppError::PathEscape(format!(
                     "{} is not allowed",
@@ -620,14 +625,77 @@ impl Sandbox {
     }
 }
 
-fn same_path(a: &Path, b: &Path) -> bool {
-    let a = dunce::simplified(a);
-    let b = dunce::simplified(b);
+/// `p` is `base` or inside it. On Windows both sides go through [`normalize_windows_path`], so
+/// `\\?\` prefixes and case do not matter.
+fn path_under(p: &Path, base: &Path) -> bool {
     if cfg!(windows) {
-        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+        let (p, base) = (
+            normalize_windows_path(&p.to_string_lossy()).path,
+            normalize_windows_path(&base.to_string_lossy()).path,
+        );
+        let base = base.trim_end_matches('\\');
+        p == base || p.strip_prefix(base).is_some_and(|r| r.starts_with('\\'))
     } else {
-        a == b
+        p.starts_with(base)
     }
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        normalize_windows_path(&a.to_string_lossy()).path
+            == normalize_windows_path(&b.to_string_lossy()).path
+    } else {
+        dunce::simplified(a) == dunce::simplified(b)
+    }
+}
+
+/// A Windows path reduced to a comparable form (see [`normalize_windows_path`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NormalizedPath {
+    /// Verbatim prefix removed (`\\?\C:\x` -> `c:\x`, `\\?\UNC\s\x` -> `\\s\x`), `/` turned
+    /// into `\`, trailing separators dropped, case folded.
+    pub path: String,
+    /// Some component looks like an 8.3 short name (`PROGRA~1`, `DOCUME~1.TXT`). The final-path
+    /// API returns long names, so a short alias on either side means the paths cannot be
+    /// trusted to be the same file.
+    pub has_short_name: bool,
+}
+
+/// Pure normalisation used by the Windows final-path check; runs on any OS.
+pub fn normalize_windows_path(raw: &str) -> NormalizedPath {
+    let mut p = raw.replace('/', "\\");
+    if let Some(r) = p.strip_prefix("\\\\?\\UNC\\") {
+        p = format!("\\\\{r}");
+    } else if let Some(r) = p.strip_prefix("\\\\?\\") {
+        p = r.to_string();
+    }
+    let trimmed = p.trim_end_matches('\\');
+    // Keep `c:\` (a bare drive root) distinguishable from `c:`.
+    let path = if trimmed.len() == 2 && trimmed.ends_with(':') {
+        format!("{trimmed}\\")
+    } else {
+        trimmed.to_string()
+    };
+    let has_short_name = path.split('\\').any(is_short_name_component);
+    NormalizedPath {
+        path: path.to_lowercase(),
+        has_short_name,
+    }
+}
+
+/// `NAME~N` with an optional `.EXT` (1-3 chars): 1-6 base chars, a tilde and digits.
+fn is_short_name_component(c: &str) -> bool {
+    let (base, ext) = c.rsplit_once('.').map_or((c, ""), |(b, e)| (b, e));
+    if ext.len() > 3 {
+        return false;
+    }
+    let Some((head, digits)) = base.rsplit_once('~') else {
+        return false;
+    };
+    (1..=6).contains(&head.chars().count())
+        && !digits.is_empty()
+        && digits.len() <= 7
+        && digits.bytes().all(|d| d.is_ascii_digit())
 }
 
 #[cfg(target_os = "linux")]
@@ -650,8 +718,48 @@ fn handle_final_path(f: &File) -> Option<PathBuf> {
     Some(PathBuf::from(std::ffi::OsStr::from_bytes(&buf[..n])))
 }
 
-/// Windows needs `GetFinalPathNameByHandleW` (not wired yet): cap-std containment still applies.
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// `GetFinalPathNameByHandleW` with the normalised long name (`FILE_NAME_NORMALIZED`), DOS volume
+/// form. Declared directly (kernel32 is always linked) to avoid a new crate for one call.
+#[cfg(windows)]
+fn handle_final_path(f: &File) -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+
+    unsafe extern "system" {
+        fn GetFinalPathNameByHandleW(
+            handle: *mut std::ffi::c_void,
+            path: *mut u16,
+            len: u32,
+            flags: u32,
+        ) -> u32;
+    }
+    const VOLUME_NAME_DOS_NORMALIZED: u32 = 0;
+    let h = f.as_raw_handle();
+    let mut buf = vec![0u16; 1024];
+    loop {
+        // SAFETY: `h` is a live handle owned by `f`; `buf` holds `len` u16s.
+        let n = unsafe {
+            GetFinalPathNameByHandleW(
+                h.cast(),
+                buf.as_mut_ptr(),
+                buf.len() as u32,
+                VOLUME_NAME_DOS_NORMALIZED,
+            )
+        } as usize;
+        if n == 0 {
+            return None;
+        }
+        if n < buf.len() {
+            return Some(PathBuf::from(OsString::from_wide(&buf[..n])));
+        }
+        // Too small: `n` is the required size including the NUL.
+        buf.resize(n + 1, 0);
+    }
+}
+
+/// Other Unixes: cap-std containment still applies.
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn handle_final_path(_f: &File) -> Option<PathBuf> {
     None
 }
@@ -854,4 +962,69 @@ pub fn read_text_file(
 /// NUL in the first 8 KiB means binary (git's heuristic).
 pub fn looks_binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(8192)].contains(&0)
+}
+
+#[cfg(test)]
+mod windows_path_tests {
+    use super::*;
+
+    #[test]
+    fn verbatim_prefix_slashes_case_and_trailing_separators() {
+        let n = |s: &str| normalize_windows_path(s).path;
+        assert_eq!(n(r"\\?\C:\Work\Src"), r"c:\work\src");
+        assert_eq!(n("C:/Work/Src/"), r"c:\work\src");
+        assert_eq!(n(r"\\?\UNC\Srv\Share\X"), r"\\srv\share\x");
+        assert_eq!(n(r"c:"), r"c:\");
+        assert_eq!(n(r"C:\"), r"c:\");
+        assert_eq!(n(r"\\?\c:\work"), n(r"C:\WORK"));
+    }
+
+    #[test]
+    fn short_8_3_names_are_flagged() {
+        let f = |s: &str| normalize_windows_path(s).has_short_name;
+        assert!(f(r"C:\PROGRA~1\app"));
+        assert!(f(r"C:\work\DOCUME~1.TXT"));
+        assert!(f(r"\\?\C:\USERS\IBRA~1\a.ts"));
+        assert!(!f(r"C:\work\notes.txt"));
+        assert!(!f(r"C:\work\a~b.txt"));
+        assert!(!f(r"C:\work\toolongname~1"));
+        assert!(!f(r"C:\work\a~1.toolong"));
+    }
+
+    #[test]
+    fn same_and_under_use_normalised_form_on_windows_only() {
+        if cfg!(windows) {
+            assert!(same_path(
+                Path::new(r"\\?\C:\Work\A.ts"),
+                Path::new(r"c:\work\a.ts")
+            ));
+            assert!(path_under(
+                Path::new(r"\\?\C:\Work\sub\a"),
+                Path::new(r"c:\work")
+            ));
+            assert!(!path_under(
+                Path::new(r"C:\workshop\a"),
+                Path::new(r"C:\work")
+            ));
+        } else {
+            assert!(!same_path(Path::new("/a/B"), Path::new("/a/b")));
+            assert!(path_under(Path::new("/a/b/c"), Path::new("/a/b")));
+        }
+    }
+
+    #[test]
+    fn drive_designator_needs_a_separator() {
+        for bad in [
+            "a:b.txt",
+            "C:evil",
+            "a:b",
+            "dir\\a:b.txt",
+            "C:\\ws\\a.txt:s",
+        ] {
+            assert!(check_path_syntax(bad, true).is_err(), "{bad}");
+        }
+        for ok in ["C:", "C:\\", "c:/ws/a.txt", "\\\\?\\D:\\x"] {
+            assert!(check_path_syntax(ok, true).is_ok(), "{ok}");
+        }
+    }
 }

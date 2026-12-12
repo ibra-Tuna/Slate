@@ -129,6 +129,7 @@ fn request(mentions: &[&str]) -> AgentRunRequest {
             tool_calls: None,
             tool_name: None,
         },
+        history: vec![],
         mentions: mentions.iter().map(|s| s.to_string()).collect(),
         think: None,
     }
@@ -471,4 +472,91 @@ async fn abort_mid_stream_finishes_stopped_and_keeps_partial_text() {
     ));
     assert_eq!(finished(&ev).0, MessageStatus::Stopped);
     assert!(!ev.iter().any(|x| matches!(x, AgentEvent::ToolCall { .. })));
+}
+
+fn hist(role: &str, content: &str) -> ApiMessage {
+    ApiMessage {
+        role: role.into(),
+        content: content.into(),
+        thinking: None,
+        images: vec![],
+        tool_calls: None,
+        tool_name: None,
+    }
+}
+
+fn history_turns() -> Vec<ApiMessage> {
+    let mut call = hist("assistant", "reading");
+    call.tool_calls = Some(vec![ApiToolCall {
+        function: ApiToolFunction {
+            name: "read_file".into(),
+            arguments: json!({"path":"a.ts"}),
+        },
+    }]);
+    let mut res = hist("tool", "let a = 1;");
+    res.tool_name = Some("read_file".into());
+    vec![
+        hist("user", "first question"),
+        call,
+        res,
+        hist("assistant", "first answer"),
+        hist("user", "second question"),
+        hist("assistant", "second answer"),
+    ]
+}
+
+#[tokio::test]
+async fn history_reaches_the_model_in_order_after_the_system_prefix() {
+    let m = mock(vec![text_step("ok", 10)], false).await;
+    let e = env(&m.base, |_| {});
+    let mut req = request(&[]);
+    req.history = history_turns();
+    let ev = run(&e, req, "h1", |_| {}).await;
+    assert_eq!(finished(&ev).0, MessageStatus::Complete);
+    let bodies = m.bodies.lock().unwrap();
+    let msgs = bodies[0]["messages"].as_array().unwrap();
+    let got: Vec<(&str, &str)> = msgs
+        .iter()
+        .map(|x| (x["role"].as_str().unwrap(), x["content"].as_str().unwrap()))
+        .collect();
+    assert_eq!(got[0].0, "system");
+    assert_eq!(
+        &got[1..],
+        &[
+            ("user", "first question"),
+            ("assistant", "reading"),
+            ("tool", "let a = 1;"),
+            ("assistant", "first answer"),
+            ("user", "second question"),
+            ("assistant", "second answer"),
+            ("user", "go"),
+        ]
+    );
+    assert_eq!(msgs[2]["tool_calls"][0]["function"]["name"], "read_file");
+    assert_eq!(msgs[3]["tool_name"], "read_file");
+    assert!(bodies[0]["tools"].is_array());
+}
+
+#[tokio::test]
+async fn oversized_history_drops_oldest_whole_turns_but_keeps_the_prefix() {
+    let m = mock(vec![text_step("ok", 10)], false).await;
+    let e = env(&m.base, |s| s.context_length = 2048);
+    let mut req = request(&[]);
+    let filler = "x".repeat(2500);
+    req.history = vec![
+        hist("user", &format!("old-1 {filler}")),
+        hist("assistant", &filler),
+        hist("user", "recent question"),
+        hist("assistant", "recent answer"),
+    ];
+    let ev = run(&e, req, "h2", |_| {}).await;
+    assert_eq!(finished(&ev).0, MessageStatus::Complete);
+    let bodies = m.bodies.lock().unwrap();
+    let msgs = bodies[0]["messages"].as_array().unwrap();
+    assert_eq!(msgs[0]["role"], "system");
+    let texts: Vec<&str> = msgs[1..]
+        .iter()
+        .map(|x| x["content"].as_str().unwrap())
+        .collect();
+    assert_eq!(texts, ["recent question", "recent answer", "go"]);
 }

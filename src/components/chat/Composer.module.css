@@ -1,6 +1,6 @@
 /* Composer capsule, model picker, first-run notices. Tokens only. */
 .dock {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: var(--z-sticky);
+  position: relative; flex: none; z-index: var(--z-sticky);
   padding: var(--space-2) var(--gutter) var(--space-4);
   pointer-events: none;
   background: linear-gradient(to top, var(--surface-canvas) 55%, transparent);

@@ -1,7 +1,8 @@
 /* Chat transcript: messages, thinking block, errors. Tokens only. */
+.listWrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .list {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: calc(var(--head-h) + var(--space-4)) var(--gutter) calc(var(--space-16) * 3);
+  padding: calc(var(--head-h) + var(--space-4)) var(--gutter) var(--space-6);
   scroll-padding-bottom: var(--space-10);
 }
 .inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
@@ -77,7 +78,7 @@
 
 /* latest pill */
 .latest {
-  position: absolute; left: 50%; bottom: 168px; transform: translateX(-50%); z-index: var(--z-raised);
+  position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: var(--z-raised);
   display: inline-flex; align-items: center; gap: var(--space-1);
   height: var(--hit-min); padding: 0 var(--space-3);
   border: 1px solid var(--border-default); border-radius: var(--r-pill);
