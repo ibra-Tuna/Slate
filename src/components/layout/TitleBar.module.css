@@ -42,7 +42,10 @@
 
 /* narrow windows: menus live in the command palette; keep tabs + window controls on screen */
 @media (max-width: 520px) {
-  .menubar { display: none; }
+  /* Triggers stay laid out (Radix anchors menus to them) but invisible, parked under the
+     brand button, so the File menu opened from the brand mark opens next to it. */
+  .menubar { position: absolute; left: var(--space-2); top: calc(var(--title-h) - var(--hit-min) + 2px); visibility: hidden; pointer-events: none; }
   .bar { gap: var(--space-1); }
   .drag { flex-basis: 0; min-width: 0; }
 }
+.winBtn:active { background: var(--surface-active); }

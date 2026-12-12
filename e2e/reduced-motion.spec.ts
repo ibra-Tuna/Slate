@@ -1,0 +1,61 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from '@playwright/test';
+
+// Every CSS animation must be a 1ms single-iteration jump and every transition a short fade
+// (no looping caret/shimmer/spinner, nothing left half-way) when motion is reduced.
+const offenders = (page: Page) => page.evaluate(() => document.getAnimations().flatMap(a => {
+  const t = a.effect?.getComputedTiming();
+  const name = (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? '?';
+  if (!t) return [];
+  const infinite = t.iterations === Infinity || (t.iterations ?? 1) > 1;
+  const dur = Number(t.duration);
+  const long = (a instanceof CSSTransition ? dur > 130 : dur > 2);
+  return infinite || long ? [`${name} dur=${dur} it=${t.iterations}`] : [];
+}));
+
+const settle = async (page: Page) => { await page.waitForTimeout(300); expect(await offenders(page)).toEqual([]); };
+
+for (const mode of ['attribute', 'media'] as const) {
+  test.describe(`reduced motion via ${mode}`, () => {
+    test.beforeEach(async ({ page }) => {
+      if (mode === 'media') await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(500);
+      if (mode === 'attribute') await page.evaluate(() => { document.documentElement.dataset.motion = 'reduce'; });
+      await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduce');
+    });
+
+    test('streaming, menus, drawers, views and toasts have no long or looping animation', async ({ page }) => {
+      await page.getByPlaceholder(/Ask Slate/).fill('hello');
+      await page.keyboard.press('Enter');
+      for (let i = 0; i < 6; i++) { await page.waitForTimeout(250); expect(await offenders(page)).toEqual([]); }
+      await expect(page.getByRole('button', { name: 'Copy reply' })).toBeVisible({ timeout: 30_000 });
+      await settle(page);
+
+      await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+      await expect(page.locator('[role="menu"][data-state="open"]')).toHaveCount(1);
+      await settle(page);
+      await page.keyboard.press('Escape');
+
+      await page.getByRole('button', { name: 'Threads' }).click();
+      await settle(page);
+      await page.getByRole('button', { name: 'Models' }).click();
+      await settle(page);
+      await page.getByRole('button', { name: 'Settings' }).first().click();
+      await settle(page);
+      await page.getByRole('button', { name: 'Threads' }).click();
+      await page.getByRole('button', { name: 'Toggle inspector' }).click();
+      await settle(page);
+    });
+
+    test('streaming caret and busy shimmer end fully visible, not mid-blink', async ({ page }) => {
+      await page.getByPlaceholder(/Ask Slate/).fill('hello');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(600);
+      const stuck = await page.evaluate(() => document.getAnimations()
+        .filter(a => a.effect?.getComputedTiming().progress != null && a.playState === 'running' && Number(a.effect.getComputedTiming().duration) > 2).length);
+      expect(stuck).toBe(0);
+    });
+  });
+}
