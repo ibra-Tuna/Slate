@@ -15,6 +15,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { Splitter } from '../../primitives/Splitter';
 import { drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { useMainView } from '../settings/viewStore';
 import { BottomTerminal } from './BottomTerminal';
 import { ChatStage } from './ChatStage';
 import { LeftDrawer } from './LeftDrawer';
@@ -26,7 +27,7 @@ import s from './Shell.module.css';
 /** Frameless workspace shell (§5.1): title bar, rail, drawer, center, inspector, terminal, overlays. */
 export function AppShell({ mac }: { mac?: boolean }) {
   const store = useAppStoreApi();
-  const commands = useMemo(() => buildCommands({ store }), [store]);
+  const commands = useMemo(() => buildCommands({ store, openSettings: () => useMainView.getState().setView('settings'), openModels: () => useMainView.getState().setView('models') }), [store]);
   useGlobalShortcuts(commands);
   useSuppressNativeContextMenu();
 

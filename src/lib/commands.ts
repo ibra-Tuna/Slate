@@ -20,11 +20,12 @@ export interface CommandContext {
   store: AppStore;
   /** Optional hooks the shell provides (focus the composer, open settings …). */
   openSettings?: () => void;
+  openModels?: () => void;
 }
 
 const later = (task: string) => ({ when: () => false, pending: 'Coming soon', task, run: () => {} });
 
-export function buildCommands({ store, openSettings }: CommandContext): AppCommand[] {
+export function buildCommands({ store, openSettings, openModels }: CommandContext): AppCommand[] {
   const s = () => store.getState();
   const theme = () => s().settings.appearance.theme as ThemeId;
   const setTheme = (id: ThemeId) => s().setAppearance({ theme: id, followSystem: false });
@@ -32,6 +33,7 @@ export function buildCommands({ store, openSettings }: CommandContext): AppComma
   const cmds: AppCommand[] = [
     { id: 'palette.open', label: 'Command palette', group: 'Navigation', shortcut: 'Mod+K', keywords: 'search run action', run: () => s().setPaletteOpen(true) },
     { id: 'settings.open', label: 'Settings', group: 'Navigation', shortcut: 'Mod+,', keywords: 'preferences options', run: () => (openSettings ? openSettings() : s().pushToast({ message: 'Settings are coming soon' })) },
+    { id: 'models.open', label: 'Models', group: 'Navigation', keywords: 'ollama pull download delete unload', run: () => (openModels ? openModels() : s().pushToast({ message: 'Models are coming soon' })) },
     { id: 'shortcuts.open', label: 'Keyboard shortcuts', group: 'Navigation', shortcut: '?', keywords: 'keys bindings help', run: () => s().setShortcutsOpen(true) },
 
     { id: 'session.new', label: 'New session', group: 'Session', shortcut: 'Mod+N', keywords: 'thread chat', ...later('Task 1.1') },

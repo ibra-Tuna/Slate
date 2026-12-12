@@ -2,6 +2,9 @@ import { forwardRef } from 'react';
 import { BRAND } from '../../design/brand';
 import { Kbd } from '../../primitives/Kbd';
 import { Wordmark } from '../brand/Wordmark';
+import { ModelsView } from '../models/ModelsView';
+import { SettingsView } from '../settings/SettingsView';
+import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule } from '../chat/PromptCapsule';
 import { SetupNotice } from '../chat/SetupNotice';
@@ -17,6 +20,14 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     return st.convMeta[cid ?? '']?.title && messagesOf(st, cid).length ? st.convMeta[cid!]!.title : (st.tabs.find(t => t.id === st.activeTabId)?.title ?? BRAND.name);
   });
   const hasMessages = useAppStore(st => messagesOf(st, activeConversationId(st)).length > 0);
+  const view = useMainView(v => v.view);
+  if (view !== 'chat') {
+    return (
+      <main ref={ref} className={s.center} aria-label={view === 'models' ? 'Models' : 'Settings'} id="chat-main" tabIndex={-1}>
+        {view === 'models' ? <ModelsView /> : <SettingsView />}
+      </main>
+    );
+  }
   return (
     <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1}>
       <div className={s.chatHead}>

@@ -11,6 +11,7 @@ export function defaultSettings(): AppSettings {
     allowRemoteOllama: false,
     defaultModel: null,
     contextLength: 32768,
+    keepAlive: '5m',
     thinkingSetting: null,
     modelRoot: '',
     autoApproveReads: true,

@@ -1,0 +1,65 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { mockBackend } from '../../test/ipc';
+import { createAppStore } from '../../store/createAppStore';
+import { renderWithStore, screen, waitFor } from '../../test/render';
+import { useModelsRuntime } from '../models/modelsRuntime';
+import { SettingsView } from './SettingsView';
+import { useMainView } from './viewStore';
+
+beforeEach(() => {
+  useMainView.setState({ view: 'settings', section: 'general' });
+  useModelsRuntime.setState({ ollamaVersion: null });
+  mockBackend({ ollama_version: () => '0.13.2' });
+});
+
+describe('settings view', () => {
+  it('general: default model, context size and keep-alive persist through updateSettings', async () => {
+    const persisted: unknown[] = [];
+    const store = createAppStore({ backend: { persistSettings: s => { persisted.push(s); }, persistDelayMs: 5 } });
+    store.getState().setModels([{ name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } }, { name: 'slate-vision', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
+    const { user } = renderWithStore(<SettingsView />, { store });
+    await user.selectOptions(screen.getByLabelText('Default model'), 'slate-vision');
+    await user.selectOptions(screen.getByLabelText('Context size'), '16384');
+    await user.selectOptions(screen.getByLabelText('Keep model loaded'), '30m');
+    const s = store.getState().settings;
+    expect([s.defaultModel, s.contextLength, s.keepAlive]).toEqual(['slate-vision', 16384, '30m']);
+    await waitFor(() => expect(persisted.length).toBeGreaterThan(0));
+  });
+
+  it('model folder is editable and offers the default path verbatim', async () => {
+    const { user, store } = renderWithStore(<SettingsView />);
+    const input = screen.getByLabelText('Model folder');
+    expect(input).toHaveAttribute('placeholder', 'C:\\Users\\Ibra\\Documents\\Karen-Model-Backup-2026-11-29\\models');
+    await user.click(screen.getByRole('button', { name: 'Use default path' }));
+    expect(store.getState().settings.modelRoot).toBe('C:\\Users\\Ibra\\Documents\\Karen-Model-Backup-2026-11-29\\models');
+  });
+
+  it('appearance: 12 themes, font size and density update the store', async () => {
+    useMainView.setState({ section: 'appearance' });
+    const { user, store } = renderWithStore(<SettingsView />);
+    expect(screen.getAllByRole('radio', { name: /^(Dark|OLED|Nocturne|Moss|Dusk|Espresso|Nord|Oceanic|Light|Sand|Mist|Lavender)$/ })).toHaveLength(12);
+    await user.click(screen.getByRole('radio', { name: 'Sand' }));
+    expect(store.getState().settings.appearance.theme).toBe('sand');
+    await user.click(screen.getByRole('radio', { name: '16px' }));
+    await user.click(screen.getByRole('radio', { name: 'Compact' }));
+    const a = store.getState().settings.appearance;
+    expect([a.fontSize, a.density]).toEqual([16, 'compact']);
+    expect(screen.getByRole('radio', { name: 'Sand' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('about: Slate version, Ollama version and daemon status', async () => {
+    useMainView.setState({ section: 'about' });
+    const store = createAppStore();
+    store.getState().setHealth('ok');
+    renderWithStore(<SettingsView />, { store });
+    expect(screen.getByText(/Version 0\.1\.0/)).toBeInTheDocument();
+    expect(await screen.findByText('Version 0.13.2')).toBeInTheDocument();
+    expect(screen.getByText('Daemon: Running')).toBeInTheDocument();
+  });
+
+  it('Chat button returns to the conversation', async () => {
+    const { user } = renderWithStore(<SettingsView />);
+    await user.click(screen.getByRole('button', { name: 'Chat' }));
+    expect(useMainView.getState().view).toBe('chat');
+  });
+});
