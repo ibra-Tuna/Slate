@@ -52,6 +52,10 @@ export interface PendingAttachment {
   localId: string; fileName: string; mimeType: string; sizeBytes: number;
   kind: 'image' | 'file' | 'pastedText';
   status: 'uploading' | 'ready' | 'error'; attachmentId?: string; error?: string;
+  /** pastedText chips keep their text here until sent or restored ("Show in field"). */
+  text?: string;
+  /** blob: URL for image thumbnails (revoked when the chip is removed or sent). */
+  previewUrl?: string;
 }
 export interface QueuedMessage { text: string; attachments: PendingAttachment[]; queuedAt: number; }
 export interface ComposerState {
