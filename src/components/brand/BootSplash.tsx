@@ -23,6 +23,7 @@ export function BootSplash({ reduced, onDone }: { reduced: boolean; onDone?: () 
   const barRef = useRef<HTMLSpanElement>(null);
   const pctRef = useRef<HTMLSpanElement>(null);
   const statusRef = useRef<HTMLSpanElement>(null);
+  const ending = useRef(false);
 
   useEffect(() => {
     if (done) { onDone?.(); return; }
@@ -36,6 +37,8 @@ export function BootSplash({ reduced, onDone }: { reduced: boolean; onDone?: () 
     let fadeTimer = 0;
 
     const finish = (fade: number) => {
+      if (ending.current) return;
+      ending.current = true;
       cancelAnimationFrame(raf);
       setPhase('out');
       fadeTimer = window.setTimeout(() => setDone(true), fade);
