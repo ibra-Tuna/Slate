@@ -1,6 +1,7 @@
 import { lazy, memo, Suspense } from 'react';
 import type { ChatMessage } from '../../shared/bindings';
-import { messageText } from '../../chat/messages';
+import { messageText, variantCount } from '../../chat/messages';
+import { VariantSwitcher } from './VariantSwitcher';
 import { CopyButton } from './CopyButton';
 import { ThinkingBlock } from './blocks/ThinkingBlock';
 import { ErrorBlock } from './blocks/ErrorBlock';
@@ -20,11 +21,17 @@ export interface MessageItemProps {
   onEdit?: (id: string) => void;
   onSaveEdit?: (id: string, text: string) => void;
   onCancelEdit?: () => void;
+  onVariant?: (id: string, index: number) => void;
+  /** Variant switching is refused while a reply streams. */
+  busy?: boolean;
 }
 
 /** One transcript turn. Memoized by message identity: only the streaming message re-renders per frame. */
-export const MessageItem = memo(function MessageItem({ message: m, streaming, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message: m, streaming, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
   const text = messageText(m);
+  const versions = onVariant && m.variants.length > 1
+    ? <VariantSwitcher index={m.activeVariant} count={variantCount(m)} noun={m.role === 'user' ? 'Message' : 'Reply'} disabled={busy || streaming} onSelect={i => onVariant(m.id, i)} />
+    : null;
   if (m.role === 'user') {
     return (
       <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user">
@@ -33,6 +40,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
           : <div className={s.userBubble}>{text}</div>}
         {!editing && (
           <div className={s.actions}>
+            {versions}
             <CopyButton text={() => text} label="Copy message" compact />
             {canEdit && onEdit && <Button variant="ghost" size="sm" icon="pencil" aria-label="Edit message" onClick={() => onEdit(m.id)}>Edit</Button>}
           </div>
@@ -61,11 +69,12 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
         {m.status === 'stopped' && <span className={s.status}>Stopped</span>}
         {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} />}
       </div>
-      {!streaming && (text || m.status === 'stopped') && (
+      {(versions || (!streaming && (text || m.status === 'stopped'))) && (
         <div className={s.actions}>
-          {text && <CopyButton text={() => text} label="Copy reply" />}
-          {m.status === 'stopped' && <Button variant="ghost" size="sm" onClick={() => onContinue(m.id)}>Continue</Button>}
-          {m.status !== 'error' && <Button variant="ghost" size="sm" icon="refresh" onClick={() => onRetry(m.id)}>Regenerate</Button>}
+          {versions}
+          {!streaming && text && <CopyButton text={() => text} label="Copy reply" />}
+          {!streaming && m.status === 'stopped' && <Button variant="ghost" size="sm" onClick={() => onContinue(m.id)}>Continue</Button>}
+          {!streaming && m.status !== 'error' && <Button variant="ghost" size="sm" icon="refresh" onClick={() => onRetry(m.id)}>Regenerate</Button>}
         </div>
       )}
     </article>

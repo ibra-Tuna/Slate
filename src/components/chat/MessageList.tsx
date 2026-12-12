@@ -58,6 +58,7 @@ export function MessageList() {
   const retry = useCallback((id: string) => tabId && ctl.regenerate(tabId, id), [ctl, tabId]);
   const cont = useCallback((id: string) => tabId && ctl.continueReply(tabId, id), [ctl, tabId]);
 
+  const pick = useCallback((id: string, i: number) => { if (tabId) ctl.selectVariant(tabId, id, i); }, [ctl, tabId]);
   const edit = useCallback((id: string) => store.getState().setEditing(id), [store]);
   const saveEdit = useCallback((id: string, text: string) => { if (tabId) ctl.editAndResend(tabId, id, text); }, [ctl, tabId]);
   const cancelEdit = useCallback(() => store.getState().setEditing(null), [store]);
@@ -70,7 +71,7 @@ export function MessageList() {
         <div className={s.inner}>
           {messages.map(m => (
             <MessageItem key={m.id} message={m} streaming={busy && stream.messageId === m.id} onRetry={retry} onContinue={cont}
-              editing={editingId === m.id} canEdit={!busy} onEdit={edit} onSaveEdit={saveEdit} onCancelEdit={cancelEdit} />
+              editing={editingId === m.id} canEdit={!busy} onEdit={edit} onSaveEdit={saveEdit} onCancelEdit={cancelEdit} onVariant={pick} busy={busy} />
           ))}
         </div>
       </div>
