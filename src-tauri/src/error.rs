@@ -95,7 +95,10 @@ impl AppError {
     }
 
     pub fn view(&self) -> AppErrorView {
-        AppErrorView { kind: self.kind().to_string(), message: self.message().to_string() }
+        AppErrorView {
+            kind: self.kind().to_string(),
+            message: self.message().to_string(),
+        }
     }
 }
 
@@ -161,7 +164,9 @@ pub fn redact_credentials(s: &str) -> String {
         out.push_str(head);
         // authority ends at the first '/', '?', '#', whitespace, or quote
         let end = tail
-            .find(|c: char| matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | '>') || c.is_whitespace())
+            .find(|c: char| {
+                matches!(c, '/' | '?' | '#' | '"' | '\'' | ')' | '>') || c.is_whitespace()
+            })
             .unwrap_or(tail.len());
         let authority = &tail[..end];
         if let Some(at) = authority.rfind('@') {
@@ -184,16 +189,24 @@ mod tests {
     fn serializes_as_kind_message() {
         let v = serde_json::to_value(AppError::ModelNotFound("x".into())).unwrap();
         assert_eq!(v, serde_json::json!({"kind":"ModelNotFound","message":"x"}));
-        assert_eq!(AppError::ModelNotFound("x".into()).view().kind, "ModelNotFound");
+        assert_eq!(
+            AppError::ModelNotFound("x".into()).view().kind,
+            "ModelNotFound"
+        );
     }
 
     #[test]
     fn redacts_userinfo() {
         assert_eq!(
-            redact_credentials("error sending request for url (http://bob:s3cret@host:11434/api/tags)"),
+            redact_credentials(
+                "error sending request for url (http://bob:s3cret@host:11434/api/tags)"
+            ),
             "error sending request for url (http://***@host:11434/api/tags)"
         );
-        assert_eq!(redact_credentials("http://localhost:11434/api"), "http://localhost:11434/api");
+        assert_eq!(
+            redact_credentials("http://localhost:11434/api"),
+            "http://localhost:11434/api"
+        );
         assert_eq!(redact_credentials("no url"), "no url");
     }
 }
