@@ -22,6 +22,7 @@ pub mod manifest;
 pub mod ollama;
 pub mod search;
 pub mod telemetry;
+pub mod terminal;
 pub mod workspace;
 
 use tauri::State;
