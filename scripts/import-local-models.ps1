@@ -25,7 +25,7 @@ param(
   [string[]]$Only = @('chat', 'router', 'tool', 'vision')
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'  # native stderr must not turn into terminating errors on PS 5.1
 $script:Fails = 0
 $MfDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'modelfiles'
 $Ollama = if ($env:OLLAMA_BIN) { $env:OLLAMA_BIN } else { 'ollama' }
@@ -67,15 +67,12 @@ if (-not $SkipVerify) {
 
 # Collect (name, sha256) pairs from any plausible manifest shape.
 function Get-ManifestEntries($node, [string]$key) {
-  $out = @()
-  if ($null -eq $node) { return $out }
+  # Emits one (name, sha256) pair per match straight to the pipeline (no accumulation, so a single
+  # pair is never flattened).
+  if ($null -eq $node) { return }
   if ($node -is [string]) {
-    if ($key -and $node -match '^[0-9a-fA-F]{64}$') { $out += , @($key, $node) }
-    return $out
-  }
-  if ($node -is [System.Collections.IEnumerable]) {
-    foreach ($x in $node) { $out += Get-ManifestEntries $x '' }
-    return $out
+    if ($key -and $node -match '^[0-9a-fA-F]{64}$') { , @($key, $node) }
+    return
   }
   if ($node -is [pscustomobject]) {
     $props = @($node.PSObject.Properties)
@@ -85,10 +82,13 @@ function Get-ManifestEntries($node, [string]$key) {
       if (-not $name -and $p.Name -in @('path', 'file', 'name', 'relpath', 'relativePath') -and $p.Value -is [string]) { $name = $p.Value }
     }
     if (-not $name) { $name = $key }
-    if ($hash -and $name) { $out += , @($name, $hash) }
-    foreach ($p in $props) { $out += Get-ManifestEntries $p.Value $p.Name }
+    if ($hash -and $name) { , @($name, $hash) }
+    foreach ($p in $props) { Get-ManifestEntries $p.Value $p.Name }
+    return
   }
-  return $out
+  if ($node -is [System.Collections.IEnumerable]) {
+    foreach ($x in $node) { Get-ManifestEntries $x '' }
+  }
 }
 
 $script:ManifestEntries = $null
@@ -117,7 +117,7 @@ function Test-FileHash([string]$Path) {
 # ---- ollama helpers -----------------------------------------------------------------------
 function Invoke-Ollama([string[]]$OllamaArgs) {
   if ($DryRun) { Write-Host "  [dry-run] $Ollama $($OllamaArgs -join ' ')"; return $true }
-  & $Ollama @OllamaArgs
+  & $Ollama @OllamaArgs | Out-Host
   return ($LASTEXITCODE -eq 0)
 }
 function Test-HaveModel([string]$Name) {
