@@ -1,0 +1,105 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
+import { Icon } from '../../design/icons/Icon';
+import { IconButton } from '../../primitives/IconButton';
+import type { ConversationSummary } from '../../shared/bindings';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { activeConversationId } from '../../store/slices/chat';
+import { EmptyState } from '../layout/EmptyState';
+import { relativeTime, threadStatusOf, type ThreadStatus } from './threadStatus';
+import s from './ThreadsPane.module.css';
+
+function StatusGlyph({ status }: { status: ThreadStatus }) {
+  switch (status.kind) {
+    case 'running': return <AnimatedIcon name="status-running" size={16} />;
+    case 'approval': return <AnimatedIcon name="status-approval" size={16} />;
+    case 'failed': return <AnimatedIcon name="status-failed" size={16} />;
+    case 'done': return <AnimatedIcon name="status-done" size={16} />;
+    default: return <Icon name="chat" size={16} />;
+  }
+}
+
+function ThreadCard({ c, active, pinned }: { c: ConversationSummary; active: boolean; pinned: boolean }) {
+  const store = useAppStoreApi();
+  const status = useAppStore(useShallow(st => threadStatusOf(st, c)));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
+  const open = () => { store.getState().setActiveTab(c.tabId); store.getState().openConversation(c.tabId, c.id); };
+  const label = pinned ? 'Unpin thread' : 'Pin thread';
+  return (
+    <li className={s.card} data-active={active ? '' : undefined} data-status={status.kind}>
+      <button type="button" className={s.main} aria-current={active ? 'true' : undefined} onClick={open}>
+        <span className={s.glyph} aria-hidden="true"><StatusGlyph status={status} /></span>
+        <span className={s.body}>
+          <span className={s.title}>{c.title}</span>
+          <span className={s.status}>{status.text}</span>
+        </span>
+        <span className={s.time}>{relativeTime(c.updatedAt, now)}</span>
+      </button>
+      <button
+        type="button"
+        className={s.pin}
+        aria-label={`${label}: ${c.title}`}
+        aria-pressed={pinned}
+        onClick={() => store.getState().setPinned(c.id, !pinned)}
+      >
+        <AnimatedIcon name="pin-toggle" size={14} state={pinned ? 'on' : 'off'} />
+      </button>
+    </li>
+  );
+}
+
+/** Threads pane (reference UI): header with filter + new, thread cards with derived run status, PINNED section. */
+export function ThreadsPane() {
+  const { conversations, activeId } = useAppStore(useShallow(st => ({ conversations: st.conversations, activeId: activeConversationId(st) })));
+  const store = useAppStoreApi();
+  const newSession = () => { const st = store.getState(); if (st.activeTabId) st.newConversation(st.activeTabId); };
+  const [filtering, setFiltering] = useState(false);
+  const [q, setQ] = useState('');
+  const { recent, pinned } = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const list = conversations
+      .filter(c => !needle || c.title.toLowerCase().includes(needle) || c.preview.toLowerCase().includes(needle))
+      .slice()
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    return { recent: list.filter(c => !c.pinned), pinned: list.filter(c => c.pinned) };
+  }, [conversations, q]);
+  return (
+    <>
+      <div className={s.head}>
+        <h2 className={s.heading}>Threads</h2>
+        <IconButton icon="filter" iconSize={14} size="sm" variant="outline" label="Filter threads" pressed={filtering} className={s.headBtn}
+          onClick={() => { setFiltering(v => !v); if (filtering) setQ(''); }} />
+        <IconButton icon="plus" iconSize={14} size="sm" variant="outline" label="New session" className={s.headBtn}
+          onClick={newSession} />
+      </div>
+      {filtering && (
+        <label className={s.filter}>
+          <Icon name="search" size={13} />
+          <input className={s.filterInput} value={q} onChange={e => setQ(e.target.value)} placeholder="Filter threads…" aria-label="Search threads" autoFocus />
+        </label>
+      )}
+      <div className={s.scroll}>
+        {conversations.length === 0 ? (
+          <>
+            <div className={s.label}>Today</div>
+            <EmptyState glyph="empty-chat" title="No threads yet" hint="Conversations you start appear here." />
+          </>
+        ) : recent.length + pinned.length === 0 ? (
+          <EmptyState glyph="no-results" title="No matching threads" hint="Try a different filter." />
+        ) : (
+          <>
+            {recent.length > 0 && <ul className={s.list} aria-label="Threads">{recent.map(c => <ThreadCard key={c.id} c={c} pinned={false} active={c.id === activeId} />)}</ul>}
+            {pinned.length > 0 && (
+              <>
+                <div className={s.label}><span>Pinned</span><Icon name="pin" size={13} className={s.labelIcon} /></div>
+                <ul className={s.list} aria-label="Pinned threads">{pinned.map(c => <ThreadCard key={c.id} c={c} pinned active={c.id === activeId} />)}</ul>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}

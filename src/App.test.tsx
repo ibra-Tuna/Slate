@@ -89,6 +89,7 @@ describe('App shell', () => {
   it('typing "?" in a text field does not open the shortcuts sheet; outside it does', async () => {
     const store = createAppStore();
     const { user } = renderApp(<App store={store} />);
+    await user.click(screen.getByRole('button', { name: 'Filter threads' }));
     await user.click(screen.getByRole('textbox', { name: 'Search threads' }));
     await user.keyboard('?');
     expect(store.getState().shortcutsOpen).toBe(false);
