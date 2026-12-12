@@ -1,7 +1,7 @@
 .app {
   position: relative; isolation: isolate;
   height: 100%; min-width: 0;
-  display: grid; grid-template-rows: var(--title-h) minmax(0, 1fr); grid-template-areas: "title" "shell";
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr); grid-template-areas: "title" "shell";
   background: var(--bg-page); color: var(--text-primary);
   overflow: hidden;
 }
@@ -12,7 +12,7 @@
 }
 .shell { grid-area: shell; position: relative; display: flex; min-height: 0; min-width: 0; }
 .workspace { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.main { position: relative; flex: 1; min-height: 0; display: flex; }
+.main { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; overflow: clip; }
 
 /* ---- rail ---- */
 .rail {
@@ -64,7 +64,7 @@
 .panel[hidden] { display: none; }
 .drawer { border-right: 1px solid var(--border-subtle); }
 .inspector { border-left: 1px solid var(--border-subtle); }
-.panelInner { width: var(--panel-w); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.panelInner { width: var(--panel-w); max-width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* docked open: content slides in, the column width snaps once (no width animation, MOTION-3) */
 .docked .panelInner { animation: panelIn var(--dur-2) var(--ease-out); }
 .docked.inspector .panelInner { animation-name: panelInRight; }
@@ -73,7 +73,7 @@
 
 .overlay {
   position: absolute; top: 0; bottom: 0; z-index: var(--z-panel-overlay);
-  max-width: calc(100% - var(--space-10));
+  width: min(var(--panel-w), calc(100% - var(--space-10))); max-width: calc(100% - var(--space-10));
   background: var(--surface-sidebar); box-shadow: var(--shadow-pop);
   transition: transform var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
 }
@@ -125,6 +125,7 @@
 /* ---- center ---- */
 .center { position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); display: flex; flex-direction: column; background: transparent; }
 .overlayMode .center { min-width: 0; }
+.overlayMode .panelInner { width: 100%; }
 .chatHead {
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-sticky);
   height: var(--head-h); padding: 0 56px 0 var(--space-4);

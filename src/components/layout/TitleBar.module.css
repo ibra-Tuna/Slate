@@ -1,6 +1,6 @@
 .bar {
   position: relative; z-index: var(--z-titlebar);
-  grid-area: title;
+  grid-area: title; min-width: 0;
   display: flex; align-items: center; gap: var(--space-3);
   height: var(--title-h); padding-left: var(--space-3);
   background: var(--surface-sidebar);
@@ -41,7 +41,7 @@
 .themeToggle { flex: none; color: var(--text-muted); }
 
 /* narrow windows: menus live in the command palette; keep tabs + window controls on screen */
-@media (max-width: 520px) {
+@media (max-width: 680px) {
   /* Triggers stay laid out (Radix anchors menus to them) but invisible, parked under the
      brand button, so the File menu opened from the brand mark opens next to it. */
   .menubar { position: absolute; left: var(--space-2); top: calc(var(--title-h) - var(--hit-min) + 2px); visibility: hidden; pointer-events: none; }
