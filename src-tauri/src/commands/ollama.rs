@@ -15,6 +15,12 @@ pub async fn health_check(state: State<'_, AppState>) -> Result<bool, AppError> 
     Ok(state.ollama.health_check().await)
 }
 
+/// Daemon version string (`GET /api/version`).
+#[tauri::command]
+pub async fn ollama_version(state: State<'_, AppState>) -> Result<String, AppError> {
+    state.ollama.version().await
+}
+
 /// Installed models (`GET /api/tags`).
 #[tauri::command]
 pub async fn list_models(state: State<'_, AppState>) -> Result<Vec<ModelSummary>, AppError> {
