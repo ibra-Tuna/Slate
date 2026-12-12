@@ -1,4 +1,4 @@
-# Karen
+# Slate
 
 Local-first desktop AI workspace: Tauri v2 (Rust) + React 19 + Vite 8, talking to a local
 Ollama daemon. The implementation plan is the roadmap; decisions are in `docs/ARCHITECTURE.md`.
@@ -23,4 +23,4 @@ npm run test:e2e                                      # Playwright, mock mode
 ```
 
 `src/shared/bindings.ts` is generated; never edit it by hand.
-GPU / real-model suites run only on the owner's machine: `KAREN_LIVE=1 cargo test --features gpu-tests`.
+GPU / real-model suites run only on the owner's machine: `SLATE_LIVE=1 cargo test --features gpu-tests`.

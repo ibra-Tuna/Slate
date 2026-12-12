@@ -1984,7 +1984,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "karen"
+name = "slate"
 version = "0.1.0"
 dependencies = [
  "axum",

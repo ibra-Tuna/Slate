@@ -20,7 +20,7 @@ export interface ResolvedAppearance {
 }
 export interface ThemeChangeDetail { theme: ThemeId; tone: Tone }
 
-export const APPEARANCE_MIRROR_KEY = 'karen.appearance';
+export const APPEARANCE_MIRROR_KEY = 'slate.appearance';
 export const THEME_CHANGE_EVENT = 'themechange';
 
 const DENSITIES: readonly Density[] = ['compact', 'comfortable', 'spacious'];

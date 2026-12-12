@@ -1,4 +1,4 @@
-/* panel-left-toggle — state (Karen) */
+/* panel-left-toggle — state (Slate) */
 .si-panel-left-toggle .si-div { transition: transform var(--si-dur-3) var(--si-ease-out), opacity var(--si-dur-2) linear; }
 .si-panel-left-toggle .si-chev { transform-box: view-box; transform-origin: 15.25px 12px; transition: transform var(--si-dur-3) var(--si-ease-out); }
 .si-panel-left-toggle[data-state="closed"] .si-div { transform: translateX(-3.5px); opacity: .4; }

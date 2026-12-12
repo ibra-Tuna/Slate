@@ -50,7 +50,7 @@ export function errorCopy(e: AppErrorView | null | undefined): { cause: string; 
     case 'ModelNotFound': return { cause: 'Model not loaded', action: 'Retry' };
     case 'GpuBudget': return { cause: 'Not enough GPU memory for this model', action: 'Retry' };
     case 'Busy': return { cause: 'Another reply is still running in this tab', action: 'Retry' };
-    case 'ToolLoopDetected': return { cause: 'Karen repeated the same tool call and was stopped', action: 'Continue anyway' };
+    case 'ToolLoopDetected': return { cause: 'Slate repeated the same tool call and was stopped', action: 'Continue anyway' };
     case 'StepLimitExceeded': return { cause: 'Reached the tool step limit for this turn', action: 'Continue anyway' };
     case 'Http': return { cause: 'The model connection failed', action: 'Retry' };
     default: return { cause: e?.message?.trim() || 'Something went wrong', action: 'Retry' };

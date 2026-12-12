@@ -1,18 +1,18 @@
-//! `ProcessGuard` (Task 0.3, C-18): every non-PTY child Karen spawns (Ollama, dev
+//! `ProcessGuard` (Task 0.3, C-18): every non-PTY child Slate spawns (Ollama, dev
 //! servers, MCP servers, shell tool) goes through here so the whole process tree dies
-//! with Karen.
+//! with Slate.
 //!
 //! - Windows: `JobObject` + `CreationFlags(CREATE_NO_WINDOW)` + `KillOnDrop`
-//!   (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`: the tree dies even if Karen crashes).
+//!   (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`: the tree dies even if Slate crashes).
 //! - Unix: `ProcessSession` (own session + process group, killed with `killpg`).
 //! - Linux: additionally `PR_SET_PDEATHSIG` (`PropagateThreadDeath`) on the leader so it
-//!   gets SIGTERM if Karen is SIGKILLed.
+//!   gets SIGTERM if Slate is SIGKILLed.
 //!
 //! Graceful shutdown: SIGTERM to the group, wait (default 2 s), then SIGKILL the group.
 //! Windows has no console Ctrl-C for a `CREATE_NO_WINDOW` child, so shutdown there
 //! terminates the job directly.
 //!
-//! Karen itself is never placed in a kill-on-close job, and the guard never touches a
+//! Slate itself is never placed in a kill-on-close job, and the guard never touches a
 //! process it did not spawn (an adopted Ollama daemon is never killed).
 //!
 //! Linux caveat: PDEATHSIG fires when the *spawning thread* exits. Call `spawn` from a

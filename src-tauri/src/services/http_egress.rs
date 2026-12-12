@@ -1,8 +1,8 @@
-//! `HttpEgress` — the only way Karen's Rust code builds outbound HTTP (roadmap §1, C-27).
+//! `HttpEgress` — the only way Slate's Rust code builds outbound HTTP (roadmap §1, C-27).
 //!
 //! Allowed destinations: the configured Ollama base URL, plus provider endpoints that
 //! were explicitly enabled (Task 5.3). A non-loopback Ollama URL is refused unless the
-//! user turned on `allowRemoteOllama`. Karen sends no telemetry.
+//! user turned on `allowRemoteOllama`. Slate sends no telemetry.
 
 use std::net::IpAddr;
 use std::time::Duration;
@@ -42,7 +42,7 @@ impl HttpEgress {
         }
         let mut builder = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .user_agent(concat!("karen/", env!("CARGO_PKG_VERSION")));
+            .user_agent(concat!("slate/", env!("CARGO_PKG_VERSION")));
         if is_loopback(&base) {
             // Never route loopback traffic through a system/corporate proxy.
             builder = builder.no_proxy();

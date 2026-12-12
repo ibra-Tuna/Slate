@@ -83,7 +83,7 @@ impl OllamaMeta {
         let v = self.version().await?;
         match parse_version(&v) {
             Some(parsed) if parsed < MIN_OLLAMA_VERSION => Err(AppError::Config(format!(
-                "Ollama {v} is too old; Karen needs {}.{}.{} or newer",
+                "Ollama {v} is too old; Slate needs {}.{}.{} or newer",
                 MIN_OLLAMA_VERSION.0, MIN_OLLAMA_VERSION.1, MIN_OLLAMA_VERSION.2
             ))),
             // unparsable (dev builds such as "0.0.0" are caught above; custom strings pass)

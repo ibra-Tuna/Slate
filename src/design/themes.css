@@ -1,5 +1,5 @@
 /* =========================================================================
-   Karen themes — color tokens ONLY (roadmap §5.2.3).
+   Slate themes — color tokens ONLY (roadmap §5.2.3).
    Values ported from Slate styles.css (computed result, incl. QA2 THEME-1
    contrast fixes). Order: dark defaults on :root → light-tone shared block →
    one block per theme. Components fork on [data-tone], never on theme names.

@@ -8,8 +8,8 @@
 //! 4. the spawned process exits with "address already in use" (another daemon owns
 //!    the port, e.g. still starting up) → re-ping → `Adopted`.
 //!
-//! An adopted daemon is never stopped or killed by Karen; `shutdown` only stops a
-//! daemon Karen spawned itself.
+//! An adopted daemon is never stopped or killed by Slate; `shutdown` only stops a
+//! daemon Slate spawned itself.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -26,7 +26,7 @@ use crate::services::http_egress::{display_url, is_loopback};
 use crate::services::ollama_meta::OllamaMeta;
 use crate::services::process_guard::{DEFAULT_GRACE, GuardedChild, ProcessGuard};
 
-/// Env Karen spawns Ollama with. Shown in diagnostics as the recommendation for an
+/// Env Slate spawns Ollama with. Shown in diagnostics as the recommendation for an
 /// adopted daemon. `OLLAMA_FLASH_ATTENTION` / `OLLAMA_KV_CACHE_TYPE=q8_0` are only
 /// added if Task 0.7 shows a gain on Pascal.
 pub const RECOMMENDED_ENV: &[(&str, &str)] = &[
@@ -40,9 +40,9 @@ const STDERR_TAIL_BYTES: usize = 8 * 1024;
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum Ownership {
-    /// Karen spawned this daemon and stops it on exit.
+    /// Slate spawned this daemon and stops it on exit.
     Owned,
-    /// A pre-existing daemon; Karen never stops it.
+    /// A pre-existing daemon; Slate never stops it.
     Adopted,
 }
 
@@ -139,7 +139,7 @@ impl OllamaDaemon {
         let base = egress.ollama_base().clone();
         if !is_loopback(&base) {
             return Err(AppError::OllamaUnavailable(format!(
-                "Ollama at {} is not reachable (remote daemons are never started by Karen)",
+                "Ollama at {} is not reachable (remote daemons are never started by Slate)",
                 display_url(&base)
             )));
         }
@@ -230,7 +230,7 @@ impl OllamaDaemon {
         ))
     }
 
-    /// Stop the daemon only if Karen owns it (graceful, then kill). No-op for an
+    /// Stop the daemon only if Slate owns it (graceful, then kill). No-op for an
     /// adopted daemon. Call from the app's exit handler.
     pub async fn shutdown(&self) {
         let owned = self.state.lock().await.owned.take();

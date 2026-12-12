@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 // Optional override when the bundled browser build is unavailable (e.g. an offline container
 // with a different Playwright browser revision preinstalled).
-const chromiumPath = process.env.KAREN_PW_CHROMIUM;
+const chromiumPath = process.env.SLATE_PW_CHROMIUM;
 
 // E2E runs against the mock backend (`vite --mode mock`), never a real Tauri window.
 export default defineConfig({

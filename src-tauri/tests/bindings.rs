@@ -4,14 +4,14 @@
 use std::path::PathBuf;
 
 fn bindings_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(karen_lib::BINDINGS_PATH)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(slate_lib::BINDINGS_PATH)
 }
 
 #[test]
 fn export_bindings() {
     let path = bindings_path();
-    karen_lib::specta_builder()
-        .export(karen_lib::bindings_language(), &path)
+    slate_lib::specta_builder()
+        .export(slate_lib::bindings_language(), &path)
         .expect("export TypeScript bindings");
 
     let ts = std::fs::read_to_string(&path).expect("read bindings");

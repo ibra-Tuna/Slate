@@ -40,7 +40,7 @@ pub const CONVERSATIONS_DIR: &str = "conversations";
 /// Subdirectories of `$APPLOCALDATA` created on start.
 pub const DATA_SUBDIRS: &[&str] = &[CONVERSATIONS_DIR, "snapshots", "attachments", "logs"];
 
-const TEMP_PREFIX: &str = ".karen-tmp-";
+const TEMP_PREFIX: &str = ".slate-tmp-";
 const PERSIST_ATTEMPTS: u32 = 8;
 const PREVIEW_CHARS: usize = 140;
 
@@ -226,7 +226,7 @@ impl Persistence {
         Ok(self.conversations_dir().join(format!("{id}.json")))
     }
 
-    /// `true` when a file from a newer Karen was found: every save is refused.
+    /// `true` when a file from a newer Slate was found: every save is refused.
     pub fn is_read_only(&self) -> bool {
         self.read_only.load(Ordering::Relaxed)
     }
@@ -266,7 +266,7 @@ impl Persistence {
     fn ensure_writable(&self) -> Result<(), AppError> {
         if self.is_read_only() {
             Err(AppError::Migration(
-                "this data was written by a newer version of Karen; changes are not saved until you update".into(),
+                "this data was written by a newer version of Slate; changes are not saved until you update".into(),
             ))
         } else {
             Ok(())
@@ -372,8 +372,8 @@ impl Persistence {
         if found > current {
             if !self.read_only.swap(true, Ordering::Relaxed) {
                 self.notice(format!(
-                    "{} was written by a newer version of Karen (schema v{found}, this build knows v{current}). \
-                     Karen opened read-only and will not save changes.",
+                    "{} was written by a newer version of Slate (schema v{found}, this build knows v{current}). \
+                     Slate opened read-only and will not save changes.",
                     file_label(path)
                 ));
             }

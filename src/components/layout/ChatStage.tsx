@@ -18,7 +18,7 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
       </div>
       <div className={s.stage}>
         <Wordmark height={36} className={s.hero} label={BRAND.wordmark} />
-        <p className={s.heroText}>A local-first workspace. Open a project, then ask Karen to read, edit and run it, with every change reviewable.</p>
+        <p className={s.heroText}>A local-first workspace. Open a project, then ask Slate to read, edit and run it, with every change reviewable.</p>
         <div className={s.heroKeys}>
           <span className={s.heroKey}><Kbd combo="Mod+K" /> Commands</span>
           <span className={s.heroKey}><Kbd combo="Mod+B" /> Threads</span>

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Bundle size / chunking check (Task 0.1; extended by Task 4.6 for the release binary).
-// Usage: node scripts/check-size.mjs [--binary <path-to-karen(.exe)>]
+// Usage: node scripts/check-size.mjs [--binary <path-to-slate(.exe)>]
 // Reads dist/assets after `vite build`; it checks real output, not vite config shape (GUI-9).
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ const MB = 1024 * KB;
 const BUDGET = {
   entryGzip: 200 * KB, // initial JS the window needs before first paint
   chunkGzip: 350 * KB, // any single lazy chunk
-  binaryMin: 10 * MB, // karen.exe target 10-18 MB (ORT loaded dynamically)
+  binaryMin: 10 * MB, // slate.exe target 10-18 MB (ORT loaded dynamically)
   binaryMax: 18 * MB,
 };
 

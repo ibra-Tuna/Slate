@@ -1,6 +1,6 @@
 //! Logging with redaction (Task 1.1, roadmap §1 "Logging").
 //!
-//! - `log` facade → `tauri-plugin-log` (stdout + `LogDir/karen.log`, rotate at 10 MB, keep 7).
+//! - `log` facade → `tauri-plugin-log` (stdout + `LogDir/slate.log`, rotate at 10 MB, keep 7).
 //!   `tracing` events reach the same sink through tracing's `log` feature.
 //! - Every line passes [`redact`] in the plugin's formatter, so nothing written to disk carries
 //!   prompts, file contents, audio, secrets or `Authorization` values — even if a call site
@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-pub const LOG_FILE_STEM: &str = "karen";
+pub const LOG_FILE_STEM: &str = "slate";
 /// Rotate at 10 MB, keep 7 files.
 pub const LOG_MAX_FILE_BYTES: u128 = 10 * 1024 * 1024;
 pub const LOG_KEEP_FILES: usize = 7;
@@ -150,7 +150,7 @@ fn crash_report(info: &std::panic::PanicHookInfo<'_>) -> String {
     let thread = std::thread::current();
     let backtrace = std::backtrace::Backtrace::force_capture();
     format!(
-        "Karen {} crash at {}\nthread: {}\nlocation: {location}\nmessage: {}\n\nbacktrace:\n{backtrace}\n",
+        "Slate {} crash at {}\nthread: {}\nlocation: {location}\nmessage: {}\n\nbacktrace:\n{backtrace}\n",
         env!("CARGO_PKG_VERSION"),
         chrono::Utc::now().to_rfc3339(),
         thread.name().unwrap_or("<unnamed>"),

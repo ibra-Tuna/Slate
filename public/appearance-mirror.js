@@ -6,7 +6,7 @@
   var ALL = ['dark', 'oled', 'nocturne', 'moss', 'dusk', 'espresso', 'nord', 'oceanic'].concat(LIGHT);
   var root = document.documentElement;
   var a = {};
-  try { a = JSON.parse(localStorage.getItem('karen.appearance') || '{}') || {}; } catch (e) { a = {}; }
+  try { a = JSON.parse(localStorage.getItem('slate.appearance') || '{}') || {}; } catch (e) { a = {}; }
   var mq = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
   var theme = ALL.indexOf(a.theme) >= 0 ? a.theme : 'dark';
   if (a.followSystem) {

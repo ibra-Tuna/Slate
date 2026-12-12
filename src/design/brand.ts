@@ -1,11 +1,11 @@
-/** Product strings in one place (roadmap GUI-28, decision D-12). */
+/** Product strings in one place (roadmap GUI-28). */
 export const BRAND = {
-  name: 'Karen',
+  name: 'Slate',
   /** Dot-matrix wordmark text; the generator knows these glyphs. */
-  wordmark: 'karen.',
-  monogram: 'k.',
-  promptPlaceholder: 'Ask Karen…',
-  disclaimer: 'Karen runs locally and can make mistakes. Review changes before keeping them.',
-  assistantLabel: 'Karen',
+  wordmark: 'slate.',
+  monogram: 's.',
+  promptPlaceholder: 'Ask Slate…',
+  disclaimer: 'Slate runs locally and can make mistakes. Review changes before keeping them.',
+  assistantLabel: 'Slate',
   tagline: 'Local-first AI workspace',
 } as const;
