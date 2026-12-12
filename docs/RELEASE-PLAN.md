@@ -5,7 +5,7 @@ Status as of 2026-12-12 (build thread and release thread):
 1. Done: app source merged to `main` of ibra-Tuna/Slate (PR #1, merged). Demo repo Slate-UI-Demo was removed by Hadi.
 2. Done: release workflow `.github/workflows/release.yml` builds an NSIS `setup.exe` on Windows and publishes a GitHub release on tags `v*`.
 3. Open: "revamped UI" from `/mnt/project-files/refference.jpg`. Build thread owns it. Needs a new bundle from the build thread.
-4. Done: every "Karen" trace removed. The default model folder is now `C:\Users\<you>\Documents\Slate-Models`. Point Slate at your own folder with `SLATE_MODEL_ROOT` (see docs/LOCAL_MODELS.md).
+4. Done: every trace of the old name removed. The default model folder is now `C:\Users\<you>\Documents\Slate-Models`. Point Slate at your own folder with `SLATE_MODEL_ROOT` (see docs/LOCAL_MODELS.md).
 5. Open: README, logo, banner and screenshots (repo `docs/images/`). Screenshots come from the revamped UI, after step 3.
 6. Open: tag `v0.1.0` on the release branch to produce the setup.exe release. Run `workflow_dispatch` first if the tag step needs a retry.
 7. Open: run the Windows installer once on a real machine. The release workflow has not been run on Windows with `tauri build` yet.
