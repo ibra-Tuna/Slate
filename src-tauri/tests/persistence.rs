@@ -8,11 +8,11 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::sync::Arc;
 
-use karen_lib::error::AppError;
-use karen_lib::models::*;
-use karen_lib::services::logging::{REDACTED, redact};
-use karen_lib::services::persistence::{Persistence, write_atomic, write_atomic_with};
-use karen_lib::services::workspace::{WorkspaceStore, merge_tabs};
+use slate_lib::error::AppError;
+use slate_lib::models::*;
+use slate_lib::services::logging::{REDACTED, redact};
+use slate_lib::services::persistence::{Persistence, write_atomic, write_atomic_with};
+use slate_lib::services::workspace::{WorkspaceStore, merge_tabs};
 use serde_json::json;
 use tempfile::TempDir;
 
@@ -45,7 +45,7 @@ fn conversation(id: &str, tab: &str, updated: &str, text: &str) -> Conversation 
             id: format!("{id}-m1"),
             role: MessageRole::Assistant,
             timestamp: updated.into(),
-            model: Some("karen-chat".into()),
+            model: Some("slate-chat".into()),
             blocks: vec![MessageBlock::Text {
                 id: "b".into(),
                 content: text.into(),
@@ -327,7 +327,7 @@ fn open_tab_canonicalises_and_dedupes() {
     let reloaded = WorkspaceStore::load(p.clone());
     assert_eq!(reloaded.tabs(), store.tabs());
 
-    // Refusals: relative, missing, file, filesystem root, Karen's own data.
+    // Refusals: relative, missing, file, filesystem root, Slate's own data.
     assert!(store.open_tab("relative/path").is_err());
     assert!(
         store
@@ -440,7 +440,7 @@ fn log_redaction_test() {
 #[test]
 fn crash_file_is_written() {
     let dir = tempfile::tempdir().unwrap();
-    let path = karen_lib::services::logging::write_crash_file(dir.path(), "boom").unwrap();
+    let path = slate_lib::services::logging::write_crash_file(dir.path(), "boom").unwrap();
     assert!(
         path.file_name()
             .unwrap()
@@ -454,11 +454,11 @@ fn crash_file_is_written() {
 fn log_tail_reads_newest_log_redacted() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
-        dir.path().join("karen.log"),
+        dir.path().join("slate.log"),
         "a\nAuthorization: Bearer zzzzzz\nlast line\n",
     )
     .unwrap();
-    let tail = karen_lib::services::logging::log_tail(dir.path(), 1024).unwrap();
+    let tail = slate_lib::services::logging::log_tail(dir.path(), 1024).unwrap();
     assert!(
         tail.contains("last line") && !tail.contains("zzzzzz"),
         "{tail}"
@@ -472,13 +472,13 @@ fn diagnostics_zip_and_settings_redaction() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = AppSettings::default();
     s.ollama_base_url = "http://admin:hunter2@localhost:11434".into();
-    let settings = karen_lib::commands::diagnostics::settings_json(&s).unwrap();
+    let settings = slate_lib::commands::diagnostics::settings_json(&s).unwrap();
     assert!(!settings.contains("hunter2"), "{settings}");
 
-    let path = karen_lib::commands::diagnostics::write_bundle(
+    let path = slate_lib::commands::diagnostics::write_bundle(
         dir.path(),
         &[
-            ("versions.txt", "karen 0.1".into()),
+            ("versions.txt", "slate 0.1".into()),
             ("settings.json", settings),
         ],
     )

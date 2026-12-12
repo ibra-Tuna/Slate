@@ -6,7 +6,7 @@ test('app boots into the shell with the wordmark and no console errors', async (
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
   await page.goto('/');
-  await expect(page.getByRole('img', { name: 'karen.' }).first()).toBeVisible();
+  await expect(page.getByRole('img', { name: 'slate.' }).first()).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Sections' })).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -31,7 +31,7 @@ describe('TitleBar', () => {
       ...screen.getAllByRole('menuitem'),
       ...within(screen.getByRole('group', { name: 'Window' })).getAllByRole('button'),
       bar.querySelector('[data-slot="voice-pill"]')!,
-      screen.getByRole('button', { name: 'Karen menu' }),
+      screen.getByRole('button', { name: 'Slate menu' }),
     ];
     for (const el of interactive) {
       expect(el.hasAttribute('data-tauri-drag-region'), el.outerHTML.slice(0, 80)).toBe(false);

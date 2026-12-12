@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Karen",
-  "mainBinaryName": "karen",
+  "productName": "Slate",
+  "mainBinaryName": "slate",
   "version": "0.1.0",
-  "identifier": "dev.karen.workspace",
+  "identifier": "dev.slate.workspace",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Karen",
+        "title": "Slate",
         "width": 1440,
         "height": 900,
         "minWidth": 1024,

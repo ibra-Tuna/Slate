@@ -1,5 +1,5 @@
 /* =========================================================================
-   Karen design tokens — theme-independent (roadmap §5.2.2).
+   Slate design tokens — theme-independent (roadmap §5.2.2).
    Colors live in themes.css. Components read tokens only (check-tokens).
    ========================================================================= */
 :root {

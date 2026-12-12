@@ -12,7 +12,7 @@ afterEach(() => {
 
 // ---- jsdom gaps used by the shell and Radix (§5.12 D.1) ----
 if (typeof window !== 'undefined') {
-  const proto = window.HTMLDialogElement?.prototype as (HTMLDialogElement & { __karenPolyfill?: boolean }) | undefined;
+  const proto = window.HTMLDialogElement?.prototype as (HTMLDialogElement & { __slatePolyfill?: boolean }) | undefined;
   if (proto && typeof proto.showModal !== 'function') {
     proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
     proto.show = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };

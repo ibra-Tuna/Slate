@@ -22,7 +22,7 @@ use crate::services::agent::prompt::{SYSTEM_PROMPT, TOOLS};
 use crate::services::ollama_meta::CapabilityExt;
 use crate::services::persistence::validate_id;
 
-/// Smallest `num_ctx` Karen sends (the system prompt alone needs a few hundred tokens).
+/// Smallest `num_ctx` Slate sends (the system prompt alone needs a few hundred tokens).
 pub const MIN_NUM_CTX: u32 = 2048;
 /// Largest attachment Rust will inline into a request.
 pub const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;

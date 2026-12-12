@@ -50,7 +50,7 @@ Want me to apply it and run the type check?`,
 The **voice stage** picks these up as well — press \`Ctrl M\` to inspect it.`,
 ];
 
-const CODE_REPLY = `Reconciled the token layer against the **karen.** foundations. Every surface now resolves through one elevation ramp, and both themes share a single semantic contract.
+const CODE_REPLY = `Reconciled the token layer against the **slate.** foundations. Every surface now resolves through one elevation ramp, and both themes share a single semantic contract.
 
 - **Surfaces** — rail → inset → sidebar → canvas → elevated, mapped 1:1
 - **Borders** — 6% / 10% / 18% ink, inverted at equal luminance for light mode

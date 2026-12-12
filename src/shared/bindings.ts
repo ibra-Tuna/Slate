@@ -471,7 +471,7 @@ export type PreviewItem = {
 	mimeType: string,
 };
 
-/**  `authUrl` = `baseUrl + "/__karen/auth?t=<one-time token>"`. */
+/**  `authUrl` = `baseUrl + "/__slate/auth?t=<one-time token>"`. */
 export type PreviewSession = {
 	id: string,
 	baseUrl: string,

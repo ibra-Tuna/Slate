@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use karen_lib::services::process_guard::ProcessGuard;
+use slate_lib::services::process_guard::ProcessGuard;
 
 #[cfg(unix)]
 fn alive(pid: i32) -> bool {
@@ -31,7 +31,7 @@ async fn wait_dead(pids: &[i32], within: Duration) -> bool {
 }
 
 #[cfg(unix)]
-async fn spawn_tree(script: &str) -> (karen_lib::services::process_guard::GuardedChild, Vec<i32>) {
+async fn spawn_tree(script: &str) -> (slate_lib::services::process_guard::GuardedChild, Vec<i32>) {
     use tokio::io::{AsyncBufReadExt, BufReader};
     let mut cmd = tokio::process::Command::new("sh");
     cmd.arg("-c")
@@ -115,9 +115,9 @@ async fn exited_child_reports_status() {
 
 #[tokio::test]
 async fn missing_program_is_io_error() {
-    let cmd = tokio::process::Command::new("karen-definitely-not-a-program");
+    let cmd = tokio::process::Command::new("slate-definitely-not-a-program");
     let err = ProcessGuard::spawn(cmd).unwrap_err();
-    assert!(matches!(err, karen_lib::error::AppError::Io(_)), "{err:?}");
+    assert!(matches!(err, slate_lib::error::AppError::Io(_)), "{err:?}");
 }
 
 /// Windows CI: `cmd /c start /b timeout 60` puts a grandchild in the job; dropping the

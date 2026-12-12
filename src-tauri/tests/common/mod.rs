@@ -71,7 +71,7 @@ pub fn version_route(router: Router) -> Router {
 /// Router that answers /api/version, /api/tags, /api/show, /api/ps with fixed JSON.
 pub fn fixture_router(show: Value, ps: Value) -> Router {
     let tags = json!({"models": [{
-        "name": "karen-chat:latest", "model": "karen-chat:latest",
+        "name": "slate-chat:latest", "model": "slate-chat:latest",
         "modified_at": "2026-12-01T10:00:00.000000+01:00", "size": 2_710_000_000u64,
         "digest": "abc", "details": {"format":"gguf","family":"qwen35","families":["qwen35"],
         "parameter_size":"4.2B","quantization_level":"Q4_K_M"}

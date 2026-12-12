@@ -799,7 +799,7 @@ pub struct DevServerInfo {
     pub pid: u32,
 }
 
-/// `authUrl` = `baseUrl + "/__karen/auth?t=<one-time token>"`.
+/// `authUrl` = `baseUrl + "/__slate/auth?t=<one-time token>"`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewSession {

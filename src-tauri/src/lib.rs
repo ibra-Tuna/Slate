@@ -1,4 +1,4 @@
-//! Karen: Tauri v2 backend. Rust owns all Ollama traffic, the agent loop, tool policy,
+//! Slate: Tauri v2 backend. Rust owns all Ollama traffic, the agent loop, tool policy,
 //! filesystem, process and Git work (roadmap §Architecture).
 
 pub mod allowlist;
@@ -128,7 +128,7 @@ pub fn run() {
         bindings_language(),
         concat!(env!("CARGO_MANIFEST_DIR"), "/../src/shared/bindings.ts"),
     ) {
-        eprintln!("karen: failed to export TypeScript bindings: {e}");
+        eprintln!("slate: failed to export TypeScript bindings: {e}");
     }
 
     tauri::Builder::default()
@@ -191,10 +191,10 @@ pub fn run() {
         })
         .on_window_event(flush_on_close)
         .build(tauri::generate_context!())
-        .expect("error while building the Karen application")
+        .expect("error while building the Slate application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
-                // Stops only a daemon Karen spawned; an adopted daemon is never touched.
+                // Stops only a daemon Slate spawned; an adopted daemon is never touched.
                 let state = app.state::<AppState>();
                 tauri::async_runtime::block_on(state.daemon.shutdown());
             }

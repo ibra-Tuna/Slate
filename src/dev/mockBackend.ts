@@ -13,12 +13,12 @@ import { approxTokens, planFor } from './mockStreams';
 
 const details = (family: string, parameterSize: string) => ({ format: 'gguf', family, families: [family], parameterSize, quantizationLevel: 'Q4_K_M' });
 const MODELS: ModelSummary[] = [
-  { name: 'karen-chat', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 2_710_000_000, details: details('qwen35', '4B') },
-  { name: 'karen-vision', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 1_930_000_000, details: details('qwen25vl', '3B') },
+  { name: 'slate-chat', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 2_710_000_000, details: details('qwen35', '4B') },
+  { name: 'slate-vision', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 1_930_000_000, details: details('qwen25vl', '3B') },
 ];
 const CAPS: Record<string, ModelCapabilities> = {
-  'karen-chat': { name: 'karen-chat', capabilities: ['completion', 'thinking', 'tools'], thinkingValues: [false, true], thinkingDefault: true, maxContextLength: 262144, fitContext: 16384, parameterSize: '4B', quantizationLevel: 'Q4_K_M' },
-  'karen-vision': { name: 'karen-vision', capabilities: ['completion', 'vision'], thinkingValues: [false], thinkingDefault: null, maxContextLength: 128000, fitContext: 8192, parameterSize: '3B', quantizationLevel: 'Q4_K_M' },
+  'slate-chat': { name: 'slate-chat', capabilities: ['completion', 'thinking', 'tools'], thinkingValues: [false, true], thinkingDefault: true, maxContextLength: 262144, fitContext: 16384, parameterSize: '4B', quantizationLevel: 'Q4_K_M' },
+  'slate-vision': { name: 'slate-vision', capabilities: ['completion', 'vision'], thinkingValues: [false], thinkingDefault: null, maxContextLength: 128000, fitContext: 8192, parameterSize: '3B', quantizationLevel: 'Q4_K_M' },
 };
 const RUNNING: RunningModel[] = [];
 
@@ -60,7 +60,7 @@ function streamChat(args: Record<string, unknown>): Promise<null> {
   const prev = active.get(req.tabId);
   if (prev && !prev.done) return Promise.reject({ kind: 'Busy', message: 'A reply is already streaming in this tab' });
   const plan = planFor(req);
-  const speed = Number(localStorage.getItem('karen.mock.speed') ?? '1') || 1;
+  const speed = Number(localStorage.getItem('slate.mock.speed') ?? '1') || 1;
   return new Promise<null>((resolve, reject) => {
     const s: ActiveStream = { timers: [], reject, done: false };
     active.set(req.tabId, s);

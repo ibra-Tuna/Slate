@@ -165,7 +165,7 @@ impl WorkspaceStore {
             let app_dir = dunce::canonicalize(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
             if root.starts_with(&app_dir) || app_dir.starts_with(root) {
                 return Err(AppError::PermissionDenied(
-                    "Karen's own data folders cannot be opened as a workspace".into(),
+                    "Slate's own data folders cannot be opened as a workspace".into(),
                 ));
             }
         }

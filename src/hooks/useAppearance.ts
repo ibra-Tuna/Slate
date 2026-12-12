@@ -25,7 +25,7 @@ export function toAppearanceInput(s: AppSettings): AppearanceInput {
  */
 export function seedAppearanceFromMirror(store: AppStore) {
   let m: AppearanceInput = {};
-  try { m = JSON.parse(localStorage.getItem('karen.appearance') ?? '{}') as AppearanceInput; } catch { return; }
+  try { m = JSON.parse(localStorage.getItem('slate.appearance') ?? '{}') as AppearanceInput; } catch { return; }
   const patch: Partial<AppSettings['appearance']> = {};
   if (isThemeId(m.theme)) patch.theme = m.theme;
   if (typeof m.followSystem === 'boolean') patch.followSystem = m.followSystem;
@@ -50,7 +50,7 @@ export function useAppearance(store: AppStore) {
   useEffect(() => {
     const keep: Partial<AppearanceInput> = {};
     try {
-      const m = JSON.parse(localStorage.getItem('karen.appearance') ?? '{}') as AppearanceInput;
+      const m = JSON.parse(localStorage.getItem('slate.appearance') ?? '{}') as AppearanceInput;
       if (m.lastDark) keep.lastDark = m.lastDark;
       if (m.lastLight) keep.lastLight = m.lastLight;
     } catch { /* ignore */ }

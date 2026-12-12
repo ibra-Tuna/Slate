@@ -71,7 +71,7 @@ pub async fn diagnostics_bundle(
 
 fn versions_text(ollama_version: &str, ownership: Option<String>) -> String {
     format!(
-        "karen: {}\ntauri: {}\nwebview: {}\nos: {} {} ({})\nollama: {}\nollama daemon: {}\nrecommended daemon env: {}\n",
+        "slate: {}\ntauri: {}\nwebview: {}\nos: {} {} ({})\nollama: {}\nollama daemon: {}\nrecommended daemon env: {}\n",
         env!("CARGO_PKG_VERSION"),
         tauri::VERSION,
         tauri::webview_version().unwrap_or_else(|e| format!("unknown ({e})")),
@@ -79,7 +79,7 @@ fn versions_text(ollama_version: &str, ownership: Option<String>) -> String {
         std::env::consts::ARCH,
         std::env::consts::FAMILY,
         ollama_version,
-        ownership.unwrap_or_else(|| "not started by Karen".into()),
+        ownership.unwrap_or_else(|| "not started by Slate".into()),
         OllamaDaemon::recommended_env().join(" "),
     )
 }
@@ -123,11 +123,11 @@ async fn gpu_probe() -> String {
     }
 }
 
-/// Writes `entries` into `<dir>/karen-diagnostics-<ts>.zip` (atomically).
+/// Writes `entries` into `<dir>/slate-diagnostics-<ts>.zip` (atomically).
 pub fn write_bundle(dir: &Path, entries: &[(&str, String)]) -> Result<PathBuf, AppError> {
     std::fs::create_dir_all(dir)?;
     let path = dir.join(format!(
-        "karen-diagnostics-{}.zip",
+        "slate-diagnostics-{}.zip",
         chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
     ));
     crate::services::persistence::write_atomic_with(&path, |file| {

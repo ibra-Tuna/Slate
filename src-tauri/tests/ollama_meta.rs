@@ -8,10 +8,10 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use common::*;
-use karen_lib::error::AppError;
-use karen_lib::services::http_egress::HttpEgress;
-use karen_lib::services::ollama_daemon::{DaemonConfig, OllamaDaemon, Ownership};
-use karen_lib::services::ollama_meta::{CapabilityExt, OllamaMeta};
+use slate_lib::error::AppError;
+use slate_lib::services::http_egress::HttpEgress;
+use slate_lib::services::ollama_daemon::{DaemonConfig, OllamaDaemon, Ownership};
+use slate_lib::services::ollama_meta::{CapabilityExt, OllamaMeta};
 use serde_json::{Value, json};
 
 fn meta_for(base: &str) -> OllamaMeta {
@@ -19,7 +19,7 @@ fn meta_for(base: &str) -> OllamaMeta {
 }
 
 fn ps_fixture(size: u64, vram: u64) -> Value {
-    json!({"models":[{"name":"karen-chat:latest","model":"karen-chat:latest","size":size,
+    json!({"models":[{"name":"slate-chat:latest","model":"slate-chat:latest","size":size,
         "digest":"abc","details":{},"expires_at":"2026-12-11T12:30:00.000Z",
         "size_vram":vram,"context_length":4096}]})
 }
@@ -105,7 +105,7 @@ async fn list_models_maps_tags() {
     let meta = meta_for(&srv.base_url);
     let models = meta.list_models().await.unwrap();
     assert_eq!(models.len(), 1);
-    assert_eq!(models[0].name, "karen-chat:latest");
+    assert_eq!(models[0].name, "slate-chat:latest");
     assert_eq!(models[0].size_bytes, 2_710_000_000);
     assert_eq!(models[0].details.family.as_deref(), Some("qwen35"));
     assert_eq!(
@@ -149,9 +149,9 @@ async fn unload_sends_keep_alive_zero() {
     );
     let srv = mock_ollama(r).await;
     let meta = meta_for(&srv.base_url);
-    meta.unload_model("karen-chat").await.unwrap();
+    meta.unload_model("slate-chat").await.unwrap();
     let body = seen.lock().unwrap().clone().unwrap();
-    assert_eq!(body["model"], "karen-chat");
+    assert_eq!(body["model"], "slate-chat");
     assert_eq!(body["keep_alive"], 0);
     assert!(body.get("prompt").is_none() || body["prompt"] == "");
     assert!(matches!(

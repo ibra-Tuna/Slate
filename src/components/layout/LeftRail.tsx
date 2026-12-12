@@ -60,7 +60,7 @@ export function LeftRail() {
         </button>
       </Tooltip>
       <Tooltip label="About & settings · local" side="right">
-        <button type="button" className={s.avatar} aria-label="About Karen" onClick={() => settings?.run()}>L</button>
+        <button type="button" className={s.avatar} aria-label="About Slate" onClick={() => settings?.run()}>L</button>
       </Tooltip>
     </nav>
   );

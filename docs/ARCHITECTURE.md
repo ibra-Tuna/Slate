@@ -1,4 +1,4 @@
-# Karen architecture notes
+# Slate architecture notes
 
 Living record of decisions made while implementing the roadmap (`roadmap-revised.md`).
 The roadmap is the contract; this file records where the implementation had to pick a detail.
@@ -15,7 +15,7 @@ command appears, or if the allowlist and the capability file disagree.
 ## IPC contract and bindings (Task 0.2)
 
 - Contract types: `src-tauri/src/models.rs` (§3.2), errors: `src-tauri/src/error.rs`.
-- `karen_lib::specta_builder()` is the single tauri-specta builder used by `run()` (invoke
+- `slate_lib::specta_builder()` is the single tauri-specta builder used by `run()` (invoke
   handler, plus a debug-only export) and by `src-tauri/tests/bindings.rs`, which writes
   `src/shared/bindings.ts`. CI regenerates it and fails on any diff (`check-bindings.mjs`).
 - Commands are plain `#[tauri::command]` functions; tauri-specta rc.30 reads Tauri 2.13's
@@ -125,7 +125,7 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   live as the `APP_NOTICE` event (`AppNotice { level, message }`).
 - `services/workspace.rs` (`WorkspaceStore`, managed as `Arc<WorkspaceStore>`): Rust owns
   settings and each tab's `workspaceRoot`. Roots come only from `open_workspace_tab(path)`
-  (absolute, existing directory, `dunce`-canonicalised, not a filesystem root, not Karen's own
+  (absolute, existing directory, `dunce`-canonicalised, not a filesystem root, not Slate's own
   data dirs; an already-open root returns its tab). `save_workspace` takes order and UI fields
   from the webview, keeps Rust's root/worktree fields, saves unknown (webview-created) tabs
   root-less and never drops a rooted tab — closing one is `close_tab` (also aborts the tab's
@@ -140,15 +140,15 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
 - Flush on close: closing the main window emits `FLUSH_REQUESTED` (no payload), waits for the
   next `save_workspace` (max 800 ms), then closes. The webview should listen and flush its
   debounced saves.
-- Logging (`services/logging.rs`): `log` + tauri-plugin-log (stdout + LogDir `karen.log`, 10 MB,
+- Logging (`services/logging.rs`): `log` + tauri-plugin-log (stdout + LogDir `slate.log`, 10 MB,
   keep 7); `tracing` events reach it through tracing's `log` feature (no separate subscriber).
   The plugin formatter runs `redact()` on every line: credentials in URLs, `Authorization`/
   `x-api-key`/cookie headers, `Bearer` tokens, common API key shapes (`sk-`, `ghp_`, AKIA, AIza,
   `xox?-`, `hf_`, JWT) and values of content keys (`prompt`, `content`, `thinking`, `messages`,
   `arguments`, `output`, `audio`, `password`, `api_key`, ...). The panic hook writes a redacted
   `crash-<ts>.log` into the log dir and chains to the default hook.
-- `diagnostics_bundle()` writes `$APPLOCALDATA/diagnostics/karen-diagnostics-<ts>.zip`:
-  `versions.txt` (Karen, Tauri, WebView, OS, Ollama version, daemon ownership, recommended env),
+- `diagnostics_bundle()` writes `$APPLOCALDATA/diagnostics/slate-diagnostics-<ts>.zip`:
+  `versions.txt` (Slate, Tauri, WebView, OS, Ollama version, daemon ownership, recommended env),
   `api-ps.json`, `gpu.txt` (`nvidia-smi` via `ProcessGuard`, 5 s), `settings.json` (redacted),
   `log-tail.txt` (last 256 KB, redacted). No conversations, prompts, attachments or audio.
 - Not covered by an automated test: the single-instance focus (needs two real app launches
@@ -161,7 +161,7 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   `motion.css` (the only `!important`: `.preload`, `.theme-switching`, reduced motion), `base.css`,
   `fonts.css` (@fontsource Inter / JetBrains Mono, no CDN). Forks use `data-tone`, never theme names.
 - First paint: `public/appearance-mirror.js` is a classic blocking script (CSP `script-src 'self'`
-  forbids inline scripts) that applies the `karen.appearance` localStorage mirror to `<html>` and
+  forbids inline scripts) that applies the `slate.appearance` localStorage mirror to `<html>` and
   adds `.preload`; `App` removes `.preload` after the first rAF (MOTION-4). `bootstrap.ts` seeds
   `settings.appearance` from the mirror until `load_workspace` (Task 1.1) confirms it.
 - `scripts/check-tokens.mjs` (dependency-free): raw hex/rgb outside themes.css, `!important`
@@ -212,12 +212,12 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   ids get a per-instance `useId` prefix.
 - Reduced motion: the generator rewrites `html[data-reduce-motion="on"]` to
   `html[data-motion="reduce"]` and scopes the `prefers-reduced-motion` blocks with
-  `html:not([data-motion="full"])`, so Karen's appearance store drives icons like everything else.
+  `html:not([data-motion="full"])`, so Slate's appearance store drives icons like everything else.
   Those rules are boosted with `.si.si.si` so they beat hover rules on `:is(host):hover`.
   Tone fallbacks (`var(--amber, #hex)`) become `var(--status-*)`.
 - Roadmap §5.10 names map to set names in `src/design/icons/roadmap.ts` (`sun-moon` →
   `theme-toggle`, `spinner-dots` → `spinner`, `needs-input` → `status-approval`, `mic`⇄`mic-off` →
-  `mic-toggle`, `chevron` → `chevron-toggle`, `audio-lines` loop → `voice-wave`). Karen added
+  `mic-toggle`, `chevron` → `chevron-toggle`, `audio-lines` loop → `voice-wave`). Slate added
   `panel-left-toggle` / `panel-right-toggle` (state open/closed) and static `panel-right`,
   `zoom-in`, `zoom-out`. Upstream fix: `theme-toggle`'s carving mask covered only the 24-unit box,
   so it clipped the sun once shifted.

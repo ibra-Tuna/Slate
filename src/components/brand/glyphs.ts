@@ -1,13 +1,13 @@
 /**
- * Dot-matrix pixel font for the "karen." wordmark (D-12, ported from Slate's generator).
+ * Dot-matrix pixel font for the "slate." wordmark (ported from the Slate demo's generator).
  * 5 rows; 1 = lit pixel. Letters are separated by one empty column.
  */
 const GLYPHS: Record<string, number[][]> = {
-  k: [[1, 0, 0, 1], [1, 0, 1, 0], [1, 1, 0, 0], [1, 0, 1, 0], [1, 0, 0, 1]],
+  s: [[0, 1, 1, 1], [1, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 1], [1, 1, 1, 1]],
+  l: [[1], [1], [1], [1], [1]],
   a: [[1, 1, 1, 0], [0, 0, 0, 1], [1, 1, 1, 1], [1, 0, 0, 1], [1, 1, 1, 0]],
-  r: [[1, 0, 1, 1], [1, 1, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]],
+  t: [[1, 0, 0], [1, 0, 0], [1, 1, 1], [1, 0, 0], [0, 1, 1]],
   e: [[1, 1, 1, 0], [1, 0, 0, 1], [1, 1, 1, 1], [1, 0, 0, 0], [0, 1, 1, 1]],
-  n: [[1, 1, 1, 0], [1, 0, 0, 1], [1, 0, 0, 1], [1, 0, 0, 1], [1, 0, 0, 1]],
   '.': [[0], [0], [0], [0], [1]],
 };
 

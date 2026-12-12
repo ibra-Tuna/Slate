@@ -18,7 +18,7 @@ describe('applyAppearance', () => {
     applyAppearance({ theme: 'nord', density: 'compact', fontSize: 16, reduceMotion: 'reduce' });
     const d = document.documentElement.dataset;
     expect([d.theme, d.tone, d.density, d.fontSize, d.motion]).toEqual(['nord', 'dark', 'compact', '16', 'reduce']);
-    expect(JSON.parse(localStorage.getItem('karen.appearance')!).lastDark).toBe('nord');
+    expect(JSON.parse(localStorage.getItem('slate.appearance')!).lastDark).toBe('nord');
   });
 
   it('every theme maps to its declared tone', () => {

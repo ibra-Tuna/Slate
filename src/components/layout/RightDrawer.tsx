@@ -47,7 +47,7 @@ export function RightDrawer() {
         {PANES.map(p => (
           <Activity key={p.id} mode={p.id === pane ? 'visible' : 'hidden'}>
             <div className={s.inspPane} role="tabpanel" aria-label={p.label}>
-              {p.id === 'changes' && <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Karen makes in this session appear here, ready to keep or revert." />}
+              {p.id === 'changes' && <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />}
               {p.id === 'preview' && <EmptyState glyph="no-results" title="Nothing to preview" hint="Open a file from the tree or a message to preview it." />}
               {p.id === 'run' && <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />}
               {p.id === 'session' && <EmptyState glyph="thinking-glyph" title="No model loaded" hint="Runtime, context use and speed show up once a reply streams." />}
