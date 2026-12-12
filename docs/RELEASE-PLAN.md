@@ -7,8 +7,8 @@ Status as of 2026-12-12 (after PR #3 and repo cleanup):
 3. Open: "revamped UI" from the reference image. Build thread owns it. Needs a new bundle from the build thread.
 4. Done: every trace of the old name removed. The default model folder is `C:\Users\<you>\Documents\Slate-Models`. Point Slate at your own folder with `SLATE_MODEL_ROOT` (see docs/LOCAL_MODELS.md).
 5. Open: README, logo, banner and screenshots (`docs/screenshots/`). The current screenshots come from the pre-revamp UI; re-shoot them after step 3.
-6. In progress: tag `v0.1.0` on `main` to produce the setup.exe release. The first attempt failed on a `tauri-plugin-opener` crate/npm version mismatch (2.5.5 vs 2.7.3); PR #3 aligned them, so the tag can be retried. Run `workflow_dispatch` on `main` first to confirm the Windows build is green.
-7. Open: run the Windows installer once on a real machine. The release workflow has not been run on Windows with `tauri build` yet.
+6. Done: `v0.1.0` is released with `Slate_0.1.0_x64-setup.exe` (https://github.com/ibra-Tuna/Slate/releases/tag/v0.1.0). The first attempt had failed on a `tauri-plugin-opener` crate/npm version mismatch (2.5.5 vs 2.7.3); PR #3 aligned them and a `workflow_dispatch` dry run went green on `windows-latest` (about 10 minutes cold).
+7. Open: run the Windows installer once on a real machine and use the app against real Ollama. CI proves the build, not the installed app.
 
 Repo notes:
 - The repository moved from `ibra-Tuna/Slate.` to `ibra-Tuna/Slate` (a trailing dot in the old name broke `gh` remote detection). Clone the canonical URL.

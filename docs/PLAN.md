@@ -27,7 +27,7 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 ## Not done, in suggested order
 
 1. **Run on real hardware.** `scripts/preflight.ps1`, `scripts/import-local-models.ps1 -DryRun`, then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
-2. **Release build** (4.6). `release.yml` builds an NSIS setup.exe on tag `v*`; it has not run on Windows with `tauri build` yet.
+2. **Release build** (4.6). Done for v0.1.0: `release.yml` produced `Slate_0.1.0_x64-setup.exe` on `windows-latest` and published it. Remaining: install it and use the app (see 1).
 3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
 4. **Dev server runner, preview server and reverse proxy** (4.2, 4.3), element picker (4.3b).
 5. **Skills and MCP stdio host** (4.4), shortcuts recorder (4.5). The `/` menu reads skills from a stub.
@@ -36,6 +36,7 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 
 ## Known gaps and risks
 
+- `git::identical_tree_is_skipped_and_gc_keeps_checkpoints` (`src-tauri/tests/git.rs`) is flaky on the Linux runner: the dedupe assertion occasionally sees a different tree between two identical checkpoints. It passes on rerun; the cause is not diagnosed yet.
 - Sandbox I/O uses cap-std handles; the Windows `GetFinalPathNameByHandleW` check compiled in isolation only. macOS `F_GETPATH` untested.
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
