@@ -1,4 +1,4 @@
-import { commands } from './shared/bindings';
+import { refreshModels } from './chat/models';
 import { seedAppearanceFromMirror } from './hooks/useAppearance';
 import { createAppStore, type AppStore } from './store/createAppStore';
 
@@ -18,6 +18,6 @@ export async function bootstrap(): Promise<AppStore> {
 }
 
 /** Fire-and-forget backend probes after first render. */
-export function hydrate(_store: AppStore) {
-  commands.healthCheck().catch(() => false);
+export function hydrate(store: AppStore) {
+  void refreshModels(store);
 }
