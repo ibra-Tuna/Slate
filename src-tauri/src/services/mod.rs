@@ -28,5 +28,6 @@ pub mod persistence;
 pub mod process_guard;
 pub mod pty;
 pub mod request_builder;
+pub mod shell_policy;
 pub mod snapshots;
 pub mod workspace;

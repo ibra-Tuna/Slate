@@ -1,6 +1,7 @@
-//! Tool executors (Task 3.1). `fs` holds the filesystem built-ins; the terminal arrives in 3.8.
+//! Tool executors (Task 3.1). `fs` holds the filesystem built-ins; `shell` runs `run_terminal_command` (3.8).
 
 pub mod fs;
+pub mod shell;
 
 use crate::models::FileChangeRecord;
 

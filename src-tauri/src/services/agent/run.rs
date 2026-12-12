@@ -16,7 +16,7 @@ use super::approvals::APPROVAL_TIMEOUT;
 use super::policy::{PolicyInput, Verdict, classify};
 use super::registry::{Target, category_of, resolve_target};
 use super::repair::{detect_repeated_call, parses_clean, repair_tool_json};
-use super::tools::{ToolOutput, fs, wrap_untrusted};
+use super::tools::{ToolOutput, fs, shell, wrap_untrusted};
 use crate::error::AppError;
 use crate::models::{
     AgentEvent, AgentRunRequest, ApiMessage, ApiToolCall, ApiToolFunction, AppSettings,
@@ -24,6 +24,7 @@ use crate::models::{
     ToolCategory,
 };
 use crate::services::ollama_bridge::stream_chat_turn_with;
+use crate::services::shell_policy::{assess as shell_assess, parse_invocation};
 use crate::services::snapshots::{ChangeCtx, SnapshotStore};
 use crate::services::workspace::{Intent, Sandbox, read_text_file};
 use crate::state::{AppState, RunToken};
@@ -341,14 +342,14 @@ impl Run<'_, '_> {
                 format!("unknown tool `{name}`"),
             );
         };
-        if name == "run_terminal_command" {
-            return err_result(
-                self,
-                category,
-                &Target::default(),
-                "run_terminal_command is not available yet".into(),
-            );
-        }
+        let shell_inv = if name == "run_terminal_command" {
+            match parse_invocation(args) {
+                Ok(i) => Some(i),
+                Err(e) => return err_result(self, category, &Target::default(), e),
+            }
+        } else {
+            None
+        };
         let target = match resolve_target(&deps.sandbox, name, args) {
             Ok(t) => t,
             Err(e) => {
@@ -360,17 +361,22 @@ impl Run<'_, '_> {
                 );
             }
         };
-        let class = classify(&PolicyInput {
-            category,
-            settings: &deps.settings,
-            sensitive: target.sensitive,
-            tainted,
-            target_mentioned: target.rel.as_deref().is_some_and(|r| mentions.contains(r)),
-            session_allowed: deps
-                .state
-                .approvals
-                .is_session_allowed(&req.tab_id, name, category),
-        });
+        let class = if let Some(inv) = &shell_inv {
+            shell_assess(&deps.settings, inv, tainted, Some(deps.sandbox.root())).classification
+        } else {
+            classify(&PolicyInput {
+                category,
+                settings: &deps.settings,
+                sensitive: target.sensitive,
+                tainted,
+                target_mentioned: target.rel.as_deref().is_some_and(|r| mentions.contains(r)),
+                session_allowed: deps.state.approvals.is_session_allowed(
+                    &req.tab_id,
+                    name,
+                    category,
+                ),
+            })
+        };
         if class.verdict == Verdict::Ask {
             self.tool_event(
                 call_id,
@@ -387,7 +393,7 @@ impl Run<'_, '_> {
                 category,
                 arguments_json: args_json.clone(),
                 resolved_target: target.abs.clone(),
-                argv: None,
+                argv: shell_inv.as_ref().map(|i| i.exec_argv.clone()),
                 tainted: class.tainted,
             });
             let decision = tokio::select! {
@@ -452,7 +458,7 @@ impl Run<'_, '_> {
         self.tool_result(call_id, &out);
         CallEnd::Result {
             text: wrap_untrusted(name, &out.text),
-            untrusted: category == ToolCategory::Read,
+            untrusted: matches!(category, ToolCategory::Read | ToolCategory::Shell),
         }
     }
 }
@@ -464,6 +470,9 @@ async fn execute(
     name: &str,
     args: &Value,
 ) -> ToolOutput {
+    if name == "run_terminal_command" {
+        return shell::run(&deps.sandbox, args, &deps.cancel).await;
+    }
     let sb = deps.sandbox.clone();
     let snaps = deps.snaps.clone();
     let ctx = ChangeCtx {
