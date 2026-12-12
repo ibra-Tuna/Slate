@@ -1,6 +1,6 @@
 # Slate. plan and status
 
-Last updated 2026-12-12. The full spec is `roadmap-revised.md` (tasks 0.1 to 5.4); this file says where the build stands
+Last updated 2026-12-12. The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
 so you can continue from any machine. "Verified" means checked in the Linux build container against mock servers.
 Nothing here has run against a real Ollama, a real Tauri window or Windows yet, except what CI covers.
 
@@ -48,4 +48,4 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 - Checks before every push: `npx tsc -b`, `npm test -- --run`, `node scripts/check-tokens.mjs`, `node scripts/check-bindings.mjs`, `npm run build && node scripts/check-size.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri`), `npx playwright test --project=chromium`.
 - Add a Rust command in three places: `collect_commands!` in `lib.rs`, `allowlist.rs`, `capabilities/main.json`; then regenerate bindings with `cargo test`.
 - UI rules: tokens only (no raw hex, px radii or font sizes), radii from `--r-*`, icons from `src/design/icons`, panels lazy-loaded, reduced motion respected.
-- Where to read: `docs/ARCHITECTURE.md` (decisions), `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `roadmap-revised.md` (spec, per-task tests).
+- Where to read: `docs/ARCHITECTURE.md` (decisions), `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `docs/ROADMAP.md` (spec, per-task tests).
