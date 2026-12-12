@@ -501,6 +501,9 @@ pub struct AgentRunRequest {
     pub conversation_id: String,
     pub model: String,
     pub user_message: ApiMessage,
+    /// Prior turns (oldest first, thinking omitted, tool calls/results with `tool_name`, images by
+    /// attachment id). Rust drops the oldest whole turns when they exceed the `num_ctx` budget.
+    pub history: Vec<ApiMessage>,
     pub mentions: Vec<String>,
     pub think: Option<serde_json::Value>,
 }

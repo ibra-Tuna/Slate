@@ -66,9 +66,53 @@ export function applyAgentEvent(m: ChatMessage, ev: Exclude<AgentEvent, { type: 
   }
 }
 
+/**
+ * Prior turns for `agent_run.history`: user turns with attachment ids, assistant text and
+ * tool calls with their results as `role:"tool"` + `toolName`. Thinking is omitted; calls
+ * without a result (aborted) and errored replies without content are dropped. Pass the visible
+ * (active-variant) messages before the new prompt, never the in-flight reply.
+ */
+export function toAgentHistory(prior: readonly ChatMessage[]): ApiMessage[] {
+  const out: ApiMessage[] = [];
+  for (const m of prior) {
+    if (m.role === 'user') {
+      out.push({ role: 'user', content: textOf(m.blocks), thinking: null, images: m.attachmentIds, toolCalls: null, toolName: null });
+      continue;
+    }
+    if (m.role !== 'assistant') continue;
+    const results = new Map<string, string>();
+    for (const b of m.blocks) if (b.type === 'toolResult') results.set(b.callId, b.output);
+    let text = '';
+    let calls: { callId: string; name: string; args: unknown }[] = [];
+    const flush = () => {
+      const done = calls.filter(c => results.has(c.callId));
+      if (text || done.length) {
+        out.push({ role: 'assistant', content: text, thinking: null, images: [], toolCalls: done.length ? done.map(c => ({ function: { name: c.name, arguments: c.args as never } })) : null, toolName: null });
+        for (const c of done) out.push({ role: 'tool', content: results.get(c.callId)!, thinking: null, images: [], toolCalls: null, toolName: c.name });
+      }
+      text = ''; calls = [];
+    };
+    for (const b of m.blocks) {
+      if (b.type === 'text') {
+        if (calls.length) flush();
+        text += (text ? '\n\n' : '') + b.content.trim();
+      } else if (b.type === 'toolCall') {
+        calls.push({ callId: b.callId, name: b.name, args: parseArgs(b.argumentsJson) });
+      }
+    }
+    flush();
+  }
+  return out;
+}
+
+const textOf = (blocks: readonly MessageBlock[]) => blocks.filter(b => b.type === 'text').map(b => (b as { content: string }).content).join('\n\n').trim();
+function parseArgs(json: string): unknown {
+  try { const v: unknown = JSON.parse(json); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+
 export interface AgentRunParams {
   tabId: string; conversationId: string; messageId: string; model: string;
-  userMessage: ApiMessage; think?: AgentRunRequest['think'];
+  userMessage: ApiMessage; history?: ApiMessage[]; think?: AgentRunRequest['think'];
   scheduler?: FrameScheduler; now?: () => number;
   onSettle: (status: MessageStatus, error: AppErrorView | null) => void;
 }
@@ -137,7 +181,7 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
 
   const channel = deps.makeChannel();
   channel.onmessage = handle;
-  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, mentions: [], think: p.think ?? null };
+  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: [], think: p.think ?? null };
   const runIdP = deps.run(request, channel).then(r => { id = r; return r; });
   runIdP.catch(err => { const e = toErr(err); finish(e.kind === 'StreamAborted' ? 'stopped' : 'error', e.kind === 'StreamAborted' ? null : e); });
   // `agent_run` that resolves without a `finished` frame still ends the turn.

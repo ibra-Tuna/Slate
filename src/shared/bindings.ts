@@ -225,6 +225,11 @@ export type AgentRunRequest = {
 	conversationId: string,
 	model: string,
 	userMessage: ApiMessage,
+	/**
+	 *  Prior turns (oldest first, thinking omitted, tool calls/results with `tool_name`, images by
+	 *  attachment id). Rust drops the oldest whole turns when they exceed the `num_ctx` budget.
+	 */
+	history: ApiMessage[],
 	mentions: string[],
 	think?: Value | null,
 };
