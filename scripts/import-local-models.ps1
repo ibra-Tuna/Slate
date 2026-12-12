@@ -15,7 +15,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$ModelRoot = $(if ($env:SLATE_MODEL_ROOT) { $env:SLATE_MODEL_ROOT } else { 'C:\Users\Ibra\Documents\Karen-Model-Backup-2026-11-29\models' }),
+  [string]$ModelRoot = $(if ($env:SLATE_MODEL_ROOT) { $env:SLATE_MODEL_ROOT } else { Join-Path $env:USERPROFILE 'Documents\Slate-Models' }),
   [switch]$DryRun,
   [switch]$Force,
   [switch]$SkipVerify,

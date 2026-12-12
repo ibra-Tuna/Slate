@@ -39,7 +39,7 @@ Without Rust or Ollama you can still look at the UI against the mock backend: `n
 
 Your GGUF files are used in place (never copied, never modified). Default model folder:
 
-`C:\Users\Ibra\Documents\Karen-Model-Backup-2026-11-29\models`
+`C:\Users\<you>\Documents\Slate-Models`
 
 Override with `$env:SLATE_MODEL_ROOT = 'D:\other\models'` or `-ModelRoot`.
 

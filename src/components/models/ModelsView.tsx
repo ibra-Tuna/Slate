@@ -12,7 +12,7 @@ import { ctxLabel, gb, isLocalImport } from './format';
 import { cancelPull, deleteModel, percentOf, pullModel, refreshAll, unloadModel, useModelsRuntime, validModelName, type PullState } from './modelsRuntime';
 import s from './ModelsView.module.css';
 
-export const DEFAULT_MODEL_ROOT = 'C:\\Users\\Ibra\\Documents\\Karen-Model-Backup-2026-11-29\\models';
+export const DEFAULT_MODEL_ROOT = 'C:\\Users\\you\\Documents\\Slate-Models';
 
 function CapBadges({ caps }: { caps: ModelCapabilities | undefined }) {
   if (!caps) return null;
