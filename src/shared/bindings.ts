@@ -22,9 +22,12 @@ export const commands = {
 	/** Unloads `model` from memory (`POST /api/generate` with `keep_alive: 0`). */
 	unloadModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unload_model", { model }, options),
 	/**
-	 * Streams a chat completion over `channel` (Task 1.3 replaces this stub with the Ollama
-	 * NDJSON bridge). Task 0.2 proof: registers the tab's cancellation token and sends one
-	 * `TextDelta("probe")`, which proves `Channel<OllamaStreamChunk>` survives the Specta export.
+	 * Streams a chat completion from Ollama over `channel` (`POST /api/chat`, NDJSON).
+	 * 
+	 * Frames: `thinkingDelta`, `textDelta`, `toolCallRequest`, then `done` (token metrics) or
+	 * `error`. Failures (daemon down, model missing, HTTP errors) arrive as an `error` frame and
+	 * the command resolves; cancellation by `abort_stream` rejects with `StreamAborted`. A new
+	 * stream for the same tab cancels the previous one.
 	 */
 	streamChat: (request: ChatRequest, channel: Channel<OllamaStreamChunk>, options?: InvokeOptions) => __TAURI_INVOKE<null>("stream_chat", { request, channel }, options),
 	/** Cancels the active stream for `tab_id`, if any. Idempotent. */

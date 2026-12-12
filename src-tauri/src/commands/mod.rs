@@ -21,38 +21,28 @@ use tauri::ipc::Channel;
 
 use crate::error::AppError;
 use crate::models::{ChatRequest, OllamaStreamChunk};
+use crate::services::ollama_bridge::stream_chat_turn;
 use crate::state::AppState;
 
-/// Text sent by the Task 0.2 stub so the Channel round trip can be observed end to end.
-pub const STREAM_PROBE: &str = "probe";
-
-/// Streams a chat completion over `channel` (Task 1.3 replaces this stub with the Ollama
-/// NDJSON bridge). Task 0.2 proof: registers the tab's cancellation token and sends one
-/// `TextDelta("probe")`, which proves `Channel<OllamaStreamChunk>` survives the Specta export.
+/// Streams a chat completion from Ollama over `channel` (`POST /api/chat`, NDJSON).
+///
+/// Frames: `thinkingDelta`, `textDelta`, `toolCallRequest`, then `done` (token metrics) or
+/// `error`. Failures (daemon down, model missing, HTTP errors) arrive as an `error` frame and
+/// the command resolves; cancellation by `abort_stream` rejects with `StreamAborted`. A new
+/// stream for the same tab cancels the previous one.
 #[tauri::command]
 pub async fn stream_chat(
     state: State<'_, AppState>,
     request: ChatRequest,
     channel: Channel<OllamaStreamChunk>,
 ) -> Result<(), AppError> {
-    stream_probe(&state, &request, &channel)
-}
-
-fn stream_probe(
-    state: &AppState,
-    request: &ChatRequest,
-    channel: &Channel<OllamaStreamChunk>,
-) -> Result<(), AppError> {
     let run = state.begin(request.tab_id.clone());
-    let sent = if run.is_cancelled() {
-        Ok(())
-    } else {
-        channel
-            .send(OllamaStreamChunk::TextDelta(STREAM_PROBE.into()))
-            .map_err(AppError::from)
-    };
+    let result = stream_chat_turn(&state, &request, &run, &mut |chunk| {
+        channel.send(chunk).map_err(AppError::from)
+    })
+    .await;
     state.finish(&request.tab_id, &run);
-    sent
+    result
 }
 
 /// Cancels the active stream for `tab_id`, if any. Idempotent.
@@ -60,50 +50,4 @@ fn stream_probe(
 pub async fn abort_stream(state: State<'_, AppState>, tab_id: String) -> Result<(), AppError> {
     state.cancel(&tab_id);
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::{Arc, Mutex};
-
-    use tauri::ipc::InvokeResponseBody;
-
-    use super::*;
-
-    fn request() -> ChatRequest {
-        ChatRequest {
-            tab_id: "tab-1".into(),
-            conversation_id: "c-1".into(),
-            model: "m".into(),
-            messages: vec![],
-            context_length: 32768,
-            think: None,
-        }
-    }
-
-    #[test]
-    fn stream_probe_sends_one_text_delta_over_the_channel() {
-        let frames: Arc<Mutex<Vec<String>>> = Arc::default();
-        let sink = frames.clone();
-        let channel = Channel::<OllamaStreamChunk>::new(move |body| {
-            if let InvokeResponseBody::Json(json) = body {
-                sink.lock().unwrap().push(json);
-            }
-            Ok(())
-        });
-        let state = AppState::default();
-        stream_probe(&state, &request(), &channel).unwrap();
-
-        let frames = frames.lock().unwrap();
-        assert_eq!(frames.len(), 1);
-        let v: serde_json::Value = serde_json::from_str(&frames[0]).unwrap();
-        assert_eq!(
-            v,
-            serde_json::json!({ "type": "textDelta", "data": STREAM_PROBE })
-        );
-        assert!(
-            !state.is_active("tab-1"),
-            "finished streams release their token"
-        );
-    }
 }
