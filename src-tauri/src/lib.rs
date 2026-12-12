@@ -37,6 +37,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::ollama::health_check,
+            commands::ollama::ollama_version,
             commands::ollama::list_models,
             commands::ollama::show_model,
             commands::ollama::list_running_models,

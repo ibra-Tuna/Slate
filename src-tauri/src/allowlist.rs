@@ -7,6 +7,7 @@
 pub const COMMANDS: &[&str] = &[
     // 0.3 Ollama metadata
     "health_check",
+    "ollama_version",
     "list_models",
     "show_model",
     "list_running_models",

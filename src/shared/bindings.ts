@@ -13,6 +13,8 @@ export const commands = {
 	 * starting a local daemon happens once at app start (`OllamaDaemon::ensure_running`).
 	 */
 	healthCheck: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("health_check", undefined, options),
+	/** Daemon version string (`GET /api/version`). */
+	ollamaVersion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("ollama_version", undefined, options),
 	/** Installed models (`GET /api/tags`). */
 	listModels: (options?: InvokeOptions) => __TAURI_INVOKE<ModelSummary[]>("list_models", undefined, options),
 	/** Capabilities, thinking values and max context of one model (`POST /api/show`). */

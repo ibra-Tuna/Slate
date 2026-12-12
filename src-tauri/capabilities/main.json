@@ -15,6 +15,7 @@
     "dialog:allow-open",
     "opener:allow-open-url",
     "allow-health-check",
+    "allow-ollama-version",
     "allow-list-models",
     "allow-show-model",
     "allow-list-running-models",
