@@ -1,5 +1,6 @@
 import { refreshModels } from './chat/models';
 import { seedAppearanceFromMirror } from './hooks/useAppearance';
+import { commands } from './shared/bindings';
 import { createAppStore, type AppStore } from './store/createAppStore';
 
 /**
@@ -12,12 +13,19 @@ export async function bootstrap(): Promise<AppStore> {
     const { installMockBackend } = await import('./dev/mockBackend');
     installMockBackend();
   }
-  const store = createAppStore();
+  const store = createAppStore({
+    backend: {
+      persistSettings: async settings => {
+        try { await commands.updateSettings(settings); } catch (e) { console.warn('settings not saved', e); }
+      },
+    },
+  });
   seedAppearanceFromMirror(store);
   return store;
 }
 
 /** Fire-and-forget backend probes after first render. */
 export function hydrate(store: AppStore) {
+  void commands.getSettings().then(s => store.getState().hydrateSettings(s)).catch(() => undefined);
   void refreshModels(store);
 }
