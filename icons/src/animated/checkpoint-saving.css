@@ -1,0 +1,43 @@
+/* checkpoint-saving — builder D */
+.si-checkpoint-saving .si-f5, .si-checkpoint-saving .si-f6 { opacity: .15; }
+.si-checkpoint-saving .si-f1 { animation: si-checkpoint-saving-f1 2.2s var(--si-ease-out) infinite; }
+@keyframes si-checkpoint-saving-f1 {
+  0% { opacity: .15; }
+  6%, 80% { opacity: 1; }
+  92%, 100% { opacity: .15; }
+}
+.si-checkpoint-saving .si-f2 { animation: si-checkpoint-saving-f2 2.2s var(--si-ease-out) infinite; }
+@keyframes si-checkpoint-saving-f2 {
+  0%, 10% { opacity: .15; }
+  16%, 80% { opacity: 1; }
+  92%, 100% { opacity: .15; }
+}
+.si-checkpoint-saving .si-f3 { animation: si-checkpoint-saving-f3 2.2s var(--si-ease-out) infinite; }
+@keyframes si-checkpoint-saving-f3 {
+  0%, 20% { opacity: .15; }
+  26%, 80% { opacity: 1; }
+  92%, 100% { opacity: .15; }
+}
+.si-checkpoint-saving .si-f4 { animation: si-checkpoint-saving-f4 2.2s var(--si-ease-out) infinite; }
+@keyframes si-checkpoint-saving-f4 {
+  0%, 30% { opacity: .15; }
+  36%, 80% { opacity: 1; }
+  92%, 100% { opacity: .15; }
+}
+.si-checkpoint-saving .si-f5 { animation: si-checkpoint-saving-f5 2.2s var(--si-ease-out) infinite; }
+@keyframes si-checkpoint-saving-f5 {
+  0%, 40% { opacity: .15; }
+  46%, 80% { opacity: 1; }
+  92%, 100% { opacity: .15; }
+}
+.si-checkpoint-saving .si-f6 { animation: si-checkpoint-saving-f6 2.2s var(--si-ease-out) infinite; }
+@keyframes si-checkpoint-saving-f6 {
+  0%, 50% { opacity: .15; }
+  56%, 80% { opacity: 1; }
+  92%, 100% { opacity: .15; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-checkpoint-saving * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-checkpoint-saving * { animation: none; transition: none; }

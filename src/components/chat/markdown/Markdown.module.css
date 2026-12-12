@@ -1,0 +1,92 @@
+/* Assistant prose (§5.6 Text). Neutral by default: hierarchy from text tiers and weight. */
+.md {
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fs-body); line-height: var(--lh-prose);
+  overflow-wrap: anywhere;
+}
+.md > * > :first-child { margin-top: 0; }
+.md :is(p, ul, ol, blockquote, .tableWrap, .code, h1, h2, h3, h4, hr) { margin: 0 0 var(--space-3); }
+.md > :last-child > :last-child { margin-bottom: 0; }
+.md strong { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.md em { font-style: italic; }
+.md :is(h1, h2, h3, h4) { color: var(--text-primary); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -.01em; margin-top: var(--space-5); }
+.md h1 { font-size: var(--fs-xl); }
+.md h2 { font-size: var(--fs-lg); }
+.md :is(h3, h4) { font-size: var(--fs-body); }
+.md :is(ul, ol) { padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li > :is(ul, ol) { margin: var(--space-1) 0 0; }
+.md li::marker { color: var(--text-faint); }
+.md ol li::marker { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.md blockquote { padding-left: var(--space-3); border-left: 2px solid var(--border-strong); color: var(--text-muted); }
+.md hr { border: 0; height: 1px; background: var(--border-subtle); }
+.md :not(pre) > code {
+  padding: 1px var(--space-1); border-radius: var(--r-xs);
+  border: 1px solid var(--border-default); background: var(--surface-elevated);
+  color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code);
+  overflow-wrap: anywhere;
+}
+.link { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
+.link:hover { text-decoration-color: currentColor; }
+.imgAlt { color: var(--text-faint); font-style: italic; }
+
+.tableWrap { overflow-x: auto; border: 1px solid var(--border-default); border-radius: var(--r-md); }
+.tableWrap table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+.tableWrap :is(th, td) { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+.tableWrap th { color: var(--text-primary); font-weight: var(--fw-medium); background: var(--surface-elevated); }
+.tableWrap tr:last-child td { border-bottom: 0; }
+
+/* streaming caret: at the end of the very last text block only (decorative, aria-hidden by CSS) */
+.md[data-live] > :last-child > :last-child:is(p, h1, h2, h3, h4, blockquote)::after,
+.md[data-live] > :last-child > :last-child:is(ul, ol) > li:last-child::after {
+  content: ""; display: inline-block; width: .5em; height: 1.05em; margin-left: 2px;
+  vertical-align: -.17em; background: var(--text-primary); border-radius: 1px;
+  animation: caretBlink 1s steps(1, end) infinite;
+}
+@keyframes caretBlink { 50% { opacity: 0; } }
+
+/* ---- code block ---- */
+.code {
+  position: relative; min-width: 0;
+  border: 1px solid var(--border-default); border-radius: var(--r-md);
+  background: var(--surface-inset);
+  overflow: clip;
+}
+.codeHead {
+  position: sticky; top: 0; z-index: var(--z-raised);
+  display: flex; align-items: center; gap: var(--space-2);
+  height: 36px; padding: 0 var(--space-1) 0 var(--space-3);
+  background: var(--surface-elevated); border-bottom: 1px solid var(--border-subtle);
+  font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
+}
+.codeLang { color: var(--text-secondary); letter-spacing: var(--ls-mono); }
+.codeLines { color: var(--text-faint); }
+.codeCopy { margin-left: auto; }
+.codeBody {
+  margin: 0; padding: var(--space-3) var(--space-4);
+  overflow-x: auto; tab-size: 2;
+  font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  color: var(--text-secondary); white-space: pre;
+}
+.codeBody:focus-visible { outline-offset: -2px; }
+.code[data-collapsed] .codeBody { -webkit-mask-image: linear-gradient(to bottom, currentColor 70%, transparent); mask-image: linear-gradient(to bottom, currentColor 70%, transparent); }
+.codeMore {
+  display: block; width: 100%; height: var(--hit-min);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted); font-size: var(--fs-xs); font-family: var(--font-mono);
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.codeMore:hover { color: var(--text-primary); background: var(--surface-hover); }
+
+/* Lezer classHighlighter tokens: monochrome tiers (D-1 neutral by default) */
+.codeBody :global(.tok-keyword), .codeBody :global(.tok-controlKeyword), .codeBody :global(.tok-definitionKeyword), .codeBody :global(.tok-moduleKeyword) { color: var(--text-primary); font-weight: var(--fw-medium); }
+.codeBody :global(.tok-string), .codeBody :global(.tok-string2), .codeBody :global(.tok-regexp) { color: var(--text-muted); }
+.codeBody :global(.tok-comment), .codeBody :global(.tok-lineComment), .codeBody :global(.tok-blockComment) { color: var(--text-faint); font-style: italic; }
+.codeBody :global(.tok-number), .codeBody :global(.tok-bool), .codeBody :global(.tok-atom), .codeBody :global(.tok-literal) { color: var(--text-primary); }
+.codeBody :global(.tok-typeName), .codeBody :global(.tok-className), .codeBody :global(.tok-tagName), .codeBody :global(.tok-namespace) { color: var(--text-primary); }
+.codeBody :global(.tok-propertyName), .codeBody :global(.tok-attributeName) { color: var(--text-secondary); }
+.codeBody :global(.tok-definition) { color: var(--text-primary); }
+.codeBody :global(.tok-operator), .codeBody :global(.tok-punctuation), .codeBody :global(.tok-meta) { color: var(--text-muted); }
+.codeBody :global(.tok-invalid) { text-decoration: underline wavy var(--status-danger); }

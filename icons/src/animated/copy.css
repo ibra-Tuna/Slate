@@ -1,0 +1,11 @@
+/* copy — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-copy .si-back,
+.si-copy.si-hover .si-back { animation: si-copy-back 440ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-copy .si-front,
+.si-copy.si-hover .si-front { animation: si-copy-front 440ms var(--si-ease-out) both; }
+@keyframes si-copy-back { 40% { transform: translate(-1.5px, -1.5px); } 100% { transform: none; } }
+@keyframes si-copy-front { 40% { transform: translate(1px, 1px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-copy .si-back, .si-copy .si-front { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-copy .si-back, html[data-reduce-motion="on"] .si-copy .si-front { animation: none; transition: none; }

@@ -1,0 +1,11 @@
+.splitter { position: relative; flex: none; z-index: var(--z-sticky); touch-action: none; }
+.vertical { width: var(--splitter-w); margin: 0 calc(var(--splitter-w) / -2); cursor: col-resize; }
+.horizontal { height: var(--splitter-w); margin: calc(var(--splitter-w) / -2) 0; cursor: row-resize; }
+.splitter::after {
+  content: ""; position: absolute; background: var(--border-strong); opacity: 0;
+  transition: opacity var(--dur-1) var(--ease-out);
+}
+.vertical::after { top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; }
+.horizontal::after { left: 0; right: 0; top: calc(50% - 1px); height: 2px; }
+.splitter:hover::after, .splitter[data-dragging]::after, .splitter:focus-visible::after { opacity: 1; }
+.splitter:focus-visible { outline: none; }

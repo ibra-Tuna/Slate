@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Shown / hidden: a slash draws with its own gap and the lid blinks." data-tags="eye,hide,show,visibility,toggle" data-states="shown hidden" data-replaces="eye" data-use="Show / hide secret values, reveal toggles">
+  <defs><mask id="si-eye-toggle-m" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="1" y="1" width="22" height="22" fill="#fff"/><polygon class="si-gap" points="4.13,1.87 22.13,19.87 19.87,22.13 1.87,4.13" fill="#000"/></mask></defs>
+  <g mask="url(#si-eye-toggle-m)">
+    <g class="si-eye">
+      <path d="M2 12c2.2-4.2 5.6-6.5 10-6.5s7.8 2.3 10 6.5c-2.2 4.2-5.6 6.5-10 6.5S4.2 16.2 2 12Z"/>
+      <circle class="si-pupil" cx="12" cy="12" r="3"/>
+    </g>
+  </g>
+  <path class="si-slash" d="M3 3l18 18" pathLength="1"/></svg>

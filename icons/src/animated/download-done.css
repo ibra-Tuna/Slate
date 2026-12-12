@@ -1,0 +1,14 @@
+.si-download-done .si-arrow { opacity: 0; }
+.si-download-done .si-check { stroke-dasharray: 1 1.01; }
+.si-download-done .si-tray { transform-box: view-box; transform-origin: 12px 21px; }
+.si-download-done.si-play .si-arrow { animation: si-download-done-drop 320ms cubic-bezier(.5,0,.75,0) both; }
+.si-download-done.si-play .si-tray { animation: si-download-done-catch 300ms 260ms var(--si-ease-out) both; }
+.si-download-done.si-play .si-check { animation: si-download-done-draw 300ms 360ms var(--si-ease-out) both; }
+@keyframes si-download-done-drop { 0% { opacity: 1; transform: translateY(0); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(6px); } }
+@keyframes si-download-done-catch { 0%, 100% { transform: scaleY(1); } 40% { transform: scale(1.04, .82); } }
+@keyframes si-download-done-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-download-done.si-download-done.si-download-done .si-arrow, .si-download-done.si-download-done.si-download-done .si-tray, .si-download-done.si-download-done.si-download-done .si-check { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-download-done.si-download-done.si-download-done .si-arrow, html[data-reduce-motion="on"] .si-download-done.si-download-done.si-download-done .si-tray, html[data-reduce-motion="on"] .si-download-done.si-download-done.si-download-done .si-check { animation: none; transition: none; }

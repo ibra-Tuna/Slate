@@ -1,0 +1,17 @@
+# slate-vision: Qwen2.5-VL-3B-Instruct Q4_K_M + separate mmproj (Q8_0).
+# Two FROM lines (weights, then projector) is the legacy way to attach a projector. Ollama's
+# docs do not describe it for GGUF import and the new Qwen2.5-VL engine may reject it. The import
+# script checks `ollama show` for the vision capability and falls back to `ollama pull qwen2.5vl:3b`.
+FROM @@GGUF@@
+FROM @@MMPROJ@@
+TEMPLATE """{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+<|im_start|>{{ .Role }}
+{{ .Content }}{{ if eq .Role "user" }}{{ range .Images }}<|vision_start|><|image_pad|><|vision_end|>{{ end }}{{ end }}<|im_end|>
+{{ if $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}"""
+PARAMETER stop <|im_end|>
+PARAMETER stop <|endoftext|>
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.1

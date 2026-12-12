@@ -1,0 +1,17 @@
+/* sliders — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sliders .si-k1,
+.si-sliders.si-hover .si-k1,
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sliders .si-k2,
+.si-sliders.si-hover .si-k2,
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sliders .si-k3,
+.si-sliders.si-hover .si-k3 { animation: si-sliders-a 520ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sliders .si-k2,
+.si-sliders.si-hover .si-k2 { animation-name: si-sliders-b; animation-delay: 50ms; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sliders .si-k3,
+.si-sliders.si-hover .si-k3 { animation-delay: 100ms; }
+@keyframes si-sliders-a { 45% { transform: translateX(-5px); } 100% { transform: none; } }
+@keyframes si-sliders-b { 45% { transform: translateX(6px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-sliders .si-k1, .si-sliders .si-k2, .si-sliders .si-k3 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-sliders .si-k1, html[data-reduce-motion="on"] .si-sliders .si-k2, html[data-reduce-motion="on"] .si-sliders .si-k3 { animation: none; transition: none; }

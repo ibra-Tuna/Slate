@@ -1,0 +1,42 @@
+/* streaming — builder D */
+.si-streaming .si-l { stroke-dasharray: 1 1.01; animation: 2.8s linear infinite; }
+.si-streaming .si-l1 { animation-name: si-streaming-l1; }
+.si-streaming .si-l2 { animation-name: si-streaming-l2; }
+.si-streaming .si-l3 { animation-name: si-streaming-l3; }
+.si-streaming .si-cur { animation: si-streaming-cur 2.8s linear infinite; }
+@keyframes si-streaming-l1 {
+  0% { stroke-dashoffset: 1.01; opacity: 1; animation-timing-function: steps(7, end); }
+  24% { stroke-dashoffset: 0; opacity: 1; }
+  86% { opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes si-streaming-l2 {
+  0%, 24.1% { stroke-dashoffset: 1.01; opacity: 1; animation-timing-function: steps(6, end); }
+  45% { stroke-dashoffset: 0; opacity: 1; }
+  86% { opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes si-streaming-l3 {
+  0%, 45.1% { stroke-dashoffset: 1.01; opacity: 1; animation-timing-function: steps(3, end); }
+  55% { stroke-dashoffset: 0; opacity: 1; }
+  86% { opacity: 1; }
+  96%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes si-streaming-cur {
+  0% { transform: translate(-6px, -12px); opacity: 1; animation-timing-function: steps(7, end); }
+  24% { transform: translate(8px, -12px); animation-timing-function: step-end; }
+  24.1% { transform: translate(-6px, -6px); animation-timing-function: steps(6, end); }
+  45% { transform: translate(6px, -6px); animation-timing-function: step-end; }
+  45.1% { transform: translate(-6px, 0); animation-timing-function: steps(3, end); }
+  55% { transform: none; opacity: 1; animation-timing-function: step-end; }
+  63% { opacity: 0; animation-timing-function: step-end; }
+  71% { opacity: 1; animation-timing-function: step-end; }
+  79% { opacity: 0; animation-timing-function: step-end; }
+  86% { opacity: 1; }
+  96%, 100% { transform: none; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-streaming * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-streaming * { animation: none; transition: none; }

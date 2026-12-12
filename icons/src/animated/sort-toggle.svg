@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Sort direction: bars re-order short↔long while the arrow head flips." data-tags="sort,order,ascending,descending,toggle" data-states="asc desc" data-replaces="" data-use="Sortable list / table headers (threads, files)">
+  <path d="M6.5 4.5v15"/>
+  <path class="si-head" d="M3.5 16.5l3 3 3-3"/>
+  <path class="si-b1" d="M12.5 6h3" vector-effect="non-scaling-stroke"/>
+  <path d="M12.5 12h5.5"/>
+  <path class="si-b3" d="M12.5 18h8" vector-effect="non-scaling-stroke"/></svg>

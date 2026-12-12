@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Voice live: waveform bars breathe out of phase." data-tags="voice,live,waveform,speaking" data-states="" data-replaces="audio-lines" data-use="Composer voice button and voice pill while voice is live">
+  <path class="si-b1" d="M4 10.5v3"/>
+  <path class="si-b2" d="M8 7.5v9"/>
+  <path class="si-b3" d="M12 4v16"/>
+  <path class="si-b4" d="M16 8v8"/>
+  <path class="si-b5" d="M20 10v4"/></svg>

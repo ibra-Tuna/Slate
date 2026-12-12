@@ -1,0 +1,16 @@
+/* status-unread — builder D */
+.si-status-unread .si-halo { opacity: 0; animation: si-status-unread-halo 2.2s var(--si-ease-io) infinite; }
+.si-status-unread .si-dot { animation: si-status-unread-dot 2.2s var(--si-ease-io) infinite; }
+@keyframes si-status-unread-dot {
+  0%, 100% { transform: scale(.86); opacity: .8; }
+  50% { transform: none; opacity: 1; }
+}
+@keyframes si-status-unread-halo {
+  0%, 100% { transform: scale(.8); opacity: 0; }
+  50% { transform: none; opacity: .4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-status-unread * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-status-unread * { animation: none; transition: none; }

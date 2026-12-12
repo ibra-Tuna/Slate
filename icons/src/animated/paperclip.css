@@ -1,0 +1,9 @@
+/* paperclip — hover */
+.si-paperclip .si-clip { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-paperclip .si-clip,
+.si-paperclip.si-hover .si-clip { animation: si-paperclip-trace 500ms var(--si-ease-out) both; }
+@keyframes si-paperclip-trace { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-paperclip .si-clip { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-paperclip .si-clip { animation: none; transition: none; }

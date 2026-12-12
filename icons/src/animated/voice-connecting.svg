@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Voice connecting: five Slate pixels rise into bars one after another, a waveform waking up." data-tags="connecting,voice,starting,waiting" data-states="" data-replaces="" data-use="Voice pill and stage while the voice session connects">
+  <rect class="si-p1" x="2.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-p2" x="6.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-p3" x="10.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-p4" x="14.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-p5" x="18.75" y="10.75" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/></svg>

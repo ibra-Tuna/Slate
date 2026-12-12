@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Arrow right with a hover: the shaft extends, the head travels forward and settles." data-tags="arrow,right,next,continue,go" data-states="" data-replaces="arrow-right" data-use="Continue / next / open-link rows">
+  <path class="si-shaft" d="M5 12h14" vector-effect="non-scaling-stroke"/>
+  <path class="si-head" d="M13 6l6 6-6 6"/></svg>

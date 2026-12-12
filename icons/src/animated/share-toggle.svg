@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Screen share off / on: an arrow draws up out of the monitor." data-tags="share screen,monitor,present,toggle" data-states="off on" data-replaces="monitor" data-use="Voice stage / composer screen-share toggle">
+  <rect x="2" y="3" width="20" height="14" rx="2.5"/>
+  <path d="M12 17v4"/>
+  <path d="M8 21h8"/>
+  <path class="si-shaft" d="M12 13.5V7" pathLength="1"/>
+  <path class="si-head" d="M9 10l3-3 3 3" pathLength="1"/></svg>

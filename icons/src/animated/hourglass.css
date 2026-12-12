@@ -1,0 +1,60 @@
+/* hourglass — builder D */
+.si-hourglass .si-gc, .si-hourglass .si-gd, .si-hourglass .si-gf { opacity: 0; }
+.si-hourglass .si-g { animation: 3s linear infinite; }
+.si-hourglass .si-sand { animation: si-hourglass-fall 3s linear infinite; }
+.si-hourglass .si-gc { animation-name: si-hourglass-c; }
+@keyframes si-hourglass-c {
+  0%, 0% { opacity: 1; }
+  4%, 88% { opacity: 0; }
+  96%, 100% { opacity: 1; }
+}
+.si-hourglass .si-ga { animation-name: si-hourglass-a; }
+@keyframes si-hourglass-a {
+  0%, 25% { opacity: 1; }
+  29%, 88% { opacity: 0; }
+  96%, 100% { opacity: 1; }
+}
+.si-hourglass .si-gb { animation-name: si-hourglass-b; }
+@keyframes si-hourglass-b {
+  0%, 50% { opacity: 1; }
+  54%, 88% { opacity: 0; }
+  96%, 100% { opacity: 1; }
+}
+.si-hourglass .si-ge { animation-name: si-hourglass-e; }
+@keyframes si-hourglass-e {
+  0%, 19% { opacity: 0; }
+  23%, 88% { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+.si-hourglass .si-gf { animation-name: si-hourglass-f; }
+@keyframes si-hourglass-f {
+  0%, 44% { opacity: 0; }
+  48%, 88% { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+.si-hourglass .si-gd { animation-name: si-hourglass-d; }
+@keyframes si-hourglass-d {
+  0%, 69% { opacity: 0; }
+  73%, 88% { opacity: 1; }
+  95%, 100% { opacity: 0; }
+}
+@keyframes si-hourglass-fall {
+  0%, 100% { opacity: 0; transform: translateY(-2px); }
+  3% { opacity: 0; transform: translateY(-2px); animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
+  5% { opacity: 1; }
+  19% { opacity: 1; transform: translateY(2.5px); }
+  21% { opacity: 0; transform: translateY(2.5px); }
+  28% { opacity: 0; transform: translateY(-2px); animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
+  30% { opacity: 1; }
+  44% { opacity: 1; transform: translateY(2.5px); }
+  46% { opacity: 0; transform: translateY(2.5px); }
+  53% { opacity: 0; transform: translateY(-2px); animation-timing-function: cubic-bezier(.5, 0, .9, .5); }
+  55% { opacity: 1; }
+  69% { opacity: 1; transform: translateY(2.5px); }
+  71% { opacity: 0; transform: translateY(2.5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-hourglass * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-hourglass * { animation: none; transition: none; }

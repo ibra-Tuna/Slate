@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { chatControllerFor } from '../../chat/chatController';
+import {
+  attachFiles, attachPastedText, MAX_ATTACHMENT_BYTES, PASTE_CHIP_CHARS, removeChip, restorePastedText, formatBytes,
+} from '../../chat/composerAttachments';
+import { applyTrigger, parseTrigger, type Trigger } from '../../chat/parseTrigger';
+import { filterMentions, filterSkills, listMentionCandidates, listSkills } from '../../chat/sources';
+import type { SkillInfo } from '../../shared/bindings';
+import type { MentionCandidate } from '../../shared/uiTypes';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
+import { Icon } from '../../design/icons/Icon';
+import { composerOf } from '../../store/slices/composer';
+import { isBusy, streamOf } from '../../store/slices/stream';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { AttachmentChips } from './composer/AttachmentChips';
+import { DropOverlay } from './composer/DropOverlay';
+import { QueuedChip } from './composer/QueuedChip';
+import { TriggerMenu, type MenuItem } from './composer/TriggerMenu';
+import { ModelPicker } from './ModelPicker';
+import { RuntimeChip } from '../telemetry/RuntimeChip';
+import s from './Composer.module.css';
+import cs from './composer/composer.module.css';
+
+const MENU_ID = 'composer-menu';
+const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+
+/** Composer: Enter sends, Shift+Enter inserts a newline, Stop replaces Send while a reply streams. */
+export function PromptCapsule() {
+  const store = useAppStoreApi();
+  const tabId = useAppStore(st => st.activeTabId);
+  const draft = useAppStore(st => composerOf(st, st.activeTabId).draft);
+  const attachments = useAppStore(st => composerOf(st, st.activeTabId).attachments);
+  const queued = useAppStore(st => composerOf(st, st.activeTabId).queued);
+  const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [capsule, setCapsule] = useState<HTMLDivElement | null>(null);
+  const ctl = chatControllerFor(store);
+
+  const [trigger, setTrigger] = useState<Trigger | null>(null);
+  const [dismissed, setDismissed] = useState<number | null>(null);
+  const [active, setActive] = useState(0);
+  const [files, setFiles] = useState<MentionCandidate[] | null>(null);
+  const [skills, setSkills] = useState<SkillInfo[] | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft]);
+
+  // Lazy-load menu sources the first time their trigger opens.
+  useEffect(() => {
+    if (!tabId || !trigger) return;
+    if (trigger.kind === '@' && files === null) void listMentionCandidates(tabId).then(setFiles);
+    if (trigger.kind === '/' && skills === null) void listSkills().then(setSkills);
+  }, [trigger, tabId, files, skills]);
+
+  // Drag-drop over the window shows the overlay; drop attaches.
+  useEffect(() => {
+    if (!tabId) return;
+    let depth = 0;
+    const enter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setDragging(true); } };
+    const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setDragging(false); } };
+    const over = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
+    const drop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); depth = 0; setDragging(false);
+      const list = Array.from(e.dataTransfer?.files ?? []);
+      if (list.length) void attachFiles(store, tabId, list);
+    };
+    window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave);
+    window.addEventListener('dragover', over); window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave);
+      window.removeEventListener('dragover', over); window.removeEventListener('drop', drop);
+    };
+  }, [store, tabId]);
+
+  const items: MenuItem[] = useMemo(() => {
+    if (!trigger) return [];
+    if (trigger.kind === '@') {
+      return filterMentions(files ?? [], trigger.query).map(c => ({ id: c.path, label: c.name, detail: c.path, icon: 'file' as const }));
+    }
+    return filterSkills(skills ?? [], trigger.query).map(k => ({ id: k.name, label: `/${k.name}`, detail: k.description, icon: 'slash' as const }));
+  }, [trigger, files, skills]);
+
+  const open = trigger !== null && dismissed !== trigger.start;
+  const syncTrigger = useCallback((text: string, caret: number) => {
+    const t = parseTrigger(text, caret);
+    setTrigger(t);
+    setActive(0);
+    if (!t) setDismissed(null);
+  }, []);
+
+  if (!tabId) return null;
+  const allReady = attachments.every(a => a.status === 'ready');
+  const canSend = (draft.trim().length > 0 || attachments.length > 0) && allReady;
+  const submit = () => {
+    if (!canSend) return;
+    const r = ctl.send(tabId);
+    setNote(r === 'blocked' ? 'The selected model cannot read images. Pick a vision model or remove the images.' : '');
+  };
+  const pick = (index: number) => {
+    const el = ref.current; const it = items[index];
+    if (!el || !trigger || !it) return;
+    const caret = el.selectionStart;
+    const r = applyTrigger(draft, caret, trigger, trigger.kind === '@' ? `@${it.detail ?? it.label}` : it.label);
+    store.getState().setDraft(tabId, r.text);
+    setTrigger(null);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.caret, r.caret); });
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (items.length) { e.preventDefault(); setActive(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length); }
+        return;
+      }
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && items.length) { e.preventDefault(); pick(active); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(trigger!.start); return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+    else if (e.key === 'Escape' && busy) { e.preventDefault(); ctl.stop(tabId); }
+  };
+
+  const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const fl = Array.from(e.clipboardData.files);
+    if (fl.length) { e.preventDefault(); void attachFiles(store, tabId, fl); return; }
+    const text = e.clipboardData.getData('text/plain');
+    if (text.length > PASTE_CHIP_CHARS) { e.preventDefault(); attachPastedText(store, tabId, text); }
+  };
+  const onPick = (e: ChangeEvent<HTMLInputElement>) => {
+    const fl = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (fl.length) void attachFiles(store, tabId, fl);
+  };
+
+  return (
+    <div className={s.wrap}>
+      <div className={`${s.capsule} ${cs.capsuleRel}`} ref={setCapsule} data-has-value={canSend ? '' : undefined} data-testid="capsule">
+        {dragging && <DropOverlay />}
+        <AttachmentChips items={attachments} onRemove={c => removeChip(store, tabId, c)} onShowInField={c => restorePastedText(store, tabId, c)} />
+        {queued && <QueuedChip queued={queued} onCancel={() => ctl.removeQueued(tabId)} onSendNow={() => ctl.sendQueuedNow(tabId)} />}
+        <label htmlFor="composer-input" className="sr-only">Message Slate</label>
+        <textarea
+          id="composer-input" ref={ref} className={s.input} rows={1} value={draft}
+          placeholder="Ask Slate…" aria-keyshortcuts="Enter"
+          aria-controls={open ? MENU_ID : undefined} aria-autocomplete="list" aria-haspopup={open ? 'listbox' : undefined}
+          aria-activedescendant={open && items.length ? `${MENU_ID}-${active}` : undefined}
+          onChange={e => { store.getState().setDraft(tabId, e.target.value); setDismissed(null); syncTrigger(e.target.value, e.target.selectionStart); setNote(''); }}
+          onSelect={e => syncTrigger(e.currentTarget.value, e.currentTarget.selectionStart)}
+          onBlur={() => setTrigger(null)}
+          onKeyDown={onKeyDown}
+          onPaste={onPaste}
+        />
+        {(note || attachments.some(a => a.status === 'error')) && (
+          <p className={cs.note} role="status">
+            {note || `Remove failed attachments to send. Files over ${formatBytes(MAX_ATTACHMENT_BYTES)} are not accepted.`}
+          </p>
+        )}
+        <div className={s.bar}>
+          <input ref={fileRef} type="file" multiple hidden data-testid="file-input" onChange={onPick} />
+          <button type="button" className={cs.attachBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}>
+            <Icon name="paperclip" size={16} />
+          </button>
+          <ModelPicker />
+          <RuntimeChip />
+          <span className={s.hint} aria-hidden="true">Enter to send · Shift+Enter for newline · @ file · / skill</span>
+          {busy ? (
+            <button type="button" className={s.send} data-mode="stop" aria-label="Stop" onClick={() => ctl.stop(tabId)}>
+              <AnimatedIcon name="send-stop" size={16} state="stop" />
+            </button>
+          ) : (
+            <button type="button" className={s.send} aria-label="Send" disabled={!canSend} onClick={submit}>
+              <AnimatedIcon name="send-stop" size={16} state="send" />
+            </button>
+          )}
+        </div>
+        {open && (
+          <TriggerMenu
+            id={MENU_ID} anchor={capsule} items={items} activeIndex={active}
+            label={trigger!.kind === '@' ? 'Files' : 'Slash commands'}
+            empty={trigger!.kind === '@' ? (files === null ? 'Loading files…' : 'No matching files') : (skills === null ? 'Loading…' : 'No matching commands')}
+            onHover={setActive} onPick={pick}
+          />
+        )}
+      </div>
+    </div>
+  );
+}

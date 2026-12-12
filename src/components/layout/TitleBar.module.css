@@ -1,0 +1,51 @@
+.bar {
+  position: relative; z-index: var(--z-titlebar);
+  grid-area: title; min-width: 0;
+  display: flex; align-items: center; gap: var(--space-3);
+  height: var(--title-h); padding-left: var(--space-3);
+  background: var(--surface-sidebar);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.mac { padding-left: var(--mac-inset); }
+.left { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.menubar { display: flex; align-items: center; gap: var(--space-1); }
+.trigger {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  height: var(--hit-min); padding: 0 var(--space-2); border-radius: var(--r-sm);
+  color: var(--text-secondary); font-size: var(--fs-ui); font-weight: var(--fw-medium);
+  outline: none;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.trigger:hover, .trigger[data-state="open"], .trigger[data-highlighted] { background: var(--surface-hover); color: var(--text-primary); }
+.trigger:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: -2px; }
+.chev { width: 11px; height: 11px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease-snap); }
+.trigger[data-state="open"] .chev { transform: rotate(180deg); }
+.drag { flex: 1 1 24px; align-self: stretch; min-width: 24px; }
+.center {
+  position: absolute; left: 50%; top: 0; height: 100%;
+  display: flex; align-items: center; transform: translateX(-50%);
+  pointer-events: none;
+}
+.center > * { pointer-events: auto; }
+.controls { display: flex; align-self: stretch; flex: none; }
+.winBtn {
+  display: grid; place-items: center;
+  width: var(--winctl-w); height: 100%;
+  color: var(--text-secondary);
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.winBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.winBtn:focus-visible { outline-offset: -2px; }
+.close:hover { background: var(--status-danger); color: var(--status-on-danger); }
+.noControls { padding-right: var(--space-3); }
+.themeToggle { flex: none; color: var(--text-muted); }
+
+/* narrow windows: menus live in the command palette; keep tabs + window controls on screen */
+@media (max-width: 680px) {
+  /* Triggers stay laid out (Radix anchors menus to them) but invisible, parked under the
+     brand button, so the File menu opened from the brand mark opens next to it. */
+  .menubar { position: absolute; left: var(--space-2); top: calc(var(--title-h) - var(--hit-min) + 2px); visibility: hidden; pointer-events: none; }
+  .bar { gap: var(--space-1); }
+  .drag { flex-basis: 0; min-width: 0; }
+}
+.winBtn:active { background: var(--surface-active); }

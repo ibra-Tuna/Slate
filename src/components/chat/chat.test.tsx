@@ -1,0 +1,151 @@
+import { act } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { ModelSummary, OllamaStreamChunk } from '../../shared/bindings';
+import { refreshModels } from '../../chat/models';
+import { createAppStore } from '../../store/createAppStore';
+import { emitToChannel, mockBackend } from '../../test/ipc';
+import { renderWithStore, screen, waitFor, within } from '../../test/render';
+import { ChatStage } from '../layout/ChatStage';
+
+const model = (name: string): ModelSummary => ({ name, modifiedAt: '', sizeBytes: 2_700_000_000, details: { format: 'gguf', family: 'q', families: ['q'], parameterSize: '4B', quantizationLevel: 'Q4' } });
+const caps = (name: string, capabilities: string[]) => ({ name, capabilities, thinkingValues: [], thinkingDefault: null });
+
+function setup(handlers: Parameters<typeof mockBackend>[0] = {}) {
+  const calls = mockBackend({
+    list_models: () => [model('slate-chat'), model('slate-vision')],
+    show_model: a => (a.model === 'slate-vision' ? caps('slate-vision', ['completion', 'vision']) : caps('slate-chat', ['completion', 'thinking', 'tools'])),
+    abort_stream: () => null,
+    ...handlers,
+  });
+  const store = createAppStore();
+  store.getState().addTab({ title: 'T' });
+  const r = renderWithStore(<ChatStage />, { store });
+  return { calls, ...r };
+}
+
+const streamWith = (chunks: OllamaStreamChunk[]) => (a: Record<string, unknown>) => { emitToChannel(a.channel, chunks); return null; };
+const done = { type: 'done', data: { promptEvalCount: 1, evalCount: 2, totalDurationNs: 1, evalDurationNs: 1 } } as OllamaStreamChunk;
+
+describe('chat screen', () => {
+  it('Enter sends, Shift+Enter inserts a newline, reply streams in with thinking collapsed', async () => {
+    const { user, store } = setup({
+      stream_chat: streamWith([
+        { type: 'thinkingDelta', data: 'hmm' },
+        { type: 'textDelta', data: 'Hello **world**' },
+        done,
+      ]),
+    });
+    await act(() => refreshModels(store));
+    const input = screen.getByRole('textbox', { name: 'Message Slate' });
+    await user.type(input, 'hi{Shift>}{Enter}{/Shift}there');
+    expect(input).toHaveValue('hi\nthere');
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('world')).toBeInTheDocument();
+    expect(document.querySelector('[data-role="user"]')).toHaveTextContent('hi');
+    const think = await screen.findByTestId('thinking-block');
+    const toggle = think.querySelector('button')!;
+    await waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'false'));
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('hmm')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy reply' })).toBeInTheDocument();
+  });
+
+  it('shows Stop while streaming and aborts through abort_stream', async () => {
+    const { user, store, calls } = setup({ stream_chat: () => new Promise(() => {}) });
+    await act(() => refreshModels(store));
+    await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), 'go{Enter}');
+    const stop = await screen.findByRole('button', { name: 'Stop' });
+    await user.click(stop);
+    await waitFor(() => expect(calls.some(c => c.cmd === 'abort_stream')).toBe(true));
+    expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+  });
+
+  it('model picker lists models with capability badges, slate-chat default, and switches', async () => {
+    const { user, store } = setup();
+    await act(() => refreshModels(store));
+    const btn = screen.getByRole('button', { name: 'Model: slate-chat' });
+    await user.click(btn);
+    const opts = await screen.findAllByRole('option');
+    expect(opts.map(o => o.textContent)).toEqual([expect.stringContaining('slate-chat'), expect.stringContaining('slate-vision')]);
+    expect(opts[0]).toHaveTextContent('Thinking');
+    expect(opts[0]).toHaveTextContent('Tools');
+    expect(opts[1]).toHaveTextContent('Vision');
+    await user.click(opts[1]!.querySelector('button')!);
+    expect(store.getState().settings.defaultModel).toBe('slate-vision');
+  });
+
+  it('daemon down: notice with copyable ollama serve and retry', async () => {
+    const { user, store } = setup({ list_models: () => Promise.reject({ kind: 'OllamaUnavailable', message: 'refused' }) });
+    await act(() => refreshModels(store));
+    const notice = await screen.findByRole('alert');
+    expect(notice).toHaveTextContent('Ollama is not running');
+    expect(notice).toHaveTextContent('ollama serve');
+    expect(notice.querySelector('button[aria-label="Copy"]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: /Retry/ }));
+  });
+
+  it('no models: import script hint', async () => {
+    const { store } = setup({ list_models: () => [] });
+    await act(() => refreshModels(store));
+    await screen.findByRole('status');
+    expect(document.body).toHaveTextContent('No models installed');
+    expect(document.body).toHaveTextContent('scripts/import-local-models.ps1');
+  });
+
+  it('model-not-found error shows the cause and a Retry that regenerates', async () => {
+    let n = 0;
+    const { user, store } = setup({
+      stream_chat: a => {
+        n++;
+        if (n === 1) { emitToChannel(a.channel, [{ type: 'error', data: { kind: 'ModelNotFound', message: 'no such model' } }]); return null; }
+        emitToChannel(a.channel, [{ type: 'textDelta', data: 'recovered' }, done]); return null;
+      },
+    });
+    await act(() => refreshModels(store));
+    await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), 'x{Enter}');
+    const err = await screen.findByText('Model not loaded');
+    expect(err).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('recovered')).toBeInTheDocument();
+  });
+
+  it('version switcher: regenerate adds a version, prev/next step, ends disabled, edit versions the prompt', async () => {
+    let n = 0;
+    const { user, store } = setup({
+      stream_chat: a => { n++; emitToChannel(a.channel, [{ type: 'textDelta', data: `reply ${n}` }, done]); return null; },
+    });
+    await act(() => refreshModels(store));
+    await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), 'hi{Enter}');
+    await screen.findByText('reply 1');
+    expect(screen.queryByTestId('variant-switcher')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Regenerate/ }));
+    await screen.findByText('reply 2');
+    const sw = await screen.findByRole('group', { name: 'Reply versions' });
+    expect(sw).toHaveTextContent('2/2');
+    const prev = screen.getByRole('button', { name: 'Previous version' });
+    const next = screen.getByRole('button', { name: 'Next version' });
+    expect(next).toBeDisabled();
+    prev.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('reply 1')).toBeInTheDocument();
+    expect(sw).toHaveTextContent('1/2');
+    expect(prev).toBeDisabled();
+    await user.click(next);
+    expect(await screen.findByText('reply 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit message' }));
+    const ed = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.clear(ed);
+    await user.type(ed, 'hello');
+    await user.click(screen.getByRole('button', { name: /Save/ }));
+    await screen.findByText('reply 3');
+    const ps = await screen.findByRole('group', { name: 'Message versions' });
+    expect(ps).toHaveTextContent('2/2');
+    await user.click(within(ps).getByRole('button', { name: 'Previous version' }));
+    await waitFor(() => expect(document.querySelector('[data-role="user"]')).toHaveTextContent('hi'));
+    expect(ps).toHaveTextContent('1/2');
+    expect(await screen.findByText('reply 2')).toBeInTheDocument();
+  });
+});

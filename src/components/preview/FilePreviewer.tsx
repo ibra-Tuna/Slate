@@ -1,0 +1,59 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { commands, type FileRead } from '../../shared/bindings';
+import { attachmentId, previewKind } from './previewKind';
+import s from './FilePreviewer.module.css';
+
+const CodeView = lazy(() => import('./CodeView'));
+const Markdown = lazy(() => import('../chat/markdown/Markdown'));
+
+const Skeleton = () => <div className={s.skeleton} aria-busy="true" aria-label="Loading preview" />;
+const Notice = ({ children }: { children: string }) => <div className={s.notice} role="status">{children}</div>;
+const message = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not read that file');
+
+function ImageView({ path }: { path: string }) {
+  const id = attachmentId(path);
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    let live = true;
+    commands.attachmentUrl(id).then(u => { if (live) setUrl(u); }, () => { if (live) setErr(true); });
+    return () => { live = false; };
+  }, [id]);
+  if (!id) return <Notice>Images outside attachments are not previewable yet. Asset access is limited to the attachments folder.</Notice>;
+  if (err) return <Notice>Could not load this image.</Notice>;
+  if (!url) return <Skeleton />;
+  return <div className={s.imageWrap}><img className={s.image} src={url} alt={path.split('/').pop() ?? path} /></div>;
+}
+
+/** Lazy read-only preview (code, Markdown, attachment images). Binary and truncated files get a notice. */
+export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: string; path: string; markdownMode: 'rendered' | 'source' }) {
+  const kind = previewKind(path);
+  const needsRead = kind === 'text' || kind === 'markdown';
+  const [state, setState] = useState<{ key: string; file?: FileRead; error?: string }>({ key: '' });
+  const key = `${tabId}\0${path}`;
+  useEffect(() => {
+    if (!needsRead) return;
+    let live = true;
+    commands.readFile(tabId, path, null, null).then(
+      file => { if (live) setState({ key, file }); },
+      e => { if (live) setState({ key, error: message(e) }); },
+    );
+    return () => { live = false; };
+  }, [tabId, path, key, needsRead]);
+
+  if (kind === 'image') return <ImageView path={path} />;
+  if (kind === 'media' || kind === 'pdf') return <Notice>Preview available after Task 4.3.</Notice>;
+  if (state.key !== key) return <Skeleton />;
+  if (state.error) return <Notice>{state.error}</Notice>;
+  const file = state.file!;
+  if (file.binary) return <Notice>Binary file, not shown.</Notice>;
+  return (
+    <Suspense fallback={<Skeleton />}>
+      {file.truncated && <div className={s.banner} role="status">Showing {file.content.split('\n').length} of {file.totalLines} lines. The rest is truncated.</div>}
+      {kind === 'markdown' && markdownMode === 'rendered'
+        ? <div className={s.markdown}><Markdown content={file.content} /></div>
+        : <CodeView path={path} content={file.content} startLine={file.startLine} />}
+    </Suspense>
+  );
+}

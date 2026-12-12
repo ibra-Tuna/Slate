@@ -1,0 +1,8 @@
+/* external — hover drop-in; rest pose = static external */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-external .si-arrow,
+.si-external.si-hover .si-arrow { animation: si-external-shoot 520ms var(--si-ease-out) both; }
+@keyframes si-external-shoot { 0% { transform: translate(0, 0); opacity: 1; animation-timing-function: cubic-bezier(.5,0,.75,0); } 34% { transform: translate(5px, -5px); opacity: 0; } 35% { transform: translate(-3px, 3px); opacity: 0; } 100% { transform: translate(0, 0); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-external .si-arrow { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-external .si-arrow { animation: none; transition: none; }

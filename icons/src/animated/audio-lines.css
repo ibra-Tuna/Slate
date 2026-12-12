@@ -1,0 +1,20 @@
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-audio-lines .si-b1,
+.si-audio-lines.si-hover .si-b1 { animation: si-audio-lines-wave 520ms 0ms var(--si-ease-io) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-audio-lines .si-b2,
+.si-audio-lines.si-hover .si-b2 { animation: si-audio-lines-wave 520ms 55ms var(--si-ease-io) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-audio-lines .si-b3,
+.si-audio-lines.si-hover .si-b3 { animation: si-audio-lines-wave 520ms 110ms var(--si-ease-io) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-audio-lines .si-b4,
+.si-audio-lines.si-hover .si-b4 { animation: si-audio-lines-wave 520ms 165ms var(--si-ease-io) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-audio-lines .si-b5,
+.si-audio-lines.si-hover .si-b5 { animation: si-audio-lines-wave 520ms 220ms var(--si-ease-io) both; }
+@keyframes si-audio-lines-wave {
+  0%, 100% { transform: scaleY(1); }
+  35% { transform: scaleY(.45); }
+  70% { transform: scaleY(1.18); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-audio-lines.si-audio-lines.si-audio-lines .si-b1, .si-audio-lines.si-audio-lines.si-audio-lines .si-b2, .si-audio-lines.si-audio-lines.si-audio-lines .si-b3, .si-audio-lines.si-audio-lines.si-audio-lines .si-b4, .si-audio-lines.si-audio-lines.si-audio-lines .si-b5 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-audio-lines.si-audio-lines.si-audio-lines .si-b1, html[data-reduce-motion="on"] .si-audio-lines.si-audio-lines.si-audio-lines .si-b2, html[data-reduce-motion="on"] .si-audio-lines.si-audio-lines.si-audio-lines .si-b3, html[data-reduce-motion="on"] .si-audio-lines.si-audio-lines.si-audio-lines .si-b4, html[data-reduce-motion="on"] .si-audio-lines.si-audio-lines.si-audio-lines .si-b5 { animation: none; transition: none; }

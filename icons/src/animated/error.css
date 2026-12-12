@@ -1,0 +1,10 @@
+.si-error .si-ring, .si-error .si-x1, .si-error .si-x2 { stroke-dasharray: 1 1.01; }
+.si-error.si-play .si-ring { animation: si-error-draw 380ms var(--si-ease-out) both; }
+.si-error.si-play .si-x1 { animation: si-error-draw 180ms 260ms var(--si-ease-snap) both; }
+.si-error.si-play .si-x2 { animation: si-error-draw 180ms 360ms var(--si-ease-snap) both; }
+@keyframes si-error-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-error.si-error.si-error .si-ring, .si-error.si-error.si-error .si-x1, .si-error.si-error.si-error .si-x2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-error.si-error.si-error .si-ring, html[data-reduce-motion="on"] .si-error.si-error.si-error .si-x1, html[data-reduce-motion="on"] .si-error.si-error.si-error .si-x2 { animation: none; transition: none; }

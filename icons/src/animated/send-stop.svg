@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Send / stop: the arrow collapses upward and a rounded square draws in its place." data-tags="send,stop,streaming,composer" data-states="send stop" data-replaces="arrow-up" data-use="Composer Send button: becomes Stop while a response streams">
+  <path class="si-shaft" d="M12 19V5" pathLength="1"/>
+  <path class="si-head" d="M6 11l6-6 6 6" pathLength="1"/>
+  <rect class="si-sq" x="5" y="5" width="14" height="14" rx="2.5" pathLength="1"/></svg>

@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Bookmark off / on: a filled bookmark pops in with a spring." data-tags="bookmark,save,toggle" data-states="off on" data-replaces="bookmark" data-use="Bookmark a chat or message">
+  <path d="M5.5 5.5A2.5 2.5 0 0 1 8 3h8a2.5 2.5 0 0 1 2.5 2.5V21L12 16.5 5.5 21Z"/>
+  <path class="si-fill" d="M5.5 5.5A2.5 2.5 0 0 1 8 3h8a2.5 2.5 0 0 1 2.5 2.5V21L12 16.5 5.5 21Z" fill="currentColor"/></svg>

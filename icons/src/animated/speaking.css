@@ -1,0 +1,12 @@
+.si-speaking .si-w1 { animation: si-speaking-wave 1.4s var(--si-ease-io) infinite; }
+.si-speaking .si-w2 { animation: si-speaking-wave 1.4s -0.98s var(--si-ease-io) infinite; }
+.si-speaking.si-paused * { animation-play-state: paused; }
+@keyframes si-speaking-wave {
+  0%, 100% { opacity: .25; transform: translateX(-1px); }
+  40% { opacity: 1; transform: translateX(.5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-speaking.si-speaking.si-speaking .si-w1, .si-speaking.si-speaking.si-speaking .si-w2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-speaking.si-speaking.si-speaking .si-w1, html[data-reduce-motion="on"] .si-speaking.si-speaking.si-speaking .si-w2 { animation: none; transition: none; }

@@ -1,0 +1,17 @@
+/* chat — hover drop-in; rest pose = static chat */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-d1,
+.si-chat.si-hover .si-d1 { animation: si-chat-dot1 640ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-d2,
+.si-chat.si-hover .si-d2 { animation: si-chat-dot2 640ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-d3,
+.si-chat.si-hover .si-d3 { animation: si-chat-dot3 640ms var(--si-ease-out) both; }
+.si-chat .si-d1, .si-chat .si-d2 { opacity: 0; }
+@keyframes si-chat-dot1 { 0%, 8% { opacity: 0; transform: scale(.4); } 26% { opacity: 1; transform: scale(1); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.6); } }
+@keyframes si-chat-dot2 { 0%, 22% { opacity: 0; transform: scale(.4); } 40% { opacity: 1; transform: scale(1); } 82% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.6); } }
+@keyframes si-chat-dot3 { 0% { opacity: 1; transform: scale(1); } 8% { opacity: 0; transform: scale(.4); } 36% { opacity: 0; transform: scale(.4); } 54% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .si-chat .si-d1, .si-chat .si-d2, .si-chat .si-d3 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-chat .si-d1,
+html[data-reduce-motion="on"] .si-chat .si-d2,
+html[data-reduce-motion="on"] .si-chat .si-d3 { animation: none; transition: none; }
