@@ -26,7 +26,7 @@ button.mark:hover, button.mark[aria-expanded="true"] { background: var(--surface
   overflow: hidden; cursor: pointer;
   transition: opacity var(--dur-4) var(--ease-out), visibility 0s linear var(--dur-4);
 }
-.boot[data-phase="out"] { opacity: 0; visibility: hidden; }
+.boot[data-phase="out"] { opacity: 0; visibility: hidden; pointer-events: none; }
 .bootInner {
   display: flex; flex-direction: column; align-items: center; text-align: center;
   padding: var(--space-6);
