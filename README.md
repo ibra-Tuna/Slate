@@ -21,27 +21,6 @@
 - **12 themes**: dark, OLED, Nocturne, Moss, Dusk, Espresso, Nord, Oceanic, light, Sand, Mist, Lavender. Keyboard-first, with a command palette (`Ctrl+K`).
 - **Voice**: planned, not built yet.
 
-## Screenshots
-
-| | |
-|---|---|
-| ![Empty state](docs/screenshots/01-empty-state.png) | ![Agent approval](docs/screenshots/03-agent-approval.png) |
-| Empty state | Agent asks for approval before editing and running commands |
-| ![Review pane with diffs](docs/screenshots/05-review-diff.png) | ![Models](docs/screenshots/06-models.png) |
-| Inline diff and Review pane | Models management |
-| ![History checkpoints](docs/screenshots/09-history.png) | ![File tree and preview](docs/screenshots/10-files-preview.png) |
-| Checkpoints | File tree and preview |
-| ![Settings](docs/screenshots/07-settings.png) | ![Appearance](docs/screenshots/08-settings-appearance.png) |
-| Settings | Appearance and themes |
-| ![Terminal](docs/screenshots/11-terminal.png) | ![Command palette](docs/screenshots/12-command-palette.png) |
-| Terminal panel (mock backend has no shell) | Command palette |
-| ![Light theme](docs/screenshots/13-theme-light.png) | ![Nord theme](docs/screenshots/14-theme-nord.png) |
-| Light | Nord |
-| ![Sand theme](docs/screenshots/15-theme-sand.png) | ![Narrow layout](docs/screenshots/16-narrow-760.png) |
-| Sand | Narrow 760 px layout |
-
-Screenshots are taken from the real UI running on the mock backend (`npm run dev:mock`), so model names and files are demo data.
-
 ## Quick start (Windows)
 
 1. Install [Ollama](https://ollama.com) (version 0.9.0 or newer) and start it.
