@@ -106,3 +106,37 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   pins this and the CSP rule that `connect-src` never allows loopback ports.
 - Vite 8 `build.rolldownOptions.output.codeSplitting` groups produce `vendor-react` etc.;
   `scripts/check-size.mjs` checks the real `dist/` output.
+
+## Design system, store and shell (Tasks 0.4 / 0.5)
+
+- `src/design/`: `tokens.css` (spacing, radii, type, motion, layout, `--z-*` layers), `themes.css`
+  (12 color blocks; raw colors live only here), `density.css` (font-size steps, floor 10.5px at 13),
+  `motion.css` (the only `!important`: `.preload`, `.theme-switching`, reduced motion), `base.css`,
+  `fonts.css` (@fontsource Inter / JetBrains Mono, no CDN). Forks use `data-tone`, never theme names.
+- First paint: `public/appearance-mirror.js` is a classic blocking script (CSP `script-src 'self'`
+  forbids inline scripts) that applies the `karen.appearance` localStorage mirror to `<html>` and
+  adds `.preload`; `App` removes `.preload` after the first rAF (MOTION-4). `bootstrap.ts` seeds
+  `settings.appearance` from the mirror until `load_workspace` (Task 1.1) confirms it.
+- `scripts/check-tokens.mjs` (dependency-free): raw hex/rgb outside themes.css, `!important`
+  outside motion.css, `z-index` only `var(--z-*)`, `font-size` only `var(--fs-*)`, undefined
+  `var(--x)` (vars set from TSX via `'--x':` count as defined), WCAG contrast per theme, OKLCH
+  chroma < 0.01 for dark/light/oled, inline style colors in TSX. Tests: `scripts/check-tokens.test.ts`.
+- Store: `createAppStore()` (Zustand 5 vanilla + `subscribeWithSelector`) with slices workspace,
+  settings, layout, toasts; `StoreProvider`/`useAppStore` in React. Settings persist through a
+  `backend.persistSettings` seam (debounced 300 ms) that Task 1.1 wires to `update_settings`.
+  Panel visibility lives in `settings.ui`; ≤1060px panels are transient overlays (`overlayPanel`).
+  Splitter widths are `null` (= token clamp) until resized; a stored width equal to Rust's
+  `UiPrefs` default (280 / 420) is read as "token default".
+- Overlays: `primitives/LayerStack.ts` (one per app via `LayerStackProvider`) takes Esc in the
+  capture phase for the topmost layer only, captures the opener at push and refocuses it when the
+  top layer pops; a layer opened from a menu returns focus to the menu trigger. Dialogs are native
+  `<dialog>` + `showModal()` with a Tab trap; menus/menubar/context menu/popover/tooltip/tabs are
+  Radix (Floating UI underneath, collision padding 8). `ContextMenu` uses `passEscape` (Radix keeps
+  it uncontrolled). The WebView context menu is suppressed except in text fields and `.xterm` (D-13).
+- Commands: `lib/commands.ts` is the single registry (palette, title menus, shortcuts sheet,
+  tooltips, `useGlobalShortcuts`). Commands for later tasks stay listed but disabled ("Coming soon",
+  `task` field names the roadmap task). `lib/shortcuts.ts` canonical combos `Mod+Shift+K`.
+- Icons: `src/design/icons/` is an interim inline set with the `<Icon name size />` API that Task
+  0.6's generator replaces.
+- Mock backend: `src/dev/mockBackend.ts`, loaded only in `vite --mode mock` (`npm run build:mock`);
+  e2e (`e2e/*.spec.ts`) runs against it. Production builds render without Tauri (window controls no-op).
