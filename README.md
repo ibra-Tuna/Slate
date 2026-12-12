@@ -6,6 +6,14 @@
 
 **A local-first AI coding workspace for Windows.** Chat with your own models through Ollama, let an agent read, edit and run your project, and review every change before you keep it. Nothing leaves your machine.
 
+[![CI](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml/badge.svg)](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ibra-Tuna/Slate?label=release)](https://github.com/ibra-Tuna/Slate/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+> **Status:** v0.1.0 is out — a Windows installer (`Slate_0.1.0_x64-setup.exe`) is on the
+> [releases page](https://github.com/ibra-Tuna/Slate/releases/latest). Voice, the dev
+> server/proxy and worktree tabs are still open; see [docs/PLAN.md](docs/PLAN.md).
+
 <p align="center">
   <img src="docs/screenshots/02-chat.png" alt="Slate chat with a streamed reply and code block" width="100%">
 </p>
@@ -90,11 +98,15 @@ Status and next steps: [docs/PLAN.md](docs/PLAN.md).
 
 ## Limitations
 
-- The real Ollama path and the Windows build/installer are verified only on CI and on the maintainer's machine. This repository's screenshots and e2e tests use the mock backend.
+- The Windows build and installer are produced in CI; the installed app on real hardware and the real Ollama path are young. This repository's screenshots and e2e tests use the mock backend.
 - Voice input/output is not built yet.
 - Windows is the primary target; Linux bundles (deb, AppImage) are configured but not regularly tested.
 - Agent features need a model that supports tool calling.
 
+## Contributing
+
+Issues and pull requests are welcome. Setup, the checks CI runs, and the house rules (tokens only, lazy-loaded panels, generated bindings) are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
-License to be decided. All rights reserved until a license file is added.
+[MIT](LICENSE) © 2026 Ibra.
