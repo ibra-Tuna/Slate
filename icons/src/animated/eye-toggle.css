@@ -1,0 +1,14 @@
+.si-eye-toggle .si-slash { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out); }
+.si-eye-toggle .si-gap { transform-box: view-box; transform-origin: 3px 3px; transform: scale(0); transition: transform var(--si-dur-3) var(--si-ease-out); }
+.si-eye-toggle .si-eye { transform-box: view-box; transform-origin: 12px 12px; }
+.si-eye-toggle[data-state="hidden"] .si-slash { stroke-dashoffset: 0; }
+.si-eye-toggle[data-state="hidden"] .si-gap { transform: scale(1); }
+.si-eye-toggle[data-state="hidden"] .si-eye { animation: si-eye-toggle-blink 320ms var(--si-ease-out) both; }
+.si-eye-toggle[data-state="shown"] .si-eye { animation: si-eye-toggle-open 320ms var(--si-ease-out) both; }
+@keyframes si-eye-toggle-blink { 0%, 100% { transform: scaleY(1); } 40% { transform: scaleY(.55); } }
+@keyframes si-eye-toggle-open { 0% { transform: scaleY(.7); } 100% { transform: scaleY(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-eye-toggle.si-eye-toggle.si-eye-toggle .si-slash, .si-eye-toggle.si-eye-toggle.si-eye-toggle .si-gap, .si-eye-toggle.si-eye-toggle.si-eye-toggle .si-eye { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-eye-toggle.si-eye-toggle.si-eye-toggle .si-slash, html[data-reduce-motion="on"] .si-eye-toggle.si-eye-toggle.si-eye-toggle .si-gap, html[data-reduce-motion="on"] .si-eye-toggle.si-eye-toggle.si-eye-toggle .si-eye { animation: none; transition: none; }

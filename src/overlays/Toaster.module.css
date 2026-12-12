@@ -1,0 +1,30 @@
+.region {
+  position: fixed; right: var(--space-4); bottom: calc(var(--term-bar-h) + var(--space-4));
+  z-index: var(--z-toast);
+  display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-end;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: var(--space-3);
+  min-height: 40px; max-width: min(420px, calc(100vw - 32px));
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--border-default); border-radius: var(--r-lg);
+  background: var(--surface-elevated); color: var(--text-primary);
+  font-size: var(--fs-sm); line-height: var(--lh-tight);
+  box-shadow: var(--shadow-pop);
+  animation: toastIn var(--dur-3) var(--ease-snap);
+}
+.success { border-color: var(--status-ok); }
+.danger { border-color: var(--status-danger); background: color-mix(in srgb, var(--status-danger-soft) 60%, var(--surface-elevated)); }
+.ico { width: 14px; height: 14px; flex: none; }
+.success .ico { color: var(--status-ok); }
+.danger .ico { color: var(--status-danger); }
+.msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.action {
+  height: 26px; padding: 0 var(--space-3); border-radius: var(--r-sm);
+  background: var(--surface-hover); color: var(--text-primary); font-weight: var(--fw-semibold);
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.action:hover { background: var(--surface-active); }
+@keyframes toastIn { from { opacity: 0; transform: translateY(16px); } }

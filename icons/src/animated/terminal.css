@@ -1,0 +1,8 @@
+/* terminal — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-terminal .si-cur,
+.si-terminal.si-hover .si-cur { animation: si-terminal-blink 520ms linear both; }
+@keyframes si-terminal-blink { 0%, 18% { opacity: 1; } 19%, 40% { opacity: 0; } 41%, 62% { opacity: 1; } 63%, 84% { opacity: 0; } 85%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-terminal .si-cur { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-terminal .si-cur { animation: none; transition: none; }

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Searching: a scan line sweeps up and down inside the magnifier lens." data-tags="search,scan,find,lookup,grep,looking" data-states="" data-replaces="" data-use="Agent activity row while searching the codebase or web">
+  <defs><clipPath id="si-search-scan-lens"><circle cx="10.5" cy="10.5" r="5.6"/></clipPath></defs>
+  <circle cx="10.5" cy="10.5" r="7"/>
+  <path d="M15.5 15.5 20.5 20.5"/>
+  <g clip-path="url(#si-search-scan-lens)"><path class="si-scan si-thin" d="M3 10.5h15"/></g></svg>

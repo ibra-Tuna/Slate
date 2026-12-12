@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-hints="on" data-density="comfortable">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slate — Workspace</title>
+<meta name="description" content="slate — a local-first monochrome AI workspace. Voice mode, resizable panels and a calm pixel-grid identity.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- =========================================================
+     ICON SPRITE (Lucide geometry, 1.5px stroke)
+     ========================================================= -->
+<svg class="sprite" aria-hidden="true" width="0" height="0">
+  <defs>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24"><path d="M4 4h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M2 9h18"/><path d="M8 13h6"/><path d="M8 16h4"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M2 2l20 20"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><path d="M15 9.34V5a3 3 0 0 0-5.94-.6"/><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-11 5.7"/><path d="M5 10v2a7 7 0 0 0 3.4 6"/></symbol>
+    <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3z"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8"/><path d="M12 18v4"/><path d="M12 9v7"/><path d="m9 12 3-3 3 3"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19a4.5 4.5 0 0 0 1.5-8.75A7 7 0 0 0 5.2 8.5 5 5 0 0 0 6 19z"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-15-6.7L3 13"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 15-6.7L21 13"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5a9 9 0 0 1 18 0v5a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></symbol>
+    <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></symbol>
+    <symbol id="i-phone-off" viewBox="0 0 24 24"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><path d="M22 2 2 22"/></symbol>
+    <symbol id="i-square" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></symbol>
+  </defs>
+    <symbol id="i-scissors" viewBox="0 0 16 16"><circle cx="4" cy="5" r="2"/><circle cx="4" cy="11" r="2"/><line x1="6" y1="6" x2="14" y2="10"/><line x1="6" y1="10" x2="14" y2="6"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 16 16"><rect x="4" y="3" width="8" height="11" rx="1.5"/><path d="M6 3V2h4v1"/></symbol>
+    <symbol id="i-select-all" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" stroke-dasharray="2 2"/></symbol>
+</svg>
+
+<!-- =========================================================
+     BOOT SPLASH
+     ========================================================= -->
+<div class="boot" id="boot">
+  <div class="boot-inner">
+    <div class="boot-canvas-wrap"><canvas id="bootCanvas" aria-label="slate. animated wordmark"></canvas></div>
+  </div>
+</div>
+
+<!-- =========================================================
+     APPLICATION
+     ========================================================= -->
+<div class="app" id="app" data-view="threads">
+  <header class="titlebar">
+    <div class="tb-left">
+      <div class="brand-mark" id="titleSquircle" role="img" aria-label="slate"></div>
+      <div class="tb-menu">
+        <button class="tb-trigger" data-menu-trigger aria-expanded="false">File<svg class="icon icon-11"><use href="#i-chevron-down"/></svg></button>
+        <div class="tb-drop" role="menu">
+          <button class="tb-item" data-menu-action="palette">Command palette<span class="tb-keys mono">Ctrl K</span></button>
+          <span class="tb-sep"></span>
+          <button class="tb-item" data-menu-action="attach">Attach file…</button>
+          <button class="tb-item" data-menu-action="clear">Clear current thread</button>
+          <button class="tb-item" id="exportBtn">Export workspace</button>
+        </div>
+      </div>
+      <div class="tb-menu">
+        <button class="tb-trigger" data-menu-trigger aria-expanded="false">View<svg class="icon icon-11"><use href="#i-chevron-down"/></svg></button>
+        <div class="tb-drop" role="menu">
+          <button class="tb-item" data-menu-action="threads">Threads</button>
+          <button class="tb-item" data-menu-action="history">History</button>
+          <button class="tb-item" data-menu-action="files">Files</button>
+          <span class="tb-sep"></span>
+          <button class="tb-item" data-menu-action="inspector">Toggle inspector<span class="tb-keys mono">Ctrl I</span></button>
+          <button class="tb-item" data-menu-action="terminal">Toggle terminal<span class="tb-keys mono">Ctrl J</span></button>
+          <button class="tb-item" data-menu-action="fullscreen">Fullscreen<span class="tb-keys mono">F11</span></button>
+        </div>
+      </div>
+      <div class="tb-menu">
+        <button class="tb-trigger" data-menu-trigger aria-expanded="false">Session<svg class="icon icon-11"><use href="#i-chevron-down"/></svg></button>
+        <div class="tb-drop" role="menu">
+          <button class="tb-item" data-menu-action="rename">Rename session</button>
+          <button class="tb-item" data-menu-action="compact">Compact context</button>
+          <button class="tb-item" data-menu-action="checkpoint">Save checkpoint</button>
+          <span class="tb-sep"></span>
+          <button class="tb-item" data-menu-action="profiles">Profiles</button>
+          <button class="tb-item" data-menu-action="audit">Audit log</button>
+          <button class="tb-item" data-menu-action="shortcuts">Keyboard shortcuts<span class="tb-keys mono">?</span></button>
+          <button class="tb-item" data-menu-action="settings">Settings<span class="tb-keys mono">Ctrl ,</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="tb-right">
+      <button class="icon-btn" id="expandBtn" data-tip="Toggle fullscreen" aria-label="Toggle fullscreen"><svg class="icon"><use href="#i-expand"/></svg></button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- LEFT RAIL -->
+    <nav class="rail" aria-label="Sections">
+      <span class="rail-pill" id="railPill" aria-hidden="true"></span>
+      <div class="rail-group">
+        <button class="rail-btn active" data-view="threads" data-tip="Threads" aria-label="Threads"><svg class="icon"><use href="#i-chat"/></svg></button>
+        <button class="rail-btn" data-view="history" data-tip="History" aria-label="History"><svg class="icon"><use href="#i-history"/></svg></button>
+        <button class="rail-btn" data-view="files" data-tip="Files" aria-label="Files"><svg class="icon"><use href="#i-files"/></svg></button>
+      </div>
+      <div class="rail-spacer"></div>
+      <button class="rail-btn" id="railSettings" data-tip="Settings · Ctrl ," aria-label="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+      <button class="rail-avatar" id="railProfile" data-tip="Profiles · local" aria-label="Profiles">S</button>
+    </nav>
+
+    <!-- WORKSPACE -->
+    <div class="workspace" id="workspace">
+
+      <div class="main" id="mainArea">
+        <button class="icon-btn insp-toggle-btn" id="inspToggle" data-tip="Toggle inspector · Ctrl I" aria-label="Toggle inspector"><svg class="icon icon-14"><use href="#i-panel"/></svg><span class="badge" id="inspBadge">1</span></button>
+        <!-- DRAWER -->
+        <aside class="drawer" id="drawer" aria-label="Panel"></aside>
+        <div class="splitter" id="splitDrawer" role="separator" aria-orientation="vertical"></div>
+
+        <!-- CENTER -->
+        <main class="center" id="centerArea">
+          <div class="chat-drop-overlay" id="chatDropOverlay" aria-hidden="true"><div class="chat-drop-inner"><svg class="icon icon-16"><use href="#i-paperclip"/></svg><span>Drop files to attach</span></div></div>
+          <header class="chat-head">
+            <span class="thread-title" id="threadTitle">Refactor design tokens</span>
+            <span class="branch mono">main</span>
+            <span class="head-spacer"></span>
+          </header>
+
+          <div class="stream-wrapper" id="streamWrapper">
+            <div class="stream" id="stream"></div>
+          </div>
+
+          <div class="composer-wrap">
+            <div id="vmMiniPlayer" class="vm-mini-player" role="region" aria-label="Minimized voice session" tabindex="0">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span class="vm-mini-text" id="vmMiniState">Listening…</span>
+              <div class="vm-mini-eq" id="vmMiniEq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              <button class="vm-mini-btn" id="vmMiniExpand" type="button" aria-label="Expand voice mode"><svg class="icon icon-12"><use href="#i-expand"/></svg><span>Expand</span></button>
+              <button class="icon-btn vm-mini-mute" id="vmMiniMute" type="button" data-tip="Mute · M" aria-label="Mute microphone"><svg class="icon icon-13"><use href="#i-mic"/></svg></button>
+              <button class="icon-btn vm-mini-dc" id="vmMiniDc" type="button" data-tip="End voice" aria-label="End voice"><svg class="icon icon-13"><use href="#i-x"/></svg></button>
+            </div>
+            <div class="composer" id="composer">
+              <div class="attachments" id="attachments"></div>
+              <textarea id="input" rows="1" placeholder="Ask Slate…" aria-label="Prompt"></textarea>
+              <div class="composer-bar">
+                <button class="tool" id="filePopBtn" aria-expanded="false">@file</button>
+                <button class="tool" id="skillPopBtn" aria-expanded="false">/skill</button>
+                <button class="tool" id="attachBtn"><svg class="icon icon-13"><use href="#i-paperclip"/></svg><span class="lbl">Attach</span></button>
+                <button class="tool icon-only" id="palBtn2" data-tip="Command palette · Ctrl K" aria-label="Command palette"><svg class="icon"><use href="#i-command"/></svg></button>
+                <span class="flex-1"></span>
+                <button class="runtime" id="runtimeBtn" aria-expanded="false" title="gemma4:27b · Think mode · 24% context"><i class="runtime-dot"></i><span class="rt-label"><span class="rt-model">gemma4:27b</span><span class="rt-meta"> · <span class="rt-ctx-pct">24%</span> ctx</span></span><svg class="icon icon-11"><use href="#i-chevron-down"/></svg></button>
+                <button class="tool icon-only voice-next" id="voiceMicBtn" data-tip="Voice mode · Ctrl M" aria-label="Voice mode"><svg class="icon"><use href="#i-mic"/></svg></button>
+                <button class="send" id="sendBtn">Send<svg class="icon icon-12"><use href="#i-arrow-up"/></svg></button>
+              </div>
+
+              <div class="pop left" id="filePop" role="dialog" aria-label="Attach file">
+                <div class="pop-head"><svg class="icon icon-14"><use href="#i-file"/></svg><span>tokens</span><span class="pop-count">3 results</span></div>
+                <div class="pop-list">
+                  <button class="pop-item selected" data-insert="@src/design/tokens.css"><svg class="icon icon-13"><use href="#i-file"/></svg><span>src/design/tokens.css</span><span class="pop-n">12.4 KB</span></button>
+                  <button class="pop-item" data-insert="@src/design/tokens.ts"><svg class="icon icon-13"><use href="#i-file"/></svg><span>src/design/tokens.ts</span><span class="pop-n">3.1 KB</span></button>
+                  <button class="pop-item" data-insert="@src/styles/tokens.legacy.css"><svg class="icon icon-13"><use href="#i-file"/></svg><span>src/styles/tokens.legacy.css</span><span class="pop-n">8.8 KB</span></button>
+                </div>
+                <div class="pop-foot">↑↓ move · enter attach · esc dismiss</div>
+              </div>
+
+              <div class="pop left" id="skillPop" role="dialog" aria-label="Run skill">
+                <div class="pop-head"><svg class="icon icon-14"><use href="#i-sparkles"/></svg><span>/skills</span><span class="pop-count">4 skills</span></div>
+                <div class="pop-list">
+                  <button class="pop-item selected" data-insert="/review"><span class="pop-slash">/review</span><span class="pop-d">Review the current diff</span></button>
+                  <button class="pop-item" data-insert="/refactor"><span class="pop-slash">/refactor</span><span class="pop-d">Restructure without behavior change</span></button>
+                  <button class="pop-item" data-insert="/tokens"><span class="pop-slash">/tokens</span><span class="pop-d">Normalize the design tokens</span></button>
+                  <button class="pop-item" data-insert="/test"><span class="pop-slash">/test</span><span class="pop-d">Run and repair the test suite</span></button>
+                </div>
+                <div class="pop-foot">enter to run · esc to dismiss</div>
+              </div>
+
+              <div class="pop right runtime-pop" id="runtimePop" role="dialog" aria-label="Runtime">
+                <div class="runtime-head">
+                  <div class="runtime-title"><span>gemma4:27b</span><span class="chip chip-xs">Think</span></div>
+                  <div class="runtime-meter-head mono"><span>Context usage</span><span>24% · 7,864 / 32,768</span></div>
+                  <div class="meter"><i style="width:24%"></i></div>
+                </div>
+                <div class="pop-list">
+                  <button class="pop-item selected" data-runtime-model="gemma4:27b" data-runtime-mode="Think"><span class="mono">gemma4:27b</span><span class="pop-n">58.4 tok/s</span></button>
+                  <button class="pop-item" data-runtime-model="qwen3-coder" data-runtime-mode="Code"><span class="mono">qwen3-coder</span><span class="pop-n">41.0 tok/s</span></button>
+                  <button class="pop-item" data-runtime-model="llama3.2:3b" data-runtime-mode="Fast"><span class="mono">llama3.2:3b</span><span class="pop-n">96.1 tok/s</span></button>
+                </div>
+                <div class="runtime-foot">
+                  <button class="btn btn-secondary btn-sm" id="runtimeCompact">Compact thread</button>
+                  <button class="btn btn-ghost btn-sm" id="runtimeClear">Clear</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <div class="splitter" id="splitInsp" role="separator" aria-orientation="vertical"></div>
+        <aside class="inspector" id="inspector" aria-label="Inspector">
+          <div class="insp-tabs" role="tablist">
+            <button class="insp-tab" role="tab" aria-selected="true">Changes</button>
+            <button class="insp-tab" role="tab" aria-selected="false">Live</button>
+          </div>
+          <div class="insp-body" id="inspBody"></div>
+        </aside>
+        <div class="panel-scrim" id="panelScrim" aria-hidden="true"></div>
+      </div>
+
+      <div class="splitter-h" id="splitTerm" role="separator" aria-orientation="horizontal"></div>
+      <footer class="terminal min" id="terminal" aria-label="Terminal">
+        <div class="term-head" id="termHead">
+          <svg class="icon icon-12 term-ico"><use href="#i-terminal"/></svg>
+          <span class="term-lbl">TERMINAL</span>
+          <span class="term-meta" id="termMeta">— pwsh · running</span>
+          <span class="flex-1"></span>
+          <button class="term-btn" id="termClear">Clear</button>
+          <button class="term-btn" id="termRestart">Restart</button>
+        </div>
+        <div class="term-body" id="termBody">
+          <div class="t-p">PS&gt; npm run dev</div>
+          <div class="t-dim">  vite v5.4.2  ready in 214 ms</div>
+          <div class="t-ok">  → Local:   127.0.0.1:5173</div>
+          <div class="t-ok">  → HMR     connected</div>
+          <div class="t-dim">  ok 42 modules transformed</div>
+        </div>
+      </footer>
+
+      <section class="voice-stage" id="voiceStage" aria-hidden="true" aria-label="Voice mode" tabindex="-1">
+        <div class="vm-shell">
+          <header class="vm-topbar">
+            <div class="vm-top-right">
+              <button id="vmOverlayBtn" class="vm-btn vm-btn-icon vm-has-label" title="Minimize to equalizer (O)" aria-label="Minimize voice mode" aria-pressed="false">
+                <span class="icon-slot"><svg class="icon icon-13"><use href="#i-minimize"/></svg></span>
+                <span class="vm-btn-label">Minimize</span>
+              </button>
+              <button id="voiceExit" class="vm-btn vm-btn-icon vm-has-label" title="Exit voice mode (Esc)" aria-label="Exit voice mode">
+                <span class="icon-slot"><svg class="icon icon-13"><use href="#i-x"/></svg></span>
+                <span class="vm-btn-label">Exit</span>
+              </button>
+            </div>
+          </header>
+
+          <main class="vm-stage">
+            <div id="vmCanvasWrap" class="vm-canvas-wrap">
+              <canvas id="vmCanvas" aria-label="slate unified circular-dot voice visualizer"></canvas>
+            </div>
+
+            <div id="vmStatusCopy" class="vm-status-copy">
+              <h1 id="vmStatusHeading" class="vm-status-heading">Listening</h1>
+              <p id="vmStatusCaption" class="vm-status-caption">Speak naturally — replies when you pause.</p>
+              <p id="vmStatusHints" class="vm-status-hints">M mute · V style · Esc exit</p>
+            </div>
+
+            <div id="vmDisconnected" class="vm-disconnected-panel">
+              <span class="icon-slot" style="color:var(--text-muted)"><svg class="icon icon-20"><use href="#i-phone-off"/></svg></span>
+              <div class="vm-dc-title">Voice session disconnected</div>
+              <div class="vm-dc-sub">Audio pipeline paused. Reconnect to resume real-time voice mode.</div>
+              <button class="vm-btn vm-btn-primary" id="vmReconnect" style="margin-top:4px">
+                <span class="icon-slot"><svg class="icon icon-13"><use href="#i-refresh"/></svg></span>
+                <span>Reconnect Session</span>
+              </button>
+            </div>
+          </main>
+
+          <section class="vm-controls-dock" aria-label="Voice Controls">
+            <div class="vm-controls-row">
+              <div class="vm-mic-control">
+                <button id="vmMicBtn" class="vm-btn vm-btn-primary vm-mic-main" title="Mute microphone (M)" aria-pressed="false">
+                  <span id="vmMicIcon" class="icon-slot"><svg class="icon icon-13"><use href="#i-mic"/></svg></span>
+                  <span id="vmMicLabel">Mute</span>
+                  <span class="vm-btn-kbd">M</span>
+                </button>
+                <button id="vmAudioBtn" class="vm-btn vm-btn-primary vm-mic-caret" title="Audio settings" aria-label="Audio settings" aria-haspopup="dialog" aria-expanded="false">
+                  <svg class="icon icon-12 vm-caret-ico"><use href="#i-chevron-down"/></svg>
+                </button>
+
+                <div id="vmAudioPop" class="vm-audio-popover" role="dialog" aria-label="Audio Settings">
+                  <div class="vm-stack">
+                    <span class="vm-pop-label">INPUT DEVICE</span>
+                    <select id="vmInputSelect" class="vm-pop-select" aria-label="Microphone input device">
+                      <option>System default</option>
+                      <option>MacBook Pro Microphone</option>
+                      <option>AirPods Pro</option>
+                      <option>USB Audio Interface</option>
+                    </select>
+                    <span class="vm-pop-label" style="margin-top:4px">OUTPUT DEVICE</span>
+                    <select id="vmOutputSelect" class="vm-pop-select" aria-label="Audio output device">
+                      <option>System default</option>
+                      <option>MacBook Pro Speakers</option>
+                      <option>AirPods Pro</option>
+                      <option>Studio Display</option>
+                    </select>
+                  </div>
+
+                  <div class="vm-pop-divider"></div>
+
+                  <div class="vm-stack">
+                    <div class="vm-pop-row">
+                      <span class="vm-pop-label">MIC INPUT GAIN</span>
+                      <span id="vmMicGainVal" class="vm-readout">1.5x</span>
+                    </div>
+                    <input id="vmMicGain" class="vm-gain-slider" type="range" min="0.5" max="3" step="0.1" value="1.5" aria-label="Microphone input gain" />
+                    <div class="vm-pop-row" style="margin-top:2px">
+                      <span class="vm-hint-text">Input Level</span>
+                      <span id="vmMicPct" class="vm-readout">0%</span>
+                    </div>
+                    <div class="vm-meter-track"><div id="vmMicMeter" class="vm-meter-fill"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <button id="vmShareBtn" class="vm-btn" title="Share screen context">
+                <span class="icon-slot"><svg class="icon icon-13"><use href="#i-monitor"/></svg></span>
+                <span>Screen share</span>
+              </button>
+
+              <button id="vmDisconnectBtn" class="vm-btn" title="Pause the audio session and keep this stage open">
+                <span class="icon-slot"><svg class="icon icon-13"><use href="#i-phone-off"/></svg></span>
+                <span>Disconnect</span>
+              </button>
+
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           SETTINGS TAKEOVER
+           ===================================================== -->
+      <section class="settings-page" id="settingsPage" aria-hidden="true" aria-label="Settings">
+        <header class="settings-head">
+          <button class="ghost-btn" id="settingsBack"><svg class="icon icon-14"><use href="#i-arrow-left"/></svg>Back to Workspace<span class="keycap">Esc</span></button>
+          <span class="head-spacer"></span>
+          <span class="settings-title">Settings</span>
+          <span class="mono muted">v0.9.4</span>
+        </header>
+        <div class="settings-body">
+          <nav class="settings-nav" id="settingsNav">
+            <span class="nav-pill" id="settingsPill" aria-hidden="true"></span>
+            <div class="drawer-search settings-search">
+              <svg class="icon icon-13"><use href="#i-search"/></svg>
+              <input id="settingsSearch" placeholder="Search settings…" aria-label="Search settings" autocomplete="off">
+              <button class="search-clear" id="settingsSearchClear" aria-label="Clear search" hidden><svg class="icon icon-12"><use href="#i-x"/></svg></button>
+              <kbd>Esc</kbd>
+            </div>
+            <div class="nav-label mono">PREFERENCES</div>
+            <button data-section="general" aria-selected="true">General</button>
+            <button data-section="appearance" aria-selected="false">Appearance</button>
+            <button data-section="models" aria-selected="false">Models &amp; Runtime</button>
+            <button data-section="voice" aria-selected="false">Voice &amp; Audio</button>
+            <button data-section="keys" aria-selected="false">API Keys</button>
+            <button data-section="extensions" aria-selected="false">Skills &amp; Plugins</button>
+            <button data-section="approvals" aria-selected="false">Approvals &amp; Safety</button>
+            <button data-section="shortcuts" aria-selected="false">Shortcuts</button>
+          </nav>
+          <div class="settings-canvas"><div class="settings-content" id="settingsContent"></div></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     OVERLAYS
+     ========================================================= -->
+<div class="scrim" id="scrim"></div>
+
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="palette-search"><svg class="icon icon-16"><use href="#i-search"/></svg><input id="palInput" placeholder="Type a command or search…" autocomplete="off"><span class="keycap">Esc</span></div>
+  <div class="palette-body" id="palBody"></div>
+  <div class="palette-foot mono"><span>↑↓ navigate</span><span>↵ run</span><span>esc close</span></div>
+</div>
+
+<div class="modal-wrap" id="modalWrap" role="dialog" aria-modal="true" aria-label="Confirm action">
+  <div class="modal" id="modal">
+    <div class="modal-head"><span class="modal-ico"><svg class="icon icon-16"><use href="#i-alert"/></svg></span><div class="modal-title-wrap"><b id="modalTitle">Restore checkpoint #4?</b><span class="mono" id="modalMeta">This will replace the current pending changes.</span></div><button class="panel-close modal-close" id="modalClose" aria-label="Close modal"><svg class="icon icon-13"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body" id="modalBody">Checkpoint #4 contains 12 changed files from 12:42:08. Unsaved approval state will be discarded.</div>
+    <div class="modal-foot"><span class="modal-note mono" id="modalNote">Esc to cancel</span><button class="btn btn-secondary" id="modalCancel">Cancel</button><button class="btn btn-primary" id="modalConfirm">Restore</button></div>
+  </div>
+</div>
+
+<div class="img-preview-wrap" id="imgPreviewWrap" role="dialog" aria-modal="true" aria-label="Image preview">
+  <div class="img-preview-bar">
+    <span class="img-preview-title" id="imgPreviewTitle">Preview</span>
+    <span class="img-preview-zoom mono" id="imgPreviewZoom">100%</span>
+    <div class="img-preview-tools">
+      <button type="button" class="icon-btn" id="imgZoomOut" title="Zoom out (-)" aria-label="Zoom out"><span class="mono">−</span></button>
+      <button type="button" class="icon-btn" id="imgZoomReset" title="Reset zoom (0)" aria-label="Reset zoom"><span class="mono">1:1</span></button>
+      <button type="button" class="icon-btn" id="imgZoomIn" title="Zoom in (+)" aria-label="Zoom in"><span class="mono">+</span></button>
+      <button type="button" class="icon-btn" id="imgPreviewClose" title="Close (Esc)" aria-label="Close preview"><svg class="icon icon-14"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="img-preview-stage" id="imgPreviewStage">
+    <div class="img-preview-content" id="imgPreviewContent"></div>
+  </div>
+</div>
+
+
+<div class="shortcuts-wrap" id="shortcutsWrap" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle" aria-hidden="true">
+  <div class="shortcuts-sheet" id="shortcutsSheet">
+    <div class="shortcuts-head">
+      <h2 id="shortcutsTitle">Keyboard shortcuts</h2>
+      <button type="button" class="panel-close" id="shortcutsClose" aria-label="Close keyboard shortcuts"><svg class="icon icon-13"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="shortcuts-search-wrap">
+      <div class="drawer-search shortcuts-search">
+        <svg class="icon icon-13"><use href="#i-search"/></svg>
+        <input id="shortcutsSearch" placeholder="Filter shortcuts…" aria-label="Filter shortcuts" autocomplete="off">
+        <button type="button" class="search-clear" id="shortcutsSearchClear" aria-label="Clear filter" hidden><svg class="icon icon-12"><use href="#i-x"/></svg></button>
+        <span class="keycap">Esc</span>
+      </div>
+    </div>
+    <div class="shortcuts-body" id="shortcutsBody"></div>
+    <div class="shortcuts-foot mono"><span>Esc to close</span></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

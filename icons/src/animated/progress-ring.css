@@ -1,0 +1,11 @@
+/* progress-ring — builder D */
+.si-progress-ring .si-track { opacity: .22; }
+.si-progress-ring .si-arc { stroke-dasharray: 1 1.01; stroke-dashoffset: calc(1 - var(--si-progress, .35)); transition: stroke-dashoffset var(--si-dur-4) var(--si-ease-out); }
+.si-progress-ring .si-check { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; opacity: 0; transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out), opacity var(--si-dur-1) linear; }
+.si-progress-ring[data-state="done"] .si-arc { stroke-dashoffset: 0; }
+.si-progress-ring[data-state="done"] .si-check { stroke-dashoffset: 0; opacity: 1; transition-delay: var(--si-dur-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-progress-ring * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-progress-ring * { animation: none; transition: none; }

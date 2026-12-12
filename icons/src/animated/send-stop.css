@@ -1,0 +1,10 @@
+.si-send-stop .si-shaft, .si-send-stop .si-head { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; transition: stroke-dashoffset var(--si-dur-2) var(--si-ease-out) 100ms, opacity var(--si-dur-1) linear 100ms; }
+.si-send-stop .si-sq { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; opacity: 0; transform: scale(.8); transition: stroke-dashoffset var(--si-dur-1) var(--si-ease-out), opacity var(--si-dur-1) linear, transform var(--si-dur-1) var(--si-ease-out); }
+.si-send-stop[data-state="stop"] .si-shaft { stroke-dashoffset: -1.01; transition-delay: 0ms; }
+.si-send-stop[data-state="stop"] .si-head { opacity: 0; transform: translateY(-2px); transition: opacity var(--si-dur-1) linear, transform var(--si-dur-1) var(--si-ease-out); }
+.si-send-stop[data-state="stop"] .si-sq { stroke-dashoffset: 0; opacity: 1; transform: scale(1); transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out) 80ms, opacity var(--si-dur-1) linear 80ms, transform var(--si-dur-3) var(--si-ease-out) 80ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-send-stop.si-send-stop.si-send-stop .si-shaft, .si-send-stop.si-send-stop.si-send-stop .si-head, .si-send-stop.si-send-stop.si-send-stop .si-sq { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-send-stop.si-send-stop.si-send-stop .si-shaft, html[data-reduce-motion="on"] .si-send-stop.si-send-stop.si-send-stop .si-head, html[data-reduce-motion="on"] .si-send-stop.si-send-stop.si-send-stop .si-sq { animation: none; transition: none; }

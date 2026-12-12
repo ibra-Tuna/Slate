@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Agent at work: the bot glances side to side and blinks while its antenna pixel pulses." data-tags="agent,bot,working,running,ai,task" data-states="" data-replaces="" data-use="Background agent rows and the activity tray while an agent runs">
+  <rect x="4" y="8" width="16" height="12" rx="3"/>
+  <path d="M12 8V5.5"/>
+  <rect class="si-ant si-accent" x="10.75" y="2.5" width="2.5" height="2.5" rx="0.5" fill="currentColor" stroke="none"/>
+  <rect class="si-eye" x="8.25" y="12.75" width="2.5" height="2.5" rx="0.5" fill="currentColor" stroke="none"/>
+  <rect class="si-eye" x="13.25" y="12.75" width="2.5" height="2.5" rx="0.5" fill="currentColor" stroke="none"/></svg>

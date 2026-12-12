@@ -1,0 +1,8 @@
+/* check-draw — once */
+.si-check-draw .si-check { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+.si-check-draw.si-play .si-check { animation: si-check-draw-draw 480ms both; }
+@keyframes si-check-draw-draw { 0% { stroke-dashoffset: 1.01; transform: none; animation-timing-function: var(--si-ease-out); } 62% { stroke-dashoffset: 0; transform: none; animation-timing-function: var(--si-ease-out); } 80% { stroke-dashoffset: 0; transform: scale(1.08); animation-timing-function: var(--si-ease-io); } 100% { stroke-dashoffset: 0; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-check-draw .si-check { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-check-draw .si-check { animation: none; transition: none; }

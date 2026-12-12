@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Primary loader: a lit pixel sweeps the outer ring of a 3×3 dot matrix with a fading trail." data-tags="loading,spinner,busy,wait,progress,pixel,matrix" data-states="" data-replaces="" data-use="Any indeterminate wait: thread running, model loading, tool calls in flight">
+  <rect class="si-c si-c1" x="3" y="3" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c2" x="10" y="3" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c3" x="17" y="3" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c4" x="17" y="10" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c5" x="17" y="17" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c6" x="10" y="17" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c7" x="3" y="17" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-c si-c8" x="3" y="10" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/>
+  <rect class="si-mid" x="10" y="10" width="4" height="4" rx="0.75" fill="currentColor" stroke="none"/></svg>

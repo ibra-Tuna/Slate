@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-audio-chunk"
+description = "Enables the audio_chunk command without any pre-configured scope."
+commands.allow = ["audio_chunk"]
+
+[[permission]]
+identifier = "deny-audio-chunk"
+description = "Denies the audio_chunk command without any pre-configured scope."
+commands.deny = ["audio_chunk"]

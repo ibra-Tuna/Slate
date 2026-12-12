@@ -1,0 +1,25 @@
+/* connecting — builder D */
+.si-connecting .si-a3 { opacity: .3; }
+.si-connecting .si-a1 { animation: si-connecting-a1 1.8s var(--si-ease-out) infinite; }
+@keyframes si-connecting-a1 {
+  0%, 5% { opacity: .2; }
+  15%, 70% { opacity: 1; }
+  86%, 100% { opacity: .2; }
+}
+.si-connecting .si-a2 { animation: si-connecting-a2 1.8s var(--si-ease-out) infinite; }
+@keyframes si-connecting-a2 {
+  0%, 20% { opacity: .2; }
+  30%, 70% { opacity: 1; }
+  86%, 100% { opacity: .2; }
+}
+.si-connecting .si-a3 { animation: si-connecting-a3 1.8s var(--si-ease-out) infinite; }
+@keyframes si-connecting-a3 {
+  0%, 35% { opacity: .2; }
+  45%, 70% { opacity: 1; }
+  86%, 100% { opacity: .2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-connecting * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-connecting * { animation: none; transition: none; }

@@ -1,0 +1,20 @@
+.si-phone-off .si-slash { stroke-dasharray: 1 1.01; }
+.si-phone-off .si-gap { transform-box: view-box; transform-origin: 20px 4px; }
+.si-phone-off .si-handset { transform-box: view-box; transform-origin: 12px 12px; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-phone-off .si-handset,
+.si-phone-off.si-hover .si-handset { animation: si-phone-off-dip 480ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-phone-off .si-slash,
+.si-phone-off.si-hover .si-slash { animation: si-phone-off-draw 440ms 60ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-phone-off .si-gap,
+.si-phone-off.si-hover .si-gap { animation: si-phone-off-gap 440ms 60ms var(--si-ease-out) both; }
+@keyframes si-phone-off-dip {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  40% { transform: translateY(1.5px) rotate(-8deg); }
+}
+@keyframes si-phone-off-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@keyframes si-phone-off-gap { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-phone-off.si-phone-off.si-phone-off .si-handset, .si-phone-off.si-phone-off.si-phone-off .si-slash, .si-phone-off.si-phone-off.si-phone-off .si-gap { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-phone-off.si-phone-off.si-phone-off .si-handset, html[data-reduce-motion="on"] .si-phone-off.si-phone-off.si-phone-off .si-slash, html[data-reduce-motion="on"] .si-phone-off.si-phone-off.si-phone-off .si-gap { animation: none; transition: none; }

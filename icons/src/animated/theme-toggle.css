@@ -1,0 +1,27 @@
+/* theme-toggle — state */
+.si-theme-toggle .si-body { transform-box: view-box; transform-origin: 12px 12px; transition: transform var(--si-dur-3) var(--si-ease-out) 60ms; }
+.si-theme-toggle .si-shift, .si-theme-toggle .si-core, .si-theme-toggle .si-edge { transition: transform var(--si-dur-3) var(--si-ease-out) 60ms; }
+.si-theme-toggle .si-core { transform-box: view-box; transform-origin: 12px 12px; }
+.si-theme-toggle .si-ray { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; opacity: 0; transition: stroke-dashoffset 160ms var(--si-ease-out), opacity 120ms linear; }
+.si-theme-toggle .si-ray:nth-of-type(2) { transition-delay: 96ms; }
+.si-theme-toggle .si-ray:nth-of-type(3) { transition-delay: 80ms; }
+.si-theme-toggle .si-ray:nth-of-type(4) { transition-delay: 64ms; }
+.si-theme-toggle .si-ray:nth-of-type(5) { transition-delay: 48ms; }
+.si-theme-toggle .si-ray:nth-of-type(6) { transition-delay: 32ms; }
+.si-theme-toggle .si-ray:nth-of-type(7) { transition-delay: 16ms; }
+.si-theme-toggle .si-ray:nth-of-type(8) { transition-delay: 0ms; }
+.si-theme-toggle[data-state="light"] .si-body { transform: scale(.4706); transition-delay: 0ms; }
+.si-theme-toggle[data-state="light"] .si-shift, .si-theme-toggle[data-state="light"] .si-edge { transform: translate(7px, -7px); transition-delay: 0ms; }
+.si-theme-toggle[data-state="light"] .si-core { transform: translate(-7px, 7px); transition-delay: 0ms; }
+.si-theme-toggle[data-state="light"] .si-ray { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset 220ms var(--si-ease-out), opacity 60ms linear; transition-delay: 150ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(2) { transition-delay: 174ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(3) { transition-delay: 198ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(4) { transition-delay: 222ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(5) { transition-delay: 246ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(6) { transition-delay: 270ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(7) { transition-delay: 294ms; }
+.si-theme-toggle[data-state="light"] .si-ray:nth-of-type(8) { transition-delay: 318ms; }
+@media (prefers-reduced-motion: reduce) {
+  .si-theme-toggle .si-body, .si-theme-toggle .si-shift, .si-theme-toggle .si-core, .si-theme-toggle .si-edge, .si-theme-toggle .si-ray { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-theme-toggle .si-body, html[data-reduce-motion="on"] .si-theme-toggle .si-shift, html[data-reduce-motion="on"] .si-theme-toggle .si-core, html[data-reduce-motion="on"] .si-theme-toggle .si-edge, html[data-reduce-motion="on"] .si-theme-toggle .si-ray { animation: none; transition: none; }

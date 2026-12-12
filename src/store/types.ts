@@ -1,0 +1,23 @@
+import type { StateCreator } from 'zustand';
+import type { WorkspaceSlice } from './slices/workspace';
+import type { SettingsSlice } from './slices/settings';
+import type { LayoutSlice } from './slices/layout';
+import type { ToastsSlice } from './slices/toasts';
+import type { ChatSlice } from './slices/chat';
+import type { StreamSlice } from './slices/stream';
+import type { ComposerSlice } from './slices/composer';
+import type { ModelsSlice } from './slices/models';
+import type { AppSettings, Conversation } from '../shared/bindings';
+
+export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlice & ChatSlice & StreamSlice & ComposerSlice & ModelsSlice;
+
+/** Side-effect seams. Tests pass spies; Task 1.1 wires `update_settings` / `save_workspace`. */
+export interface StoreBackend {
+  persistSettings?: (settings: AppSettings) => void | Promise<void>;
+  /** Debounce for persistSettings (ms). §5.6: 300 ms. */
+  persistDelayMs?: number;
+  /** `conversation_save` (Task 1.1). Called after each turn settles. */
+  saveConversation?: (conversation: Conversation) => void | Promise<void>;
+}
+
+export type SliceCreator<T> = StateCreator<AppState, [['zustand/subscribeWithSelector', never]], [], T>;

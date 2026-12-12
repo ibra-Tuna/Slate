@@ -1,0 +1,11 @@
+/* refresh — hover */
+.si-refresh .si-a1, .si-refresh .si-a2 { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-refresh .si-a1,
+.si-refresh.si-hover .si-a1,
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-refresh .si-a2,
+.si-refresh.si-hover .si-a2 { animation: si-refresh-chase 520ms var(--si-ease-io) both; }
+@keyframes si-refresh-chase { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -2.01; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-refresh .si-a1, .si-refresh .si-a2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-refresh .si-a1, html[data-reduce-motion="on"] .si-refresh .si-a2 { animation: none; transition: none; }

@@ -1,0 +1,9 @@
+.si-share-toggle .si-shaft, .si-share-toggle .si-head { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; transition: stroke-dashoffset var(--si-dur-1) var(--si-ease-out), transform var(--si-dur-2) var(--si-ease-out); }
+.si-share-toggle .si-head { transform: translateY(2px); }
+.si-share-toggle[data-state="on"] .si-shaft { stroke-dashoffset: 0; transition-duration: var(--si-dur-2); }
+.si-share-toggle[data-state="on"] .si-head { stroke-dashoffset: 0; transform: translateY(0); transition-duration: var(--si-dur-2), var(--si-dur-3); transition-delay: 120ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-share-toggle.si-share-toggle.si-share-toggle .si-shaft, .si-share-toggle.si-share-toggle.si-share-toggle .si-head { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-share-toggle.si-share-toggle.si-share-toggle .si-shaft, html[data-reduce-motion="on"] .si-share-toggle.si-share-toggle.si-share-toggle .si-head { animation: none; transition: none; }

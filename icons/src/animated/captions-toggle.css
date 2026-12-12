@@ -1,0 +1,14 @@
+.si-captions-toggle .si-slash { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out); }
+.si-captions-toggle .si-gap { transform-box: view-box; transform-origin: 20px 20px; transition: transform var(--si-dur-3) var(--si-ease-out); }
+.si-captions-toggle .si-t1, .si-captions-toggle .si-t2, .si-captions-toggle .si-t3 { stroke-dasharray: 1 1.01; }
+.si-captions-toggle[data-state="on"] .si-slash { stroke-dashoffset: -1.01; }
+.si-captions-toggle[data-state="on"] .si-gap { transform: scale(0); }
+.si-captions-toggle[data-state="on"] .si-t1 { animation: si-captions-toggle-type 300ms 60ms var(--si-ease-out) both; }
+.si-captions-toggle[data-state="on"] .si-t2 { animation: si-captions-toggle-type 240ms 200ms var(--si-ease-out) both; }
+.si-captions-toggle[data-state="on"] .si-t3 { animation: si-captions-toggle-type 320ms 300ms var(--si-ease-out) both; }
+@keyframes si-captions-toggle-type { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-slash, .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-gap, .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-t1, .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-t2, .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-t3 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-slash, html[data-reduce-motion="on"] .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-gap, html[data-reduce-motion="on"] .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-t1, html[data-reduce-motion="on"] .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-t2, html[data-reduce-motion="on"] .si-captions-toggle.si-captions-toggle.si-captions-toggle .si-t3 { animation: none; transition: none; }

@@ -1,0 +1,8 @@
+/* download — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-download .si-arrow,
+.si-download.si-hover .si-arrow { animation: si-download-go 520ms both; }
+@keyframes si-download-go { 0% { transform: none; animation-timing-function: cubic-bezier(.5,0,.75,0); } 40% { transform: translateY(13px); animation-timing-function: steps(1, end); } 41% { transform: translateY(-15px); animation-timing-function: var(--si-ease-out); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-download .si-arrow { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-download .si-arrow { animation: none; transition: none; }

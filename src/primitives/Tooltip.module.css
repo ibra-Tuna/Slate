@@ -1,0 +1,22 @@
+.tip {
+  z-index: var(--z-tooltip);
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  max-width: min(320px, calc(100vw - 16px));
+  padding: var(--space-1) var(--space-2); min-height: 26px;
+  border: 1px solid var(--border-strong); border-radius: var(--r-sm);
+  background: var(--surface-elevated); color: var(--text-primary);
+  font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: var(--lh-tight);
+  box-shadow: var(--shadow-pop);
+  user-select: none; pointer-events: none;
+  transform-origin: var(--radix-tooltip-content-transform-origin);
+}
+.tip[data-state="delayed-open"], .tip[data-state="instant-open"] { animation: tipIn var(--dur-tip-in) var(--ease-out); }
+.tip[data-state="closed"] { animation: tipOut var(--dur-tip-out) var(--ease-in) forwards; }
+.tip[data-side="bottom"] { --tip-dy: -4px; }
+.tip[data-side="top"] { --tip-dy: 4px; }
+.tip[data-side="right"] { --tip-dx: -4px; }
+.tip[data-side="left"] { --tip-dx: 4px; }
+.keys { color: var(--text-muted); }
+:global(html[data-hints="off"]) .keys { display: none; }
+@keyframes tipIn { from { opacity: 0; transform: translate(var(--tip-dx, 0), var(--tip-dy, 0)); } }
+@keyframes tipOut { to { opacity: 0; } }

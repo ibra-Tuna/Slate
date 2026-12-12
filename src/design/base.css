@@ -1,0 +1,60 @@
+/* Reset, scrollbars, selection, focus ring, utilities (roadmap §5.2.1). */
+*, *::before, *::after { box-sizing: border-box; }
+* { accent-color: var(--ink); }
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-ui);
+  color: var(--text-primary);
+  background: var(--bg-page);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  /* desktop app chrome: text is not selectable unless it's content */
+  user-select: none;
+  -webkit-user-select: none;
+}
+input, textarea, [contenteditable="true"], .selectable, pre, code { user-select: text; -webkit-user-select: text; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+button:disabled { cursor: default; }
+h1, h2, h3, h4, p { margin: 0; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+::selection { background: var(--selection); }
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: var(--r-pill);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); background-clip: padding-box; }
+
+/* Focus: keyboard ring only (§5.9 #3). */
+:focus { outline: none; }
+:focus-visible {
+  outline: var(--focus-w) solid var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.mono { font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono); }
+
+/* Skip link (§5.9 #5) */
+.skip-link {
+  position: fixed; left: var(--space-2); top: var(--space-2); z-index: var(--z-boot);
+  padding: var(--space-2) var(--space-3); border-radius: var(--r-sm);
+  background: var(--ink); color: var(--text-inverse); font-size: var(--fs-sm); font-weight: var(--fw-medium);
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible { transform: none; }
+
