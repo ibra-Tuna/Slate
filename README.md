@@ -3,6 +3,11 @@
 Local-first desktop AI workspace: Tauri v2 (Rust) + React 19 + Vite 8, talking to a local
 Ollama daemon. The implementation plan is the roadmap; decisions are in `docs/ARCHITECTURE.md`.
 
+## Setup (Windows + local models)
+
+See [docs/SETUP.md](docs/SETUP.md) for prerequisites and [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) for importing your GGUFs into Ollama:
+`scripts\preflight.ps1`, then `scripts\import-local-models.ps1` (`-DryRun` first).
+
 ## Develop
 
 ```sh
