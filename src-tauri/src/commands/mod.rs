@@ -17,6 +17,7 @@ pub mod changes;
 pub mod conversations;
 pub mod diagnostics;
 pub mod files;
+pub mod git;
 pub mod manifest;
 pub mod ollama;
 pub mod search;
