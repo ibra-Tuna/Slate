@@ -1,0 +1,9 @@
+/* window-toggle — state */
+.si-window-toggle .si-front { transform-box: view-box; transform-origin: 6.5px 17.5px; transition: transform var(--si-dur-2) var(--si-ease-out); }
+.si-window-toggle .si-back { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; opacity: 0; transition: stroke-dashoffset 160ms var(--si-ease-out), opacity 80ms linear; }
+.si-window-toggle[data-state="restore"] .si-front { transform: scale(.7727); }
+.si-window-toggle[data-state="restore"] .si-back { stroke-dashoffset: 0; opacity: 1; transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out) 80ms, opacity 60ms linear 80ms; }
+@media (prefers-reduced-motion: reduce) {
+  .si-window-toggle .si-front, .si-window-toggle .si-back { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-window-toggle .si-front, html[data-reduce-motion="on"] .si-window-toggle .si-back { animation: none; transition: none; }

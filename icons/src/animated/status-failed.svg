@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="once" data-desc="Failed: ring draws, the × strokes in and gives a short shake. Pair with .si-tone-danger." data-tags="status,failed,error,cross,x,thread" data-states="" data-replaces="" data-use="Thread list status slot when a run fails (play once on transition)">
+  <path class="si-ring" d="M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 1 1 0-17" pathLength="1"/>
+  <g class="si-x"><path class="si-x1" d="M9.25 9.25l5.5 5.5" pathLength="1"/><path class="si-x2" d="M14.75 9.25l-5.5 5.5" pathLength="1"/></g></svg>

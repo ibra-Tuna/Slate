@@ -1,0 +1,13 @@
+/* status-done — builder D */
+.si-status-done .si-ring, .si-status-done .si-check { stroke-dasharray: 1 1.01; }
+.si-status-done.si-play .si-ring { animation: si-status-done-draw 340ms var(--si-ease-out) both; }
+.si-status-done.si-play .si-check { animation: si-status-done-draw 260ms var(--si-ease-out) 200ms both; }
+@keyframes si-status-done-draw {
+  from { stroke-dashoffset: 1.01; }
+  to { stroke-dashoffset: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-status-done * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-status-done * { animation: none; transition: none; }

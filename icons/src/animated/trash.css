@@ -1,0 +1,9 @@
+/* trash — hover */
+.si-trash .si-lid { transform-box: view-box; transform-origin: 4px 6.5px; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-trash .si-lid,
+.si-trash.si-hover .si-lid { animation: si-trash-lid 520ms var(--si-ease-out) both; }
+@keyframes si-trash-lid { 35% { transform: translateY(-2px) rotate(-10deg); animation-timing-function: cubic-bezier(.5,0,.75,0); } 70% { transform: none; } 84% { transform: translateY(-.6px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-trash .si-lid { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-trash .si-lid { animation: none; transition: none; }

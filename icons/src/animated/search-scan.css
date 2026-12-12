@@ -1,0 +1,11 @@
+/* search-scan — builder D */
+.si-search-scan .si-scan { animation: si-search-scan-sweep 2s var(--si-ease-io) infinite; }
+@keyframes si-search-scan-sweep {
+  0%, 100% { transform: translateY(-4px); }
+  50% { transform: translateY(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-search-scan * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-search-scan * { animation: none; transition: none; }

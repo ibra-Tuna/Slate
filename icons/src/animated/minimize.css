@@ -1,0 +1,12 @@
+/* minimize — hover drop-in; rest pose = static minimize */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-minimize .si-a1,
+.si-minimize.si-hover .si-a1 { animation: si-minimize-in1 460ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-minimize .si-a2,
+.si-minimize.si-hover .si-a2 { animation: si-minimize-in2 460ms var(--si-ease-out) both; }
+@keyframes si-minimize-in1 { 0%, 100% { transform: translate(0, 0); } 40% { transform: translate(-1.3px, 1.3px); } }
+@keyframes si-minimize-in2 { 0%, 100% { transform: translate(0, 0); } 40% { transform: translate(1.3px, -1.3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .si-minimize .si-a1, .si-minimize .si-a2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-minimize .si-a1,
+html[data-reduce-motion="on"] .si-minimize .si-a2 { animation: none; transition: none; }

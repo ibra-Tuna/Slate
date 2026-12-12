@@ -16,6 +16,8 @@
     "test:e2e": "playwright test",
     "test:bindings": "cargo test --manifest-path src-tauri/Cargo.toml --test bindings && node scripts/check-bindings.mjs",
     "check:tokens": "node scripts/check-tokens.mjs",
+    "icons": "node scripts/build-icons.mjs",
+    "check:icons": "node scripts/build-icons.mjs --check",
     "check:size": "node scripts/check-size.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",

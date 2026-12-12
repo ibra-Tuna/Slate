@@ -1,0 +1,10 @@
+/* menu-close — state */
+.si-menu-close .si-t, .si-menu-close .si-b { transition: transform var(--si-dur-3) var(--si-ease-out); }
+.si-menu-close .si-m { transition: transform var(--si-dur-2) var(--si-ease-out) 60ms, opacity var(--si-dur-2) linear 60ms; }
+.si-menu-close[data-state="close"] .si-t { transform: translateY(6px) rotate(45deg); }
+.si-menu-close[data-state="close"] .si-b { transform: translateY(-6px) rotate(-45deg); }
+.si-menu-close[data-state="close"] .si-m { transform: scaleX(0); opacity: 0; transition-delay: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  .si-menu-close .si-t, .si-menu-close .si-m, .si-menu-close .si-b { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-menu-close .si-t, html[data-reduce-motion="on"] .si-menu-close .si-m, html[data-reduce-motion="on"] .si-menu-close .si-b { animation: none; transition: none; }

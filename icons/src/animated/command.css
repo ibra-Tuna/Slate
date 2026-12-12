@@ -1,0 +1,13 @@
+/* command — hover drop-in; rest pose = static command */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-command .si-base,
+.si-command.si-hover .si-base { animation: si-command-dim 560ms var(--si-ease-io) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-command .si-trace,
+.si-command.si-hover .si-trace { animation: si-command-trace 560ms var(--si-ease-io) both; }
+.si-command .si-trace { stroke-dasharray: 1 1.01; }
+@keyframes si-command-dim { 0%, 100% { opacity: 1; } 10%, 85% { opacity: .28; } }
+@keyframes si-command-trace { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-command .si-base, .si-command .si-trace { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-command .si-base,
+html[data-reduce-motion="on"] .si-command .si-trace { animation: none; transition: none; }

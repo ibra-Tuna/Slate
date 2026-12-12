@@ -1,0 +1,12 @@
+/* syncing — builder D */
+.si-syncing .si-t { opacity: .28; }
+.si-syncing .si-c { animation: si-syncing-run 1.6s var(--si-ease-io) infinite; }
+@keyframes si-syncing-run {
+  0% { stroke-dasharray: .4 1.4; stroke-dashoffset: .42; }
+  100% { stroke-dasharray: .4 1.4; stroke-dashoffset: -1.02; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-syncing * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-syncing * { animation: none; transition: none; }

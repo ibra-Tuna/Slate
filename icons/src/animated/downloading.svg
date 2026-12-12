@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Downloading: an arrow keeps dropping from the top and sinking into the tray." data-tags="download,downloading,save,transfer,progress" data-states="" data-replaces="" data-use="Model / file downloads in progress">
+  <defs><clipPath id="si-downloading-clip"><rect x="2" y="1" width="20" height="16"/></clipPath></defs>
+  <g clip-path="url(#si-downloading-clip)"><g class="si-arrow"><path d="M12 4v11.5"/><path d="M7.5 11 12 15.5 16.5 11"/></g></g>
+  <path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></svg>

@@ -1,0 +1,13 @@
+/* bell — hover drop-in; rest pose = static bell */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-bell .si-body,
+.si-bell.si-hover .si-body { animation: si-bell-swing 520ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-bell .si-clap,
+.si-bell.si-hover .si-clap { animation: si-bell-lag 520ms var(--si-ease-out) both; }
+.si-bell .si-body { transform-box: view-box; transform-origin: 12px 3px; }
+@keyframes si-bell-swing { 0%, 100% { transform: rotate(0deg); } 16% { transform: rotate(14deg); } 38% { transform: rotate(-10deg); } 60% { transform: rotate(5deg); } 80% { transform: rotate(-2deg); } }
+@keyframes si-bell-lag { 0%, 100% { transform: translateX(0); } 24% { transform: translateX(2.2px); } 46% { transform: translateX(-1.8px); } 68% { transform: translateX(.9px); } 86% { transform: translateX(-.4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .si-bell .si-body, .si-bell .si-clap { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-bell .si-body,
+html[data-reduce-motion="on"] .si-bell .si-clap { animation: none; transition: none; }

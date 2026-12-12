@@ -1,0 +1,13 @@
+/* downloading — builder D */
+.si-downloading .si-arrow { animation: si-downloading-go 1.6s infinite; }
+@keyframes si-downloading-go {
+  0%, 18% { transform: none; animation-timing-function: cubic-bezier(.5, 0, .75, 0); }
+  52% { transform: translateY(15px); animation-timing-function: step-end; }
+  52.5% { transform: translateY(-16px); animation-timing-function: var(--si-ease-out); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-downloading * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-downloading * { animation: none; transition: none; }

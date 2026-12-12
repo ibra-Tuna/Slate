@@ -1,0 +1,13 @@
+/* settings — hover drop-in; rest pose = static settings */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-settings .si-ring,
+.si-settings.si-hover .si-ring { animation: si-settings-turn 520ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-settings .si-hub,
+.si-settings.si-hover .si-hub { animation: si-settings-hub 520ms var(--si-ease-out) both; }
+.si-settings .si-ring { transform-box: view-box; transform-origin: 12px 12px; }
+@keyframes si-settings-turn { 0% { transform: rotate(0deg); } 100% { transform: rotate(45deg); } }
+@keyframes si-settings-hub { 0%, 100% { transform: scale(1); } 40% { transform: scale(.72); } }
+@media (prefers-reduced-motion: reduce) {
+  .si-settings .si-ring, .si-settings .si-hub { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-settings .si-ring,
+html[data-reduce-motion="on"] .si-settings .si-hub { animation: none; transition: none; }

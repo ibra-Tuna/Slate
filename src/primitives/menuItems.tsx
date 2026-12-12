@@ -64,7 +64,7 @@ export function renderEntries(kit: MenuKit, entries: readonly MenuEntry[]): Reac
         return (
           <kit.Sub key={e.id}>
             <kit.SubTrigger className={s.item}>
-              <span className={s.label}>{e.icon && <Icon name={e.icon} size={14} className={s.itemIcon} />}{e.label}</span>
+              <span className={s.label}>{e.icon && <Icon name={e.icon} size={14} className={s.itemIcon} animate />}{e.label}</span>
               <Icon name="chevron-right" size={12} className={s.chev} />
             </kit.SubTrigger>
             <kit.Portal>
@@ -84,7 +84,7 @@ export function renderEntries(kit: MenuKit, entries: readonly MenuEntry[]): Reac
             aria-keyshortcuts={e.shortcut ? ariaKeys(e.shortcut) : undefined}
             onSelect={() => e.onSelect()}
           >
-            <span className={s.label}>{e.icon && <Icon name={e.icon} size={14} className={s.itemIcon} />}{e.label}</span>
+            <span className={s.label}>{e.icon && <Icon name={e.icon} size={14} className={s.itemIcon} animate />}{e.label}</span>
             {e.shortcut && <span className={s.keys} aria-hidden="true">{formatCombo(e.shortcut)}</span>}
           </kit.Item>
         );

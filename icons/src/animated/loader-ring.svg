@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Classic ring loader: an arc grows and shrinks as it travels around a faint track." data-tags="loading,ring,spinner,progress,indeterminate" data-states="" data-replaces="" data-use="Inline busy state inside buttons and inputs where the pixel spinner is too busy">
+  <circle class="si-track" cx="12" cy="12" r="9"/>
+  <path class="si-arc" d="M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18" pathLength="1"/></svg>

@@ -115,9 +115,8 @@
   color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose);
 }
 .emptyIcon {
-  display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: var(--space-1);
-  border: 1px solid var(--border-subtle); border-radius: var(--r-md);
-  background: var(--surface-inset); color: var(--text-faint);
+  display: grid; place-items: center; margin-bottom: var(--space-2);
+  color: var(--text-faint);
 }
 .emptyTitle { color: var(--text-secondary); font-weight: var(--fw-medium); }
 .emptyHint { color: var(--text-faint); font-size: var(--fs-xs); }

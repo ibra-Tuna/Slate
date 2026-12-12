@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { isTauri } from '../../lib/platform';
 import { windowControls } from '../../lib/window';
@@ -19,7 +20,7 @@ export function WindowControls() {
   return (
     <div className={s.controls} role="group" aria-label="Window">
       <button type="button" className={s.winBtn} aria-label="Minimize" onClick={() => void windowControls.minimize()}>
-        <Icon name="win-min" size={14} />
+        <Icon name="window-minimize" size={14} />
       </button>
       <button
         type="button"
@@ -27,10 +28,10 @@ export function WindowControls() {
         aria-label={maximized ? 'Restore' : 'Maximize'}
         onClick={() => void windowControls.toggleMaximize().then(() => windowControls.isMaximized()).then(setMaximized)}
       >
-        <Icon name={maximized ? 'win-restore' : 'win-max'} size={14} />
+        <AnimatedIcon name="window-toggle" size={14} state={maximized ? 'restore' : 'maximize'} />
       </button>
       <button type="button" className={`${s.winBtn} ${s.close}`} aria-label="Close" onClick={() => void windowControls.close()}>
-        <Icon name="win-close" size={14} />
+        <Icon name="window-close" size={14} />
       </button>
     </div>
   );

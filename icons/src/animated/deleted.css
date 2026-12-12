@@ -1,0 +1,20 @@
+.si-deleted .si-lid { transform-box: view-box; transform-origin: 4px 6.5px; }
+.si-deleted .si-can { transform-box: view-box; transform-origin: 12px 21px; }
+.si-deleted.si-play .si-lid { animation: si-deleted-lid 600ms var(--si-ease-out) both; }
+.si-deleted.si-play .si-can { animation: si-deleted-can 600ms var(--si-ease-out) both; }
+@keyframes si-deleted-lid {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  30% { transform: translateY(-2.5px) rotate(-14deg); }
+  60% { transform: translateY(0) rotate(0); }
+  72% { transform: translateY(.6px) rotate(0); }
+}
+@keyframes si-deleted-can {
+  0%, 55%, 100% { transform: scale(1, 1); }
+  68% { transform: scale(1.05, .9); }
+  84% { transform: scale(.98, 1.02); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-deleted.si-deleted.si-deleted .si-lid, .si-deleted.si-deleted.si-deleted .si-can { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-deleted.si-deleted.si-deleted .si-lid, html[data-reduce-motion="on"] .si-deleted.si-deleted.si-deleted .si-can { animation: none; transition: none; }

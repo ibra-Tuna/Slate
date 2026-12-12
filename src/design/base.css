@@ -58,8 +58,3 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 }
 .skip-link:focus-visible { transform: none; }
 
-.icon {
-  width: 16px; height: 16px; flex: none;
-  fill: none; stroke: currentColor; stroke-width: var(--icon-stroke);
-  stroke-linecap: round; stroke-linejoin: round;
-}

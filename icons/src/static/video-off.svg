@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-tags="video off,camera off,webcam" data-desc="Camera off.">
+  <defs><mask id="si-video-off-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="1" y="1" width="22" height="22" fill="white"/><polygon points="3.4,0.6 23.4,20.6 20.6,23.4 0.6,3.4" fill="black"/></mask></defs>
+  <g mask="url(#si-video-off-gap)">
+    <rect x="2" y="6" width="13" height="12" rx="2.5"/>
+    <path d="M15 10.5l5.2-3a.5.5 0 0 1 .8.43v8.14a.5.5 0 0 1-.8.43L15 13.5"/>
+  </g>
+  <path d="M4 4l16 16"/></svg>

@@ -1,0 +1,8 @@
+/* lock — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-lock .si-sh,
+.si-lock.si-hover .si-sh { animation: si-lock-sh 480ms var(--si-ease-out) both; }
+@keyframes si-lock-sh { 35% { transform: translateY(-2.5px); animation-timing-function: cubic-bezier(.5,0,.75,0); } 66% { transform: none; } 82% { transform: translateY(-.6px); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-lock .si-sh { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-lock .si-sh { animation: none; transition: none; }

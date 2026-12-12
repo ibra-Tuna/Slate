@@ -1,0 +1,8 @@
+/* eye — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-eye .si-lid,
+.si-eye.si-hover .si-lid { animation: si-eye-blink 400ms var(--si-ease-io) both; }
+@keyframes si-eye-blink { 0% { transform: none; } 40% { transform: scaleY(.08); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-eye .si-lid { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-eye .si-lid { animation: none; transition: none; }

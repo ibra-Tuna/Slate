@@ -1,0 +1,12 @@
+/* branch — hover */
+.si-branch .si-c { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-branch .si-c,
+.si-branch.si-hover .si-c { animation: si-branch-c 500ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-branch .si-n,
+.si-branch.si-hover .si-n { animation: si-branch-n 500ms var(--si-ease-out) both; }
+@keyframes si-branch-c { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+@keyframes si-branch-n { 0%, 55% { transform: none; } 78% { transform: scale(1.18); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-branch .si-c, .si-branch .si-n { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-branch .si-c, html[data-reduce-motion="on"] .si-branch .si-n { animation: none; transition: none; }

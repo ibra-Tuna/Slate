@@ -4,4 +4,6 @@
 @import "./themes.css";
 @import "./density.css";
 @import "./base.css";
+@import "./icons/icons.css";
+@import "./icons/animated.css";
 @import "./motion.css";

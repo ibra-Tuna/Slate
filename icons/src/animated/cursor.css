@@ -1,0 +1,11 @@
+/* cursor — builder D */
+.si-cursor .si-caret { animation: si-cursor-blink 1.1s step-end infinite; }
+@keyframes si-cursor-blink {
+  0%, 100% { opacity: 1; }
+  55% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-cursor * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-cursor * { animation: none; transition: none; }
