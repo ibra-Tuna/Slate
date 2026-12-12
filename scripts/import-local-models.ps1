@@ -5,7 +5,7 @@
   Finds the GGUFs by name pattern under the model root (recursive), optionally verifies SHA-256 against
   MANIFEST.json, renders modelfiles\*.Modelfile, runs `ollama create`, then lists and smoke-tests each model.
   Idempotent: models already in `ollama list` are skipped unless -Force. Never writes into the model root.
-.PARAMETER ModelRoot  Folder holding llm\ router\ tool\ vision\. Default: $env:SLATE_MODEL_ROOT or the owner's backup path.
+.PARAMETER ModelRoot  Folder holding llm\ router\ tool\ vision\. Default: $env:SLATE_MODEL_ROOT, else the first Documents\*\models folder that contains a .gguf.
 .PARAMETER DryRun     Print what would happen; do not hash, create, pull or run anything.
 .PARAMETER Force      Recreate models that already exist.
 .PARAMETER SkipVerify Skip the MANIFEST.json SHA-256 check.
@@ -15,7 +15,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$ModelRoot = $(if ($env:SLATE_MODEL_ROOT) { $env:SLATE_MODEL_ROOT } else { 'C:\Users\Ibra\Documents\Karen-Model-Backup-2026-11-29\models' }),
+  [string]$ModelRoot = $(if ($env:SLATE_MODEL_ROOT) { $env:SLATE_MODEL_ROOT } else { (Get-ChildItem -Path (Join-Path $HOME 'Documents\*\models') -Directory -ErrorAction SilentlyContinue | Where-Object { Get-ChildItem -LiteralPath $_.FullName -Recurse -Filter '*.gguf' -File -ErrorAction SilentlyContinue | Select-Object -First 1 } | Select-Object -First 1 -ExpandProperty FullName) }),
   [switch]$DryRun,
   [switch]$Force,
   [switch]$SkipVerify,

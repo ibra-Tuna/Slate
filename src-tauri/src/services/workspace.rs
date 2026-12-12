@@ -984,7 +984,7 @@ mod windows_path_tests {
         let f = |s: &str| normalize_windows_path(s).has_short_name;
         assert!(f(r"C:\PROGRA~1\app"));
         assert!(f(r"C:\work\DOCUME~1.TXT"));
-        assert!(f(r"\\?\C:\USERS\IBRA~1\a.ts"));
+        assert!(f(r"\\?\C:\USERS\USER~1\a.ts"));
         assert!(!f(r"C:\work\notes.txt"));
         assert!(!f(r"C:\work\a~b.txt"));
         assert!(!f(r"C:\work\toolongname~1"));
