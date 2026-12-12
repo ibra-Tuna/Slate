@@ -297,7 +297,10 @@ pub fn history_start(messages: &[ApiMessage], budget: usize, dynamic: Option<&st
         if total <= budget {
             break;
         }
-        total -= messages[w[0]..w[1]].iter().map(message_tokens).sum::<usize>();
+        total -= messages[w[0]..w[1]]
+            .iter()
+            .map(message_tokens)
+            .sum::<usize>();
         start = w[1];
     }
     start
