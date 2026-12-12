@@ -79,7 +79,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::git::list_checkpoints,
             commands::git::restore_checkpoint,
             commands::manifest::verify_model_manifest,
-            commands::telemetry::gpu_status
+            commands::telemetry::gpu_status,
+            commands::terminal::spawn_terminal,
+            commands::terminal::write_terminal,
+            commands::terminal::resize_terminal,
+            commands::terminal::kill_terminal
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()
@@ -235,6 +239,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 // Stops only a daemon Slate spawned; an adopted daemon is never touched.
+                services::pty::global().kill_all();
                 let state = app.state::<AppState>();
                 tauri::async_runtime::block_on(state.daemon.shutdown());
             }

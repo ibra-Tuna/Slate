@@ -48,7 +48,7 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
       await page.screenshot({ path: `/root/work/shots/agent-changes-${w}-${theme}.png` });
       await pane.getByRole('button', { name: 'Revert hunk 2' }).click();
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toHaveCount(0);
-      await pane.getByRole('button', { name: 'Revert all' }).click();
+      await pane.getByRole('button', { name: 'Reject' }).click();
       await page.getByRole('button', { name: 'Revert all' }).last().click();
       await expect(page.getByText('No changes yet')).toBeVisible();
       expect(errors).toEqual([]);
