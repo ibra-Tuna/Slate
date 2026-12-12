@@ -1,0 +1,70 @@
+/* Composer parts: attachment chips, trigger menus, queued chip, drop overlay, edit box. Tokens only. */
+.chips { list-style: none; margin: 0; padding: var(--space-3) var(--space-3) 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.chip {
+  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 260px; min-height: 36px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-1);
+  border: 1px solid var(--border-default); border-radius: var(--r-md); background: var(--surface-inset);
+  color: var(--text-secondary); font-size: var(--fs-sm);
+}
+.chip[data-status='error'] { border-color: var(--border-strong); color: var(--text-primary); }
+.chip[data-status='uploading'] { opacity: .7; }
+.thumb { width: 28px; height: 28px; flex: none; border-radius: var(--r-sm); object-fit: cover; background: var(--surface-hover); }
+.chipIcon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--surface-hover); color: var(--text-muted); }
+.chipText { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.chipName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.chipMeta { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
+.chipX, .chipLink {
+  flex: none; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; border-radius: var(--r-xs);
+}
+.chipX { display: grid; place-items: center; width: 24px; height: 24px; }
+.chipLink { padding: 0 var(--space-1); font-size: var(--fs-xs); text-decoration: underline; height: 24px; }
+.chipX:hover, .chipLink:hover { background: var(--surface-hover); color: var(--text-primary); }
+.chipX:focus-visible, .chipLink:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+
+.queued {
+  display: flex; align-items: center; gap: var(--space-2); min-width: 0;
+  margin: var(--space-2) var(--space-3) 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px dashed var(--border-strong); border-radius: var(--r-pill); color: var(--text-muted); font-size: var(--fs-sm);
+}
+.queuedLabel { flex: none; color: var(--text-primary); font-weight: var(--fw-medium); }
+.queuedText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.menu {
+  z-index: var(--z-popover); overflow-y: auto; box-sizing: border-box;
+  border: 1px solid var(--border-default); border-radius: var(--r-lg); background: var(--surface-elevated);
+  box-shadow: var(--shadow-pop); padding: var(--space-1);
+}
+.menuList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.menuItem {
+  display: flex; align-items: center; gap: var(--space-2); min-height: var(--hit-min); padding: var(--space-1) var(--space-3);
+  border-radius: var(--r-md); color: var(--text-primary); font-size: var(--fs-md); cursor: pointer;
+}
+.menuItem[data-active] { background: var(--surface-hover); }
+.menuLabel { font-family: var(--font-mono); white-space: nowrap; }
+.menuDetail { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: var(--fs-xs); }
+.menuEmpty { margin: 0; padding: var(--space-3); color: var(--text-muted); font-size: var(--fs-md); }
+
+.drop {
+  position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; gap: var(--space-2);
+  border: 1px dashed var(--border-strong); border-radius: inherit; background: var(--surface-elevated);
+  color: var(--text-primary); font-size: var(--fs-md); pointer-events: none;
+}
+
+.capsuleRel { position: relative; }
+.attachBtn {
+  flex: none; display: grid; place-items: center; width: var(--hit-min); height: var(--hit-min);
+  border: 0; border-radius: var(--r-pill); background: none; color: var(--text-muted); cursor: pointer;
+}
+.attachBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.attachBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.note { margin: 0; padding: var(--space-1) var(--space-4) 0; color: var(--text-muted); font-size: var(--fs-sm); }
+
+/* edit & resend */
+.edit { display: flex; flex-direction: column; gap: var(--space-2); width: min(100%, 620px); }
+.editInput {
+  width: 100%; box-sizing: border-box; min-height: 64px; resize: vertical; padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong); border-radius: var(--r-xl); background: var(--surface-elevated);
+  color: var(--text-primary); font: inherit; font-size: var(--fs-body); line-height: var(--lh-prose);
+}
+.editInput:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.editRow { display: flex; justify-content: flex-end; gap: var(--space-2); }

@@ -9,6 +9,7 @@
  */
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { ChatRequest, FileNode, ModelCapabilities, ModelSummary, OllamaStreamChunk, RunningModel, SkillInfo } from '../shared/bindings';
+import { modelMockHandlers } from './mockModels';
 import { approxTokens, planFor } from './mockStreams';
 
 const details = (family: string, parameterSize: string) => ({ format: 'gguf', family, families: [family], parameterSize, quantizationLevel: 'Q4_K_M' });
@@ -109,6 +110,8 @@ export const mockHandlers: Record<string, Handler> = {
   list_skills: () => SKILLS,
   read_directory: () => TREE,
   conversation_save: () => null,
+  add_attachment: args => ({ id: `att_mock_${Math.random().toString(36).slice(2, 8)}`, fileName: String(args.fileName), mimeType: String(args.mimeType), relativePath: `attachments/${String(args.fileName)}`, sizeBytes: (args.bytes as number[] | undefined)?.length ?? 0 }),
+  remove_attachment: () => null,
   // window plugin calls from the title bar
   'plugin:window|minimize': () => null,
   'plugin:window|toggle_maximize': () => null,
@@ -117,6 +120,7 @@ export const mockHandlers: Record<string, Handler> = {
   'plugin:window|start_dragging': () => null,
   'plugin:event|listen': () => 0,
   'plugin:event|unlisten': () => null,
+  ...modelMockHandlers,
 };
 
 export function installMockBackend(extra: Record<string, Handler> = {}) {

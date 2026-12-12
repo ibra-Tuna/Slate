@@ -25,6 +25,7 @@ export function MessageList() {
   const ref = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [away, setAway] = useState(false);
+  const editingId = useAppStore(st => st.editingMessageId);
   const ctl = chatControllerFor(store);
 
   const toBottom = useCallback(() => {
@@ -57,6 +58,10 @@ export function MessageList() {
   const retry = useCallback((id: string) => tabId && ctl.regenerate(tabId, id), [ctl, tabId]);
   const cont = useCallback((id: string) => tabId && ctl.continueReply(tabId, id), [ctl, tabId]);
 
+  const edit = useCallback((id: string) => store.getState().setEditing(id), [store]);
+  const saveEdit = useCallback((id: string, text: string) => { if (tabId) ctl.editAndResend(tabId, id, text); }, [ctl, tabId]);
+  const cancelEdit = useCallback(() => store.getState().setEditing(null), [store]);
+
   const announce = busy ? 'Slate is replying' : last?.role === 'assistant' && messageText(last) ? 'Reply complete' : '';
 
   return (
@@ -64,7 +69,8 @@ export function MessageList() {
       <div ref={ref} className={s.list} onScroll={onScroll} role="log" aria-live="off" aria-label="Conversation" aria-busy={busy} tabIndex={-1} data-testid="message-list">
         <div className={s.inner}>
           {messages.map(m => (
-            <MessageItem key={m.id} message={m} streaming={busy && stream.messageId === m.id} onRetry={retry} onContinue={cont} />
+            <MessageItem key={m.id} message={m} streaming={busy && stream.messageId === m.id} onRetry={retry} onContinue={cont}
+              editing={editingId === m.id} canEdit={!busy} onEdit={edit} onSaveEdit={saveEdit} onCancelEdit={cancelEdit} />
           ))}
         </div>
       </div>
