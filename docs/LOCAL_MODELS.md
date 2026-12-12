@@ -4,7 +4,7 @@ Slate talks to Ollama. The owner's local GGUFs are registered under four stable 
 Ollama stores only small manifests that point at the original files plus its own blob copies as needed
 (`ollama create` from a GGUF path copies the weights into Ollama's store, so budget disk for it; this is Ollama's behavior, unverified here).
 
-Default folder (keep verbatim): `C:\Users\Ibra\Documents\Karen-Model-Backup-2026-11-29\models`
+Default folder (change it to where your GGUF files are; see "Point Slate at your models" below): `C:\Users\<you>\Documents\Slate-Models`
 Override: env `SLATE_MODEL_ROOT` or `-ModelRoot` / `--model-root`.
 
 | Alias | Model | File pattern (searched recursively, case-insensitive) | Modelfile |
@@ -15,6 +15,17 @@ Override: env `SLATE_MODEL_ROOT` or `-ModelRoot` / `--model-root`.
 | `slate-vision` | Qwen2.5-VL-3B Instruct Q4_K_M + mmproj Q8_0 | `*Qwen2.5-VL-3B*Q4_K_M*.gguf` + `*mmproj*Qwen2.5-VL-3B*Q8_0*.gguf` | `modelfiles/slate-vision.Modelfile` |
 
 The roadmap (D-4) only requires chat and vision in v1; router and tool are imported too because the files exist. Use `-Only chat,vision` to skip them.
+
+## Point Slate at your models
+
+Your GGUF files can live anywhere. Set the folder once and every script and the app use it:
+
+```powershell
+setx SLATE_MODEL_ROOT "D:\path\to\your\models"     # then open a new terminal
+scripts\import-local-models.ps1 -DryRun
+```
+
+Or pass `-ModelRoot` to the script. The app's Settings page shows the same folder. Keep the names of the GGUF files as they are; the import matches on them.
 
 ## What the import does
 
