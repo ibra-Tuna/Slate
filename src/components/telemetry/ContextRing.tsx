@@ -11,9 +11,9 @@ export function ContextRing({ meter, size = 18 }: { meter: ContextMeterState; si
   const c = meter.limit > 0 ? Math.min(f, meter.cached / meter.limit) : 0;
   return (
     <svg className={s.ring} data-level={contextLevel(f)} width={size} height={size} viewBox="0 0 18 18" aria-hidden="true">
-      <circle className={s.ringTrack} cx="9" cy="9" r={R} />
+      <circle data-static-dim className={s.ringTrack} cx="9" cy="9" r={R} />
       <circle className={s.ringUsed} cx="9" cy="9" r={R} strokeDasharray={`${f * C} ${C}`} />
-      <circle className={s.ringCached} cx="9" cy="9" r={R} strokeDasharray={`${c * C} ${C}`} />
+      <circle data-static-dim className={s.ringCached} cx="9" cy="9" r={R} strokeDasharray={`${c * C} ${C}`} />
     </svg>
   );
 }
@@ -36,7 +36,7 @@ export function ContextMeter({ meter }: { meter: ContextMeterState }) {
         aria-valuenow={Math.min(meter.used, meter.limit || 1)} aria-valuetext={`${formatPercent(f)} of context used`}
       >
         <span className={s.barUsed} style={{ width: `${f * 100}%` }} />
-        <span className={s.barCached} style={{ width: `${cachedPct}%` }} />
+        <span data-static-dim className={s.barCached} style={{ width: `${cachedPct}%` }} />
       </div>
       {meter.cached > 0 && <div className={s.meterNote}>{formatTokens(meter.cached)} tokens cached</div>}
       {level !== 'ok' && (

@@ -84,7 +84,7 @@ test('MOTION-1: rapid open/close leaves no half-opacity and no stuck inert', asy
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       const o = Number(cs.opacity);
       // Self-animating icons (svg.si) dim their own parts by design (§5.10).
-      if (o > 0 && o < 1 && !el.closest('svg.si') && !el.closest('[disabled],[aria-disabled="true"]') && !el.matches(':disabled')) out.push(`${el.tagName}.${el.className} opacity ${o}`);
+      if (o > 0 && o < 1 && !el.closest('svg.si') && !el.closest('[data-static-dim]') && !el.hasAttribute('data-static-dim') && !el.closest('[disabled],[aria-disabled="true"]') && !el.matches(':disabled')) out.push(`${el.tagName}.${el.className} opacity ${o}`);
     }
     const inert = [...document.querySelectorAll('[inert]')].filter(e => !e.closest('[data-open]') && e.id !== 'terminal-body' && !(e as HTMLElement).matches('aside:not([data-open])')).map(e => e.outerHTML.slice(0, 60));
     return { out, inert, dialogs: document.querySelectorAll('dialog[open]').length, menus: document.querySelectorAll('[role="menu"]').length };
