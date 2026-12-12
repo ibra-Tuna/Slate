@@ -2,6 +2,7 @@ import { memo, useMemo, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { openExternal } from '../../../lib/openExternal';
+import { openFileLink } from '../../../lib/openFile';
 import { CodeBlock } from './CodeBlock';
 import { splitBlocks, stableTail } from './splitBlocks';
 import s from './Markdown.module.css';
@@ -24,7 +25,7 @@ const components = (streaming: boolean): Components => ({
     <a
       href={href}
       className={s.link}
-      onClick={e => { e.preventDefault(); if (href) void openExternal(href); }}
+      onClick={e => { e.preventDefault(); if (href && !openFileLink(href)) void openExternal(href); }}
       rel="noreferrer"
     >
       {children}
