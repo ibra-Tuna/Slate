@@ -3,6 +3,8 @@ import { commands, type AppErrorView, type PullProgress } from '../../shared/bin
 
 /** Model-management commands (Task 1.6) over the generated bindings. */
 export const modelsApi = {
+  /** Stream-hashes MANIFEST.json entries in Rust (`verify_model_manifest`). */
+  verifyManifest: (modelRoot: string | null) => commands.verifyModelManifest(modelRoot),
   pull(model: string, onProgress: (p: PullProgress) => void): Promise<null> {
     const channel = new Channel<PullProgress>();
     channel.onmessage = onProgress;

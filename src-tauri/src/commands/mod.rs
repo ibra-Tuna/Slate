@@ -14,6 +14,7 @@
 pub mod attachments;
 pub mod conversations;
 pub mod diagnostics;
+pub mod manifest;
 pub mod ollama;
 pub mod workspace;
 

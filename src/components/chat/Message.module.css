@@ -85,3 +85,15 @@
   box-shadow: var(--shadow-pop); cursor: pointer;
 }
 .latest:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+
+/* version switcher */
+.vers { display: inline-flex; align-items: center; margin-right: var(--space-1); }
+.verBtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--hit-min); height: var(--hit-min); padding: 0;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--text-muted); cursor: pointer;
+}
+.verBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+.verBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.verBtn:disabled { opacity: .35; cursor: default; }
+.verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-sm); color: var(--text-faint); font-variant-numeric: tabular-nums; }

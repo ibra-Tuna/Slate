@@ -123,7 +123,7 @@
 .emptyHint { color: var(--text-faint); font-size: var(--fs-xs); }
 
 /* ---- center ---- */
-.center { position: relative; z-index: var(--z-base); flex: 1; min-width: var(--center-min); display: flex; flex-direction: column; background: transparent; }
+.center { position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); display: flex; flex-direction: column; background: transparent; }
 .overlayMode .center { min-width: 0; }
 .chatHead {
   position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-sticky);

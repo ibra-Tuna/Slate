@@ -103,6 +103,12 @@ export const commands = {
 	 * returns its path.
 	 */
 	diagnosticsBundle: (options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsBundle>("diagnostics_bundle", undefined, options),
+	/**
+	 * Stream-hashes every file listed in `MANIFEST.json` (model root, or its parent) and reports
+	 * `ok | mismatch | missing | unlisted` per file. `model_root` defaults to `settings.modelRoot`.
+	 * Paths that leave the root are reported as `missing` and never opened.
+	 */
+	verifyModelManifest: (modelRoot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ManifestFileStatus[]>("verify_model_manifest", { modelRoot }, options),
 };
 
 /** Built-in Tauri events */
@@ -428,6 +434,16 @@ export type GrepHit = {
 	column: number,
 	text: string,
 };
+
+/**  One row of `verify_model_manifest`. `path` is relative to the model root (`/`-separated). */
+export type ManifestFileStatus = {
+	path: string,
+	expected?: string | null,
+	actual?: string | null,
+	state: ManifestState,
+};
+
+export type ManifestState = "ok" | "mismatch" | "missing" | "unlisted";
 
 export type McpServerConfig = {
 	id: string,

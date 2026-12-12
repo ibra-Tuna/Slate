@@ -39,3 +39,10 @@
 .close:hover { background: var(--status-danger); color: var(--status-on-danger); }
 .noControls { padding-right: var(--space-3); }
 .themeToggle { flex: none; color: var(--text-muted); }
+
+/* narrow windows: menus live in the command palette; keep tabs + window controls on screen */
+@media (max-width: 520px) {
+  .menubar { display: none; }
+  .bar { gap: var(--space-1); }
+  .drag { flex-basis: 0; min-width: 0; }
+}
