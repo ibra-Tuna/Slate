@@ -1,13 +1,14 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
-import type {
-  AgentEvent, AgentRunRequest, ApiMessage, ApprovalDecision, AppErrorView, ChatMessage, MessageBlock, MessageStatus, OllamaStreamChunk,
+import { Channel } from '@tauri-apps/api/core';
+import {
+  commands,
+  type AgentEvent, type AgentRunRequest, type ApiMessage, type ApprovalDecision, type AppErrorView, type ChatMessage, type MessageBlock, type MessageStatus, type OllamaStreamChunk,
 } from '../shared/bindings';
 import { applyChunks, type RunClock } from '../chat/applyChunks';
 import { newId } from '../chat/messages';
 import { createStreamController, type FrameScheduler } from '../chat/streamController';
 import type { AppStore } from '../store/createAppStore';
 
-/** Backend seam. Defaults call the Tauri commands by name (agent_run / agent_cancel / approval_respond). */
+/** Backend seam. Defaults call the generated bindings (agent_run / agent_abort / agent_resolve_approval). */
 export interface AgentDeps {
   run: (request: AgentRunRequest, channel: Channel<AgentEvent>) => Promise<string>;
   cancel: (runId: string) => Promise<unknown>;
@@ -16,9 +17,9 @@ export interface AgentDeps {
 }
 
 const defaultDeps: AgentDeps = {
-  run: (request, channel) => invoke<string>('agent_run', { request, channel }),
-  cancel: runId => invoke('agent_cancel', { runId }),
-  respond: (runId, callId, decision) => invoke('approval_respond', { runId, callId, decision }),
+  run: (request, channel) => commands.agentRun(request, channel),
+  cancel: runId => commands.agentAbort(runId),
+  respond: (runId, callId, decision) => commands.agentResolveApproval(runId, callId, decision),
   makeChannel: () => new Channel<AgentEvent>(),
 };
 let deps: AgentDeps = defaultDeps;
