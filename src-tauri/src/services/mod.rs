@@ -10,11 +10,14 @@
 //! - 4.x: `pty_manager`, `dev_server`, `preview_server`, `proxy`, `mcp_host`, `skills`,
 //!   `voice/{session, mel, stt_parakeet, tts_chatterbox, chunker, ort_env}`
 
+pub mod agent;
 pub mod http_egress;
 pub mod logging;
 pub mod migrations;
 pub mod ollama_daemon;
 pub mod ollama_meta;
 pub mod persistence;
+pub mod ollama_bridge;
 pub mod process_guard;
+pub mod request_builder;
 pub mod workspace;
