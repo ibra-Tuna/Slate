@@ -29,6 +29,44 @@ export const commands = {
 	streamChat: (request: ChatRequest, channel: Channel<OllamaStreamChunk>, options?: InvokeOptions) => __TAURI_INVOKE<null>("stream_chat", { request, channel }, options),
 	/** Cancels the active stream for `tab_id`, if any. Idempotent. */
 	abortStream: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("abort_stream", { tabId }, options),
+	/**
+	 * Settings, tabs, drafts, every conversation summary and pending notices (corrupt-file
+	 * recovery, migrations, read-only mode). Later notices arrive as `APP_NOTICE` events.
+	 */
+	loadWorkspace: (options?: InvokeOptions) => __TAURI_INVOKE<WorkspaceSnapshot>("load_workspace", undefined, options),
+	/**
+	 * Persists tabs and drafts. Rooted tabs keep their Rust-side `workspaceRoot`/worktree fields
+	 * (roots come only from `open_workspace_tab`); tabs unknown to Rust are saved root-less.
+	 * `settings` and `conversations` in the snapshot are ignored (`update_settings`,
+	 * `conversation_save`). Fails with `Migration` when the workspace is read-only.
+	 */
+	saveWorkspace: (snapshot: WorkspaceSnapshot, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_workspace", { snapshot }, options),
+	/**
+	 * Validates and persists settings, then applies the Ollama URL. A non-loopback URL without
+	 * `allowRemoteOllama` fails with `PermissionDenied` and nothing is saved.
+	 */
+	updateSettings: (settings: AppSettings, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_settings", { settings }, options),
+	/**
+	 * Opens an existing folder (absolute path, e.g. from the folder dialog) as a project tab.
+	 * Returns the existing tab when that folder is already open.
+	 */
+	openWorkspaceTab: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectTabState>("open_workspace_tab", { path }, options),
+	/** Closes a tab: aborts its chat stream, forgets its root and draft. Conversations stay. */
+	closeTab: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_tab", { tabId }, options),
+	/** Summaries for `tab_id`: pinned first, then most recently updated. */
+	conversationList: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConversationSummary[]>("conversation_list", { tabId }, options),
+	/** Loads a conversation. An unreadable file is moved aside (`Io` error + `APP_NOTICE`). */
+	conversationLoad: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Conversation>("conversation_load", { id }, options),
+	/** Atomically writes a conversation (`schemaVersion` is stamped by Rust). */
+	conversationSave: (conversation: Conversation, options?: InvokeOptions) => __TAURI_INVOKE<null>("conversation_save", { conversation }, options),
+	/** Deletes a conversation. Idempotent. */
+	conversationDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("conversation_delete", { id }, options),
+	/**
+	 * Writes a diagnostics zip (versions, GPU probe, `/api/ps`, settings without secrets, last
+	 * log tail; never conversations, prompts or audio) under `$APPLOCALDATA/diagnostics/` and
+	 * returns its path.
+	 */
+	diagnosticsBundle: (options?: InvokeOptions) => __TAURI_INVOKE<DiagnosticsBundle>("diagnostics_bundle", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -134,6 +172,16 @@ export type AppError = { kind: "NotAGitRepo"; message: string } | { kind: "PathE
 /**  Serializable view of an `AppError` for embedding in data (`ChatMessage.error`, stream frames). */
 export type AppErrorView = {
 	kind: string,
+	message: string,
+};
+
+/**
+ *  Payload of the `APP_NOTICE` event (§4.2): migration, corrupt-file recovery, read-only mode.
+ *  Notices raised before the first `load_workspace` arrive in `WorkspaceSnapshot.notices`.
+ */
+export type AppNotice = {
+	/**  info|warn|error. */
+	level: string,
 	message: string,
 };
 
