@@ -42,6 +42,7 @@ pub const COMMANDS: &[&str] = &[
     "read_file",
     "grep_search",
     "revert_file",
+    "revert_hunk",
     "revert_session",
     "list_changes",
     "attachment_put",
