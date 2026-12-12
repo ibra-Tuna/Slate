@@ -1,0 +1,26 @@
+# deps / build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# editors / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.log
+
+# secrets
+.env
+.env.*

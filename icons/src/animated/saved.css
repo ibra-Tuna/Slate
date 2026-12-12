@@ -1,0 +1,11 @@
+.si-saved .si-label { stroke-dasharray: 1 1.01; }
+.si-saved .si-shutter { transform-box: view-box; transform-origin: 11px 3px; }
+.si-saved.si-play .si-shutter { animation: si-saved-press 420ms var(--si-ease-out) both; }
+.si-saved.si-play .si-label { animation: si-saved-draw 380ms 160ms var(--si-ease-out) both; }
+@keyframes si-saved-press { 0%, 100% { transform: scaleY(1); } 35% { transform: scaleY(1.45); } }
+@keyframes si-saved-draw { 0% { stroke-dashoffset: 1.01; } 100% { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-saved.si-saved.si-saved .si-shutter, .si-saved.si-saved.si-saved .si-label { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-saved.si-saved.si-saved .si-shutter, html[data-reduce-motion="on"] .si-saved.si-saved.si-saved .si-label { animation: none; transition: none; }

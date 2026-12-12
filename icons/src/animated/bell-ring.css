@@ -1,0 +1,22 @@
+.si-bell-ring .si-body { transform-box: view-box; transform-origin: 12px 3.5px; }
+.si-bell-ring.si-play .si-body { animation: si-bell-ring-swing 680ms var(--si-ease-out) both; }
+.si-bell-ring.si-play .si-clap { animation: si-bell-ring-clap 680ms 70ms var(--si-ease-out) both; }
+@keyframes si-bell-ring-swing {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  35% { transform: rotate(-11deg); }
+  55% { transform: rotate(6deg); }
+  75% { transform: rotate(-3deg); }
+}
+@keyframes si-bell-ring-clap {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-2px); }
+  35% { transform: translateX(2px); }
+  55% { transform: translateX(-1px); }
+  75% { transform: translateX(.5px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-bell-ring.si-bell-ring.si-bell-ring .si-body, .si-bell-ring.si-bell-ring.si-bell-ring .si-clap { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-bell-ring.si-bell-ring.si-bell-ring .si-body, html[data-reduce-motion="on"] .si-bell-ring.si-bell-ring.si-bell-ring .si-clap { animation: none; transition: none; }

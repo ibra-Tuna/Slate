@@ -1,0 +1,8 @@
+/* panel-left — hover drop-in; rest pose = static panel-left */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-panel-left .si-div,
+.si-panel-left.si-hover .si-div { animation: si-panel-left-slide 480ms var(--si-ease-out) both; }
+@keyframes si-panel-left-slide { 0%, 100% { transform: translateX(0); } 45% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .si-panel-left .si-div { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-panel-left .si-div { animation: none; transition: none; }

@@ -1,0 +1,38 @@
+import { useState } from 'react';
+import { revertChangeFile } from '../changes/changesApi';
+import { DiffView, diffStats } from '../changes/DiffView';
+import { Icon } from '../../design/icons/Icon';
+import { Button } from '../../primitives/Button';
+import type { DiffHunk } from '../../shared/bindings';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import s from './Tools.module.css';
+
+/** Inline result of an edit/write tool: path, +/- counts, hunk count, Revert, Open in Changes. */
+export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; filePath: string; hunks: DiffHunk[] }) {
+  const store = useAppStoreApi();
+  const tabId = useAppStore(st => st.activeTabId);
+  const open = useAppStore(st => (tabId && st.changes[tabId] ? st.changes[tabId]!.some(c => c.id === changeId) : true));
+  const [show, setShow] = useState(true);
+  const { add, remove } = diffStats(hunks);
+  const openInChanges = () => {
+    const st = store.getState();
+    st.setRightDrawerTab('changes');
+    if (!st.settings.ui.inspectorOpen) st.toggleInspector();
+  };
+  return (
+    <div className={s.diff} data-testid="inline-diff" data-reverted={open ? undefined : ''}>
+      <div className={s.diffHead}>
+        <button type="button" className={s.diffToggle} aria-expanded={show} onClick={() => setShow(v => !v)} aria-label={`${filePath}, ${show ? 'collapse' : 'expand'} diff`}>
+          <Icon name="diff" size={14} />
+          <code className={s.diffPath}>{filePath}</code>
+        </button>
+        <span className={s.counts}><span className={s.add}>+{add}</span> <span className={s.del}>−{remove}</span> · {hunks.length} {hunks.length === 1 ? 'hunk' : 'hunks'}</span>
+        <span className={s.diffActions}>
+          <Button size="sm" variant="ghost" onClick={openInChanges}>Open in Changes</Button>
+          <Button size="sm" variant="ghost" disabled={!open} onClick={() => void revertChangeFile(store, changeId)}>{open ? 'Revert' : 'Reverted'}</Button>
+        </span>
+      </div>
+      {show && <DiffView hunks={hunks} mode="unified" />}
+    </div>
+  );
+}

@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="once" data-desc="Approved: the shield draws from its crest, then a check." data-tags="approved,shield,verified,allowed" data-states="" data-replaces="shield" data-use="Agent permission granted / change approved">
+  <path class="si-shield" d="M12 3l7.5 2.75v5.75c0 4.6-3.1 7.9-7.5 9.5-4.4-1.6-7.5-4.9-7.5-9.5V5.75Z" pathLength="1"/>
+  <path class="si-check" d="M8.75 12l2.25 2.25 4.5-4.5" pathLength="1"/></svg>

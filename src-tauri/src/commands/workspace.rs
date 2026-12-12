@@ -1,0 +1,90 @@
+//! Workspace commands (Task 1.1, roadmap §4.1): load/save the workspace, settings, tabs.
+
+use std::sync::Arc;
+
+use tauri::State;
+
+use crate::error::AppError;
+use crate::models::{AppSettings, ProjectTabState, WorkspaceSnapshot};
+use crate::services::http_egress::HttpEgress;
+use crate::services::workspace::WorkspaceStore;
+use crate::state::AppState;
+
+/// Settings, tabs, drafts, every conversation summary and pending notices (corrupt-file
+/// recovery, migrations, read-only mode). Later notices arrive as `APP_NOTICE` events.
+#[tauri::command]
+pub async fn load_workspace(
+    store: State<'_, Arc<WorkspaceStore>>,
+) -> Result<WorkspaceSnapshot, AppError> {
+    Ok(store.snapshot())
+}
+
+/// Persists tabs and drafts. Rooted tabs keep their Rust-side `workspaceRoot`/worktree fields
+/// (roots come only from `open_workspace_tab`); tabs unknown to Rust are saved root-less.
+/// `settings` and `conversations` in the snapshot are ignored (`update_settings`,
+/// `conversation_save`). Fails with `Migration` when the workspace is read-only.
+#[tauri::command]
+pub async fn save_workspace(
+    store: State<'_, Arc<WorkspaceStore>>,
+    snapshot: WorkspaceSnapshot,
+) -> Result<(), AppError> {
+    store.save(&snapshot)?;
+    store.notify_saved();
+    Ok(())
+}
+
+/// Current settings (same value as `load_workspace().settings`).
+#[tauri::command]
+pub async fn get_settings(store: State<'_, Arc<WorkspaceStore>>) -> Result<AppSettings, AppError> {
+    Ok(store.settings())
+}
+
+/// Validates and persists settings, then applies the Ollama URL. A non-loopback URL without
+/// `allowRemoteOllama` fails with `PermissionDenied` and nothing is saved.
+#[tauri::command]
+pub async fn update_settings(
+    state: State<'_, AppState>,
+    store: State<'_, Arc<WorkspaceStore>>,
+    settings: AppSettings,
+) -> Result<(), AppError> {
+    apply_settings(&state, &store, &settings).map(|_| ())
+}
+
+pub fn apply_settings(
+    state: &AppState,
+    store: &WorkspaceStore,
+    settings: &AppSettings,
+) -> Result<AppSettings, AppError> {
+    let egress = HttpEgress::from_settings(settings)?;
+    let previous = store.settings();
+    let saved = store.update_settings(settings)?;
+    state.set_keep_alive(&saved.keep_alive);
+    if previous.ollama_base_url != saved.ollama_base_url
+        || previous.allow_remote_ollama != saved.allow_remote_ollama
+    {
+        state.ollama.reconfigure(egress);
+        state.clear_model_cache();
+    }
+    Ok(saved)
+}
+
+/// Opens an existing folder (absolute path, e.g. from the folder dialog) as a project tab.
+/// Returns the existing tab when that folder is already open.
+#[tauri::command]
+pub async fn open_workspace_tab(
+    store: State<'_, Arc<WorkspaceStore>>,
+    path: String,
+) -> Result<ProjectTabState, AppError> {
+    store.open_tab(&path)
+}
+
+/// Closes a tab: aborts its chat stream, forgets its root and draft. Conversations stay.
+#[tauri::command]
+pub async fn close_tab(
+    state: State<'_, AppState>,
+    store: State<'_, Arc<WorkspaceStore>>,
+    tab_id: String,
+) -> Result<(), AppError> {
+    state.cancel(&tab_id);
+    store.close_tab(&tab_id)
+}

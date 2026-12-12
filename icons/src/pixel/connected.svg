@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor" stroke="none" data-grid="16" data-trigger="loop" data-desc="Two pixel nodes joined by a dotted link; a pulse travels back and forth between them." data-tags="connected,link,sync,network,pair,integration,pixel" data-states="" data-replaces="" data-use="Integration / MCP server connected states and device pairing">
+  <rect x="0.965" y="0.965" width="1.070" height="1.070"/>
+  <rect x="1.965" y="0.965" width="1.070" height="1.070"/>
+  <rect x="2.965" y="0.965" width="1.070" height="1.070"/>
+  <rect x="3.965" y="0.965" width="1.070" height="1.070"/>
+  <rect x="0.965" y="1.965" width="1.070" height="1.070"/>
+  <rect class="si-na" x="1.965" y="1.965" width="1.070" height="1.070"/>
+  <rect class="si-na" x="2.965" y="1.965" width="1.070" height="1.070"/>
+  <rect x="3.965" y="1.965" width="1.070" height="1.070"/>
+  <rect x="0.965" y="2.965" width="1.070" height="1.070"/>
+  <rect class="si-na" x="1.965" y="2.965" width="1.070" height="1.070"/>
+  <rect class="si-na" x="2.965" y="2.965" width="1.070" height="1.070"/>
+  <rect x="3.965" y="2.965" width="1.070" height="1.070"/>
+  <rect x="0.965" y="3.965" width="1.070" height="1.070"/>
+  <rect x="1.965" y="3.965" width="1.070" height="1.070"/>
+  <rect x="2.965" y="3.965" width="1.070" height="1.070"/>
+  <rect x="3.965" y="3.965" width="1.070" height="1.070"/>
+  <rect x="10.965" y="10.965" width="1.070" height="1.070"/>
+  <rect x="11.965" y="10.965" width="1.070" height="1.070"/>
+  <rect x="12.965" y="10.965" width="1.070" height="1.070"/>
+  <rect x="13.965" y="10.965" width="1.070" height="1.070"/>
+  <rect x="10.965" y="11.965" width="1.070" height="1.070"/>
+  <rect class="si-nb" x="11.965" y="11.965" width="1.070" height="1.070"/>
+  <rect class="si-nb" x="12.965" y="11.965" width="1.070" height="1.070"/>
+  <rect x="13.965" y="11.965" width="1.070" height="1.070"/>
+  <rect x="10.965" y="12.965" width="1.070" height="1.070"/>
+  <rect class="si-nb" x="11.965" y="12.965" width="1.070" height="1.070"/>
+  <rect class="si-nb" x="12.965" y="12.965" width="1.070" height="1.070"/>
+  <rect x="13.965" y="12.965" width="1.070" height="1.070"/>
+  <rect x="10.965" y="13.965" width="1.070" height="1.070"/>
+  <rect x="11.965" y="13.965" width="1.070" height="1.070"/>
+  <rect x="12.965" y="13.965" width="1.070" height="1.070"/>
+  <rect x="13.965" y="13.965" width="1.070" height="1.070"/>
+  <rect class="si-k si-k0" x="4.965" y="4.965" width="1.070" height="1.070"/>
+  <rect class="si-k si-k1" x="5.965" y="5.965" width="1.070" height="1.070"/>
+  <rect class="si-k si-k2" x="6.965" y="6.965" width="1.070" height="1.070"/>
+  <rect class="si-k si-k3" x="7.965" y="7.965" width="1.070" height="1.070"/>
+  <rect class="si-k si-k4" x="8.965" y="8.965" width="1.070" height="1.070"/>
+  <rect class="si-k si-k5" x="9.965" y="9.965" width="1.070" height="1.070"/></svg>

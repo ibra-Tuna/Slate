@@ -1,0 +1,24 @@
+.chip {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  height: 20px; padding: 0 var(--space-2);
+  border: 1px solid var(--border-default); border-radius: var(--r-xs);
+  background: var(--surface-inset); color: var(--text-muted);
+  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono); line-height: 1;
+  white-space: nowrap; max-width: 100%;
+}
+.label { overflow: hidden; text-overflow: ellipsis; }
+.sans { font-family: var(--font-sans); letter-spacing: 0; }
+.pill { border-radius: var(--r-pill); }
+button.chip { cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
+button.chip:hover { background: var(--surface-hover); color: var(--text-primary); }
+/* status: icon + word + border treatment, never hue alone (§5.7) */
+.ok { border-color: var(--status-ok); background: var(--status-ok-soft); color: var(--text-primary); }
+.ok .ico { color: var(--status-ok); }
+.warn { border-style: dashed; border-color: var(--border-strong); color: var(--text-primary); }
+.warn .ico { color: var(--status-warn); }
+.danger { border-color: var(--status-danger); background: var(--status-danger-soft); color: var(--text-primary); }
+.danger .ico { color: var(--status-danger); }
+.ico { width: 12px; height: 12px; }
+button.chip:active:not(:disabled) { background: var(--surface-active); }
+button.chip:disabled, button.chip[aria-disabled="true"] { opacity: .5; cursor: default; }
+button.chip:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

@@ -1,0 +1,13 @@
+/* history — hover drop-in; rest pose = static history */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-history .si-hand,
+.si-history.si-hover .si-hand { animation: si-history-sweep 520ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-history .si-head,
+.si-history.si-hover .si-head { animation: si-history-nudge 520ms var(--si-ease-out) both; }
+.si-history .si-hand { transform-box: view-box; transform-origin: 12px 12px; }
+@keyframes si-history-sweep { 0% { transform: rotate(0deg); } 100% { transform: rotate(-360deg); } }
+@keyframes si-history-nudge { 0%, 100% { transform: translate(0, 0); } 35% { transform: translate(-1px, 1.2px); } }
+@media (prefers-reduced-motion: reduce) {
+  .si-history .si-hand, .si-history .si-head { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-history .si-hand,
+html[data-reduce-motion="on"] .si-history .si-head { animation: none; transition: none; }

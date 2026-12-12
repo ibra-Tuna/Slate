@@ -1,0 +1,18 @@
+.si-voice-connecting [class^="si-p"] { opacity: .35; animation: si-voice-connecting-rise 1.5s var(--si-ease-io) infinite; }
+.si-voice-connecting .si-p3 { opacity: 1; }
+.si-voice-connecting .si-p2, .si-voice-connecting .si-p4 { opacity: .6; }
+.si-voice-connecting .si-p1 { animation-delay: -1.5s; }
+.si-voice-connecting .si-p2 { animation-delay: -1.35s; }
+.si-voice-connecting .si-p3 { animation-delay: -1.2s; }
+.si-voice-connecting .si-p4 { animation-delay: -1.05s; }
+.si-voice-connecting .si-p5 { animation-delay: -0.9s; }
+.si-voice-connecting.si-paused * { animation-play-state: paused; }
+@keyframes si-voice-connecting-rise {
+  0%, 50%, 100% { opacity: .35; transform: scaleY(1); }
+  20% { opacity: 1; transform: scaleY(3.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p1, .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p2, .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p3, .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p4, .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p5 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p1, html[data-reduce-motion="on"] .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p2, html[data-reduce-motion="on"] .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p3, html[data-reduce-motion="on"] .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p4, html[data-reduce-motion="on"] .si-voice-connecting.si-voice-connecting.si-voice-connecting .si-p5 { animation: none; transition: none; }

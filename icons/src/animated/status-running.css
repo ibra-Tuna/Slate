@@ -1,0 +1,18 @@
+/* status-running — builder D */
+.si-status-running .si-c { opacity: .25; animation: si-status-running-step 1s linear infinite; }
+.si-status-running .si-c1 { opacity: 1; }
+.si-status-running .si-c4 { opacity: .6; }
+.si-status-running .si-c1 { animation-delay: -1s; }
+.si-status-running .si-c2 { animation-delay: -0.75s; }
+.si-status-running .si-c3 { animation-delay: -0.5s; }
+.si-status-running .si-c4 { animation-delay: -0.25s; }
+@keyframes si-status-running-step {
+  0% { opacity: 1; }
+  25% { opacity: .6; }
+  50%, 100% { opacity: .25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-status-running * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-status-running * { animation: none; transition: none; }

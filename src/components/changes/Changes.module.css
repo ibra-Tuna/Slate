@@ -1,0 +1,26 @@
+/* Session Changes + diff view. Tokens only. */
+.pane { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.bar { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--fs-sm); color: var(--text-muted); }
+.files { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-3) var(--space-4); }
+.file { border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-inset); overflow: clip; }
+.fileHead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-primary); }
+.counts { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); }
+.add { color: var(--diff-add, var(--text-primary)); }
+.del { color: var(--diff-del, var(--text-muted)); }
+.none { margin: 0; color: var(--text-faint); font-size: var(--fs-sm); }
+
+.diffView { display: flex; flex-direction: column; }
+.hunk + .hunk { border-top: 1px solid var(--border-subtle); }
+.hunkHead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-0) var(--space-2) var(--space-0) var(--space-3); background: var(--surface-hover); }
+.range { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); }
+.lines { margin: 0; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-prose); }
+.line { display: block; padding: 0 var(--space-3); white-space: pre; }
+.line[data-kind='add'], .cell[data-kind='add'] { background: var(--diff-add-bg, var(--surface-hover)); }
+.line[data-kind='remove'], .cell[data-kind='remove'] { background: var(--diff-del-bg, var(--surface-active, var(--surface-hover))); color: var(--text-muted); }
+.line[data-kind='context'], .cell[data-kind='context'] { color: var(--text-muted); }
+.split { display: flex; flex-direction: column; overflow-x: auto; }
+.splitRow { display: grid; grid-template-columns: 1fr 1fr; }
+.cell { padding: 0 var(--space-2); font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-prose); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.cell + .cell { border-left: 1px solid var(--border-subtle); }

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Copy / copied: the two sheets fold into one and a check draws." data-tags="copy,copied,check,clipboard" data-states="idle copied" data-replaces="copy" data-use="Copy buttons on messages, code blocks and paths (2s copied hold)">
+  <path class="si-back" d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/>
+  <rect class="si-front" x="8" y="8" width="13" height="13" rx="2.5"/>
+  <path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg>

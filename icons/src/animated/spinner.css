@@ -1,0 +1,25 @@
+/* spinner — builder D */
+.si-spinner .si-c { opacity: .18; animation: si-spinner-sweep 1s linear infinite; }
+.si-spinner .si-mid { opacity: .32; }
+.si-spinner .si-c1 { opacity: 1; }
+.si-spinner .si-c8 { opacity: .62; }
+.si-spinner .si-c7 { opacity: .36; }
+.si-spinner .si-c1 { animation-delay: -1s; }
+.si-spinner .si-c2 { animation-delay: -0.875s; }
+.si-spinner .si-c3 { animation-delay: -0.75s; }
+.si-spinner .si-c4 { animation-delay: -0.625s; }
+.si-spinner .si-c5 { animation-delay: -0.5s; }
+.si-spinner .si-c6 { animation-delay: -0.375s; }
+.si-spinner .si-c7 { animation-delay: -0.25s; }
+.si-spinner .si-c8 { animation-delay: -0.125s; }
+@keyframes si-spinner-sweep {
+  0% { opacity: 1; }
+  12.5% { opacity: .62; }
+  25% { opacity: .36; }
+  40%, 100% { opacity: .18; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-spinner * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-spinner * { animation: none; transition: none; }

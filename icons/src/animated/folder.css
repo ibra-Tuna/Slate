@@ -1,0 +1,14 @@
+/* folder — hover drop-in; rest pose = static folder */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-folder .si-front,
+.si-folder.si-hover .si-front { animation: si-folder-open 480ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-folder .si-lip,
+.si-folder.si-hover .si-lip { animation: si-folder-lip 480ms var(--si-ease-out) both; }
+.si-folder .si-front { transform-box: view-box; transform-origin: 12px 20px; }
+.si-folder .si-lip { opacity: 0; }
+@keyframes si-folder-open { 0%, 100% { transform: none; } 45% { transform: skewX(-18deg) scaleY(.8); } }
+@keyframes si-folder-lip { 0%, 100% { opacity: 0; } 20%, 70% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-folder .si-front, .si-folder .si-lip { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-folder .si-front,
+html[data-reduce-motion="on"] .si-folder .si-lip { animation: none; transition: none; }

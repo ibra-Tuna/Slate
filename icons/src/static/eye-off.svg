@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-tags="eye-off,hide,hidden,invisible,private" data-desc="Hide: hide a panel, mask a secret, hidden content.">
+  <defs>
+  <mask id="si-eye-off-m">
+  <rect x="1" y="1" width="22" height="22" fill="#fff"/>
+  <polygon points="4.13,1.87 22.13,19.87 19.87,22.13 1.87,4.13" fill="#000"/>
+  </mask>
+  </defs>
+  <g mask="url(#si-eye-off-m)">
+  <path d="M2 12c2.2-4.2 5.6-6.5 10-6.5s7.8 2.3 10 6.5c-2.2 4.2-5.6 6.5-10 6.5S4.2 16.2 2 12Z"/>
+  <circle cx="12" cy="12" r="3"/>
+  </g>
+  <path d="M3 3l18 18"/></svg>

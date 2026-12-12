@@ -1,0 +1,19 @@
+.si-thumb-toggle .si-fill { opacity: 0; transform: scale(.3); transition: transform var(--si-dur-2) var(--si-ease-out), opacity var(--si-dur-1) linear; }
+.si-thumb-toggle[data-state="on"] .si-fill { opacity: 1; transform: scale(1); transition: transform var(--si-dur-3) var(--si-ease-spring), opacity var(--si-dur-1) linear; }
+.si-thumb-toggle .si-fill { transform-box: view-box; transform-origin: 7px 21px; }
+.si-thumb-toggle .si-px { opacity: 0; }
+.si-thumb-toggle[data-state="on"] .si-px { animation: si-thumb-toggle-burst 480ms 80ms var(--si-ease-out) both; }
+.si-thumb-toggle .si-px1 { --si-thumb-toggle-dx: -1.5px; --si-thumb-toggle-dy: -1.5px; }
+.si-thumb-toggle .si-px2 { --si-thumb-toggle-dx: 1.5px; --si-thumb-toggle-dy: -1.5px; }
+.si-thumb-toggle .si-px3 { --si-thumb-toggle-dx: -1.5px; --si-thumb-toggle-dy: -1px; }
+.si-thumb-toggle .si-px4 { --si-thumb-toggle-dx: 1.5px; --si-thumb-toggle-dy: -1px; }
+@keyframes si-thumb-toggle-burst {
+  0% { opacity: 0; transform: translate(0, 0) scale(.4); }
+  35% { opacity: 1; transform: translate(0, 0) scale(1); }
+  100% { opacity: 0; transform: translate(var(--si-thumb-toggle-dx), var(--si-thumb-toggle-dy)) scale(.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-thumb-toggle.si-thumb-toggle.si-thumb-toggle .si-fill, .si-thumb-toggle.si-thumb-toggle.si-thumb-toggle .si-px { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-thumb-toggle.si-thumb-toggle.si-thumb-toggle .si-fill, html[data-reduce-motion="on"] .si-thumb-toggle.si-thumb-toggle.si-thumb-toggle .si-px { animation: none; transition: none; }

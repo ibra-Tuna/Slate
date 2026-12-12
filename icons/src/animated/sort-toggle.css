@@ -1,0 +1,12 @@
+/* sort-toggle — state */
+.si-sort-toggle .si-head { transform-box: view-box; transform-origin: 6.5px 12px; transition: transform 300ms var(--si-ease-out); }
+.si-sort-toggle .si-b1, .si-sort-toggle .si-b3 { transform-box: view-box; transition: transform 280ms var(--si-ease-out); }
+.si-sort-toggle .si-b1 { transform-origin: 12.5px 6px; }
+.si-sort-toggle .si-b3 { transform-origin: 12.5px 18px; transition-delay: 50ms; }
+.si-sort-toggle[data-state="desc"] .si-head { transform: scaleY(-1); }
+.si-sort-toggle[data-state="desc"] .si-b1 { transform: scaleX(2.667); transition-delay: 50ms; }
+.si-sort-toggle[data-state="desc"] .si-b3 { transform: scaleX(.375); transition-delay: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  .si-sort-toggle .si-head, .si-sort-toggle .si-b1, .si-sort-toggle .si-b3 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-sort-toggle .si-head, html[data-reduce-motion="on"] .si-sort-toggle .si-b1, html[data-reduce-motion="on"] .si-sort-toggle .si-b3 { animation: none; transition: none; }

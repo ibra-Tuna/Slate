@@ -1,0 +1,18 @@
+.si-mic .si-l1, .si-mic .si-l2, .si-mic .si-l3 { opacity: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-mic .si-l1,
+.si-mic.si-hover .si-l1 { animation: si-mic-level 560ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-mic .si-l2,
+.si-mic.si-hover .si-l2 { animation: si-mic-level 560ms 70ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-mic .si-l3,
+.si-mic.si-hover .si-l3 { animation: si-mic-level 560ms 140ms var(--si-ease-out) both; }
+@keyframes si-mic-level {
+  0% { opacity: 0; transform: scaleX(.2); }
+  30% { opacity: 1; transform: scaleX(1); }
+  70% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 0; transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-mic.si-mic.si-mic .si-l1, .si-mic.si-mic.si-mic .si-l2, .si-mic.si-mic.si-mic .si-l3 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-mic.si-mic.si-mic .si-l1, html[data-reduce-motion="on"] .si-mic.si-mic.si-mic .si-l2, html[data-reduce-motion="on"] .si-mic.si-mic.si-mic .si-l3 { animation: none; transition: none; }

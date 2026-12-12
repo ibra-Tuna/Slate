@@ -1,0 +1,17 @@
+.sheet { width: min(640px, calc(100vw - 40px)); }
+.filter {
+  width: 100%; height: var(--control-h); padding: 0 var(--space-3);
+  border: 1px solid var(--border-default); border-radius: var(--r-sm);
+  background: var(--surface-inset); color: var(--text-primary); font-size: var(--fs-sm);
+}
+.filter:focus-visible { outline-offset: 0; border-color: var(--border-strong); }
+.groups { margin-top: var(--space-3); display: grid; gap: var(--space-4); max-height: min(60vh, 520px); overflow-y: auto; }
+.groupTitle {
+  margin-bottom: var(--space-1); color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs);
+  letter-spacing: var(--ls-label); text-transform: uppercase;
+}
+.row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-1); border-bottom: 1px solid var(--border-subtle); }
+.row:last-child { border-bottom: 0; }
+.label { flex: 1; color: var(--text-secondary); font-size: var(--fs-sm); }
+.scope { color: var(--text-faint); font-size: var(--fs-xs); }
+.empty { padding: var(--space-6) 0; text-align: center; color: var(--text-faint); font-size: var(--fs-sm); }

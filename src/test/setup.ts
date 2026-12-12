@@ -1,0 +1,44 @@
+import '@testing-library/jest-dom/vitest';
+import { clearMocks } from '@tauri-apps/api/mocks';
+import { cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+
+afterEach(() => {
+  // Node-environment tests (scripts/*.test.ts) have no DOM and no Tauri internals to reset.
+  if (typeof window === 'undefined') return;
+  cleanup();
+  clearMocks();
+});
+
+// ---- jsdom gaps used by the shell and Radix (§5.12 D.1) ----
+if (typeof window !== 'undefined') {
+  const proto = window.HTMLDialogElement?.prototype as (HTMLDialogElement & { __slatePolyfill?: boolean }) | undefined;
+  if (proto && typeof proto.showModal !== 'function') {
+    proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    proto.show = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
+    proto.close = function (this: HTMLDialogElement) {
+      if (!this.hasAttribute('open')) return;
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  }
+  if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = function () {};
+  if (!Element.prototype.hasPointerCapture) {
+    Element.prototype.hasPointerCapture = () => false;
+    Element.prototype.setPointerCapture = () => {};
+    Element.prototype.releasePointerCapture = () => {};
+  }
+  if (!('ResizeObserver' in window)) {
+    (window as unknown as { ResizeObserver: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  }
+  if (!window.matchMedia) {
+    window.matchMedia = (query: string) => ({
+      matches: false, media: query, onchange: null,
+      addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+    }) as MediaQueryList;
+  }
+}

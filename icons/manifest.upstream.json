@@ -1,0 +1,3388 @@
+{
+  "version": "2.0.0",
+  "counts": {
+    "static": 134,
+    "animated": 99,
+    "pixel": 16
+  },
+  "static": [
+    {
+      "name": "alert-circle",
+      "desc": "Error / attention: failed tool call, validation error.",
+      "tags": [
+        "alert-circle",
+        "error",
+        "info",
+        "attention",
+        "problem"
+      ],
+      "existing": false
+    },
+    {
+      "name": "alert",
+      "desc": "Warning: risky command, caution banners. Slate pixel as the dot.",
+      "tags": [
+        "alert",
+        "warning",
+        "caution",
+        "triangle"
+      ],
+      "existing": true
+    },
+    {
+      "name": "archive",
+      "desc": "Archive a session.",
+      "tags": [
+        "archive",
+        "store",
+        "box"
+      ],
+      "existing": false
+    },
+    {
+      "name": "arrow-down",
+      "desc": "Arrow pointing down. Jump to latest message, move item down.",
+      "tags": [
+        "arrow",
+        "down",
+        "scroll",
+        "latest",
+        "lower",
+        "move-down"
+      ],
+      "existing": false
+    },
+    {
+      "name": "arrow-left",
+      "desc": "Arrow pointing left. Back navigation in drawers, settings and voice mode.",
+      "tags": [
+        "arrow",
+        "left",
+        "back",
+        "previous",
+        "return"
+      ],
+      "existing": true
+    },
+    {
+      "name": "arrow-right",
+      "desc": "Arrow pointing right. Forward, continue, open in place.",
+      "tags": [
+        "arrow",
+        "right",
+        "forward",
+        "next",
+        "continue",
+        "go"
+      ],
+      "existing": false
+    },
+    {
+      "name": "arrow-up",
+      "desc": "Arrow pointing up. Slate's composer Send button; also scroll-to-top and move-up.",
+      "tags": [
+        "arrow",
+        "up",
+        "send",
+        "submit",
+        "upload",
+        "raise"
+      ],
+      "existing": true
+    },
+    {
+      "name": "at-sign",
+      "desc": "@ mention: reference a file in the composer.",
+      "tags": [
+        "at",
+        "mention",
+        "file",
+        "reference"
+      ],
+      "existing": false
+    },
+    {
+      "name": "audio-lines",
+      "desc": "Voice mode: the composer's voice button. Waveform bars, not a mic.",
+      "tags": [
+        "voice",
+        "voice mode",
+        "waveform",
+        "audio",
+        "speak",
+        "talk"
+      ],
+      "existing": false
+    },
+    {
+      "name": "bell",
+      "desc": "Notifications.",
+      "tags": [
+        "bell",
+        "notifications",
+        "alerts"
+      ],
+      "existing": false
+    },
+    {
+      "name": "bookmark",
+      "desc": "Bookmark a message or thread to find it later.",
+      "tags": [
+        "bookmark",
+        "save",
+        "mark",
+        "favorite",
+        "later"
+      ],
+      "existing": false
+    },
+    {
+      "name": "bot",
+      "desc": "Agent: the coding agent, agent mode, agent profiles.",
+      "tags": [
+        "bot",
+        "agent",
+        "assistant",
+        "robot",
+        "ai"
+      ],
+      "existing": false
+    },
+    {
+      "name": "branch",
+      "desc": "Git branch: current branch chip, branch a conversation.",
+      "tags": [
+        "branch",
+        "git",
+        "fork",
+        "version"
+      ],
+      "existing": true
+    },
+    {
+      "name": "bug",
+      "desc": "Debug / bug: debugger, report an issue, failing test.",
+      "tags": [
+        "bug",
+        "debug",
+        "issue",
+        "error",
+        "report"
+      ],
+      "existing": false
+    },
+    {
+      "name": "calendar",
+      "desc": "Date / schedule.",
+      "tags": [
+        "calendar",
+        "date",
+        "schedule"
+      ],
+      "existing": false
+    },
+    {
+      "name": "captions-off",
+      "desc": "Captions off: hide the live transcript.",
+      "tags": [
+        "captions off",
+        "subtitles off",
+        "transcript",
+        "cc"
+      ],
+      "existing": false
+    },
+    {
+      "name": "captions",
+      "desc": "Captions on: live transcript under the voice stage.",
+      "tags": [
+        "captions",
+        "subtitles",
+        "transcript",
+        "cc",
+        "live text"
+      ],
+      "existing": false
+    },
+    {
+      "name": "chat",
+      "desc": "Threads rail and thread rows: a speech bubble ending in the Slate pixel period.",
+      "tags": [
+        "chat",
+        "threads",
+        "conversation",
+        "message",
+        "bubble"
+      ],
+      "existing": true
+    },
+    {
+      "name": "check",
+      "desc": "Confirm / done. Approve, accept a change, selected menu item, copied.",
+      "tags": [
+        "check",
+        "done",
+        "ok",
+        "confirm",
+        "accept",
+        "approve",
+        "selected"
+      ],
+      "existing": true
+    },
+    {
+      "name": "chevron-down",
+      "desc": "Chevron down: open a dropdown or expand a section (model picker, folder rows).",
+      "tags": [
+        "chevron",
+        "down",
+        "expand",
+        "open",
+        "dropdown",
+        "more"
+      ],
+      "existing": true
+    },
+    {
+      "name": "chevron-left",
+      "desc": "Chevron left: back, previous page, collapse a side panel.",
+      "tags": [
+        "chevron",
+        "left",
+        "back",
+        "previous"
+      ],
+      "existing": true
+    },
+    {
+      "name": "chevron-right",
+      "desc": "Chevron right: collapsed tree row, submenu, next page.",
+      "tags": [
+        "chevron",
+        "right",
+        "next",
+        "forward",
+        "expand",
+        "submenu"
+      ],
+      "existing": true
+    },
+    {
+      "name": "chevron-up",
+      "desc": "Chevron up: collapse an open section or menu.",
+      "tags": [
+        "chevron",
+        "up",
+        "collapse",
+        "close",
+        "less"
+      ],
+      "existing": false
+    },
+    {
+      "name": "clipboard",
+      "desc": "Clipboard / paste: paste into the composer, clipboard history.",
+      "tags": [
+        "clipboard",
+        "paste",
+        "copy",
+        "board"
+      ],
+      "existing": true
+    },
+    {
+      "name": "clock",
+      "desc": "Time / duration.",
+      "tags": [
+        "clock",
+        "time",
+        "schedule",
+        "duration"
+      ],
+      "existing": false
+    },
+    {
+      "name": "cloud-off",
+      "desc": "Cloud off: offline / local-only mode, no remote provider.",
+      "tags": [
+        "cloud-off",
+        "offline",
+        "local-only",
+        "disconnected"
+      ],
+      "existing": false
+    },
+    {
+      "name": "cloud",
+      "desc": "Cloud: cloud model or remote provider (vs local).",
+      "tags": [
+        "cloud",
+        "remote",
+        "sync",
+        "online",
+        "hosted"
+      ],
+      "existing": true
+    },
+    {
+      "name": "code",
+      "desc": "Code: code block, view source, code mode.",
+      "tags": [
+        "code",
+        "source",
+        "brackets",
+        "developer",
+        "snippet"
+      ],
+      "existing": true
+    },
+    {
+      "name": "command",
+      "desc": "Command palette (⌘K).",
+      "tags": [
+        "command",
+        "palette",
+        "shortcut",
+        "cmd"
+      ],
+      "existing": true
+    },
+    {
+      "name": "copy",
+      "desc": "Copy to clipboard: message, code block, path. Front sheet over a back sheet.",
+      "tags": [
+        "copy",
+        "duplicate",
+        "clipboard",
+        "clone"
+      ],
+      "existing": true
+    },
+    {
+      "name": "cpu",
+      "desc": "Local model / compute: on-device model, hardware usage.",
+      "tags": [
+        "cpu",
+        "chip",
+        "local",
+        "model",
+        "processor",
+        "hardware"
+      ],
+      "existing": false
+    },
+    {
+      "name": "database",
+      "desc": "Database / storage: local index, vector store, data sources.",
+      "tags": [
+        "database",
+        "storage",
+        "data",
+        "sql",
+        "index"
+      ],
+      "existing": false
+    },
+    {
+      "name": "diff",
+      "desc": "Diff: view changes (added / removed lines) in the review panel.",
+      "tags": [
+        "diff",
+        "changes",
+        "plus-minus",
+        "compare",
+        "patch"
+      ],
+      "existing": false
+    },
+    {
+      "name": "download",
+      "desc": "Download / export: save a file, export a transcript, pull a model.",
+      "tags": [
+        "download",
+        "save",
+        "export",
+        "get"
+      ],
+      "existing": true
+    },
+    {
+      "name": "expand",
+      "desc": "Expand: open the voice stage / fullscreen. Arrows point outward.",
+      "tags": [
+        "expand",
+        "fullscreen",
+        "maximize",
+        "open"
+      ],
+      "existing": true
+    },
+    {
+      "name": "external",
+      "desc": "Open externally / in a new window.",
+      "tags": [
+        "external",
+        "open",
+        "link",
+        "new window"
+      ],
+      "existing": true
+    },
+    {
+      "name": "eye-off",
+      "desc": "Hide: hide a panel, mask a secret, hidden content.",
+      "tags": [
+        "eye-off",
+        "hide",
+        "hidden",
+        "invisible",
+        "private"
+      ],
+      "existing": false
+    },
+    {
+      "name": "eye",
+      "desc": "View / show: Full diff, preview, reveal hidden content.",
+      "tags": [
+        "eye",
+        "view",
+        "show",
+        "preview",
+        "visible",
+        "diff"
+      ],
+      "existing": true
+    },
+    {
+      "name": "file-code",
+      "desc": "Source-code file.",
+      "tags": [
+        "file",
+        "code",
+        "source",
+        "script"
+      ],
+      "existing": false
+    },
+    {
+      "name": "file-plus",
+      "desc": "New file.",
+      "tags": [
+        "file",
+        "new",
+        "create",
+        "add"
+      ],
+      "existing": false
+    },
+    {
+      "name": "file",
+      "desc": "A file: portrait sheet with a folded corner.",
+      "tags": [
+        "file",
+        "document",
+        "page"
+      ],
+      "existing": true
+    },
+    {
+      "name": "files",
+      "desc": "Files rail: project folder holding a file tree.",
+      "tags": [
+        "files",
+        "explorer",
+        "tree",
+        "project",
+        "rail"
+      ],
+      "existing": true
+    },
+    {
+      "name": "filter",
+      "desc": "Filter a list.",
+      "tags": [
+        "filter",
+        "narrow",
+        "refine"
+      ],
+      "existing": false
+    },
+    {
+      "name": "flag",
+      "desc": "Checkpoint: mark a restore point in the thread.",
+      "tags": [
+        "flag",
+        "checkpoint",
+        "milestone",
+        "mark",
+        "report"
+      ],
+      "existing": false
+    },
+    {
+      "name": "folder-open",
+      "desc": "An expanded folder in the file tree.",
+      "tags": [
+        "folder",
+        "open",
+        "expanded",
+        "directory"
+      ],
+      "existing": false
+    },
+    {
+      "name": "folder",
+      "desc": "A folder or directory in the file tree.",
+      "tags": [
+        "folder",
+        "directory",
+        "project"
+      ],
+      "existing": true
+    },
+    {
+      "name": "gauge",
+      "desc": "Context usage: how full the context window is, token meter.",
+      "tags": [
+        "gauge",
+        "context",
+        "usage",
+        "meter",
+        "capacity",
+        "speed"
+      ],
+      "existing": false
+    },
+    {
+      "name": "git-commit",
+      "desc": "Git commit: a commit in history, commit changes.",
+      "tags": [
+        "git",
+        "commit",
+        "checkpoint",
+        "history",
+        "node"
+      ],
+      "existing": false
+    },
+    {
+      "name": "git-merge",
+      "desc": "Git merge: merge a branch or accept a PR.",
+      "tags": [
+        "git",
+        "merge",
+        "combine",
+        "join"
+      ],
+      "existing": false
+    },
+    {
+      "name": "git-pull-request",
+      "desc": "Pull request: open or review a PR.",
+      "tags": [
+        "git",
+        "pull-request",
+        "pr",
+        "review",
+        "merge-request"
+      ],
+      "existing": false
+    },
+    {
+      "name": "globe",
+      "desc": "Web / network / language.",
+      "tags": [
+        "globe",
+        "web",
+        "internet",
+        "language"
+      ],
+      "existing": false
+    },
+    {
+      "name": "grid",
+      "desc": "Grid / gallery view.",
+      "tags": [
+        "grid",
+        "apps",
+        "gallery",
+        "tiles"
+      ],
+      "existing": true
+    },
+    {
+      "name": "hand",
+      "desc": "Raised hand: interrupt the assistant while it speaks.",
+      "tags": [
+        "hand",
+        "raise hand",
+        "interrupt",
+        "stop",
+        "wait"
+      ],
+      "existing": false
+    },
+    {
+      "name": "hash",
+      "desc": "Channel / tag.",
+      "tags": [
+        "hash",
+        "channel",
+        "tag",
+        "number"
+      ],
+      "existing": false
+    },
+    {
+      "name": "headphones",
+      "desc": "Headphones: audio output device and listen-only voice.",
+      "tags": [
+        "headphones",
+        "audio",
+        "listen",
+        "output device",
+        "headset"
+      ],
+      "existing": true
+    },
+    {
+      "name": "help",
+      "desc": "Help and docs.",
+      "tags": [
+        "help",
+        "question",
+        "support",
+        "docs"
+      ],
+      "existing": false
+    },
+    {
+      "name": "history",
+      "desc": "History / recent sessions: clock face with a counter-clockwise return arrow.",
+      "tags": [
+        "history",
+        "recent",
+        "time",
+        "restore",
+        "back"
+      ],
+      "existing": true
+    },
+    {
+      "name": "home",
+      "desc": "Home / workspace start.",
+      "tags": [
+        "home",
+        "start",
+        "workspace"
+      ],
+      "existing": false
+    },
+    {
+      "name": "image",
+      "desc": "Image attachment or preview: frame, Slate-pixel sun, hills.",
+      "tags": [
+        "image",
+        "picture",
+        "photo",
+        "screenshot"
+      ],
+      "existing": true
+    },
+    {
+      "name": "inbox",
+      "desc": "Inbox / approval queue.",
+      "tags": [
+        "inbox",
+        "notifications",
+        "queue",
+        "approvals"
+      ],
+      "existing": false
+    },
+    {
+      "name": "info",
+      "desc": "Information / details.",
+      "tags": [
+        "info",
+        "details",
+        "about"
+      ],
+      "existing": false
+    },
+    {
+      "name": "key",
+      "desc": "Key / credentials: API keys, secrets, sign-in.",
+      "tags": [
+        "key",
+        "api-key",
+        "secret",
+        "credentials",
+        "auth"
+      ],
+      "existing": false
+    },
+    {
+      "name": "keyboard",
+      "desc": "Keyboard shortcuts.",
+      "tags": [
+        "keyboard",
+        "shortcuts",
+        "keys",
+        "hotkeys"
+      ],
+      "existing": false
+    },
+    {
+      "name": "layers",
+      "desc": "Layers / stack: context layers, stacked items, workspace levels.",
+      "tags": [
+        "layers",
+        "stack",
+        "levels",
+        "overlay",
+        "context"
+      ],
+      "existing": false
+    },
+    {
+      "name": "layout",
+      "desc": "Layout and density settings.",
+      "tags": [
+        "layout",
+        "density",
+        "dashboard",
+        "arrangement"
+      ],
+      "existing": false
+    },
+    {
+      "name": "link",
+      "desc": "Link / URL.",
+      "tags": [
+        "link",
+        "url",
+        "chain",
+        "attach"
+      ],
+      "existing": false
+    },
+    {
+      "name": "lock",
+      "desc": "Locked / sandboxed: writes sandboxed, private session, locked setting. Slate pixel keyhole.",
+      "tags": [
+        "lock",
+        "locked",
+        "secure",
+        "private",
+        "sandbox",
+        "permission"
+      ],
+      "existing": true
+    },
+    {
+      "name": "log-out",
+      "desc": "Sign out.",
+      "tags": [
+        "log out",
+        "sign out",
+        "exit",
+        "leave"
+      ],
+      "existing": false
+    },
+    {
+      "name": "menu",
+      "desc": "Navigation menu.",
+      "tags": [
+        "menu",
+        "hamburger",
+        "navigation"
+      ],
+      "existing": false
+    },
+    {
+      "name": "mic-off",
+      "desc": "Muted microphone: the voice stage's Mute state. Slash with a cut-out gap.",
+      "tags": [
+        "mic off",
+        "mute",
+        "muted",
+        "microphone",
+        "silence"
+      ],
+      "existing": true
+    },
+    {
+      "name": "mic",
+      "desc": "Microphone: dictation and the voice stage's live mic. Capsule on a stand.",
+      "tags": [
+        "mic",
+        "microphone",
+        "dictate",
+        "voice input",
+        "record"
+      ],
+      "existing": true
+    },
+    {
+      "name": "minimize",
+      "desc": "Collapse back to chat. Arrows point inward.",
+      "tags": [
+        "minimize",
+        "collapse",
+        "shrink",
+        "back"
+      ],
+      "existing": true
+    },
+    {
+      "name": "minus",
+      "desc": "Remove / subtract. Stepper decrement, collapse, zoom out.",
+      "tags": [
+        "minus",
+        "remove",
+        "subtract",
+        "collapse",
+        "zoom-out"
+      ],
+      "existing": false
+    },
+    {
+      "name": "monitor-off",
+      "desc": "Screen off: stop screen sharing.",
+      "tags": [
+        "monitor off",
+        "screen off",
+        "stop sharing",
+        "display"
+      ],
+      "existing": false
+    },
+    {
+      "name": "monitor",
+      "desc": "Monitor: screen, display and screen sharing.",
+      "tags": [
+        "monitor",
+        "screen",
+        "display",
+        "desktop",
+        "share screen"
+      ],
+      "existing": true
+    },
+    {
+      "name": "moon",
+      "desc": "Dark theme: theme switch in the title bar and settings.",
+      "tags": [
+        "moon",
+        "dark",
+        "theme",
+        "night"
+      ],
+      "existing": true
+    },
+    {
+      "name": "more-vertical",
+      "desc": "Vertical overflow menu: three stacked Slate pixels.",
+      "tags": [
+        "more",
+        "menu",
+        "overflow",
+        "kebab"
+      ],
+      "existing": false
+    },
+    {
+      "name": "more",
+      "desc": "More / overflow menu: three Slate pixels.",
+      "tags": [
+        "more",
+        "menu",
+        "overflow",
+        "ellipsis"
+      ],
+      "existing": true
+    },
+    {
+      "name": "package",
+      "desc": "Package: dependencies, installed packages, bundles.",
+      "tags": [
+        "package",
+        "box",
+        "dependency",
+        "module",
+        "install"
+      ],
+      "existing": false
+    },
+    {
+      "name": "palette",
+      "desc": "Themes / appearance.",
+      "tags": [
+        "palette",
+        "theme",
+        "colors",
+        "appearance"
+      ],
+      "existing": false
+    },
+    {
+      "name": "panel-bottom",
+      "desc": "Toggle the bottom terminal panel.",
+      "tags": [
+        "panel",
+        "terminal",
+        "bottom",
+        "dock"
+      ],
+      "existing": false
+    },
+    {
+      "name": "panel-left",
+      "desc": "Toggle the left drawer / sidebar.",
+      "tags": [
+        "panel",
+        "sidebar",
+        "drawer",
+        "left"
+      ],
+      "existing": false
+    },
+    {
+      "name": "panel",
+      "desc": "Toggle the right inspector panel.",
+      "tags": [
+        "panel",
+        "inspector",
+        "sidebar",
+        "right"
+      ],
+      "existing": true
+    },
+    {
+      "name": "paperclip",
+      "desc": "Attach: add files to the composer.",
+      "tags": [
+        "paperclip",
+        "attach",
+        "attachment",
+        "file"
+      ],
+      "existing": true
+    },
+    {
+      "name": "pause",
+      "desc": "Pause playback or a running agent.",
+      "tags": [
+        "pause",
+        "hold",
+        "wait",
+        "stop"
+      ],
+      "existing": true
+    },
+    {
+      "name": "pencil",
+      "desc": "Edit / rename: edit a sent message, rename a thread or file.",
+      "tags": [
+        "pencil",
+        "edit",
+        "rename",
+        "write",
+        "modify"
+      ],
+      "existing": true
+    },
+    {
+      "name": "phone-off",
+      "desc": "End call: the voice stage's End button. Handset with a slash.",
+      "tags": [
+        "phone off",
+        "end call",
+        "hang up",
+        "leave",
+        "voice"
+      ],
+      "existing": true
+    },
+    {
+      "name": "phone",
+      "desc": "Phone handset: start a voice call.",
+      "tags": [
+        "phone",
+        "call",
+        "voice call",
+        "handset"
+      ],
+      "existing": false
+    },
+    {
+      "name": "pin",
+      "desc": "Pin a thread, file or message to the top.",
+      "tags": [
+        "pin",
+        "keep",
+        "stick",
+        "attach",
+        "top"
+      ],
+      "existing": false
+    },
+    {
+      "name": "play",
+      "desc": "Continue / run: resume the agent, run a command, play audio.",
+      "tags": [
+        "play",
+        "continue",
+        "run",
+        "resume",
+        "start"
+      ],
+      "existing": true
+    },
+    {
+      "name": "plug",
+      "desc": "Extensions / plugins: MCP servers, integrations.",
+      "tags": [
+        "plug",
+        "extensions",
+        "plugins",
+        "integrations",
+        "connect",
+        "mcp"
+      ],
+      "existing": false
+    },
+    {
+      "name": "plus",
+      "desc": "Add / create. New session, new profile, add item.",
+      "tags": [
+        "plus",
+        "add",
+        "new",
+        "create",
+        "insert"
+      ],
+      "existing": true
+    },
+    {
+      "name": "redo",
+      "desc": "Redo: reapply an undone edit.",
+      "tags": [
+        "redo",
+        "forward",
+        "repeat",
+        "history"
+      ],
+      "existing": true
+    },
+    {
+      "name": "refresh",
+      "desc": "Refresh / reload: re-run, reload a file list or model list.",
+      "tags": [
+        "refresh",
+        "reload",
+        "sync",
+        "retry",
+        "update"
+      ],
+      "existing": true
+    },
+    {
+      "name": "rotate",
+      "desc": "Rotate back / retry: regenerate a response, reset to default.",
+      "tags": [
+        "rotate",
+        "retry",
+        "regenerate",
+        "reset",
+        "undo",
+        "counterclockwise"
+      ],
+      "existing": true
+    },
+    {
+      "name": "save",
+      "desc": "Save: save a file or a checkpoint.",
+      "tags": [
+        "save",
+        "checkpoint",
+        "disk",
+        "store",
+        "floppy"
+      ],
+      "existing": false
+    },
+    {
+      "name": "scissors",
+      "desc": "Cut: cut selection in the editor and context menus.",
+      "tags": [
+        "scissors",
+        "cut",
+        "trim",
+        "clip"
+      ],
+      "existing": true
+    },
+    {
+      "name": "search",
+      "desc": "Search: lens and handle.",
+      "tags": [
+        "search",
+        "find",
+        "lookup",
+        "magnifier"
+      ],
+      "existing": true
+    },
+    {
+      "name": "select-all",
+      "desc": "Select all: editor and message context menus.",
+      "tags": [
+        "select-all",
+        "selection",
+        "select",
+        "marquee"
+      ],
+      "existing": true
+    },
+    {
+      "name": "send",
+      "desc": "Send / deliver: send to a thread, share out, submit a form. Distinct from the composer arrow-up.",
+      "tags": [
+        "send",
+        "submit",
+        "share",
+        "deliver",
+        "paper-plane"
+      ],
+      "existing": false
+    },
+    {
+      "name": "server",
+      "desc": "Server: local model server, MCP host, runtime status (pixel LEDs).",
+      "tags": [
+        "server",
+        "host",
+        "backend",
+        "runtime",
+        "machine"
+      ],
+      "existing": false
+    },
+    {
+      "name": "settings",
+      "desc": "Settings: eight-tooth geometric gear around a hub.",
+      "tags": [
+        "settings",
+        "preferences",
+        "gear",
+        "options"
+      ],
+      "existing": true
+    },
+    {
+      "name": "share",
+      "desc": "Share: share a thread or export it out of Slate.",
+      "tags": [
+        "share",
+        "export",
+        "send",
+        "out",
+        "publish"
+      ],
+      "existing": true
+    },
+    {
+      "name": "shield",
+      "desc": "Safety / protection: permission settings, sandbox policy, safe mode.",
+      "tags": [
+        "shield",
+        "safety",
+        "security",
+        "protect",
+        "permission",
+        "sandbox"
+      ],
+      "existing": true
+    },
+    {
+      "name": "slash",
+      "desc": "/ skill chip in the composer.",
+      "tags": [
+        "slash",
+        "skill",
+        "command",
+        "prompt"
+      ],
+      "existing": false
+    },
+    {
+      "name": "sliders",
+      "desc": "Tune / adjust: model parameters, filters, quick settings.",
+      "tags": [
+        "sliders",
+        "tune",
+        "adjust",
+        "settings",
+        "parameters",
+        "controls"
+      ],
+      "existing": true
+    },
+    {
+      "name": "sort",
+      "desc": "Sort order.",
+      "tags": [
+        "sort",
+        "order",
+        "arrange"
+      ],
+      "existing": false
+    },
+    {
+      "name": "sparkles",
+      "desc": "Skills (/skills) and AI actions: crisp four-point star with Slate pixel stars.",
+      "tags": [
+        "sparkles",
+        "skills",
+        "ai",
+        "magic",
+        "generate"
+      ],
+      "existing": true
+    },
+    {
+      "name": "square",
+      "desc": "Stop: halt generation or a running command (composer while streaming).",
+      "tags": [
+        "square",
+        "stop",
+        "halt",
+        "abort"
+      ],
+      "existing": true
+    },
+    {
+      "name": "star",
+      "desc": "Star / favorite a thread, model or prompt.",
+      "tags": [
+        "star",
+        "favorite",
+        "pin",
+        "important",
+        "rate"
+      ],
+      "existing": false
+    },
+    {
+      "name": "stop-circle",
+      "desc": "Stop (circled): stop a running agent or recording.",
+      "tags": [
+        "stop",
+        "stop-circle",
+        "halt",
+        "abort",
+        "cancel"
+      ],
+      "existing": false
+    },
+    {
+      "name": "sun",
+      "desc": "Light theme: theme switch in the title bar and settings.",
+      "tags": [
+        "sun",
+        "light",
+        "theme",
+        "day",
+        "brightness"
+      ],
+      "existing": true
+    },
+    {
+      "name": "terminal",
+      "desc": "Terminal: shell panel and run-command tool calls. Slate pixel cursor block.",
+      "tags": [
+        "terminal",
+        "shell",
+        "console",
+        "command-line",
+        "cli"
+      ],
+      "existing": true
+    },
+    {
+      "name": "thumbs-down",
+      "desc": "Bad response: negative feedback on an assistant message.",
+      "tags": [
+        "thumbs-down",
+        "bad",
+        "dislike",
+        "feedback"
+      ],
+      "existing": false
+    },
+    {
+      "name": "thumbs-up",
+      "desc": "Good response: positive feedback on an assistant message.",
+      "tags": [
+        "thumbs-up",
+        "good",
+        "like",
+        "approve",
+        "feedback"
+      ],
+      "existing": false
+    },
+    {
+      "name": "trash",
+      "desc": "Delete: thread, file, checkpoint, attachment.",
+      "tags": [
+        "trash",
+        "delete",
+        "remove",
+        "discard",
+        "bin"
+      ],
+      "existing": true
+    },
+    {
+      "name": "type",
+      "desc": "Font and typography settings.",
+      "tags": [
+        "type",
+        "font",
+        "typography",
+        "text"
+      ],
+      "existing": false
+    },
+    {
+      "name": "undo",
+      "desc": "Undo: undo the last edit or revert an agent change.",
+      "tags": [
+        "undo",
+        "back",
+        "revert",
+        "history"
+      ],
+      "existing": true
+    },
+    {
+      "name": "unlock",
+      "desc": "Unlocked: permission granted, sandbox lifted, setting editable.",
+      "tags": [
+        "unlock",
+        "unlocked",
+        "open",
+        "permission",
+        "allow"
+      ],
+      "existing": false
+    },
+    {
+      "name": "upload",
+      "desc": "Upload / import: import files or settings.",
+      "tags": [
+        "upload",
+        "import",
+        "attach",
+        "send-up"
+      ],
+      "existing": false
+    },
+    {
+      "name": "user",
+      "desc": "Account / profile.",
+      "tags": [
+        "user",
+        "account",
+        "profile",
+        "person"
+      ],
+      "existing": false
+    },
+    {
+      "name": "users",
+      "desc": "Team / collaborators.",
+      "tags": [
+        "users",
+        "team",
+        "people",
+        "collaborators"
+      ],
+      "existing": false
+    },
+    {
+      "name": "video-off",
+      "desc": "Camera off.",
+      "tags": [
+        "video off",
+        "camera off",
+        "webcam"
+      ],
+      "existing": false
+    },
+    {
+      "name": "video",
+      "desc": "Video camera: camera on.",
+      "tags": [
+        "video",
+        "camera",
+        "webcam",
+        "record"
+      ],
+      "existing": false
+    },
+    {
+      "name": "volume-1",
+      "desc": "Speaker at low volume: one wave.",
+      "tags": [
+        "volume low",
+        "sound",
+        "speaker",
+        "quiet"
+      ],
+      "existing": false
+    },
+    {
+      "name": "volume-off",
+      "desc": "Speaker muted: read-aloud off. Speaker with a cross.",
+      "tags": [
+        "volume off",
+        "mute",
+        "speaker",
+        "silent",
+        "sound off"
+      ],
+      "existing": true
+    },
+    {
+      "name": "volume",
+      "desc": "Speaker on: read-aloud and voice output volume.",
+      "tags": [
+        "volume",
+        "sound",
+        "speaker",
+        "audio",
+        "read aloud"
+      ],
+      "existing": true
+    },
+    {
+      "name": "wand",
+      "desc": "Magic action: auto-fix, improve prompt, smart action.",
+      "tags": [
+        "wand",
+        "magic",
+        "auto",
+        "improve",
+        "fix"
+      ],
+      "existing": false
+    },
+    {
+      "name": "wifi-off",
+      "desc": "Offline: no network connection.",
+      "tags": [
+        "wifi-off",
+        "offline",
+        "no-connection",
+        "disconnected",
+        "network"
+      ],
+      "existing": false
+    },
+    {
+      "name": "window-close",
+      "desc": "Window caption button: close (Tauri custom title bar).",
+      "tags": [
+        "window",
+        "close",
+        "quit",
+        "title-bar",
+        "caption"
+      ],
+      "existing": false
+    },
+    {
+      "name": "window-maximize",
+      "desc": "Window caption button: maximize (Tauri custom title bar).",
+      "tags": [
+        "window",
+        "maximize",
+        "title-bar",
+        "caption",
+        "fullscreen"
+      ],
+      "existing": false
+    },
+    {
+      "name": "window-minimize",
+      "desc": "Window caption button: minimize (Tauri custom title bar).",
+      "tags": [
+        "window",
+        "minimize",
+        "title-bar",
+        "caption"
+      ],
+      "existing": false
+    },
+    {
+      "name": "window-restore",
+      "desc": "Window caption button: restore down (Tauri custom title bar).",
+      "tags": [
+        "window",
+        "restore",
+        "title-bar",
+        "caption",
+        "unmaximize"
+      ],
+      "existing": false
+    },
+    {
+      "name": "x",
+      "desc": "Close / dismiss. Panel close buttons, toasts, chips, and reject in the diff review.",
+      "tags": [
+        "x",
+        "close",
+        "dismiss",
+        "cancel",
+        "remove",
+        "clear",
+        "reject"
+      ],
+      "existing": true
+    }
+  ],
+  "animated": [
+    {
+      "name": "agent-working",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Agent at work: the bot glances side to side and blinks while its antenna pixel pulses.",
+      "use": "Background agent rows and the activity tray while an agent runs",
+      "replaces": "",
+      "tags": [
+        "agent",
+        "bot",
+        "working",
+        "running",
+        "ai",
+        "task"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "approved",
+      "trigger": "once",
+      "states": [],
+      "desc": "Approved: the shield draws from its crest, then a check.",
+      "use": "Agent permission granted / change approved",
+      "replaces": "shield",
+      "tags": [
+        "approved",
+        "shield",
+        "verified",
+        "allowed"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "arrow-nudge-right",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Arrow right with a hover: the shaft extends, the head travels forward and settles.",
+      "use": "Continue / next / open-link rows",
+      "replaces": "arrow-right",
+      "tags": [
+        "arrow",
+        "right",
+        "next",
+        "continue",
+        "go"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "attach-once",
+      "trigger": "once",
+      "states": [],
+      "desc": "Attached: the paperclip traces itself from end to end.",
+      "use": "Composer after a file is attached",
+      "replaces": "paperclip",
+      "tags": [
+        "attach",
+        "attached",
+        "paperclip",
+        "file"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "audio-lines",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Voice mode waveform; bars ripple on hover.",
+      "use": "Composer voice-mode button (hover)",
+      "replaces": "",
+      "tags": [
+        "voice",
+        "waveform",
+        "audio"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "bell-ring",
+      "trigger": "once",
+      "states": [],
+      "desc": "Bell ring: two damped swings, the clapper lagging behind.",
+      "use": "Notification arrives (bell in the title bar)",
+      "replaces": "bell",
+      "tags": [
+        "bell",
+        "notification",
+        "ring",
+        "alert"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "bell",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Notifications. Animates on hover.",
+      "use": "Notifications button",
+      "replaces": "bell",
+      "tags": [
+        "bell",
+        "notifications",
+        "alerts"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "bookmark-toggle",
+      "trigger": "state",
+      "states": [
+        "off",
+        "on"
+      ],
+      "desc": "Bookmark off / on: a filled bookmark pops in with a spring.",
+      "use": "Bookmark a chat or message",
+      "replaces": "bookmark",
+      "tags": [
+        "bookmark",
+        "save",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "branch",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Branch with a hover: the branch line draws down to its node.",
+      "use": "Branch chip, branch conversation",
+      "replaces": "",
+      "tags": [
+        "branch",
+        "git"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "captions-toggle",
+      "trigger": "state",
+      "states": [
+        "off",
+        "on"
+      ],
+      "desc": "Captions off / on: the slash retracts and the caption lines type in.",
+      "use": "Voice stage captions (live transcript) toggle",
+      "replaces": "captions",
+      "tags": [
+        "captions",
+        "subtitles",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "chat",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Threads rail and thread rows: a speech bubble ending in the Slate pixel period. Animates on hover.",
+      "use": "Threads rail button and thread rows",
+      "replaces": "chat",
+      "tags": [
+        "chat",
+        "threads",
+        "conversation",
+        "message",
+        "bubble"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "check-draw",
+      "trigger": "once",
+      "states": [],
+      "desc": "Check that draws itself with a slight overshoot pop at the end.",
+      "use": "Inline confirmations: copied, applied, step done",
+      "replaces": "check",
+      "tags": [
+        "check",
+        "done",
+        "success",
+        "confirm"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "checkpoint-saving",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Saving a checkpoint: the flag’s cloth fills pixel by pixel.",
+      "use": "Chat checkpoint marker while a snapshot is being written",
+      "replaces": "",
+      "tags": [
+        "checkpoint",
+        "saving",
+        "flag",
+        "milestone",
+        "snapshot",
+        "restore point"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "chevron-toggle",
+      "trigger": "state",
+      "states": [
+        "collapsed",
+        "expanded"
+      ],
+      "desc": "Disclosure chevron: one wing pivots through flat so › folds into ⌄.",
+      "use": "Tree rows, collapsible sections, tool-call details",
+      "replaces": "",
+      "tags": [
+        "chevron",
+        "disclosure",
+        "expand",
+        "collapse",
+        "tree"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "code",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Code with a hover: brackets spread and the slash redraws.",
+      "use": "Code block / view source buttons",
+      "replaces": "",
+      "tags": [
+        "code",
+        "source"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "command",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Command palette (⌘K). Animates on hover.",
+      "use": "Command palette button (⌘K) and shortcut hints",
+      "replaces": "command",
+      "tags": [
+        "command",
+        "palette",
+        "shortcut",
+        "cmd"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "connecting",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Connecting: three signal arcs light in sequence above a source pixel.",
+      "use": "Voice connecting, MCP server connecting and remote reconnect states",
+      "replaces": "",
+      "tags": [
+        "connecting",
+        "signal",
+        "network",
+        "wifi",
+        "handshake",
+        "link"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "context-ring",
+      "trigger": "state",
+      "states": [
+        "normal",
+        "high",
+        "full"
+      ],
+      "desc": "Context-window meter: muted ring filled to --si-progress; .is-high (≥85%) turns amber, .is-full red.",
+      "use": "Composer, beside the model picker, replacing the “29% ctx” text",
+      "replaces": "",
+      "tags": [
+        "context",
+        "tokens",
+        "meter",
+        "usage",
+        "ring",
+        "window",
+        "limit"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "copy-check",
+      "trigger": "state",
+      "states": [
+        "idle",
+        "copied"
+      ],
+      "desc": "Copy / copied: the two sheets fold into one and a check draws.",
+      "use": "Copy buttons on messages, code blocks and paths (2s copied hold)",
+      "replaces": "copy",
+      "tags": [
+        "copy",
+        "copied",
+        "check",
+        "clipboard"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "copy",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Copy with a hover: sheets spread apart and settle.",
+      "use": "Copy buttons on messages and code blocks",
+      "replaces": "",
+      "tags": [
+        "copy",
+        "duplicate",
+        "clipboard"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "cursor",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Block caret after a word, blinking in hard steps like a terminal cursor.",
+      "use": "End of a streaming message and empty terminal prompt",
+      "replaces": "",
+      "tags": [
+        "cursor",
+        "caret",
+        "blink",
+        "text",
+        "input",
+        "terminal"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "deleted",
+      "trigger": "once",
+      "states": [],
+      "desc": "Deleted: the lid pops up and the can squashes as it lands.",
+      "use": "Delete confirmations: chat, file or message removed",
+      "replaces": "trash",
+      "tags": [
+        "delete",
+        "deleted",
+        "trash",
+        "remove"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "download-done",
+      "trigger": "once",
+      "states": [],
+      "desc": "Download done: the arrow drops into the tray, which turns it into a check.",
+      "use": "Download / export finished",
+      "replaces": "download",
+      "tags": [
+        "download",
+        "done",
+        "complete",
+        "export"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "download",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Download with a hover: the arrow drops into the tray and re-enters from the top.",
+      "use": "Download / export buttons",
+      "replaces": "",
+      "tags": [
+        "download",
+        "save",
+        "export"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "downloading",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Downloading: an arrow keeps dropping from the top and sinking into the tray.",
+      "use": "Model / file downloads in progress",
+      "replaces": "",
+      "tags": [
+        "download",
+        "downloading",
+        "save",
+        "transfer",
+        "progress"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "error",
+      "trigger": "once",
+      "states": [],
+      "desc": "Error: a circle draws, then a cross strikes through.",
+      "use": "Toasts and inline errors: action failed",
+      "replaces": "",
+      "tags": [
+        "error",
+        "failed",
+        "x circle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "expand",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Expand: open the voice stage / fullscreen. Arrows point outward. Animates on hover.",
+      "use": "Open the voice stage / fullscreen button",
+      "replaces": "expand",
+      "tags": [
+        "expand",
+        "fullscreen",
+        "maximize",
+        "open"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "external",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Open externally / in a new window. Animates on hover.",
+      "use": "Open-externally links and buttons",
+      "replaces": "external",
+      "tags": [
+        "external",
+        "open",
+        "link",
+        "new window"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "eye-toggle",
+      "trigger": "state",
+      "states": [
+        "shown",
+        "hidden"
+      ],
+      "desc": "Shown / hidden: a slash draws with its own gap and the lid blinks.",
+      "use": "Show / hide secret values, reveal toggles",
+      "replaces": "eye",
+      "tags": [
+        "eye",
+        "hide",
+        "show",
+        "visibility",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "eye",
+      "trigger": "hover",
+      "states": [],
+      "desc": "View with a hover: the eye blinks, the pupil stays.",
+      "use": "Full diff / preview buttons",
+      "replaces": "",
+      "tags": [
+        "eye",
+        "view",
+        "show"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "files",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Files rail: project folder holding a file tree. Animates on hover.",
+      "use": "Files rail button",
+      "replaces": "files",
+      "tags": [
+        "files",
+        "explorer",
+        "tree",
+        "project",
+        "rail"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "folder",
+      "trigger": "hover",
+      "states": [],
+      "desc": "A folder or directory in the file tree. Animates on hover.",
+      "use": "File-tree folder rows and ",
+      "replaces": "folder",
+      "tags": [
+        "folder",
+        "directory",
+        "project"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "headphones",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Headphones; on hover sound bars rise between the cups.",
+      "use": "Audio output picker and listen-only voice (hover)",
+      "replaces": "",
+      "tags": [
+        "headphones",
+        "audio",
+        "listen"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "history",
+      "trigger": "hover",
+      "states": [],
+      "desc": "History / recent sessions: clock face with a counter-clockwise return arrow. Animates on hover.",
+      "use": "History rail button and recent-sessions menus",
+      "replaces": "history",
+      "tags": [
+        "history",
+        "recent",
+        "time",
+        "restore",
+        "back"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "hourglass",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Hourglass whose sand pixels drain one by one through the neck and pile up below.",
+      "use": "Queued messages and rate-limit waits",
+      "replaces": "",
+      "tags": [
+        "hourglass",
+        "wait",
+        "time",
+        "queued",
+        "pending",
+        "timer"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "indexing",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Indexing: a scan line passes down a file and each line it crosses lights up.",
+      "use": "Workspace indexing progress and “Reading file” agent rows",
+      "replaces": "",
+      "tags": [
+        "indexing",
+        "scan",
+        "file",
+        "embedding",
+        "reading",
+        "parse"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "listening",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Listening: a mic with sound arcs pulsing outward on both sides.",
+      "use": "Voice pill / stage while Slate is listening to you",
+      "replaces": "",
+      "tags": [
+        "listening",
+        "mic",
+        "voice",
+        "live"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "live",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Live: a solid centre pixel sends out expanding, fading rings.",
+      "use": "Voice session pill and any live / realtime connection badge",
+      "replaces": "",
+      "tags": [
+        "live",
+        "broadcast",
+        "on air",
+        "active",
+        "realtime",
+        "pulse"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "loader-ring",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Classic ring loader: an arc grows and shrinks as it travels around a faint track.",
+      "use": "Inline busy state inside buttons and inputs where the pixel spinner is too busy",
+      "replaces": "",
+      "tags": [
+        "loading",
+        "ring",
+        "spinner",
+        "progress",
+        "indeterminate"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "lock-toggle",
+      "trigger": "state",
+      "states": [
+        "locked",
+        "unlocked"
+      ],
+      "desc": "Locked / unlocked: the shackle lifts and its right leg releases.",
+      "use": "Permission / sandbox lock toggles",
+      "replaces": "lock",
+      "tags": [
+        "lock",
+        "unlock",
+        "permission",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "lock",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Locked with a hover: the shackle lifts and drops shut.",
+      "use": "Sandbox / permission lock toggles",
+      "replaces": "",
+      "tags": [
+        "lock",
+        "secure"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "menu-close",
+      "trigger": "state",
+      "states": [
+        "menu",
+        "close"
+      ],
+      "desc": "Menu ⇄ close: outer lines pivot into an X while the middle line collapses.",
+      "use": "Sidebar / mobile menu toggle",
+      "replaces": "",
+      "tags": [
+        "menu",
+        "hamburger",
+        "close",
+        "x",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "mic-toggle",
+      "trigger": "state",
+      "states": [
+        "live",
+        "muted"
+      ],
+      "desc": "Mic live / muted: a slash draws across, cutting its own gap into the capsule.",
+      "use": "Voice stage Mute button; composer dictation mute",
+      "replaces": "mic",
+      "tags": [
+        "mic",
+        "mute",
+        "toggle",
+        "voice"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "mic",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Microphone; on hover a level rises inside the capsule.",
+      "use": "Composer dictation button and voice stage mic (hover)",
+      "replaces": "",
+      "tags": [
+        "mic",
+        "microphone",
+        "dictate"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "minimize",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Collapse back to chat. Arrows point inward. Animates on hover.",
+      "use": "Collapse the voice stage back to chat",
+      "replaces": "minimize",
+      "tags": [
+        "minimize",
+        "collapse",
+        "shrink",
+        "back"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "monitor",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Monitor; on hover scan lines shimmer across the screen.",
+      "use": "Screen-share and display buttons (hover)",
+      "replaces": "",
+      "tags": [
+        "monitor",
+        "screen",
+        "display"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "panel-left",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Toggle the left drawer / sidebar. Animates on hover.",
+      "use": "Drawer / sidebar toggle in the top bar",
+      "replaces": "panel-left",
+      "tags": [
+        "panel",
+        "sidebar",
+        "drawer",
+        "left"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "panel",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Toggle the right inspector panel. Animates on hover.",
+      "use": "Inspector toggle in the top bar",
+      "replaces": "panel",
+      "tags": [
+        "panel",
+        "inspector",
+        "sidebar",
+        "right"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "paperclip",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Attach with a hover: the clip traces itself.",
+      "use": "Composer attach button",
+      "replaces": "",
+      "tags": [
+        "paperclip",
+        "attach"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "pencil",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Edit with a hover: the pencil tip writes a short stroke.",
+      "use": "Edit message / Rename buttons",
+      "replaces": "",
+      "tags": [
+        "pencil",
+        "edit",
+        "rename"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "phone-off",
+      "trigger": "hover",
+      "states": [],
+      "desc": "End call; on hover the handset dips and the slash redraws.",
+      "use": "Voice stage End button (hover)",
+      "replaces": "",
+      "tags": [
+        "end call",
+        "hang up"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "pin-toggle",
+      "trigger": "state",
+      "states": [
+        "off",
+        "on"
+      ],
+      "desc": "Pin off / on: the pin head fills with a spring press.",
+      "use": "Pin a chat or message to the top",
+      "replaces": "pin",
+      "tags": [
+        "pin",
+        "pinned",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "play-pause",
+      "trigger": "state",
+      "states": [
+        "play",
+        "pause"
+      ],
+      "desc": "Play / pause: the triangle splits into two bars.",
+      "use": "Media / read-aloud / agent run play-pause buttons",
+      "replaces": "play",
+      "tags": [
+        "play",
+        "pause",
+        "media",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "plus-close",
+      "trigger": "state",
+      "states": [
+        "plus",
+        "close"
+      ],
+      "desc": "Plus ⇄ close: the two bars swing in opposite directions, staggered, and lengthen into an X.",
+      "use": "Add / cancel toggles (new item, attachment menu)",
+      "replaces": "",
+      "tags": [
+        "plus",
+        "add",
+        "close",
+        "x",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "progress-ring",
+      "trigger": "state",
+      "states": [
+        "progress",
+        "done"
+      ],
+      "desc": "Determinate progress ring driven by --si-progress (0…1), starting at 12 o'clock; done fills it and draws a check.",
+      "use": "Plan step progress, file uploads, long tool runs with a known total",
+      "replaces": "",
+      "tags": [
+        "progress",
+        "ring",
+        "percent",
+        "determinate",
+        "upload",
+        "task"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "recording",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Recording: a ring with a solid dot that slowly pulses.",
+      "use": "Screen-share and voice-recording indicators",
+      "replaces": "",
+      "tags": [
+        "recording",
+        "rec",
+        "capture",
+        "record",
+        "dot"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "redo",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Redo with a hover: the arc redraws toward the head, which nudges forward.",
+      "use": "Redo buttons",
+      "replaces": "",
+      "tags": [
+        "redo",
+        "reapply"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "refresh",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Refresh with a hover: both arcs chase around (dash travel), no spin.",
+      "use": "Refresh / reload buttons",
+      "replaces": "",
+      "tags": [
+        "refresh",
+        "reload",
+        "sync"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "saved",
+      "trigger": "once",
+      "states": [],
+      "desc": "Saved: the shutter presses down and the label redraws.",
+      "use": "Settings / file saved confirmations",
+      "replaces": "save",
+      "tags": [
+        "saved",
+        "save",
+        "disk"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "search-scan",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Searching: a scan line sweeps up and down inside the magnifier lens.",
+      "use": "Agent activity row while searching the codebase or web",
+      "replaces": "",
+      "tags": [
+        "search",
+        "scan",
+        "find",
+        "lookup",
+        "grep",
+        "looking"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "search",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Search: lens and handle. Animates on hover.",
+      "use": "Search buttons and the command palette field",
+      "replaces": "search",
+      "tags": [
+        "search",
+        "find",
+        "lookup",
+        "magnifier"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "send-stop",
+      "trigger": "state",
+      "states": [
+        "send",
+        "stop"
+      ],
+      "desc": "Send / stop: the arrow collapses upward and a rounded square draws in its place.",
+      "use": "Composer Send button: becomes Stop while a response streams",
+      "replaces": "arrow-up",
+      "tags": [
+        "send",
+        "stop",
+        "streaming",
+        "composer"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "send",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Send with a hover: the plane surges forward and speed lines draw behind it.",
+      "use": "Send-to / share-out buttons",
+      "replaces": "",
+      "tags": [
+        "send",
+        "deliver"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "sent",
+      "trigger": "once",
+      "states": [],
+      "desc": "Sent: the arrow shoots up out of frame and a fresh arrow draws up from below.",
+      "use": "Composer after a message is sent",
+      "replaces": "arrow-up",
+      "tags": [
+        "sent",
+        "send",
+        "delivered"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "settings",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Settings: eight-tooth geometric gear around a hub. Animates on hover.",
+      "use": "Settings button in the rail and the settings menu row",
+      "replaces": "settings",
+      "tags": [
+        "settings",
+        "preferences",
+        "gear",
+        "options"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "share-toggle",
+      "trigger": "state",
+      "states": [
+        "off",
+        "on"
+      ],
+      "desc": "Screen share off / on: an arrow draws up out of the monitor.",
+      "use": "Voice stage / composer screen-share toggle",
+      "replaces": "monitor",
+      "tags": [
+        "share screen",
+        "monitor",
+        "present",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "share",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Share with a hover: the arrow lifts out of the box and settles.",
+      "use": "Share thread button",
+      "replaces": "",
+      "tags": [
+        "share",
+        "export"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "sliders",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Tune with a hover: the knobs slide along their tracks and settle.",
+      "use": "Model parameters / quick settings button",
+      "replaces": "",
+      "tags": [
+        "sliders",
+        "tune",
+        "adjust"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "sort-toggle",
+      "trigger": "state",
+      "states": [
+        "asc",
+        "desc"
+      ],
+      "desc": "Sort direction: bars re-order short↔long while the arrow head flips.",
+      "use": "Sortable list / table headers (threads, files)",
+      "replaces": "",
+      "tags": [
+        "sort",
+        "order",
+        "ascending",
+        "descending",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "sparkles",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Skills with a hover: the small pixel stars twinkle in sequence.",
+      "use": "/skills button, AI actions",
+      "replaces": "",
+      "tags": [
+        "sparkles",
+        "skills",
+        "ai"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "speaking",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Speaking: speaker with waves pulsing outward in turn.",
+      "use": "Voice pill / stage while the assistant is speaking; read-aloud in progress",
+      "replaces": "volume",
+      "tags": [
+        "speaking",
+        "speaker",
+        "voice",
+        "read aloud"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "spinner",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Primary loader: a lit pixel sweeps the outer ring of a 3×3 dot matrix with a fading trail.",
+      "use": "Any indeterminate wait: thread running, model loading, tool calls in flight",
+      "replaces": "",
+      "tags": [
+        "loading",
+        "spinner",
+        "busy",
+        "wait",
+        "progress",
+        "pixel",
+        "matrix"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "star-toggle",
+      "trigger": "state",
+      "states": [
+        "off",
+        "on"
+      ],
+      "desc": "Star off / on: a filled star springs in with a small pixel burst.",
+      "use": "Star / favourite a chat, model or file",
+      "replaces": "star",
+      "tags": [
+        "star",
+        "favorite",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "status-approval",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Needs approval: warning triangle whose exclamation mark pulses. Pair with .si-tone-warn.",
+      "use": "Thread list status slot and tab badge when a tool call waits for approval",
+      "replaces": "",
+      "tags": [
+        "status",
+        "approval",
+        "warning",
+        "attention",
+        "permission",
+        "pending"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "status-done",
+      "trigger": "once",
+      "states": [],
+      "desc": "Done: the ring closes and a check draws in. Pair with .si-tone-ok.",
+      "use": "Thread list status slot when a run completes (play once on transition)",
+      "replaces": "",
+      "tags": [
+        "status",
+        "done",
+        "complete",
+        "success",
+        "check",
+        "thread"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "status-failed",
+      "trigger": "once",
+      "states": [],
+      "desc": "Failed: ring draws, the × strokes in and gives a short shake. Pair with .si-tone-danger.",
+      "use": "Thread list status slot when a run fails (play once on transition)",
+      "replaces": "",
+      "tags": [
+        "status",
+        "failed",
+        "error",
+        "cross",
+        "x",
+        "thread"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "status-running",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Thread running: a lit cell circles a 2×2 pixel grid. Built to read at 12px.",
+      "use": "Thread list status slot while the agent is running",
+      "replaces": "",
+      "tags": [
+        "status",
+        "running",
+        "busy",
+        "active",
+        "thread",
+        "pixel"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "status-unread",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Done, unread: a square pixel breathing inside a faint halo.",
+      "use": "Thread list status slot for finished threads the user has not opened",
+      "replaces": "",
+      "tags": [
+        "status",
+        "unread",
+        "new",
+        "dot",
+        "notification",
+        "badge"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "streaming",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Response streaming: lines write left to right in token-sized steps behind a pixel cursor.",
+      "use": "Send button and message header while a response is streaming",
+      "replaces": "",
+      "tags": [
+        "streaming",
+        "writing",
+        "generating",
+        "text",
+        "tokens",
+        "cursor"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "success",
+      "trigger": "once",
+      "states": [],
+      "desc": "Success: a circle draws, then a check.",
+      "use": "Toasts and inline confirmations: action succeeded",
+      "replaces": "",
+      "tags": [
+        "success",
+        "done",
+        "ok",
+        "check circle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "syncing",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Syncing: light travels along both arcs of a refresh loop toward the arrowheads.",
+      "use": "Sync status in the sidebar footer and remote-repo indicators",
+      "replaces": "",
+      "tags": [
+        "sync",
+        "syncing",
+        "refresh",
+        "update",
+        "cloud",
+        "loop"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "terminal",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Terminal with a hover: the pixel cursor blinks twice.",
+      "use": "Terminal panel toggle, run-command tool rows",
+      "replaces": "",
+      "tags": [
+        "terminal",
+        "shell"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "theme-toggle",
+      "trigger": "state",
+      "states": [
+        "dark",
+        "light"
+      ],
+      "desc": "Theme switch: crescent moon (dark) morphs into the sun (light); the carving disc slides away as the body shrinks and rays draw out in sequence.",
+      "use": "Title bar / settings theme toggle (data-state = current theme)",
+      "replaces": "",
+      "tags": [
+        "theme",
+        "dark",
+        "light",
+        "moon",
+        "sun",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "thinking",
+      "trigger": "loop",
+      "states": [],
+      "desc": "AI thinking: plus-shaped pixel stars twinkle out of phase, their arms lighting outward.",
+      "use": "Thinking block header and the assistant avatar while the model reasons",
+      "replaces": "",
+      "tags": [
+        "thinking",
+        "reasoning",
+        "ai",
+        "sparkle",
+        "stars",
+        "pixel",
+        "wait"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "thumb-toggle",
+      "trigger": "state",
+      "states": [
+        "off",
+        "on"
+      ],
+      "desc": "Thumbs up off / on: a filled hand springs in with a small pixel burst.",
+      "use": "Message feedback: good response",
+      "replaces": "thumbs-up",
+      "tags": [
+        "thumbs up",
+        "like",
+        "feedback",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "trash",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Delete with a hover: the lid lifts, tilts and drops back.",
+      "use": "Delete buttons for threads, files, checkpoints",
+      "replaces": "",
+      "tags": [
+        "trash",
+        "delete",
+        "remove"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "typing",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Someone is typing: three square pixels rise and brighten in a wave.",
+      "use": "Assistant message placeholder before the first token arrives",
+      "replaces": "",
+      "tags": [
+        "typing",
+        "dots",
+        "ellipsis",
+        "writing",
+        "pending",
+        "pixel"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "undo-once",
+      "trigger": "once",
+      "states": [],
+      "desc": "Undo: the arc draws backwards toward the head, which snaps into place.",
+      "use": "Undo toast / after an edit is reverted",
+      "replaces": "undo",
+      "tags": [
+        "undo",
+        "revert",
+        "back"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "undo",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Undo with a hover: the arc redraws toward the head, which nudges back.",
+      "use": "Undo buttons, revert agent change",
+      "replaces": "",
+      "tags": [
+        "undo",
+        "revert"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "upload",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Upload with a hover: the arrow rises out and re-enters from the tray.",
+      "use": "Upload / import buttons",
+      "replaces": "",
+      "tags": [
+        "upload",
+        "import"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "uploading",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Uploading: an arrow keeps rising out of the tray and leaving through the top.",
+      "use": "Attachment chips while files upload",
+      "replaces": "",
+      "tags": [
+        "upload",
+        "uploading",
+        "send",
+        "transfer",
+        "progress"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "voice-connecting",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Voice connecting: five Slate pixels rise into bars one after another, a waveform waking up.",
+      "use": "Voice pill and stage while the voice session connects",
+      "replaces": "",
+      "tags": [
+        "connecting",
+        "voice",
+        "starting",
+        "waiting"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "voice-orb",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Voice orb: a tiny dot-matrix disc (5x5 Slate pixels, corners off) breathing from the centre outward, the mini voice stage orb.",
+      "use": "Voice pill (minimized voice stage) and voice-mode entry points",
+      "replaces": "",
+      "tags": [
+        "voice",
+        "orb",
+        "live",
+        "voice mode",
+        "dot matrix"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "voice-wave",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Voice live: waveform bars breathe out of phase.",
+      "use": "Composer voice button and voice pill while voice is live",
+      "replaces": "audio-lines",
+      "tags": [
+        "voice",
+        "live",
+        "waveform",
+        "speaking"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "volume-toggle",
+      "trigger": "state",
+      "states": [
+        "on",
+        "off"
+      ],
+      "desc": "Speaker on / off: the waves retract into the speaker and a cross draws.",
+      "use": "Read-aloud / output mute toggle",
+      "replaces": "volume",
+      "tags": [
+        "volume",
+        "mute",
+        "speaker",
+        "toggle"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "volume",
+      "trigger": "hover",
+      "states": [],
+      "desc": "Speaker; on hover the waves pulse outward.",
+      "use": "Read-aloud button and output volume (hover)",
+      "replaces": "",
+      "tags": [
+        "volume",
+        "sound",
+        "speaker"
+      ],
+      "dropIn": true
+    },
+    {
+      "name": "warning",
+      "trigger": "once",
+      "states": [],
+      "desc": "Warning: the triangle draws, the bar drops in and the pixel lands.",
+      "use": "Toasts and banners: needs attention",
+      "replaces": "alert",
+      "tags": [
+        "warning",
+        "alert",
+        "caution"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "window-toggle",
+      "trigger": "state",
+      "states": [
+        "maximize",
+        "restore"
+      ],
+      "desc": "Maximize ⇄ restore caption button: the window shrinks into the corner and the back window draws in.",
+      "use": "Tauri title bar maximize / restore button (state = action shown)",
+      "replaces": "",
+      "tags": [
+        "window",
+        "maximize",
+        "restore",
+        "title-bar",
+        "caption"
+      ],
+      "dropIn": false
+    },
+    {
+      "name": "x-draw",
+      "trigger": "once",
+      "states": [],
+      "desc": "X whose two strokes draw in, staggered.",
+      "use": "Inline rejections: change rejected, item removed",
+      "replaces": "x",
+      "tags": [
+        "x",
+        "close",
+        "cancel",
+        "reject",
+        "error"
+      ],
+      "dropIn": false
+    }
+  ],
+  "pixel": [
+    {
+      "name": "all-reviewed",
+      "trigger": "once",
+      "states": [],
+      "desc": "Pixel check that assembles column by column along its stroke: everything reviewed.",
+      "use": "Review panel “All changes reviewed” state (play once when the last hunk is resolved)",
+      "grid": "16",
+      "tags": [
+        "done",
+        "reviewed",
+        "complete",
+        "check",
+        "success",
+        "pixel"
+      ]
+    },
+    {
+      "name": "approval-needed",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel shield with a pulsing exclamation mark: an action is waiting for approval.",
+      "use": "Approvals panel / activity tray hero when tool calls wait for the user",
+      "grid": "16",
+      "tags": [
+        "approval",
+        "permission",
+        "shield",
+        "warning",
+        "attention",
+        "pixel"
+      ]
+    },
+    {
+      "name": "connected",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Two pixel nodes joined by a dotted link; a pulse travels back and forth between them.",
+      "use": "Integration / MCP server connected states and device pairing",
+      "grid": "16",
+      "tags": [
+        "connected",
+        "link",
+        "sync",
+        "network",
+        "pair",
+        "integration",
+        "pixel"
+      ]
+    },
+    {
+      "name": "drop-files",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel arrow stepping down into a tray, which flashes as it lands: drop files here.",
+      "use": "Drag-and-drop overlay on the composer and Files drawer",
+      "grid": "16",
+      "tags": [
+        "drop",
+        "files",
+        "upload",
+        "drag",
+        "attach",
+        "tray",
+        "pixel"
+      ]
+    },
+    {
+      "name": "empty-chat",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel speech bubble whose three dots light in sequence, inviting the first message.",
+      "use": "Empty chat / new thread hero above the composer",
+      "grid": "16",
+      "tags": [
+        "empty",
+        "chat",
+        "conversation",
+        "bubble",
+        "start",
+        "pixel"
+      ]
+    },
+    {
+      "name": "error-glyph",
+      "trigger": "once",
+      "states": [],
+      "desc": "Pixel × that glitches in: row slices jump sideways and flicker, then settle.",
+      "use": "Error empty states (failed to load, run crashed); play once on show",
+      "grid": "16",
+      "tags": [
+        "error",
+        "failed",
+        "cross",
+        "x",
+        "glitch",
+        "problem",
+        "pixel"
+      ]
+    },
+    {
+      "name": "files-empty",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel folder whose file lines light up from the bottom, then clear: nothing here yet.",
+      "use": "Files drawer empty state (no workspace open)",
+      "grid": "16",
+      "tags": [
+        "empty",
+        "files",
+        "folder",
+        "workspace",
+        "no files",
+        "pixel"
+      ]
+    },
+    {
+      "name": "history-empty",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel clock whose second pixel steps around the dial: no history yet.",
+      "use": "History drawer empty state",
+      "grid": "16",
+      "tags": [
+        "empty",
+        "history",
+        "clock",
+        "time",
+        "recent",
+        "pixel"
+      ]
+    },
+    {
+      "name": "loading-matrix",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Dot-matrix loader: a diagonal wave of light rolls across a 5×5 block grid.",
+      "use": "Large loading states (workspace opening, model warming up, artifact rendering)",
+      "grid": "16",
+      "tags": [
+        "loading",
+        "matrix",
+        "wait",
+        "progress",
+        "pixel",
+        "busy"
+      ]
+    },
+    {
+      "name": "no-results",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel magnifier with a lone pixel blinking in the empty lens: nothing found.",
+      "use": "Search, palette and file filter empty states",
+      "grid": "16",
+      "tags": [
+        "empty",
+        "search",
+        "no results",
+        "nothing found",
+        "magnifier",
+        "pixel"
+      ]
+    },
+    {
+      "name": "offline",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel plug with a broken cable; its prongs and sparks flicker like a failing contact.",
+      "use": "Offline / model unreachable empty state",
+      "grid": "16",
+      "tags": [
+        "offline",
+        "disconnected",
+        "plug",
+        "no connection",
+        "network",
+        "pixel"
+      ]
+    },
+    {
+      "name": "sent-glyph",
+      "trigger": "once",
+      "states": [],
+      "desc": "Pixel arrow that steps upward leaving a fading pixel trail: message sent.",
+      "use": "First-message sent moment and share/export success states (play once)",
+      "grid": "16",
+      "tags": [
+        "sent",
+        "send",
+        "arrow",
+        "up",
+        "delivered",
+        "pixel"
+      ]
+    },
+    {
+      "name": "terminal-empty",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Pixel terminal window with a chevron prompt and a blinking block cursor.",
+      "use": "Terminal panel before any command has run",
+      "grid": "16",
+      "tags": [
+        "empty",
+        "terminal",
+        "shell",
+        "console",
+        "prompt",
+        "pixel"
+      ]
+    },
+    {
+      "name": "thinking-glyph",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Three pixel sparkles: cores glow while their arm tips twinkle out of phase.",
+      "use": "Thinking / planning hero states and the AI onboarding card",
+      "grid": "16",
+      "tags": [
+        "thinking",
+        "ai",
+        "sparkle",
+        "reasoning",
+        "magic",
+        "pixel"
+      ]
+    },
+    {
+      "name": "voice-idle",
+      "trigger": "loop",
+      "states": [],
+      "desc": "Dot-matrix voice orb at rest: rings of pixels breathe outward from a solid core.",
+      "use": "Voice stage before the user speaks, and the voice onboarding card",
+      "grid": "16",
+      "tags": [
+        "voice",
+        "idle",
+        "orb",
+        "listening",
+        "ready",
+        "microphone",
+        "pixel"
+      ]
+    },
+    {
+      "name": "welcome",
+      "trigger": "once",
+      "states": [],
+      "desc": "The slate. monogram (s + square dot, wordmark glyphs at 2×2) assembling from scattered pixels; the dot lands last.",
+      "use": "Onboarding / first-run hero and the empty workspace splash",
+      "grid": "16",
+      "tags": [
+        "welcome",
+        "brand",
+        "logo",
+        "monogram",
+        "onboarding",
+        "slate",
+        "pixel"
+      ]
+    }
+  ]
+}

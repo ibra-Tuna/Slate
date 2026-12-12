@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Connecting: three signal arcs light in sequence above a source pixel." data-tags="connecting,signal,network,wifi,handshake,link" data-states="" data-replaces="" data-use="Voice connecting, MCP server connecting and remote reconnect states">
+  <path class="si-a1" d="M9.17 14.67A4 4 0 0 1 14.83 14.67"/>
+  <path class="si-a2" d="M6.34 11.84A8 8 0 0 1 17.66 11.84"/>
+  <path class="si-a3" d="M3.51 9.01A12 12 0 0 1 20.49 9.01"/>
+  <rect class="si-src" x="10.75" y="16.25" width="2.5" height="2.5" rx="0.5" fill="currentColor" stroke="none"/></svg>

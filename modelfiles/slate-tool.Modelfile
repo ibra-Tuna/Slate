@@ -1,0 +1,14 @@
+# slate-tool: LFM2.5-1.2B Nova function-calling, Q4_K_M. LFM2 ChatML-style format.
+# Tool-call parsing is done by Slate, not by Ollama, so no PARSER line.
+FROM @@GGUF@@
+TEMPLATE """{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ if $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}"""
+PARAMETER stop <|im_end|>
+PARAMETER stop <|endoftext|>
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.1

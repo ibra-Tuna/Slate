@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Mic live / muted: a slash draws across, cutting its own gap into the capsule." data-tags="mic,mute,toggle,voice" data-states="live muted" data-replaces="mic" data-use="Voice stage Mute button; composer dictation mute">
+  <defs><mask id="si-mic-toggle-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="1" y="1" width="22" height="22" fill="white"/><polygon class="si-gap" points="3.4,0.6 23.4,20.6 20.6,23.4 0.6,3.4" fill="black"/></mask></defs>
+  <g mask="url(#si-mic-toggle-gap)">
+    <rect x="8.5" y="3" width="7" height="11" rx="3.5"/>
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/>
+    <path d="M12 18v3"/>
+  </g>
+  <path class="si-slash" d="M4 4l16 16" pathLength="1"/></svg>

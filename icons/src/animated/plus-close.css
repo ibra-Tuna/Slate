@@ -1,0 +1,11 @@
+/* plus-close — state */
+.si-plus-close .si-v { transition: transform 300ms var(--si-ease-out); }
+.si-plus-close .si-h { transition: transform 340ms var(--si-ease-out) 50ms; }
+.si-plus-close[data-state="close"] .si-v { transform: rotate(45deg) scaleY(1.21); transition-delay: 0ms; }
+.si-plus-close[data-state="close"] .si-h { transform: rotate(-135deg) scaleX(1.21); transition-delay: 50ms; }
+.si-plus-close:not([data-state="close"]) .si-v { transition-delay: 50ms; }
+.si-plus-close:not([data-state="close"]) .si-h { transition-delay: 0ms; }
+@media (prefers-reduced-motion: reduce) {
+  .si-plus-close .si-v, .si-plus-close .si-h { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-plus-close .si-v, html[data-reduce-motion="on"] .si-plus-close .si-h { animation: none; transition: none; }

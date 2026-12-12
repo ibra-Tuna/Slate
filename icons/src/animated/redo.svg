@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Redo with a hover: the arc redraws toward the head, which nudges forward." data-tags="redo,reapply" data-states="" data-replaces="" data-use="Redo buttons">
+  <path class="si-head" d="M15 14l5-5-5-5"/>
+  <path class="si-arc" d="M13 20H9.5a5.5 5.5 0 0 1 0-11H20" pathLength="1"/></svg>

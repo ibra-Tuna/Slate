@@ -1,0 +1,36 @@
+.palette { width: min(620px, calc(100vw - 40px)); margin: 15vh auto auto; }
+.search {
+  display: flex; align-items: center; gap: var(--space-2);
+  height: 46px; padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border-subtle); color: var(--text-faint);
+}
+.input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text-primary); font-size: var(--fs-md); }
+.input:focus-visible { outline: none; }
+.input::placeholder { color: var(--text-faint); }
+.list { max-height: min(420px, 56vh); overflow-y: auto; padding: var(--space-1); }
+.group {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs);
+  letter-spacing: var(--ls-label); text-transform: uppercase;
+}
+.item {
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: 36px; padding: var(--space-1) var(--space-2); border-radius: var(--r-sm);
+  color: var(--text-secondary); font-size: var(--fs-sm); cursor: default;
+}
+.item[aria-selected="true"] { background: var(--surface-hover); color: var(--text-primary); }
+.item[aria-disabled="true"] { color: var(--text-faint); }
+.ico {
+  width: 24px; height: 24px; flex: none; display: grid; place-items: center;
+  border: 1px solid var(--border-subtle); border-radius: var(--r-sm);
+  background: var(--surface-inset); color: var(--text-muted);
+}
+.item[aria-selected="true"] .ico { border-color: var(--border-default); color: var(--text-primary); }
+.label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.note { color: var(--text-faint); font-size: var(--fs-xs); }
+.empty { padding: var(--space-6) var(--space-2); text-align: center; color: var(--text-faint); font-size: var(--fs-sm); }
+.foot {
+  display: flex; gap: var(--space-4); padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono);
+}

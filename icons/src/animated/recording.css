@@ -1,0 +1,11 @@
+/* recording — builder D */
+.si-recording .si-dot { animation: si-recording-pulse 1.6s var(--si-ease-io) infinite; }
+@keyframes si-recording-pulse {
+  0%, 100% { transform: none; opacity: 1; }
+  50% { transform: scale(.78); opacity: .45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-recording * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-recording * { animation: none; transition: none; }

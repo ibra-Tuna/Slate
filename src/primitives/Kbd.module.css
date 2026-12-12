@@ -1,0 +1,9 @@
+.kbd { display: inline-flex; gap: var(--space-0); align-items: center; }
+.key {
+  display: inline-grid; place-items: center;
+  min-width: 18px; height: 18px; padding: 0 var(--space-1);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-xs);
+  background: var(--surface-inset); color: var(--text-muted);
+  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1; letter-spacing: 0;
+}
+.plain .key { border: 0; background: none; min-width: 0; padding: 0; color: inherit; }

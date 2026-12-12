@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Listening: a mic with sound arcs pulsing outward on both sides." data-tags="listening,mic,voice,live" data-states="" data-replaces="" data-use="Voice pill / stage while Slate is listening to you">
+  <rect x="9.5" y="4" width="5" height="9" rx="2.5"/>
+  <path d="M7.5 10.5a4.5 4.5 0 0 0 9 0"/>
+  <path d="M12 15v4.5"/>
+  <path class="si-a1 si-l" d="M5 6.5a6 6 0 0 0 0 7"/>
+  <path class="si-a1 si-r" d="M19 6.5a6 6 0 0 1 0 7"/>
+  <path class="si-a2 si-l" d="M2.5 4.5a9 9 0 0 0 0 11"/>
+  <path class="si-a2 si-r" d="M21.5 4.5a9 9 0 0 1 0 11"/></svg>
