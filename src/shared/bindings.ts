@@ -53,6 +53,7 @@ export const commands = {
 	 */
 	attachmentUrl: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("attachment_url", { id }, options),
 	/** Current settings (same value as `load_workspace().settings`). */
+	gpuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatus>("gpu_status", undefined, options),
 	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppSettings>("get_settings", undefined, options),
 	/**
 	 * Streams a chat completion from Ollama over `channel` (`POST /api/chat`, NDJSON).

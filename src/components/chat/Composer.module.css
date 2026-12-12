@@ -23,7 +23,7 @@
 }
 .input:focus-visible { outline: none; }
 .input::placeholder { color: var(--text-faint); }
-.bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-2); }
+.bar { container-type: inline-size; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2) var(--space-2); }
 .hint { margin-left: auto; color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @container (max-width: 520px) { .hint { display: none; } }
 .capsule { container-type: inline-size; }

@@ -105,6 +105,7 @@ export const mockHandlers: Record<string, Handler> = {
   list_models: () => MODELS,
   show_model: args => CAPS[String(args.model)] ?? Promise.reject({ kind: 'ModelNotFound', message: `model "${String(args.model)}" not found` }),
   list_running_models: () => RUNNING,
+  gpu_status: () => ({ budgetMib: 8192, usedMib: 3412, tenants: ['slate-chat'], lastSpill: null, ep: 'CUDA 12' }),
   unload_model: () => null,
   stream_chat: streamChat,
   abort_stream: abortStream,
