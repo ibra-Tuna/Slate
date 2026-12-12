@@ -45,6 +45,7 @@
     "allow-read-file",
     "allow-grep-search",
     "allow-revert-file",
+    "allow-revert-hunk",
     "allow-revert-session",
     "allow-list-changes",
     "allow-attachment-put",

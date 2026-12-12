@@ -158,3 +158,30 @@ mockHandlers.open_workspace_tab = () => ({
 });
 mockHandlers.watch_workspace = () => null;
 mockHandlers.unwatch_workspace = () => null;
+
+/* ---------------- Task 2.5: file preview (appended) ---------------- */
+
+const MOCK_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#888"/><circle cx="160" cy="100" r="50" fill="#ddd"/></svg>');
+const MOCK_FILES: Record<string, string> = {
+  'README.md': '# slate-demo\n\nA **local-first** workspace.\n\n- read-only preview\n- line numbers\n\n```ts\nconst x = 1;\n```\n',
+  'package.json': '{\n  "name": "slate-demo",\n  "version": "0.1.0",\n  "private": true\n}\n',
+  'vite.config.ts': "import { defineConfig } from 'vite';\n\n// config\nexport default defineConfig({\n  server: { port: 1420 },\n});\n",
+  'src/App.tsx': "import { useState } from 'react';\n\nexport function App() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{n}</button>;\n}\n",
+  'src/main.tsx': "import { createRoot } from 'react-dom/client';\nimport { App } from './App';\n\ncreateRoot(document.getElementById('root')!).render(<App />);\n",
+};
+mockHandlers.read_file = args => {
+  const path = String(args.path ?? '');
+  if (path.endsWith('.bin')) return { path, content: '', startLine: 1, totalLines: 0, truncated: false, binary: true };
+  if (path === 'big.log') {
+    const content = Array.from({ length: 500 }, (_, i) => `line ${i + 1}`).join('\n');
+    return { path, content, startLine: 1, totalLines: 20000, truncated: true, binary: false };
+  }
+  const content = MOCK_FILES[path];
+  if (content === undefined) return Promise.reject({ kind: 'NotFound', message: `${path}: no such file` });
+  return { path, content, startLine: 1, totalLines: content.split('\n').length - 1, truncated: false, binary: false };
+};
+mockHandlers.attachment_url = () => MOCK_SVG;
+TREE.push(
+  { path: 'attachments', name: 'attachments', isDir: true, children: [f('attachments/sample.svg')] },
+  f('big.log'), f('blob.bin'),
+);

@@ -13,6 +13,7 @@
 pub mod agent;
 pub mod attachments;
 pub mod file_watcher;
+pub mod grep;
 pub mod http_egress;
 pub mod logging;
 pub mod migrations;
@@ -24,4 +25,5 @@ pub mod ollama_meta;
 pub mod persistence;
 pub mod process_guard;
 pub mod request_builder;
+pub mod snapshots;
 pub mod workspace;
