@@ -9,6 +9,19 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	/**
+	 * Whether the Ollama daemon answers (`GET /api/version`, 2 s timeout). Never spawns:
+	 * starting a local daemon happens once at app start (`OllamaDaemon::ensure_running`).
+	 */
+	healthCheck: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("health_check", undefined, options),
+	/** Installed models (`GET /api/tags`). */
+	listModels: (options?: InvokeOptions) => __TAURI_INVOKE<ModelSummary[]>("list_models", undefined, options),
+	/** Capabilities, thinking values and max context of one model (`POST /api/show`). */
+	showModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<ModelCapabilities>("show_model", { model }, options),
+	/** Loaded models with VRAM residency (`GET /api/ps`). */
+	listRunningModels: (options?: InvokeOptions) => __TAURI_INVOKE<RunningModel[]>("list_running_models", undefined, options),
+	/** Unloads `model` from memory (`POST /api/generate` with `keep_alive: 0`). */
+	unloadModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unload_model", { model }, options),
+	/**
 	 * Streams a chat completion over `channel` (Task 1.3 replaces this stub with the Ollama
 	 * NDJSON bridge). Task 0.2 proof: registers the tab's cancellation token and sends one
 	 * `TextDelta("probe")`, which proves `Channel<OllamaStreamChunk>` survives the Specta export.
