@@ -359,7 +359,7 @@ pub fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
     Some((major, minor, patch))
 }
 
-fn validate_model_name(model: &str) -> Result<&str, AppError> {
+pub fn validate_model_name(model: &str) -> Result<&str, AppError> {
     let m = model.trim();
     if m.is_empty() {
         return Err(AppError::Config("model name is empty".into()));
