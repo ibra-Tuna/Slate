@@ -202,18 +202,24 @@ fn listing_outside_root_is_path_escape() {
 fn read_file_text_ranges_binary_and_cap() {
     let (_tmp, sb) = setup();
     let f = sb.resolve("src/a.ts", Intent::Read).unwrap();
-    let all = read_text_file(&f, None, None).unwrap();
+    let all = read_text_file(&sb, &f, None, None).unwrap();
     assert_eq!(
         (all.total_lines, all.truncated, all.binary),
         (3, false, false)
     );
     assert_eq!(all.path, "src/a.ts");
-    let mid = read_text_file(&f, Some(2), Some(2)).unwrap();
+    let mid = read_text_file(&sb, &f, Some(2), Some(2)).unwrap();
     assert_eq!(mid.content, "line2\n");
     assert_eq!(mid.start_line, 2);
 
     fs::write(sb.root().join("img.bin"), [0x89, b'P', 0, 1, 2]).unwrap();
-    let b = read_text_file(&sb.resolve("img.bin", Intent::Read).unwrap(), None, None).unwrap();
+    let b = read_text_file(
+        &sb,
+        &sb.resolve("img.bin", Intent::Read).unwrap(),
+        None,
+        None,
+    )
+    .unwrap();
     assert!(b.binary && b.content.is_empty());
 
     fs::write(
@@ -221,10 +227,16 @@ fn read_file_text_ranges_binary_and_cap() {
         "x".repeat(MAX_READ_BYTES as usize + 10),
     )
     .unwrap();
-    let big = read_text_file(&sb.resolve("big.txt", Intent::Read).unwrap(), None, None).unwrap();
+    let big = read_text_file(
+        &sb,
+        &sb.resolve("big.txt", Intent::Read).unwrap(),
+        None,
+        None,
+    )
+    .unwrap();
     assert!(big.truncated);
     assert_eq!(big.content.len() as u64, MAX_READ_BYTES);
-    assert!(read_text_file(&sb.resolve("src", Intent::Read).unwrap(), None, None).is_err());
+    assert!(read_text_file(&sb, &sb.resolve("src", Intent::Read).unwrap(), None, None).is_err());
 }
 
 #[test]

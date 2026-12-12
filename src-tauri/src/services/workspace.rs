@@ -520,6 +520,159 @@ fn canonicalize_deepest(path: &Path) -> Result<PathBuf, AppError> {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Task 2.0: capability handles (resolve + open as one step, closes the symlink-swap TOCTOU gap)
+// ---------------------------------------------------------------------------------------------
+
+use cap_std::ambient_authority;
+use cap_std::fs::{Dir, File, OpenOptions};
+
+fn io_err(path: &Path, e: std::io::Error) -> AppError {
+    AppError::Io(format!("{}: {e}", path.display()))
+}
+
+impl Sandbox {
+    /// Opens `res` read-only through a `Dir` handle.
+    pub fn open_read(&self, res: &Resolved) -> Result<File, AppError> {
+        let mut o = OpenOptions::new();
+        o.read(true);
+        self.open_checked(res, &o, false)
+    }
+
+    /// Opens an existing file for writing (no truncation: call `set_len(0)` yourself once the
+    /// handle is back). Refuses hard-linked files, checked on the opened handle.
+    pub fn open_write(&self, res: &Resolved) -> Result<File, AppError> {
+        let mut o = OpenOptions::new();
+        o.write(true);
+        self.open_checked(res, &o, true)
+    }
+
+    /// Creates a new file (fails if it exists), making missing parent folders through the `Dir`.
+    pub fn create(&self, res: &Resolved) -> Result<File, AppError> {
+        let (dir, name) = self.dir_for(res)?;
+        if let Some(parent) = Path::new(&name)
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+        {
+            dir.create_dir_all(parent)
+                .map_err(|e| io_err(&res.abs, e))?;
+        }
+        let mut o = OpenOptions::new();
+        o.write(true).create_new(true);
+        let f = dir.open_with(&name, &o).map_err(|e| io_err(&res.abs, e))?;
+        self.verify_handle(res, &f, true)?;
+        Ok(f)
+    }
+
+    /// The `Dir` to open through and the name relative to it. Inside the workspace this is the
+    /// root; with outside access it is the deepest existing ancestor.
+    fn dir_for(&self, res: &Resolved) -> Result<(Dir, PathBuf), AppError> {
+        if let Some(rel) = &res.rel {
+            let d = Dir::open_ambient_dir(&self.root, ambient_authority())
+                .map_err(|e| io_err(&self.root, e))?;
+            return Ok((d, rel.clone()));
+        }
+        let parent = res
+            .abs
+            .parent()
+            .ok_or_else(|| AppError::PathEscape(format!("{} has no parent", res.abs.display())))?;
+        let name = res
+            .abs
+            .file_name()
+            .ok_or_else(|| AppError::PathEscape(format!("{} has no name", res.abs.display())))?;
+        let d =
+            Dir::open_ambient_dir(parent, ambient_authority()).map_err(|e| io_err(parent, e))?;
+        Ok((d, PathBuf::from(name)))
+    }
+
+    fn open_checked(&self, res: &Resolved, o: &OpenOptions, write: bool) -> Result<File, AppError> {
+        let (dir, name) = self.dir_for(res)?;
+        let f = dir.open_with(&name, o).map_err(|e| io_err(&res.abs, e))?;
+        self.verify_handle(res, &f, write)?;
+        Ok(f)
+    }
+
+    /// Re-checks the opened handle: it must still be the path that was resolved (a symlink or
+    /// directory swapped in after `resolve` is caught here), not denied, and not hard-linked
+    /// when writing.
+    fn verify_handle(&self, res: &Resolved, f: &File, write: bool) -> Result<(), AppError> {
+        if let Some(actual) = handle_final_path(f) {
+            if !same_path(&actual, &res.abs) {
+                return Err(AppError::PathEscape(format!(
+                    "{} changed while opening (now {})",
+                    res.abs.display(),
+                    actual.display()
+                )));
+            }
+            if (!self.allow_outside && !actual.starts_with(&self.root))
+                || self.deny_dirs.iter().any(|d| actual.starts_with(d))
+            {
+                return Err(AppError::PathEscape(format!(
+                    "{} is not allowed",
+                    actual.display()
+                )));
+            }
+        }
+        if write {
+            handle_refuse_hardlink(f)?;
+        }
+        Ok(())
+    }
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    let a = dunce::simplified(a);
+    let b = dunce::simplified(b);
+    if cfg!(windows) {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    } else {
+        a == b
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn handle_final_path(f: &File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    std::fs::read_link(format!("/proc/self/fd/{}", f.as_raw_fd())).ok()
+}
+
+#[cfg(target_os = "macos")]
+fn handle_final_path(f: &File) -> Option<PathBuf> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::ffi::OsStrExt;
+    let mut buf = [0u8; libc::PATH_MAX as usize];
+    // SAFETY: F_GETPATH writes a NUL-terminated path of at most PATH_MAX bytes into `buf`.
+    let rc = unsafe { libc::fcntl(f.as_raw_fd(), libc::F_GETPATH, buf.as_mut_ptr()) };
+    if rc == -1 {
+        return None;
+    }
+    let n = buf.iter().position(|b| *b == 0)?;
+    Some(PathBuf::from(std::ffi::OsStr::from_bytes(&buf[..n])))
+}
+
+/// Windows needs `GetFinalPathNameByHandleW` (not wired yet): cap-std containment still applies.
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn handle_final_path(_f: &File) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(unix)]
+fn handle_refuse_hardlink(f: &File) -> Result<(), AppError> {
+    use cap_std::fs::MetadataExt;
+    let m = f.metadata().map_err(|e| AppError::Io(e.to_string()))?;
+    if m.is_file() && m.nlink() > 1 {
+        return Err(AppError::PermissionDenied(
+            "refusing to write a hard-linked file".into(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn handle_refuse_hardlink(_f: &File) -> Result<(), AppError> {
+    Ok(())
+}
+
 impl WorkspaceStore {
     /// The sandbox for `tab_id` (`Config` error for unknown or root-less tabs).
     pub fn sandbox_for_tab(&self, tab_id: &str) -> Result<Sandbox, AppError> {
@@ -635,6 +788,7 @@ fn parent_of(rel: &str) -> &str {
 
 /// Reads up to [`MAX_READ_BYTES`] of `file`. Binary files (NUL in the first 8 KiB) return `binary = true` and no content. `start_line`/`end_line` are 1-based and inclusive.
 pub fn read_text_file(
+    sb: &Sandbox,
     file: &Resolved,
     start_line: Option<u32>,
     end_line: Option<u32>,
@@ -646,7 +800,9 @@ pub fn read_text_file(
         .unwrap_or(&file.abs)
         .to_string_lossy()
         .replace('\\', "/");
-    let meta = std::fs::metadata(&file.abs)
+    let mut handle = sb.open_read(file)?;
+    let meta = handle
+        .metadata()
         .map_err(|e| AppError::Io(format!("{}: {e}", file.abs.display())))?;
     if !meta.is_file() {
         return Err(AppError::Io(format!(
@@ -655,8 +811,9 @@ pub fn read_text_file(
         )));
     }
     let mut buf = Vec::new();
-    std::fs::File::open(&file.abs)
-        .and_then(|f| f.take(MAX_READ_BYTES).read_to_end(&mut buf))
+    (&mut handle)
+        .take(MAX_READ_BYTES)
+        .read_to_end(&mut buf)
         .map_err(|e| AppError::Io(format!("{}: {e}", file.abs.display())))?;
     let size_truncated = meta.len() > MAX_READ_BYTES;
     if looks_binary(&buf) {
