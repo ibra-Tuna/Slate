@@ -1,0 +1,146 @@
+import * as RDM from '@radix-ui/react-dropdown-menu';
+import { useEffect, useRef, useState } from 'react';
+import { allowsNativeContextMenu } from '../../hooks/useNativeContextMenu';
+import { copyText } from '../../lib/clipboard';
+import { isEnabled, type AppCommand } from '../../lib/commands';
+import { useLayer } from '../../primitives/LayerStackProvider';
+import { dropdownKit } from '../../primitives/Menu';
+import menuCss from '../../primitives/Menu.module.css';
+import { renderEntries, sep, type MenuEntry } from '../../primitives/menuItems';
+import { useAppStoreApi } from '../../store/StoreProvider';
+import s from './AppContextMenu.module.css';
+
+interface MenuState { x: number; y: number; items: MenuEntry[] }
+
+const cmdItem = (cmd: AppCommand | undefined, label?: string): MenuEntry[] => {
+  if (!cmd) return [];
+  return [{ id: cmd.id, label: label ?? cmd.label, shortcut: cmd.shortcut, disabled: !isEnabled(cmd), title: cmd.pending, onSelect: cmd.run }];
+};
+
+/**
+ * App-wide right-click menu (D-13). The webview menu is suppressed everywhere except text
+ * fields and the terminal; here we show Slate's own menu for the thing under the pointer:
+ * messages, file rows, project tabs, links, any selection, or the page itself.
+ */
+export function AppContextMenu({ commands }: { commands: readonly AppCommand[] }) {
+  const storeApi = useAppStoreApi();
+  const [state, setState] = useState<MenuState | null>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
+  useLayer(!!state, { kind: 'menu', returnFocus: false, passEscape: true, onEscape: () => setState(null) });
+
+  useEffect(() => {
+    const open = (x: number, y: number, target: Element) => {
+      const items = buildMenu(storeApi, commands, target);
+      if (!items.length) return;
+      setState({ x, y, items });
+    };
+    const onMenu = (e: MouseEvent) => {
+      if (allowsNativeContextMenu(e.target)) return;
+      e.preventDefault();
+      if (e.target instanceof Element) open(e.clientX, e.clientY, e.target);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
+      if (allowsNativeContextMenu(document.activeElement)) return;
+      const el = document.activeElement instanceof Element ? document.activeElement : null;
+      if (!el) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      open(r.left + Math.min(16, r.width / 2), r.bottom, el);
+    };
+    window.addEventListener('contextmenu', onMenu);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('contextmenu', onMenu);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [commands, storeApi]);
+
+  return (
+    <RDM.Root open={!!state} onOpenChange={v => { if (!v) setState(null); }}>
+      <RDM.Trigger asChild>
+        <span
+          ref={anchor}
+          className={s.anchor}
+          style={state ? { left: state.x, top: state.y } : undefined}
+          aria-hidden="true"
+        />
+      </RDM.Trigger>
+      <RDM.Portal>
+        <RDM.Content
+          className={menuCss.content}
+          side="bottom"
+          align="start"
+          sideOffset={2}
+          collisionPadding={8}
+          aria-label="Page actions"
+          onCloseAutoFocus={e => e.preventDefault()}
+        >
+          {state ? renderEntries(dropdownKit, state.items) : null}
+        </RDM.Content>
+      </RDM.Portal>
+    </RDM.Root>
+  );
+}
+
+function buildMenu(storeApi: ReturnType<typeof useAppStoreApi>, commands: readonly AppCommand[], target: Element): MenuEntry[] {
+  const store = storeApi.getState();
+  const selection = window.getSelection()?.toString().trim() ?? '';
+  const copyEl = target.closest<HTMLElement>('[data-copy]');
+  const fileEl = target.closest<HTMLElement>('[data-path]');
+  const tabEl = target.closest<HTMLElement>('[data-tab-id]');
+  const link = target.closest<HTMLAnchorElement>('a[href]');
+  const items: MenuEntry[] = [];
+
+  if (copyEl) {
+    const text = copyEl.dataset.copy ?? '';
+    const label = copyEl.dataset.copyLabel ?? 'text';
+    items.push({ id: 'ctx.copy', label: `Copy ${label}`, icon: 'copy', onSelect: () => void copyText(text) });
+  } else if (selection) {
+    items.push({ id: 'ctx.copy', label: 'Copy', icon: 'copy', onSelect: () => void copyText(selection) });
+  } else if (fileEl) {
+    const path = fileEl.dataset.path ?? '';
+    items.push({ id: 'ctx.copyPath', label: 'Copy path', icon: 'copy', onSelect: () => void copyText(path) });
+  }
+  if (link) {
+    const href = link.href;
+    items.push({ id: 'ctx.copyLink', label: 'Copy link', icon: 'link', onSelect: () => void copyText(href) });
+  }
+  if (tabEl) {
+    const id = tabEl.dataset.tabId!;
+    items.push({
+      id: 'ctx.closeTab', label: 'Close tab', icon: 'x',
+      onSelect: () => store.closeTab(id),
+    });
+    if (store.tabs.length > 1) {
+      items.push({
+        id: 'ctx.closeOthers', label: 'Close other tabs', icon: 'x',
+        onSelect: () => {
+          store.setActiveTab(id);
+          for (const t of store.tabs) if (t.id !== id) store.closeTab(t.id);
+        },
+      });
+    }
+  }
+
+  const main = document.getElementById('chat-main');
+  if (items.length) items.push(sep('ctx.sep1'));
+  items.push({
+    id: 'ctx.selectAll', label: 'Select all', icon: 'select-all',
+    onSelect: () => {
+      if (!main) return;
+      const range = document.createRange();
+      range.selectNodeContents(main);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    },
+  });
+  items.push(sep('ctx.sep2'));
+  items.push(
+    ...cmdItem(commands.find(c => c.id === 'palette.open')),
+    ...cmdItem(commands.find(c => c.id === 'view.inspector')),
+    ...cmdItem(commands.find(c => c.id === 'settings.open')),
+  );
+  return items;
+}

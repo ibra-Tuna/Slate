@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts';
-import { useSuppressNativeContextMenu } from '../../hooks/useNativeContextMenu';
 import { usePanelSizes, LIMITS } from '../../hooks/usePanelSizes';
 import { buildCommands } from '../../lib/commands';
 import { CommandsProvider } from '../../lib/CommandsContext';
@@ -15,6 +14,7 @@ import { drawerVisible, inspectorVisible, panelMode } from '../../store/slices/l
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { useMainView } from '../settings/viewStore';
 import { BottomTerminal } from './BottomTerminal';
+import { AppContextMenu } from './AppContextMenu';
 import { ChatStage } from './ChatStage';
 import { LeftDrawer } from './LeftDrawer';
 import { LeftRail } from './LeftRail';
@@ -27,7 +27,6 @@ export function AppShell({ mac }: { mac?: boolean }) {
   const store = useAppStoreApi();
   const commands = useMemo(() => buildCommands({ store, openSettings: () => useMainView.getState().setView('settings'), openModels: () => useMainView.getState().setView('models') }), [store]);
   useGlobalShortcuts(commands);
-  useSuppressNativeContextMenu();
 
   const setViewportWidth = useAppStore(st => st.setViewportWidth);
   useEffect(() => {
@@ -90,6 +89,7 @@ export function AppShell({ mac }: { mac?: boolean }) {
         <CommandPalette />
         <ShortcutsSheet />
         <ImageViewer />
+        <AppContextMenu commands={commands} />
       </div>
     </CommandsProvider>
   );

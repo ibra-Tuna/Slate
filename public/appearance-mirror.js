@@ -23,6 +23,7 @@
   root.dataset.motionPref = pref;
   root.dataset.motion = pref === 'reduce' || (pref === 'system' && mq('(prefers-reduced-motion: reduce)')) ? 'reduce' : 'full';
   root.dataset.userAlign = a.userAlign === 'left' ? 'left' : 'right';
+  root.dataset.mono = a.monoFont === 'System' ? 'system' : 'jetbrains';
   if (a.showHints === false) root.dataset.hints = 'off';
   root.classList.add('preload');
 })();

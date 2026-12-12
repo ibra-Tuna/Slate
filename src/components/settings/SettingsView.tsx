@@ -4,6 +4,7 @@ import pkg from '../../../package.json';
 import { THEMES } from '../../design/themes';
 import { rememberThemeOrigin } from '../../design/applyAppearance';
 import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
+import { cloudModelId, type CloudProvider } from '../../store/slices/cloud';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
@@ -19,12 +20,20 @@ import s from './SettingsView.module.css';
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'models', label: 'Models' },
+  { id: 'cloud', label: 'Cloud' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'agent', label: 'Agent' },
   { id: 'interface', label: 'Interface' },
   { id: 'profiles', label: 'Profiles' },
   { id: 'voice', label: 'Voice' },
   { id: 'about', label: 'About' },
+];
+const CLOUD_PRESETS = [
+  { id: 'openai', name: 'OpenAI', kind: 'openai' as const, baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o'] },
+  { id: 'anthropic', name: 'Anthropic', kind: 'anthropic' as const, baseUrl: 'https://api.anthropic.com/v1', models: ['claude-sonnet-4-5', 'claude-haiku-4-5'] },
+  { id: 'openrouter', name: 'OpenRouter', kind: 'openai' as const, baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini'] },
+  { id: 'groq', name: 'Groq', kind: 'openai' as const, baseUrl: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile'] },
+  { id: 'custom', name: 'Custom endpoint', kind: 'openai' as const, baseUrl: '', models: [] },
 ];
 const KEEP_ALIVE_OPTIONS = [
   { value: '5m', label: '5 minutes (Ollama default)' },
@@ -38,26 +47,29 @@ const FONT_SIZES = [13, 14, 15, 16].map(n => ({ value: n, label: `${n}px` }));
 const DENSITIES = [{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }] as const;
 const MOTIONS = [{ value: 'system', label: 'System' }, { value: 'full', label: 'Full' }, { value: 'reduce', label: 'Reduced' }] as const;
 const ALIGNS = [{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }] as const;
-const MONOS = [{ value: 'JetBrains Mono', label: 'JetBrains Mono' }, { value: 'Google Sans Code', label: 'Google Sans Code' }] as const;
+const MONOS = [{ value: 'JetBrains Mono', label: 'JetBrains Mono' }, { value: 'System', label: 'System mono' }] as const;
 
 
 function General() {
   const store = useAppStoreApi();
-  const { models, defaultModel, modelRoot, contextLength, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
-    models: st.models, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
+  const { models, providers, defaultModel, modelRoot, contextLength, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
+    models: st.models, providers: st.cloud.providers, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
     contextLength: st.settings.contextLength, keepAlive: st.settings.keepAlive,
     baseUrl: st.settings.ollamaBaseUrl, allowRemote: st.settings.allowRemoteOllama,
   })));
   const update = store.getState().updateSettings;
   const ctxOptions = CONTEXT_SIZES.includes(contextLength) ? CONTEXT_SIZES : [...CONTEXT_SIZES, contextLength].sort((a, b) => a - b);
   const names = models.map(m => m.name);
+  const cloudModels = providers.filter(p => p.apiKey.trim()).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} · ${m}` })));
+  const known = new Set([...names, ...cloudModels.map(c => c.id)]);
   return (
     <>
       <SettingRow label="Default model" hint="Used for new replies. The model picker in the composer changes the same setting." htmlFor="set-default-model">
         <select id="set-default-model" className={s.select} value={defaultModel} onChange={e => update({ defaultModel: e.target.value || null })}>
           <option value="">First installed model</option>
-          {defaultModel && !names.includes(defaultModel) && <option value={defaultModel}>{defaultModel} (not installed)</option>}
-          {names.map(n => <option key={n} value={n}>{n}</option>)}
+          {defaultModel && !known.has(defaultModel) && <option value={defaultModel}>{defaultModel} (not installed)</option>}
+          {names.length > 0 && <optgroup label="On this machine">{names.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+          {cloudModels.length > 0 && <optgroup label="Cloud">{cloudModels.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>}
         </select>
       </SettingRow>
       <SettingRow wide label="Ollama address" hint="Loopback by default. Point Slate at another machine only when you trust that network." htmlFor="set-ollama-url">
@@ -111,6 +123,84 @@ function Models() {
         <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
       </SettingRow>
     </>
+  );
+}
+
+function Cloud() {
+  const providers = useAppStore(st => st.cloud.providers);
+  const addProvider = useAppStore(st => st.addCloudProvider);
+  const [presetId, setPresetId] = useState('openai');
+  return (
+    <>
+      <SettingRow wide label="Add a provider" hint="Cloud models run on the provider's servers. Keys stay in this app's local storage on this machine and are sent only to the endpoint you enter.">
+        <div className={s.inline}>
+          <select className={s.select} value={presetId} onChange={e => setPresetId(e.target.value)} aria-label="Provider preset">
+            {CLOUD_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <Button
+            size="sm" variant="primary" icon="plus"
+            onClick={() => {
+              const p = CLOUD_PRESETS.find(x => x.id === presetId)!;
+              addProvider({ name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models });
+            }}
+          >Add</Button>
+        </div>
+      </SettingRow>
+      {providers.length === 0 && (
+        <SettingRow label="No cloud providers" hint="Add OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint. Then pick a cloud model in the composer.">
+          <span className={s.value}>Local models only</span>
+        </SettingRow>
+      )}
+      {providers.map(p => <CloudCard key={p.id} provider={p} />)}
+      <SettingRow label="Cloud tools" hint="Cloud replies stream as plain text for now; tools, approvals and image attachments stay with local models.">
+        <Chip font="sans" icon="cloud" tone="warn">Text only</Chip>
+      </SettingRow>
+    </>
+  );
+}
+
+function CloudCard({ provider: p }: { provider: CloudProvider }) {
+  const update = useAppStore(st => st.updateCloudProvider);
+  const remove = useAppStore(st => st.removeCloudProvider);
+  const [models, setModels] = useState(p.models.join('\n'));
+  const patch = (v: Partial<CloudProvider>) => update(p.id, v);
+  return (
+    <div className={s.cloudCard}>
+      <div className={s.cloudHead}>
+        <input className={s.input} value={p.name} aria-label="Provider name" onChange={e => patch({ name: e.target.value })} />
+        <select className={s.select} value={p.kind} aria-label="Provider API" onChange={e => patch({ kind: e.target.value === 'anthropic' ? 'anthropic' : 'openai' })}>
+          <option value="openai">OpenAI-compatible</option>
+          <option value="anthropic">Anthropic</option>
+        </select>
+        <Button size="sm" variant="ghost" icon="trash" aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)} />
+      </div>
+      <label className={s.cloudField}>
+        <span className={s.cloudLabel}>API key {p.apiKey ? <Chip font="sans" tone="ok">Saved</Chip> : null}</span>
+        <input
+          className={s.input} type="password" value={p.apiKey} spellCheck={false} autoComplete="off"
+          placeholder={p.kind === 'anthropic' ? 'sk-ant-…' : 'sk-…'}
+          onChange={e => patch({ apiKey: e.target.value })}
+        />
+      </label>
+      <label className={s.cloudField}>
+        <span className={s.cloudLabel}>Base URL</span>
+        <input
+          className={s.input} value={p.baseUrl} spellCheck={false} autoComplete="off"
+          placeholder="https://api.openai.com/v1"
+          onChange={e => patch({ baseUrl: e.target.value })}
+        />
+      </label>
+      <label className={s.cloudField}>
+        <span className={s.cloudLabel}>Models <span className={s.cloudHint}>one per line</span></span>
+        <textarea
+          className={s.textarea} rows={3} value={models} spellCheck={false}
+          onChange={e => setModels(e.target.value)}
+          onBlur={() => patch({ models: models.split('\n').map(v => v.trim()).filter(Boolean) })}
+          aria-label={`${p.name} models`}
+        />
+      </label>
+      <p className={s.cloudNote}>The key is saved in this app's local storage, not in the OS keychain. Anyone who can read this profile can read it.</p>
+    </div>
   );
 }
 
@@ -213,11 +303,12 @@ function Interface() {
           onChange={v => update({ ui: { sendKey: v } })}
         />
       </SettingRow>
-      <SettingRow label="On startup" hint="Reopen the last conversation or start a fresh session.">
+      <SettingRow label="On startup" hint="Reopening the last session arrives with workspace restore; until then Slate starts on a fresh tab.">
         <Segmented
           label="Startup" value={ui.startup as 'restoreLast' | 'newSession'}
           options={[{ value: 'restoreLast', label: 'Restore last' }, { value: 'newSession', label: 'New session' }] as const}
           onChange={v => update({ ui: { startup: v } })}
+          disabled
         />
       </SettingRow>
       <SettingRow label="Confirm destructive actions" hint="Ask before deleting, reverting or overwriting.">
@@ -323,6 +414,7 @@ export function SettingsView() {
           <h2 className={s.sectionTitle}>{SECTIONS.find(x => x.id === section)?.label}</h2>
           {section === 'general' && <General />}
           {section === 'models' && <Models />}
+          {section === 'cloud' && <Cloud />}
           {section === 'appearance' && <Appearance />}
           {section === 'agent' && <Agent />}
           {section === 'interface' && <Interface />}

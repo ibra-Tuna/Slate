@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle">
+      <path d="M232 0 H792 A232 232 0 0 1 1024 232 V792 A232 232 0 0 1 792 1024 H232 A232 232 0 0 1 0 792 V232 A232 232 0 0 1 232 0 Z"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#squircle)">
+    <rect width="1024" height="1024" fill="#0B0B0D"/>
+    <circle cx="512" cy="140" r="520" fill="#151518" opacity=".7"/>
+  </g>
+  <path d="M226 10 H798 A216 216 0 0 1 1014 226 V798 A216 216 0 0 1 798 1014 H226 A216 216 0 0 1 10 798 V226 A216 216 0 0 1 226 10 Z" fill="none" stroke="#2A2A30" stroke-width="6"/>
+  <g fill="#F6F6F2">
+    <rect x="252" y="187" width="130" height="130"/>
+    <rect x="382" y="187" width="130" height="130"/>
+    <rect x="512" y="187" width="130" height="130"/>
+    <rect x="122" y="317" width="130" height="130"/>
+    <rect x="122" y="447" width="130" height="130"/>
+    <rect x="252" y="447" width="130" height="130"/>
+    <rect x="382" y="447" width="130" height="130"/>
+    <rect x="512" y="447" width="130" height="130"/>
+    <rect x="512" y="577" width="130" height="130"/>
+    <rect x="122" y="707" width="130" height="130"/>
+    <rect x="252" y="707" width="130" height="130"/>
+    <rect x="382" y="707" width="130" height="130"/>
+    <rect x="512" y="707" width="130" height="130"/>
+    <rect x="772" y="707" width="130" height="130"/>
+  </g>
+</svg>

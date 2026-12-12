@@ -32,6 +32,7 @@ export function PromptCapsule() {
   const attachments = useAppStore(st => composerOf(st, st.activeTabId).attachments);
   const queued = useAppStore(st => composerOf(st, st.activeTabId).queued);
   const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
+  const sendKey = useAppStore(st => st.settings.ui.sendKey);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [capsule, setCapsule] = useState<HTMLDivElement | null>(null);
@@ -135,7 +136,11 @@ export function PromptCapsule() {
       if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && items.length) { e.preventDefault(); pick(active); return; }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(trigger!.start); return; }
     }
-    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      // Settings → Interface → Send key: plain Enter, or Ctrl/⌘+Enter.
+      const mod = e.metaKey || e.ctrlKey;
+      if (sendKey === 'ctrlEnter' ? mod : true) { e.preventDefault(); submit(); }
+    }
     else if (e.key === 'Escape' && busy) { e.preventDefault(); ctl.stop(tabId); }
   };
 
@@ -160,7 +165,7 @@ export function PromptCapsule() {
         <label htmlFor="composer-input" className="sr-only">Message Slate</label>
         <textarea
           id="composer-input" ref={ref} className={s.input} rows={1} value={draft}
-          placeholder="Ask Slate... @ to add files, / for skills" aria-keyshortcuts="Enter"
+          placeholder="Ask Slate... @ to add files, / for skills" aria-keyshortcuts={sendKey === 'ctrlEnter' ? 'Control+Enter' : 'Enter'}
           aria-controls={open ? MENU_ID : undefined} aria-autocomplete="list" aria-haspopup={open ? 'listbox' : undefined}
           aria-activedescendant={open && items.length ? `${MENU_ID}-${active}` : undefined}
           onChange={e => { store.getState().setDraft(tabId, e.target.value); setDismissed(null); syncTrigger(e.target.value, e.target.selectionStart); setNote(''); }}
@@ -180,7 +185,7 @@ export function PromptCapsule() {
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>file</span></button>
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('/')}><Icon name="slash" size={14} /><span>skill</span></button>
             <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} /><span>Attach</span></button>
-            <button type="button" className={`${s.chipBtn} ${s.chipHint}`} aria-label="Open command palette" onClick={() => store.getState().setPaletteOpen(true)}><span>Ctrl K</span></button>
+            <button type="button" className={s.chipBtn} aria-label="Open command palette" aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} /><span>Commands</span></button>
           </div>
           <div className={s.barRight}>
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>

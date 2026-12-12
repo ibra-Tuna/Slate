@@ -1,12 +1,7 @@
 import { useState } from 'react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
-import { toneOf } from '../../design/themes';
-import { rememberThemeOrigin } from '../../design/applyAppearance';
-import { useCommand } from '../../lib/CommandsContext';
-import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { isMac } from '../../lib/platform';
 import { IconButton } from '../../primitives/IconButton';
-import { Tooltip } from '../../primitives/Tooltip';
 import { inspectorVisible } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
 import { BrandMark } from '../brand/BrandMark';
@@ -33,7 +28,6 @@ export function TitleBar({ mac = isMac }: { mac?: boolean }) {
       <ProjectTabs />
       <div className={s.drag} data-tauri-drag-region data-testid="drag-fill" />
       <div className={s.voice} data-slot="voice-pill" />
-      <ThemeToggle />
       <InspectorToggle />
       <span className={s.divider} aria-hidden="true" />
       {mac ? <div className={s.noControls} /> : <WindowControls />}
@@ -41,6 +35,7 @@ export function TitleBar({ mac = isMac }: { mac?: boolean }) {
   );
 }
 
+/** Inspector switch lives in the title bar, beside the window controls. */
 function InspectorToggle() {
   const open = useAppStore(st => inspectorVisible(st));
   const toggle = useAppStore(st => st.toggleInspector);
@@ -55,25 +50,5 @@ function InspectorToggle() {
       pressed={open}
       onClick={toggle}
     />
-  );
-}
-
-/** Light / dark switch: the moon morphs into the sun (`theme-toggle`, state = current tone). */
-function ThemeToggle() {
-  const theme = useResolvedTheme();
-  const tone = toneOf(theme);
-  const cmd = useCommand('theme.toggle');
-  const label = tone === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
-  return (
-    <Tooltip label={label} side="bottom">
-      <IconButton
-        className={s.themeToggle}
-        icon={tone === 'dark' ? 'moon' : 'sun'}
-        iconNode={<AnimatedIcon name="theme-toggle" size={15} state={tone} />}
-        size="sm"
-        label={label}
-        onClick={e => { rememberThemeOrigin(e.currentTarget); cmd?.run(); }}
-      />
-    </Tooltip>
   );
 }

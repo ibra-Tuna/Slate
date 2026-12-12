@@ -10,6 +10,7 @@
   position: relative; flex: 0 0 auto;
   display: flex; align-items: center;
   height: 30px; max-width: 200px; min-width: 96px;
+  overflow: hidden;
   border: 1px solid transparent; border-radius: var(--r-sm);
   color: var(--text-muted);
   animation: tabIn var(--dur-2) var(--ease-snap) both;

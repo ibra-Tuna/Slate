@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { createChatSlice } from './slices/chat';
+import { createCloudSlice } from './slices/cloud';
 import { createComposerSlice } from './slices/composer';
 import { createLayoutSlice } from './slices/layout';
 import { createModelsSlice } from './slices/models';
@@ -37,6 +38,7 @@ export function createAppStore({ state, backend = {} }: CreateAppStoreOptions = 
       ...createStreamSlice(...a),
       ...createComposerSlice(...a),
       ...createModelsSlice(...a),
+      ...createCloudSlice(...a),
       ...createApprovalsSlice(...a),
     })),
   ) as AppStore;

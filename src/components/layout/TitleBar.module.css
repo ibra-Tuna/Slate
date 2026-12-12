@@ -45,7 +45,6 @@
 .winBtn:focus-visible { outline-offset: -2px; }
 .close:hover { background: var(--status-danger); color: var(--status-on-danger); }
 .noControls { padding-right: var(--space-3); }
-.themeToggle { flex: none; color: var(--text-muted); }
 
 /* narrow windows: menus live in the command palette; keep tabs + window controls on screen */
 @media (max-width: 680px) {

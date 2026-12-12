@@ -4,13 +4,14 @@ import type { SettingsSlice } from './slices/settings';
 import type { LayoutSlice } from './slices/layout';
 import type { ToastsSlice } from './slices/toasts';
 import type { ChatSlice } from './slices/chat';
+import type { CloudSlice } from './slices/cloud';
 import type { StreamSlice } from './slices/stream';
 import type { ComposerSlice } from './slices/composer';
 import type { ModelsSlice } from './slices/models';
 import type { ApprovalsSlice } from './slices/approvals';
 import type { AppSettings, Conversation } from '../shared/bindings';
 
-export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlice & ChatSlice & StreamSlice & ComposerSlice & ModelsSlice & ApprovalsSlice;
+export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlice & ChatSlice & StreamSlice & ComposerSlice & ModelsSlice & CloudSlice & ApprovalsSlice;
 
 /** Side-effect seams. Tests pass spies; Task 1.1 wires `update_settings` / `save_workspace`. */
 export interface StoreBackend {

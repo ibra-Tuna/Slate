@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { contextLevel, formatBytesGb, formatPercent, formatTps } from '../../chat/telemetry';
 import { Icon } from '../../design/icons/Icon';
 import { Popover } from '../../primitives/Popover';
+import { parseCloudModel } from '../../store/slices/cloud';
 import { ContextMeter, ContextRing } from './ContextRing';
 import { SpillRows } from './SessionPane';
 import { useTelemetryPolling } from './telemetryStore';
@@ -14,7 +15,7 @@ export function RuntimeChip({ compact }: { compact?: boolean } = {}) {
   useTelemetryPolling(open);
   const info = useRuntimeInfo();
   const f = info.meter.limit > 0 ? info.meter.used / info.meter.limit : 0;
-  const label = info.model ?? 'No model';
+  const label = info.label ?? info.model ?? 'No model';
   return (
     <Popover
       open={open} onOpenChange={setOpen} label="Runtime" side="top" align="end" className={s.pop}
@@ -45,6 +46,9 @@ export function RuntimeChip({ compact }: { compact?: boolean } = {}) {
 export function LoadedRow({ info }: { info: ReturnType<typeof useRuntimeInfo> }) {
   const m = info.loaded;
   if (!info.model) return null;
+  if (parseCloudModel(info.model)) {
+    return <div className={s.row}><Icon name="cloud" size={13} /><span>{info.label} runs on the provider&rsquo;s servers</span></div>;
+  }
   if (!m) return <div className={s.row}><Icon name="cpu" size={13} /><span>Not loaded in memory</span></div>;
   return (
     <div className={s.row}>

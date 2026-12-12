@@ -1,0 +1,8 @@
+/* Zero-size anchor at the pointer: Radix positions the menu from this rect. */
+.anchor {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  outline: none;
+}

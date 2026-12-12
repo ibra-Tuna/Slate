@@ -4,6 +4,7 @@ import type { ChatMessage, MessageBlock } from '../../shared/bindings';
 
 type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
 import { messageText, variantCount } from '../../chat/messages';
+import { parseCloudModel } from '../../store/slices/cloud';
 import { VariantSwitcher } from './VariantSwitcher';
 import { CopyButton } from './CopyButton';
 import { ThinkingBlock } from './blocks/ThinkingBlock';
@@ -33,12 +34,13 @@ export interface MessageItemProps {
 /** One transcript turn. Memoized by message identity: only the streaming message re-renders per frame. */
 export const MessageItem = memo(function MessageItem({ message: m, streaming, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
   const text = messageText(m);
+  const shownModel = m.model ? (parseCloudModel(m.model)?.model ?? m.model) : null;
   const versions = onVariant && m.variants.length > 1
     ? <VariantSwitcher index={m.activeVariant} count={variantCount(m)} noun={m.role === 'user' ? 'Message' : 'Reply'} disabled={busy || streaming} onSelect={i => onVariant(m.id, i)} />
     : null;
   if (m.role === 'user') {
     return (
-      <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user">
+      <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user" data-copy={text} data-copy-label="message">
         {editing && onSaveEdit && onCancelEdit
           ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
           : <div className={s.userBubble}>{text}</div>}
@@ -56,12 +58,12 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
   const hasTools = m.blocks.some(b => b.type === 'toolCall' || b.type === 'fileDiff');
   const empty = !text && thinking.length === 0 && !hasTools;
   return (
-    <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-status={streaming ? 'streaming' : m.status}>
+    <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-status={streaming ? 'streaming' : m.status} data-copy={text} data-copy-label="reply">
       <div className={s.card}>
       <div className={s.who}>
         <Icon name="sparkles" size={14} className={s.whoIcon} />
         <span className={s.whoName}>Slate</span>
-        {m.model && <><span aria-hidden="true">·</span><span className={s.whoModel}>{m.model}</span></>}
+        {m.model && <><span aria-hidden="true">·</span><span className={s.whoModel}>{shownModel}</span></>}
       </div>
       <div className={s.body}>
         {m.blocks.map(b => b.type === 'thinking'

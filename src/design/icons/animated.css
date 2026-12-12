@@ -204,21 +204,20 @@ html[data-motion="reduce"] .si-branch.si.si.si .si-c, html[data-motion="reduce"]
 html[data-motion="reduce"] .si-captions-toggle.si.si.si.si-captions-toggle.si-captions-toggle .si-slash, html[data-motion="reduce"] .si-captions-toggle.si.si.si.si-captions-toggle.si-captions-toggle .si-gap, html[data-motion="reduce"] .si-captions-toggle.si.si.si.si-captions-toggle.si-captions-toggle .si-t1, html[data-motion="reduce"] .si-captions-toggle.si.si.si.si-captions-toggle.si-captions-toggle .si-t2, html[data-motion="reduce"] .si-captions-toggle.si.si.si.si-captions-toggle.si-captions-toggle .si-t3 { animation: none; transition: none; }
 
 /* ---- animated/chat (hover) ---- */
-:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-d1,
-.si-chat:is(.si-hover, .si-play) .si-d1 { animation: si-chat-dot1 640ms var(--si-ease-out) both; }
-:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-d2,
-.si-chat:is(.si-hover, .si-play) .si-d2 { animation: si-chat-dot2 640ms var(--si-ease-out) both; }
-:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-d3,
-.si-chat:is(.si-hover, .si-play) .si-d3 { animation: si-chat-dot3 640ms var(--si-ease-out) both; }
-.si-chat .si-d1, .si-chat .si-d2 { opacity: 0; }
-@keyframes si-chat-dot1 { 0%, 8% { opacity: 0; transform: scale(.4); } 26% { opacity: 1; transform: scale(1); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.6); } }
-@keyframes si-chat-dot2 { 0%, 22% { opacity: 0; transform: scale(.4); } 40% { opacity: 1; transform: scale(1); } 82% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.6); } }
-@keyframes si-chat-dot3 { 0% { opacity: 1; transform: scale(1); } 8% { opacity: 0; transform: scale(.4); } 36% { opacity: 0; transform: scale(.4); } 54% { opacity: 1; transform: scale(1); } 100% { opacity: 1; transform: scale(1); } }
+.si-chat .si-bubble { transform-box: view-box; transform-origin: 12px 12px; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-chat .si-bubble,
+.si-chat:is(.si-hover, .si-play) .si-bubble { animation: si-chat-lift 520ms var(--si-ease-out) both; }
+@keyframes si-chat-lift {
+  0% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(-1.5px) rotate(-2.5deg); }
+  70% { transform: translateY(.5px) rotate(1deg); }
+  100% { transform: translateY(0) rotate(0); }
+}
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion="full"]) .si-chat.si.si.si .si-d1, html:not([data-motion="full"]) .si-chat.si.si.si .si-d2, html:not([data-motion="full"]) .si-chat.si.si.si .si-d3 { animation: none; transition: none; }
+  html:not([data-motion="full"]) .si-chat.si.si.si .si-bubble { animation: none; transition: none; }
 
 }
-html[data-motion="reduce"] .si-chat.si.si.si .si-d1, html[data-motion="reduce"] .si-chat.si.si.si .si-d2, html[data-motion="reduce"] .si-chat.si.si.si .si-d3 { animation: none; transition: none; }
+html[data-motion="reduce"] .si-chat.si.si.si .si-bubble { animation: none; transition: none; }
 
 /* ---- animated/check-draw (once) ---- */
 .si-check-draw .si-check { stroke-dasharray: 1 1.01; stroke-dashoffset: 0; }
