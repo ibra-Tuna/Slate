@@ -1,0 +1,20 @@
+/* Inspector chrome: segmented tabs inside a rounded card. Tokens only. */
+.card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tabsRoot { display: flex; flex-direction: column; flex: none; }
+.head { container-type: inline-size; flex: none; height: var(--head-h); padding: 0 56px 0 var(--space-3); display: flex; align-items: center; }
+.seg {
+  display: inline-flex; align-items: center; gap: var(--space-0); padding: var(--space-0);
+  border: 1px solid var(--border-default); border-radius: var(--r-pill); background: var(--surface-inset); min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+@container (max-width: 300px) { .tab { padding: 0 var(--space-2); } }
+.tab {
+  display: inline-flex; align-items: center; gap: var(--space-1); height: var(--hit-min); padding: 0 var(--space-3);
+  border: 0; border-radius: var(--r-pill); background: none; cursor: pointer;
+  color: var(--text-muted); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+}
+.tab:hover { color: var(--text-primary); }
+.tab[data-state='active'] { background: var(--surface-hover); color: var(--text-primary); box-shadow: var(--highlight-inset), var(--shadow-raise); }
+.tab:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.pane { flex: 1; min-height: 0; overflow-y: auto; }
+.pane[hidden] { display: none; }

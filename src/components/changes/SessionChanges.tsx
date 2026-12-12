@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { respondApproval } from '../../agent/agentClient';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
+import { Icon } from '../../design/icons/Icon';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { changesOf } from '../../store/slices/approvals';
 import { Button } from '../../primitives/Button';
 import { Segmented } from '../../primitives/Segmented';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from '../layout/EmptyState';
+import { createCheckpointQuiet } from '../history/historyApi';
 import { refreshChanges, revertAllChanges, revertChangeFile, revertChangeHunk } from './changesApi';
 import { DiffView, diffStats, type DiffMode } from './DiffView';
 import s from './Changes.module.css';
@@ -19,7 +23,11 @@ export function SessionChanges() {
   const all = useAppStore(st => changesOf(st, st.activeTabId));
   const lastUserAt = useAppStore(st => [...messagesOf(st, activeConversationId(st))].reverse().find(m => m.role === 'user')?.timestamp ?? '');
   const mode = useAppStore(st => st.diffMode);
+  const approvals = useAppStore(st => st.approvals);
+  const pending = useMemo(() => approvals.filter(a => a.tabId === tabId), [approvals, tabId]);
   const [scope, setScope] = useState<Scope>('session');
+  const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
+  const filesRef = useRef<HTMLDivElement>(null);
   useEffect(() => { if (tabId) void refreshChanges(store, tabId); }, [store, tabId]);
 
   const list = useMemo(() => all.filter(c => (!conversationId || c.conversationId === conversationId) && (scope === 'session' || c.timestamp >= lastUserAt)), [all, conversationId, scope, lastUserAt]);
@@ -27,9 +35,19 @@ export function SessionChanges() {
 
   const revertAll = async () => {
     if (!conversationId) return;
-    const ok = await store.getState().requestConfirm({ title: 'Revert all changes?', body: `${list.length} ${list.length === 1 ? 'file' : 'files'} will be restored to how they were before Slate edited them.`, confirmLabel: 'Revert all', danger: true });
-    if (ok) await revertAllChanges(store, conversationId);
+    const ok = await store.getState().requestConfirm({ title: 'Revert all changes?', body: `${list.length} ${list.length === 1 ? 'file' : 'files'} will be restored to how they were before Slate edited them. Slate saves a checkpoint of the current files first, so you can bring them back from History.`, confirmLabel: 'Revert all', danger: true });
+    if (ok) {
+      if (tabId) await createCheckpointQuiet(tabId, 'before revert all');
+      await revertAllChanges(store, conversationId);
+    }
   };
+
+  const allApproved = list.length > 0 && list.every(c => approved.has(c.id));
+  const approve = () => {
+    for (const a of pending) void respondApproval(store, a.runId, a.callId, 'allowOnce');
+    setApproved(new Set([...approved, ...list.map(c => c.id)]));
+  };
+  const jumpToFiles = () => { const el = filesRef.current; if (el) { el.scrollTo({ top: 0 }); el.querySelector<HTMLElement>('article')?.focus(); } };
 
   if (all.length === 0) return <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />;
   return (
@@ -40,14 +58,14 @@ export function SessionChanges() {
       </div>
       <div className={s.summary}>
         <span>{list.length} {list.length === 1 ? 'file' : 'files'} · <span className={s.add}>+{totals.add}</span> <span className={s.del}>−{totals.remove}</span></span>
-        <Button size="sm" variant="secondary" disabled={list.length === 0} onClick={() => void revertAll()}>Revert all</Button>
       </div>
-      <div className={s.files}>
+      <div className={s.files} ref={filesRef}>
         {list.map(c => {
           const d = diffStats(c.hunks);
           return (
-            <article key={c.id} className={s.file} aria-label={c.filePath}>
+            <article key={c.id} className={s.file} aria-label={c.filePath} tabIndex={-1}>
               <header className={s.fileHead}>
+                <Icon name="file-code" size={14} className={s.fileIcon} />
                 <code className={s.path} title={c.filePath}>{c.filePath}</code>
                 <span className={s.counts}><span className={s.add}>+{d.add}</span> <span className={s.del}>−{d.remove}</span></span>
                 <Button size="sm" variant="ghost" onClick={() => void revertChangeFile(store, c.id)} aria-label={`Revert ${c.filePath}`}>Revert file</Button>
@@ -57,7 +75,19 @@ export function SessionChanges() {
           );
         })}
         {list.length === 0 && <p className={s.none}>No edits in the last turn.</p>}
+        {(pending.length > 0 || allApproved) && (
+          <div className={s.status} role="status" data-tone={pending.length > 0 ? 'warn' : 'ok'}>
+            {pending.length > 0
+              ? <><AnimatedIcon name="approval-needed" size={16} /><span>Waiting for approval · {pending.length} {pending.length === 1 ? 'call' : 'calls'}</span></>
+              : <><AnimatedIcon name="approved" size={14} play={1} /><span>Approved · applying {list.length} {list.length === 1 ? 'file' : 'files'}</span></>}
+          </div>
+        )}
       </div>
+      <footer className={s.foot}>
+        <Button size="sm" variant="secondary" icon="pencil" onClick={jumpToFiles}>Changes</Button>
+        <Button size="sm" variant="secondary" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Reject</Button>
+        <Button size="sm" variant="primary" icon="check" disabled={list.length === 0 || allApproved} onClick={approve}>Approve</Button>
+      </footer>
     </div>
   );
 }

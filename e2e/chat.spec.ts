@@ -22,7 +22,7 @@ test('send a message and see the streamed reply', async ({ page }) => {
   await expect(page.locator('[data-role="user"]')).toContainText('hello there');
   await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
   const reply = page.locator('[data-role="assistant"]');
-  await expect(reply).toContainText('slate.');
+  await expect(reply).toContainText('Slate');
   await expect(reply.locator('[data-testid="thinking-block"]')).toBeVisible();
   await expect(reply).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
   await expect(page.getByRole('button', { name: 'Send' })).toBeVisible();

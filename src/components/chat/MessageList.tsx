@@ -52,7 +52,7 @@ export function MessageList() {
       const el = ref.current;
       if (el) el.scrollTop = el.scrollHeight;
     }
-  }, [messages.length, lastLen, last?.status]);
+  }, [messages.length, lastLen, last?.status, busy]);
   useEffect(() => { if (busy) toBottom(); }, [busy, stream.messageId, toBottom]);
 
   const retry = useCallback((id: string) => tabId && ctl.regenerate(tabId, id), [ctl, tabId]);

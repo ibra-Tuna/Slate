@@ -38,13 +38,13 @@ for (const mode of ['attribute', 'media'] as const) {
       await settle(page);
       await page.keyboard.press('Escape');
 
-      await page.getByRole('button', { name: 'Threads' }).click();
+      await page.getByRole('button', { name: 'Threads', exact: true }).click();
       await settle(page);
       await page.getByRole('button', { name: 'Models' }).click();
       await settle(page);
       await page.getByRole('button', { name: 'Settings' }).first().click();
       await settle(page);
-      await page.getByRole('button', { name: 'Threads' }).click();
+      await page.getByRole('button', { name: 'Threads', exact: true }).click();
       await page.getByRole('button', { name: 'Toggle inspector' }).click();
       await settle(page);
     });

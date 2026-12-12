@@ -85,6 +85,7 @@ pub async fn close_tab(
     store: State<'_, Arc<WorkspaceStore>>,
     tab_id: String,
 ) -> Result<(), AppError> {
+    crate::services::pty::global().kill(&tab_id);
     state.cancel(&tab_id);
     store.close_tab(&tab_id)
 }

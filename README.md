@@ -1,31 +1,121 @@
+<p align="center">
+  <img src="assets/banner/slate-banner.png" alt="slate. - A local-first AI coding workspace" width="100%">
+</p>
+
 # Slate
 
-Local-first desktop AI workspace: Tauri v2 (Rust) + React 19 + Vite 8, talking to a local
-Ollama daemon. The implementation plan is the roadmap; decisions are in `docs/ARCHITECTURE.md`.
+**A local-first AI coding workspace for Windows.** Chat with your own models through Ollama, let an agent read, edit and run your project, and review every change before you keep it. Nothing leaves your machine.
 
-## Setup (Windows + local models)
+<p align="center">
+  <img src="docs/screenshots/02-chat.png" alt="Slate chat with a streamed reply and code block" width="100%">
+</p>
 
-See [docs/SETUP.md](docs/SETUP.md) for prerequisites and [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) for importing your GGUFs into Ollama:
-`scripts\preflight.ps1`, then `scripts\import-local-models.ps1` (`-DryRun` first).
+## Features
 
-## Develop
+- **Local-first chat** with Ollama models: streaming replies, thinking blocks, code blocks with copy, thread history.
+- **Agent tools with approvals**: the agent can read files, edit files and run commands, and asks before anything that changes your project (Allow, Deny, Always).
+- **Checkpoints**: save the project state, restore it later, with an automatic safety copy before every restore.
+- **Diff review**: inline diffs in the conversation plus a Review pane with per-hunk and per-file revert, unified or split view, Approve / Reject.
+- **File tree and preview**: browse the project, preview code, Markdown, images and large files safely (read-only).
+- **Models management**: list installed models, pull by name, load and unload, set the default, see capabilities (tools, thinking, vision) and context size.
+- **12 themes**: dark, OLED, Nocturne, Moss, Dusk, Espresso, Nord, Oceanic, light, Sand, Mist, Lavender. Keyboard-first, with a command palette (`Ctrl+K`).
+- **Voice**: planned, not built yet.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Empty state](docs/screenshots/01-empty-state.png) | ![Agent approval](docs/screenshots/03-agent-approval.png) |
+| Empty state | Agent asks for approval before editing and running commands |
+| ![Review pane with diffs](docs/screenshots/05-review-diff.png) | ![Models](docs/screenshots/06-models.png) |
+| Inline diff and Review pane | Models management |
+| ![History checkpoints](docs/screenshots/09-history.png) | ![File tree and preview](docs/screenshots/10-files-preview.png) |
+| Checkpoints | File tree and preview |
+| ![Settings](docs/screenshots/07-settings.png) | ![Appearance](docs/screenshots/08-settings-appearance.png) |
+| Settings | Appearance and themes |
+| ![Terminal](docs/screenshots/11-terminal.png) | ![Command palette](docs/screenshots/12-command-palette.png) |
+| Terminal panel (mock backend has no shell) | Command palette |
+| ![Light theme](docs/screenshots/13-theme-light.png) | ![Nord theme](docs/screenshots/14-theme-nord.png) |
+| Light | Nord |
+| ![Sand theme](docs/screenshots/15-theme-sand.png) | ![Narrow layout](docs/screenshots/16-narrow-760.png) |
+| Sand | Narrow 760 px layout |
+
+Screenshots are taken from the real UI running on the mock backend (`npm run dev:mock`), so model names and files are demo data.
+
+## Quick start (Windows)
+
+1. Install [Ollama](https://ollama.com) (version 0.9.0 or newer) and start it.
+2. Download `Slate_x.y.z_x64-setup.exe` from the project's **Releases** page and run it. Slate needs the Microsoft Edge WebView2 runtime, which ships with current Windows 10/11.
+3. Start Slate, pull a model in **Models**, and open a project folder.
+
+### Build from source
+
+Prerequisites: Node 22 (>= 22.12), Rust (stable, MSVC toolchain), the Visual Studio C++ build tools, WebView2, Ollama >= 0.9.0. Details in [docs/SETUP.md](docs/SETUP.md); `scripts\preflight.ps1` checks them.
 
 ```sh
 npm ci
-npm run dev:mock          # frontend against the mock backend (no Rust, no Ollama)
-npm run tauri:dev         # full app
+npm run tauri:build      # produces the NSIS setup.exe under src-tauri/target/release/bundle/nsis
 ```
 
-## Verify
+## Using your own local models
+
+Already have GGUF files on disk? Import them into Ollama with the helper script (run `-DryRun` first):
+
+```powershell
+scripts\import-local-models.ps1 -DryRun
+scripts\import-local-models.ps1
+```
+
+This creates the `slate-chat`, `slate-router`, `slate-tool` and `slate-vision` aliases from the Modelfiles in `modelfiles/`. See [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) and [docs/SETUP.md](docs/SETUP.md).
+
+## Development
 
 ```sh
-cargo test --manifest-path src-tauri/Cargo.toml      # also regenerates src/shared/bindings.ts
+npm ci
+npm run dev:mock         # UI against the mock backend: no Rust, no Ollama needed
+npm run tauri:dev        # full desktop app
+npm test -- --run        # unit tests (Vitest)
+npm run test:e2e         # Playwright against the mock backend
+npm run build            # typecheck + production build
+npm run typecheck
+npm run check:tokens     # no raw colors/sizes outside the token files
+npm run check:icons      # icon set is in sync with icons/
+npm run check:size       # bundle size budget
+npm run test:bindings    # Rust <-> TypeScript IPC bindings (needs cargo)
+cargo test --manifest-path src-tauri/Cargo.toml
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
-npm test -- --run
-npm run build && node scripts/check-size.mjs
-node scripts/check-bindings.mjs                       # contract markers + drift
-npm run test:e2e                                      # Playwright, mock mode
 ```
 
-`src/shared/bindings.ts` is generated; never edit it by hand.
-GPU / real-model suites run only on the owner's machine: `SLATE_LIVE=1 cargo test --features gpu-tests`.
+Brand assets and installer icons are generated by `scripts/build-brand.mjs` (needs `playwright-core` and Chrome; see the header of the script). `src/shared/bindings.ts` is generated; do not edit it by hand.
+
+## Architecture
+
+Tauri v2 (Rust) hosts the process boundary, the Ollama client, the agent tool runner with its allowlist, persistence and the terminal. The React 19 + Vite frontend talks to it over a typed IPC contract (generated bindings) and streams chat over channels. A mock backend implements the same contract for browser development and tests. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Project layout
+
+```
+assets/            logo and banner (SVG + PNG)
+docs/              ARCHITECTURE, SETUP, LOCAL_MODELS, PLAN, screenshots
+e2e/               Playwright specs (mock mode)
+icons/             icon set source and spec
+modelfiles/        Ollama Modelfiles for the slate-* aliases
+scripts/           preflight, model import, token/icon/size checks, brand build
+src/               React frontend (components, design tokens, store, chat, agent, dev mock)
+src-tauri/         Rust backend, Tauri config, installer icons
+```
+
+## Roadmap
+
+Status and next steps: [docs/PLAN.md](docs/PLAN.md).
+
+## Limitations
+
+- The real Ollama path and the Windows build/installer are verified only on CI and on the maintainer's machine. This repository's screenshots and e2e tests use the mock backend.
+- Voice input/output is not built yet.
+- Windows is the primary target; Linux bundles (deb, AppImage) are configured but not regularly tested.
+- Agent features need a model that supports tool calling.
+
+## License
+
+License to be decided. All rights reserved until a license file is added.
