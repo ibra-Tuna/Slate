@@ -448,7 +448,22 @@ async fn terminal_tool_asks_with_argv_and_unknown_resolve_is_denied() {
         }
     })
     .await;
-    assert_eq!(argv_seen, Some(vec!["ls".to_string()]));
+    // On Windows the approval shows the exact command line that would run: the PowerShell wrapper
+    // around the requested argv. Elsewhere it is the argv itself.
+    let expected: Vec<String> = if cfg!(windows) {
+        [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "& 'ls'",
+        ]
+        .map(String::from)
+        .to_vec()
+    } else {
+        vec!["ls".to_string()]
+    };
+    assert_eq!(argv_seen, Some(expected));
     assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { is_error: true, output, .. } if output.contains("denied"))));
     assert!(matches!(
         e.state
