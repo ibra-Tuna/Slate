@@ -120,15 +120,17 @@ async fn missing_program_is_io_error() {
     assert!(matches!(err, slate_lib::error::AppError::Io(_)), "{err:?}");
 }
 
-/// Windows CI: `cmd /c start /b timeout 60` puts a grandchild in the job; dropping the
+/// Windows CI: `cmd /c start /b ping ... & ping ...` puts a grandchild in the job; dropping the
 /// guard terminates the job (KILL_ON_JOB_CLOSE) and with it the whole tree.
+/// `ping` is used instead of `timeout.exe`: timeout exits at once when stdin is not a console
+/// (as on hosted runners), so it never stayed alive to be counted.
 #[cfg(windows)]
 #[tokio::test]
 async fn drop_kills_job_tree_windows() {
     use std::process::Command as StdCommand;
-    fn timeout_pids() -> Vec<u32> {
+    fn ping_pids() -> Vec<u32> {
         let out = StdCommand::new("tasklist")
-            .args(["/FI", "IMAGENAME eq timeout.exe", "/FO", "CSV", "/NH"])
+            .args(["/FI", "IMAGENAME eq PING.EXE", "/FO", "CSV", "/NH"])
             .output()
             .unwrap();
         String::from_utf8_lossy(&out.stdout)
@@ -137,31 +139,31 @@ async fn drop_kills_job_tree_windows() {
             .filter_map(|p| p.trim_matches('"').parse().ok())
             .collect()
     }
-    let before = timeout_pids();
+    let before = ping_pids();
     let mut outsider = StdCommand::new("cmd")
-        .args(["/c", "timeout", "/t", "60", "/nobreak"])
+        .args(["/c", "ping", "-n", "61", "127.0.0.1", ">", "nul"])
         .spawn()
         .unwrap();
     let mut cmd = tokio::process::Command::new("cmd");
     cmd.args([
-        "/c", "start", "/b", "timeout", "/t", "60", "/nobreak", "&", "timeout", "/t", "60",
-        "/nobreak",
+        "/c", "start", "/b", "ping", "-n", "61", "127.0.0.1", ">", "nul", "&", "ping", "-n", "61",
+        "127.0.0.1", ">", "nul",
     ]);
     let guard = ProcessGuard::spawn(cmd).unwrap();
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    let during: Vec<u32> = timeout_pids()
+    let during: Vec<u32> = ping_pids()
         .into_iter()
         .filter(|p| !before.contains(p))
         .collect();
     assert!(
         during.len() >= 3,
-        "outsider + 2 guarded timeouts expected, got {during:?}"
+        "outsider + 2 guarded pings expected, got {during:?}"
     );
     drop(guard);
     let start = Instant::now();
     let mut remaining = during.clone();
     while start.elapsed() < Duration::from_secs(3) {
-        let now = timeout_pids();
+        let now = ping_pids();
         remaining = during.iter().copied().filter(|p| now.contains(p)).collect();
         if remaining.len() == 1 {
             break;
@@ -171,7 +173,7 @@ async fn drop_kills_job_tree_windows() {
     assert_eq!(
         remaining.len(),
         1,
-        "only the outsider's timeout survives: {remaining:?}"
+        "only the outsider's ping survives: {remaining:?}"
     );
     let _ = outsider.kill();
     let _ = outsider.wait();
