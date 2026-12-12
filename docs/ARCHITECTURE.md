@@ -1,6 +1,6 @@
 # Slate architecture notes
 
-Living record of decisions made while implementing the roadmap (`roadmap-revised.md`).
+Living record of decisions made while implementing the roadmap (`docs/ROADMAP.md`).
 The roadmap is the contract; this file records where the implementation had to pick a detail.
 
 ## Process boundary
