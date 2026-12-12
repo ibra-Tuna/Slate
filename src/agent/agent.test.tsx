@@ -3,10 +3,10 @@ import type { Channel } from '@tauri-apps/api/core';
 import { fireEvent, renderWithStore, screen } from '../test/render';
 import type { AgentEvent, FileChangeRecord } from '../shared/bindings';
 import { createAppStore } from '../store/createAppStore';
-import { makeAssistantMessage } from '../chat/messages';
+import { makeAssistantMessage, makeUserMessage } from '../chat/messages';
 import { ActivityTray } from '../components/chat/ActivityTray';
 import { ToolApprovalCard } from '../components/chat/ToolApprovalCard';
-import { applyAgentEvent, setAgentDeps, startAgentRun } from './agentClient';
+import { applyAgentEvent, setAgentDeps, startAgentRun, toAgentHistory } from './agentClient';
 
 const approval = (callId: string, over = {}) => ({
   runId: 'r1', callId, tabId: 't', conversationId: 'c', toolName: 'run_terminal_command', category: 'shell' as const,
@@ -104,6 +104,47 @@ describe('agent events', () => {
     ch.onmessage({ type: 'finished', data: { status: 'complete', usage: null } });
     expect(settle).toHaveBeenCalledWith('complete', null);
     expect(store.getState().approvals).toHaveLength(0);
+    setAgentDeps(null);
+  });
+});
+
+describe("toAgentHistory", () => {
+  const reply = () => {
+    const m = makeAssistantMessage("m");
+    m.blocks = [
+      { type: "thinking", id: "t", content: "secret thoughts", isComplete: true },
+      { type: "text", id: "x1", content: "reading" },
+      { type: "toolCall", id: "c1", callId: "k1", name: "read_file", argumentsJson: "{\"path\":\"a.ts\"}", status: "completed", category: "read" },
+      { type: "toolResult", id: "r1", callId: "k1", output: "let a = 1;", isError: false, truncated: false },
+      { type: "toolCall", id: "c2", callId: "k2", name: "edit_file", argumentsJson: "{}", status: "error", category: "edit" },
+      { type: "text", id: "x2", content: "done" },
+    ];
+    return m;
+  };
+
+  it("keeps order, drops thinking and unanswered calls, names tool results", () => {
+    const u = makeUserMessage("hi", { attachmentIds: ["img1"] });
+    const h = toAgentHistory([u, reply(), makeUserMessage("next")]);
+    expect(h.map(m => [m.role, m.content, m.toolName ?? null])).toEqual([
+      ["user", "hi", null], ["assistant", "reading", null], ["tool", "let a = 1;", "read_file"],
+      ["assistant", "done", null], ["user", "next", null],
+    ]);
+    expect(h[0]!.images).toEqual(["img1"]);
+    expect(h[1]!.toolCalls).toEqual([{ function: { name: "read_file", arguments: { path: "a.ts" } } }]);
+    expect(h.every(m => !m.thinking)).toBe(true);
+  });
+
+  it("sends history with the request and never the in-flight reply", async () => {
+    const store = createAppStore();
+    const tabId = store.getState().addTab({ title: "T" });
+    const conversationId = store.getState().ensureConversation(tabId);
+    const run = vi.fn(async () => "run1");
+    setAgentDeps({ makeChannel: () => ({ onmessage: () => {} }) as unknown as Channel<AgentEvent>, run, cancel: vi.fn(async () => null) });
+    const history = toAgentHistory([makeUserMessage("a"), reply()]);
+    startAgentRun(store, { tabId, conversationId, messageId: "m", model: "m", userMessage: { role: "user", content: "b", thinking: null, images: [], toolCalls: null, toolName: null }, history, onSettle: vi.fn() });
+    const req = (run.mock.calls[0] as unknown as [{ history: unknown[]; userMessage: { content: string } }])[0];
+    expect(req.history).toHaveLength(history.length);
+    expect(req.userMessage.content).toBe("b");
     setAgentDeps(null);
   });
 });

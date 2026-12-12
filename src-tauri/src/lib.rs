@@ -74,6 +74,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::changes::revert_file,
             commands::changes::revert_hunk,
             commands::changes::revert_session,
+            commands::git::git_status,
+            commands::git::create_checkpoint,
+            commands::git::list_checkpoints,
+            commands::git::restore_checkpoint,
             commands::manifest::verify_model_manifest,
             commands::telemetry::gpu_status
         ])
@@ -206,6 +210,9 @@ pub fn run() {
             }
             app.manage(Arc::new(services::snapshots::SnapshotStore::new(
                 data_dir.join("snapshots"),
+            )));
+            app.manage(Arc::new(services::git::GitService::new(
+                data_dir.join("shadow-git"),
             )));
             app.manage(store);
 

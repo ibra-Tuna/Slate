@@ -14,7 +14,7 @@ import {
   storeActiveReply, switchPromptVariant, switchReplyVariant, titleFrom, toApiMessages,
 } from './messages';
 import { createStreamController, type FrameScheduler, type StreamController } from './streamController';
-import { startAgentRun, type AgentHandle } from '../agent/agentClient';
+import { startAgentRun, toAgentHistory, type AgentHandle } from '../agent/agentClient';
 
 export interface ChatDeps {
   streamChat: (request: ChatRequest, channel: Channel<OllamaStreamChunk>) => Promise<unknown>;
@@ -163,9 +163,11 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const lastUser = [...history].reverse().find(m => m.role === 'user');
     if (tab?.workspaceRoot && lastUser && modelSupports(S(), model, 'tools') === true) {
       const [userMessage] = toApiMessages([lastUser]).slice(-1);
+      // Earlier turns (visible variants only); the in-flight reply is never part of it.
+      const prior = toAgentHistory(list.slice(0, list.indexOf(lastUser)));
       if (userMessage) {
         run.agent = startAgentRun(store, {
-          tabId, conversationId, messageId, model, userMessage, think: S().settings.thinkingSetting ?? null, now, scheduler: d.scheduler,
+          tabId, conversationId, messageId, model, userMessage, history: prior, think: S().settings.thinkingSetting ?? null, now, scheduler: d.scheduler,
           onSettle: (status, error) => settle(run, status, error),
         });
         return;

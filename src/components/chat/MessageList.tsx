@@ -66,7 +66,7 @@ export function MessageList() {
   const announce = busy ? 'Slate is replying' : last?.role === 'assistant' && messageText(last) ? 'Reply complete' : '';
 
   return (
-    <>
+    <div className={s.listWrap}>
       <div ref={ref} className={s.list} onScroll={onScroll} role="log" aria-live="off" aria-label="Conversation" aria-busy={busy} tabIndex={-1} data-testid="message-list">
         <div className={s.inner}>
           {messages.map(m => (
@@ -81,6 +81,6 @@ export function MessageList() {
           <Icon name="arrow-down" size={12} /> Latest
         </button>
       )}
-    </>
+    </div>
   );
 }

@@ -12,7 +12,9 @@
 
 pub mod agent;
 pub mod attachments;
+pub mod checkpoints;
 pub mod file_watcher;
+pub mod git;
 pub mod grep;
 pub mod http_egress;
 pub mod logging;

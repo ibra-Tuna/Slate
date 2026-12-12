@@ -193,10 +193,21 @@ pub fn build_payload(
     if req.model.trim().is_empty() {
         return Err(AppError::Config("no model selected".into()));
     }
-    let last_user = req.messages.iter().rposition(|m| m.role == "user");
-    let mut messages = Vec::with_capacity(req.messages.len() + 1);
+    let num_ctx = effective_context(
+        req.context_length,
+        caps.max_context_length,
+        opts.fit_context.or(caps.fit_context),
+    );
+    let start = history_start(
+        &req.messages,
+        history_budget(num_ctx, opts.tools),
+        opts.dynamic_context.as_deref(),
+    );
+    let kept = &req.messages[start..];
+    let last_user = kept.iter().rposition(|m| m.role == "user");
+    let mut messages = Vec::with_capacity(kept.len() + 1);
     messages.push(json!({ "role": "system", "content": SYSTEM_PROMPT }));
-    for (i, m) in req.messages.iter().enumerate() {
+    for (i, m) in kept.iter().enumerate() {
         let extra = if Some(i) == last_user {
             opts.dynamic_context.as_deref()
         } else {
@@ -204,12 +215,6 @@ pub fn build_payload(
         };
         messages.push(wire_message(m, extra, caps, opts)?);
     }
-
-    let num_ctx = effective_context(
-        req.context_length,
-        caps.max_context_length,
-        opts.fit_context.or(caps.fit_context),
-    );
     let mut body = Map::new();
     body.insert("model".into(), Value::String(req.model.clone()));
     body.insert("messages".into(), Value::Array(messages));
@@ -235,6 +240,70 @@ pub fn build_payload(
         body.insert("keep_alive".into(), v);
     }
     Ok(Value::Object(body))
+}
+
+/// Rough token cost: ~3 bytes per token is deliberately pessimistic for code and non-English.
+fn est_tokens(bytes: usize) -> usize {
+    bytes / 3 + 4
+}
+
+/// Tokens that history may use: `num_ctx` minus the frozen prefix (system prompt + tools) and a
+/// quarter of the window kept for the reply.
+fn history_budget(num_ctx: u32, tools: bool) -> usize {
+    let prefix = est_tokens(SYSTEM_PROMPT.len())
+        + if tools {
+            est_tokens(TOOLS.to_string().len())
+        } else {
+            0
+        };
+    (num_ctx as usize)
+        .saturating_sub(prefix)
+        .saturating_sub(num_ctx as usize / 4)
+}
+
+const IMAGE_TOKENS: usize = 1000;
+
+fn message_tokens(m: &ApiMessage) -> usize {
+    let calls: usize = m.tool_calls.as_ref().map_or(0, |c| {
+        c.iter()
+            .map(|c| c.function.name.len() + c.function.arguments.to_string().len())
+            .sum()
+    });
+    est_tokens(
+        m.content.len()
+            + m.thinking.as_ref().map_or(0, String::len)
+            + m.tool_name.as_ref().map_or(0, String::len)
+            + calls,
+    ) + m.images.len() * IMAGE_TOKENS
+}
+
+/// Index of the first message to send: drops the oldest whole turns (a turn starts at a user
+/// message) until the rest fits `budget`. The latest turn is always kept, and the system
+/// prefix is not part of `messages`, so it is never dropped.
+pub fn history_start(messages: &[ApiMessage], budget: usize, dynamic: Option<&str>) -> usize {
+    let mut starts: Vec<usize> = vec![0];
+    starts.extend(
+        messages
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter(|(_, m)| m.role == "user")
+            .map(|(i, _)| i),
+    );
+    let mut total: usize = messages.iter().map(message_tokens).sum::<usize>()
+        + dynamic.map_or(0, |d| est_tokens(d.len()));
+    let mut start = 0;
+    for w in starts.windows(2) {
+        if total <= budget {
+            break;
+        }
+        total -= messages[w[0]..w[1]]
+            .iter()
+            .map(message_tokens)
+            .sum::<usize>();
+        start = w[1];
+    }
+    start
 }
 
 /// Context block appended to the latest user message.
