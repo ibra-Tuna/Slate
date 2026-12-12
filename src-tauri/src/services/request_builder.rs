@@ -85,7 +85,10 @@ impl std::fmt::Debug for BuildOptions {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("BuildOptions")
             .field("tools", &self.tools)
-            .field("dynamic_context", &self.dynamic_context.as_ref().map(|_| "…"))
+            .field(
+                "dynamic_context",
+                &self.dynamic_context.as_ref().map(|_| "…"),
+            )
             .field("fit_context", &self.fit_context)
             .field("attachments", &self.attachments.is_some())
             .finish()
@@ -298,7 +301,11 @@ fn wire_message(
         let images = m
             .images
             .iter()
-            .map(|id| source.read(id).map(|bytes| Value::String(engine.encode(bytes))))
+            .map(|id| {
+                source
+                    .read(id)
+                    .map(|bytes| Value::String(engine.encode(bytes)))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         out.insert("images".into(), Value::Array(images));
     }
@@ -370,7 +377,10 @@ mod tests {
         assert_eq!(effective_context(32768, Some(131072), None), 32768);
         assert_eq!(effective_context(0, None, None), DEFAULT_CONTEXT_LENGTH);
         // tiny fit never drops below the floor
-        assert_eq!(effective_context(32768, Some(131072), Some(100)), MIN_NUM_CTX);
+        assert_eq!(
+            effective_context(32768, Some(131072), Some(100)),
+            MIN_NUM_CTX
+        );
         // a model smaller than the floor wins
         assert_eq!(effective_context(32768, Some(1024), None), 1024);
     }
@@ -399,7 +409,11 @@ mod tests {
     #[test]
     fn payload_prefix_is_byte_identical_and_context_is_last_user_only() {
         let c = caps(&["tools"], vec![], Some(131072));
-        let history = vec![msg("user", "first"), msg("assistant", "ok"), msg("user", "second")];
+        let history = vec![
+            msg("user", "first"),
+            msg("assistant", "ok"),
+            msg("user", "second"),
+        ];
         let mut prefixes = Vec::new();
         for i in 0..10 {
             let opts = BuildOptions {
@@ -499,7 +513,10 @@ mod tests {
         .unwrap();
         let m = body["messages"].as_array().unwrap();
         assert_eq!(m[2]["thinking"], "hmm");
-        assert_eq!(m[2]["tool_calls"][0]["function"]["arguments"]["path"], "a.ts");
+        assert_eq!(
+            m[2]["tool_calls"][0]["function"]["arguments"]["path"],
+            "a.ts"
+        );
         assert_eq!(m[3]["role"], "tool");
         assert_eq!(m[3]["tool_name"], "read_file");
 
