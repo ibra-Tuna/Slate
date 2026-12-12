@@ -30,3 +30,15 @@ export function mockBackend(handlers: Record<string, CommandHandler> = {}): Mock
   );
   return calls;
 }
+
+/**
+ * Sends `messages` to a `Channel<T>` that a command received as an argument, in order,
+ * the way the Rust side does (`{ index, message }` frames into the channel's callback).
+ */
+export function emitToChannel<T>(channel: unknown, messages: readonly T[]): void {
+  const id = (channel as { id?: number } | null)?.id;
+  if (typeof id !== 'number') throw new Error('emitToChannel: argument is not a Channel');
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } })
+    .__TAURI_INTERNALS__;
+  messages.forEach((message, index) => internals.runCallback(id, { index, message }));
+}
