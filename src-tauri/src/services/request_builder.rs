@@ -315,3 +315,205 @@ fn normalize_arguments(args: &Value) -> Value {
     }
     args.clone()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::{ApiToolCall, ApiToolFunction};
+
+    struct MemAttachments;
+    impl AttachmentSource for MemAttachments {
+        fn read(&self, id: &str) -> Result<Vec<u8>, AppError> {
+            Ok(id.as_bytes().to_vec())
+        }
+    }
+
+    fn caps(capabilities: &[&str], values: Vec<Value>, max: Option<u64>) -> ModelCapabilities {
+        ModelCapabilities {
+            name: "m".into(),
+            capabilities: capabilities.iter().map(|s| s.to_string()).collect(),
+            thinking_values: values,
+            thinking_default: None,
+            max_context_length: max,
+            fit_context: None,
+            parameter_size: None,
+            quantization_level: None,
+        }
+    }
+
+    fn msg(role: &str, content: &str) -> ApiMessage {
+        ApiMessage {
+            role: role.into(),
+            content: content.into(),
+            thinking: None,
+            images: vec![],
+            tool_calls: None,
+            tool_name: None,
+        }
+    }
+
+    fn request(messages: Vec<ApiMessage>, ctx: u32, think: Option<Value>) -> ChatRequest {
+        ChatRequest {
+            tab_id: "t".into(),
+            conversation_id: "c".into(),
+            model: "m".into(),
+            messages,
+            context_length: ctx,
+            think,
+        }
+    }
+
+    #[test]
+    fn effective_context_is_min_of_setting_max_and_fit() {
+        assert_eq!(effective_context(32768, Some(8192), None), 8192);
+        assert_eq!(effective_context(131072, Some(131072), Some(16384)), 16384);
+        assert_eq!(effective_context(32768, Some(131072), None), 32768);
+        assert_eq!(effective_context(0, None, None), DEFAULT_CONTEXT_LENGTH);
+        // tiny fit never drops below the floor
+        assert_eq!(effective_context(32768, Some(131072), Some(100)), MIN_NUM_CTX);
+        // a model smaller than the floor wins
+        assert_eq!(effective_context(32768, Some(1024), None), 1024);
+    }
+
+    #[test]
+    fn think_maps_to_exact_supported_value() {
+        let c = caps(&["thinking"], vec![json!(false), json!(true)], None);
+        assert_eq!(resolve_think(Some(&json!("on")), &c), Some(json!(true)));
+        assert_eq!(resolve_think(Some(&json!("off")), &c), Some(json!(false)));
+        assert_eq!(resolve_think(Some(&json!("default")), &c), None);
+        assert_eq!(resolve_think(None, &c), None);
+        assert_eq!(resolve_think(Some(&Value::Null), &c), None);
+
+        let c = caps(&["thinking"], vec![json!("low"), json!("high")], None);
+        assert_eq!(resolve_think(Some(&json!("high")), &c), Some(json!("high")));
+        assert_eq!(resolve_think(Some(&json!("on")), &c), Some(json!("high")));
+        assert_eq!(resolve_think(Some(&json!("off")), &c), None);
+
+        let c = caps(&["thinking"], vec![json!(false)], None);
+        assert_eq!(resolve_think(Some(&json!("on")), &c), None);
+
+        let c = caps(&["completion"], vec![], None);
+        assert_eq!(resolve_think(Some(&json!("on")), &c), None);
+    }
+
+    #[test]
+    fn payload_prefix_is_byte_identical_and_context_is_last_user_only() {
+        let c = caps(&["tools"], vec![], Some(131072));
+        let history = vec![msg("user", "first"), msg("assistant", "ok"), msg("user", "second")];
+        let mut prefixes = Vec::new();
+        for i in 0..10 {
+            let opts = BuildOptions {
+                tools: true,
+                dynamic_context: Some(format!("@file{i}: contents {i}")),
+                ..Default::default()
+            };
+            let body = build_payload(&request(history.clone(), 32768, None), &c, &opts).unwrap();
+            let msgs = body["messages"].as_array().unwrap();
+            assert_eq!(msgs[0]["content"], SYSTEM_PROMPT);
+            assert_eq!(msgs[1]["content"], "first");
+            assert_eq!(msgs[2]["content"], "ok");
+            assert!(
+                msgs[3]["content"]
+                    .as_str()
+                    .unwrap()
+                    .contains(&format!("@file{i}"))
+            );
+            assert!(!msgs[0]["content"].as_str().unwrap().contains("@file"));
+            prefixes.push(
+                serde_json::to_string(&json!([body["tools"], msgs[0], msgs[1], msgs[2]])).unwrap(),
+            );
+            assert_eq!(body["options"]["num_ctx"], 32768);
+            assert_eq!(body["stream"], true);
+        }
+        assert!(prefixes.windows(2).all(|w| w[0] == w[1]));
+    }
+
+    #[test]
+    fn plain_chat_sends_no_tools_and_tools_need_capability() {
+        let c = caps(&["completion"], vec![], None);
+        let req = request(vec![msg("user", "hi")], 4096, None);
+        let body = build_payload(&req, &c, &BuildOptions::default()).unwrap();
+        assert!(body.get("tools").is_none());
+        let opts = BuildOptions {
+            tools: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            build_payload(&req, &c, &opts),
+            Err(AppError::Config(_))
+        ));
+    }
+
+    #[test]
+    fn rejects_ui_system_messages_and_empty_model() {
+        let c = caps(&[], vec![], None);
+        let req = request(vec![msg("system", "x")], 4096, None);
+        assert!(build_payload(&req, &c, &BuildOptions::default()).is_err());
+        let mut req = request(vec![msg("user", "x")], 4096, None);
+        req.model = " ".into();
+        assert!(build_payload(&req, &c, &BuildOptions::default()).is_err());
+    }
+
+    #[test]
+    fn images_are_base64_encoded_by_rust() {
+        let c = caps(&["vision"], vec![], None);
+        let mut m = msg("user", "look");
+        m.images = vec!["abc".into()];
+        let opts = BuildOptions {
+            attachments: Some(Arc::new(MemAttachments)),
+            ..Default::default()
+        };
+        let req = request(vec![m.clone()], 4096, None);
+        let wire = serde_json::to_string(&req).unwrap();
+        assert!(!wire.contains("YWJj"), "frontend request carries ids only");
+        let body = build_payload(&req, &c, &opts).unwrap();
+        assert_eq!(body["messages"][1]["images"], json!(["YWJj"]));
+
+        // no vision, no store, wrong role
+        let novision = caps(&["completion"], vec![], None);
+        assert!(build_payload(&req, &novision, &opts).is_err());
+        assert!(build_payload(&req, &c, &BuildOptions::default()).is_err());
+        let mut a = m;
+        a.role = "assistant".into();
+        assert!(build_payload(&request(vec![a], 4096, None), &c, &opts).is_err());
+    }
+
+    #[test]
+    fn history_keeps_thinking_tool_calls_and_tool_results() {
+        let c = caps(&["tools"], vec![], None);
+        let mut a = msg("assistant", "");
+        a.thinking = Some("hmm".into());
+        a.tool_calls = Some(vec![ApiToolCall {
+            function: ApiToolFunction {
+                name: "read_file".into(),
+                arguments: json!("{\"path\":\"a.ts\"}"),
+            },
+        }]);
+        let mut t = msg("tool", "contents");
+        t.tool_name = Some("read_file".into());
+        let body = build_payload(
+            &request(vec![msg("user", "q"), a, t], 4096, None),
+            &c,
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let m = body["messages"].as_array().unwrap();
+        assert_eq!(m[2]["thinking"], "hmm");
+        assert_eq!(m[2]["tool_calls"][0]["function"]["arguments"]["path"], "a.ts");
+        assert_eq!(m[3]["role"], "tool");
+        assert_eq!(m[3]["tool_name"], "read_file");
+
+        let bad = request(vec![msg("tool", "x")], 4096, None);
+        assert!(build_payload(&bad, &c, &BuildOptions::default()).is_err());
+    }
+
+    #[test]
+    fn fs_attachments_reads_by_id_and_rejects_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("abc123.png"), b"png").unwrap();
+        let fs = FsAttachments::new(dir.path());
+        assert_eq!(fs.read("abc123").unwrap(), b"png");
+        assert!(fs.read("missing").is_err());
+        assert!(fs.read("../etc").is_err());
+    }
+}
