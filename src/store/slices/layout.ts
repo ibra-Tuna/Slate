@@ -31,6 +31,11 @@ export interface LayoutSlice {
   terminalHeight: number;
   paletteOpen: boolean;
   shortcutsOpen: boolean;
+  /** Most recent first, for the palette (session only). */
+  recentCommands: string[];
+  imageViewer: { src: string; alt: string } | null;
+  openImage: (img: { src: string; alt: string } | null) => void;
+  noteCommandRun: (id: string) => void;
   setViewportWidth: (w: number) => void;
   toggleDrawer: () => void;
   /** Rail click / Ctrl+1-3: opens the drawer at a pane; clicking the active pane closes it. */
@@ -69,6 +74,10 @@ export const createLayoutSlice: SliceCreator<LayoutSlice> = (set, get) => {
     terminalHeight: 240,
     paletteOpen: false,
     shortcutsOpen: false,
+    recentCommands: [],
+    imageViewer: null,
+    openImage: img => set({ imageViewer: img }),
+    noteCommandRun: id => set(s => ({ recentCommands: [id, ...s.recentCommands.filter(x => x !== id)].slice(0, 5) })),
     setViewportWidth: w => {
       const wasOverlay = panelMode(get()) === 'overlay';
       set({ viewportWidth: w });

@@ -23,7 +23,7 @@ export function useTauriEvent<T>(name: string, handler: EventCallback<T>) {
     );
     return () => {
       disposed = true;
-      unlisten?.();
+      try { unlisten?.(); } catch { /* bridge gone */ }
     };
   }, [name]);
 }

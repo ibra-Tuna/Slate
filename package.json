@@ -19,7 +19,8 @@
     "check:size": "node scripts/check-size.mjs",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "build:mock": "tsc -b && vite build --mode mock"
   },
   "dependencies": {
     "@floating-ui/react-dom": "^2.1.9",
