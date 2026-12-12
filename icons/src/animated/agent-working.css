@@ -1,0 +1,19 @@
+/* agent-working — builder D */
+.si-agent-working .si-eye { animation: si-agent-working-look 2.8s var(--si-ease-io) infinite; }
+.si-agent-working .si-ant { animation: si-agent-working-ping 1.4s var(--si-ease-io) infinite; }
+@keyframes si-agent-working-look {
+  0%, 100% { transform: translateX(-1px); }
+  30%, 42% { transform: translateX(1px); }
+  45% { transform: translateX(1px) scaleY(.15); }
+  48%, 62% { transform: translateX(1px); }
+  80% { transform: translateX(-1px); }
+}
+@keyframes si-agent-working-ping {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-agent-working * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-agent-working * { animation: none; transition: none; }

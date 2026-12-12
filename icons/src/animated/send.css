@@ -1,0 +1,16 @@
+/* send — hover */
+.si-send .si-l1, .si-send .si-l2 { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; opacity: 0; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-send .si-plane,
+.si-send.si-hover .si-plane { animation: si-send-plane 500ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-send .si-l1,
+.si-send.si-hover .si-l1,
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-send .si-l2,
+.si-send.si-hover .si-l2 { animation: si-send-line 500ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-send .si-l2,
+.si-send.si-hover .si-l2 { animation-delay: 50ms; }
+@keyframes si-send-plane { 45% { transform: translateX(2.5px); } 100% { transform: none; } }
+@keyframes si-send-line { 0%, 12% { stroke-dashoffset: 1.01; opacity: 1; } 45% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-send .si-plane, .si-send .si-l1, .si-send .si-l2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-send .si-plane, html[data-reduce-motion="on"] .si-send .si-l1, html[data-reduce-motion="on"] .si-send .si-l2 { animation: none; transition: none; }

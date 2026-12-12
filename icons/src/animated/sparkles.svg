@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Skills with a hover: the small pixel stars twinkle in sequence." data-tags="sparkles,skills,ai" data-states="" data-replaces="" data-use="/skills button, AI actions">
+  <path d="M10 5Q10.8 12.2 18 13Q10.8 13.8 10 21Q9.2 13.8 2 13Q9.2 12.2 10 5Z"/>
+  <rect class="si-s1" x="16.5" y="3.5" width="2.5" height="2.5" rx=".5" fill="currentColor" stroke="none"/>
+  <rect class="si-s2" x="19.5" y="8" width="2" height="2" rx=".5" fill="currentColor" stroke="none"/></svg>

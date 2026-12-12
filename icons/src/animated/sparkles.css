@@ -1,0 +1,12 @@
+/* sparkles — hover */
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sparkles .si-s1,
+.si-sparkles.si-hover .si-s1,
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sparkles .si-s2,
+.si-sparkles.si-hover .si-s2 { animation: si-sparkles-tw 420ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-sparkles .si-s2,
+.si-sparkles.si-hover .si-s2 { animation-delay: 110ms; }
+@keyframes si-sparkles-tw { 0% { transform: none; opacity: 1; } 35% { transform: scale(.25); opacity: .2; } 70% { transform: scale(1.2); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .si-sparkles .si-s1, .si-sparkles .si-s2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-sparkles .si-s1, html[data-reduce-motion="on"] .si-sparkles .si-s2 { animation: none; transition: none; }

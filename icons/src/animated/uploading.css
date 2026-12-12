@@ -1,0 +1,13 @@
+/* uploading — builder D */
+.si-uploading .si-arrow { animation: si-uploading-go 1.6s infinite; }
+@keyframes si-uploading-go {
+  0%, 18% { transform: none; animation-timing-function: cubic-bezier(.5, 0, .75, 0); }
+  52% { transform: translateY(-16px); animation-timing-function: step-end; }
+  52.5% { transform: translateY(14px); animation-timing-function: var(--si-ease-out); }
+  100% { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-uploading * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-uploading * { animation: none; transition: none; }

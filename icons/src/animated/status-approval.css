@@ -1,0 +1,12 @@
+/* status-approval — builder D */
+.si-status-approval .si-bar { animation: si-status-approval-pulse 1.6s var(--si-ease-io) infinite; }
+.si-status-approval .si-dot { animation: si-status-approval-pulse 1.6s var(--si-ease-io) -1.45s infinite; }
+@keyframes si-status-approval-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-status-approval * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-status-approval * { animation: none; transition: none; }

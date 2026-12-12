@@ -1,3 +1,4 @@
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts';
@@ -75,6 +76,7 @@ export function AppShell({ mac }: { mac?: boolean }) {
                 className={s.inspToggle}
                 variant="outline"
                 icon="panel-right"
+                iconNode={<AnimatedIcon name="panel-right-toggle" size={14} state={inspOpen ? 'open' : 'closed'} />}
                 iconSize={14}
                 label="Toggle inspector"
                 shortcut="Mod+I"

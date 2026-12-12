@@ -60,18 +60,18 @@ export function LeftDrawer() {
             </Button>
             <div className={s.paneScroll}>
               <div className={s.sectionLabel}>Today</div>
-              <EmptyState icon="chat" title="No threads yet" hint="Conversations you start appear here." />
+              <EmptyState glyph="empty-chat" title="No threads yet" hint="Conversations you start appear here." />
             </div>
           </>
         )}
         {pane === 'history' && (
           <div className={s.paneScroll}>
-            <EmptyState icon="history" title="Checkpoints need a Git repository" hint="Open a folder that is a Git repository to save and restore checkpoints." />
+            <EmptyState glyph="history-empty" title="Checkpoints need a Git repository" hint="Open a folder that is a Git repository to save and restore checkpoints." />
           </div>
         )}
         {pane === 'files' && (
           <div className={s.paneScroll}>
-            <EmptyState icon="folder" title="No folder open" hint="Open a folder to browse its files." />
+            <EmptyState glyph="files-empty" title="No folder open" hint="Open a folder to browse its files." />
           </div>
         )}
       </div>

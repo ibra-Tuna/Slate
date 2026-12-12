@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Code with a hover: brackets spread and the slash redraws." data-tags="code,source" data-states="" data-replaces="" data-use="Code block / view source buttons">
+  <path class="si-l" d="M8 7l-5 5 5 5"/>
+  <path class="si-r" d="M16 7l5 5-5 5"/>
+  <path class="si-s" d="M13.5 5l-3 14" pathLength="1"/></svg>

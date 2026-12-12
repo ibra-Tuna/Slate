@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-tags="mic off,mute,muted,microphone,silence" data-desc="Muted microphone: the voice stage's Mute state. Slash with a cut-out gap.">
+  <defs><mask id="si-mic-off-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect x="1" y="1" width="22" height="22" fill="white"/><polygon points="3.4,0.6 23.4,20.6 20.6,23.4 0.6,3.4" fill="black"/></mask></defs>
+  <g mask="url(#si-mic-off-gap)">
+    <rect x="8.5" y="3" width="7" height="11" rx="3.5"/>
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/>
+    <path d="M12 18v3"/>
+  </g>
+  <path d="M4 4l16 16"/></svg>

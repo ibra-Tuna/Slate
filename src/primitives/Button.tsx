@@ -18,7 +18,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   const cls = [s.btn, s[variant], size === 'sm' ? s.sm : '', className].filter(Boolean).join(' ');
   return (
     <button ref={ref} type={type} className={cls} {...rest}>
-      {icon && <Icon name={icon} size={14} className={s.icon} />}
+      {icon && <Icon name={icon} size={14} className={s.icon} animate />}
       {children}
       {iconEnd && <Icon name={iconEnd} size={12} className={s.icon} />}
     </button>

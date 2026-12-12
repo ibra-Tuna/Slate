@@ -1,0 +1,10 @@
+/* panel-left-toggle — state (Karen) */
+.si-panel-left-toggle .si-div { transition: transform var(--si-dur-3) var(--si-ease-out), opacity var(--si-dur-2) linear; }
+.si-panel-left-toggle .si-chev { transform-box: view-box; transform-origin: 15.25px 12px; transition: transform var(--si-dur-3) var(--si-ease-out); }
+.si-panel-left-toggle[data-state="closed"] .si-div { transform: translateX(-3.5px); opacity: .4; }
+.si-panel-left-toggle[data-state="closed"] .si-chev { transform: translateX(-1.5px) scaleX(-1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-panel-left-toggle .si-div, .si-panel-left-toggle .si-chev { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-panel-left-toggle .si-div, html[data-reduce-motion="on"] .si-panel-left-toggle .si-chev { animation: none; transition: none; }

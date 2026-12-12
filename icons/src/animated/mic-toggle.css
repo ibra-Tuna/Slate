@@ -1,0 +1,9 @@
+.si-mic-toggle .si-slash { stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; transition: stroke-dashoffset var(--si-dur-3) var(--si-ease-out); }
+.si-mic-toggle .si-gap { transform-box: view-box; transform-origin: 4px 4px; transform: scale(0); transition: transform var(--si-dur-3) var(--si-ease-out); }
+.si-mic-toggle[data-state="muted"] .si-slash { stroke-dashoffset: 0; }
+.si-mic-toggle[data-state="muted"] .si-gap { transform: scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-mic-toggle.si-mic-toggle.si-mic-toggle .si-slash, .si-mic-toggle.si-mic-toggle.si-mic-toggle .si-gap { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-mic-toggle.si-mic-toggle.si-mic-toggle .si-slash, html[data-reduce-motion="on"] .si-mic-toggle.si-mic-toggle.si-mic-toggle .si-gap { animation: none; transition: none; }

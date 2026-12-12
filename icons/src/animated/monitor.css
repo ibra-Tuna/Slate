@@ -1,0 +1,16 @@
+.si-monitor .si-r1, .si-monitor .si-r2 { opacity: 0; stroke-dasharray: 1 1.01; stroke-dashoffset: 1.01; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-monitor .si-r1,
+.si-monitor.si-hover .si-r1 { animation: si-monitor-scan 520ms var(--si-ease-out) both; }
+:is(a, button, summary, label, [role="button"], [role="menuitem"], [role="tab"], [role="option"], .si-host):is(:hover, :focus-visible) .si-monitor .si-r2,
+.si-monitor.si-hover .si-r2 { animation: si-monitor-scan 520ms 80ms var(--si-ease-out) both; }
+@keyframes si-monitor-scan {
+  0% { opacity: 1; stroke-dashoffset: 1.01; }
+  45% { opacity: 1; stroke-dashoffset: 0; }
+  70% { opacity: 1; stroke-dashoffset: -.4; }
+  100% { opacity: 0; stroke-dashoffset: -1.01; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-monitor.si-monitor.si-monitor .si-r1, .si-monitor.si-monitor.si-monitor .si-r2 { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-monitor.si-monitor.si-monitor .si-r1, html[data-reduce-motion="on"] .si-monitor.si-monitor.si-monitor .si-r2 { animation: none; transition: none; }

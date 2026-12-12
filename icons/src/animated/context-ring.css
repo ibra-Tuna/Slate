@@ -1,0 +1,11 @@
+/* context-ring — builder D */
+.si-context-ring .si-track { opacity: .2; transition: opacity var(--si-dur-2) linear; }
+.si-context-ring .si-arc { opacity: .75; stroke-dasharray: 1 1.01; stroke-dashoffset: calc(1 - var(--si-progress, .35)); transition: stroke-dashoffset var(--si-dur-4) var(--si-ease-out), color var(--si-dur-3) linear, opacity var(--si-dur-3) linear; }
+.si-context-ring:is(.is-high, [data-state="high"]) .si-arc { color: var(--amber, #FBBF24); opacity: 1; }
+.si-context-ring:is(.is-full, [data-state="full"]) .si-arc { color: var(--red, #F87171); opacity: 1; }
+.si-context-ring:is(.is-high, .is-full, [data-state="high"], [data-state="full"]) .si-track { opacity: .3; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-context-ring * { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-context-ring * { animation: none; transition: none; }

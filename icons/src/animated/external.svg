@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="hover" data-desc="Open externally / in a new window. Animates on hover." data-tags="external,open,link,new window" data-states="" data-replaces="external" data-use="Open-externally links and buttons">
+  <path d="M11 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V13"/>
+  <g class="si-arrow">
+  <path d="M15 4h5v5"/>
+  <path d="M20 4l-8.5 8.5"/>
+  </g></svg>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="once" data-desc="Sent: the arrow shoots up out of frame and a fresh arrow draws up from below." data-tags="sent,send,delivered" data-states="" data-replaces="arrow-up" data-use="Composer after a message is sent">
+  <defs><clipPath id="si-sent-clip"><rect x="1" y="1" width="22" height="22"/></clipPath></defs>
+  <g clip-path="url(#si-sent-clip)">
+    <g class="si-old">
+      <path d="M12 19V5"/>
+      <path d="M6 11l6-6 6 6"/>
+    </g>
+    <path class="si-shaft" d="M12 19V5" pathLength="1"/>
+    <path class="si-hl" d="M12 5 6 11" pathLength="1"/>
+    <path class="si-hr" d="M12 5l6 6" pathLength="1"/>
+  </g></svg>

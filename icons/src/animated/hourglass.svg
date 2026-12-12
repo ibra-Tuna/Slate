@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="loop" data-desc="Hourglass whose sand pixels drain one by one through the neck and pile up below." data-tags="hourglass,wait,time,queued,pending,timer" data-states="" data-replaces="" data-use="Queued messages and rate-limit waits">
+  <path d="M6.5 3h11M6.5 21h11"/>
+  <path d="M8 3v3.5L11.25 12 8 17.5V21M16 3v3.5L12.75 12 16 17.5V21"/>
+  <rect class="si-g si-ga" x="10" y="5.5" width="2" height="2" rx="0.4" fill="currentColor" stroke="none"/>
+  <rect class="si-g si-gb" x="12" y="5.5" width="2" height="2" rx="0.4" fill="currentColor" stroke="none"/>
+  <rect class="si-g si-gc" x="11" y="7.5" width="2" height="2" rx="0.4" fill="currentColor" stroke="none"/>
+  <rect class="si-sand" x="11.25" y="11.25" width="1.5" height="1.5" rx="0.3" fill="currentColor" stroke="none"/>
+  <rect class="si-g si-gd" x="11" y="16" width="2" height="2" rx="0.4" fill="currentColor" stroke="none"/>
+  <rect class="si-g si-ge" x="10" y="18" width="2" height="2" rx="0.4" fill="currentColor" stroke="none"/>
+  <rect class="si-g si-gf" x="12" y="18" width="2" height="2" rx="0.4" fill="currentColor" stroke="none"/></svg>

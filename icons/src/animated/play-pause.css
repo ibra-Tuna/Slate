@@ -1,0 +1,11 @@
+.si-play-pause .si-tri { transform-box: view-box; transform-origin: 8px 12px; transition: transform var(--si-dur-2) var(--si-ease-out) 40ms, opacity var(--si-dur-1) linear 40ms; }
+.si-play-pause .si-bl, .si-play-pause .si-br { opacity: 0; transition: transform var(--si-dur-1) var(--si-ease-out), opacity var(--si-dur-1) linear; }
+.si-play-pause .si-bl { transform: scaleY(.85); }
+.si-play-pause .si-br { transform: translateX(-3px) scaleY(.4); }
+.si-play-pause[data-state="pause"] .si-tri { opacity: 0; transform: scaleX(.5); transition-delay: 0ms; }
+.si-play-pause[data-state="pause"] .si-bl, .si-play-pause[data-state="pause"] .si-br { opacity: 1; transform: none; transition: transform var(--si-dur-3) var(--si-ease-out) 40ms, opacity var(--si-dur-1) linear 40ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .si-play-pause.si-play-pause.si-play-pause .si-tri, .si-play-pause.si-play-pause.si-play-pause .si-bl, .si-play-pause.si-play-pause.si-play-pause .si-br { animation: none; transition: none; }
+}
+html[data-reduce-motion="on"] .si-play-pause.si-play-pause.si-play-pause .si-tri, html[data-reduce-motion="on"] .si-play-pause.si-play-pause.si-play-pause .si-bl, html[data-reduce-motion="on"] .si-play-pause.si-play-pause.si-play-pause .si-br { animation: none; transition: none; }

@@ -38,3 +38,4 @@
 .winBtn:focus-visible { outline-offset: -2px; }
 .close:hover { background: var(--status-danger); color: var(--status-on-danger); }
 .noControls { padding-right: var(--space-3); }
+.themeToggle { flex: none; color: var(--text-muted); }
