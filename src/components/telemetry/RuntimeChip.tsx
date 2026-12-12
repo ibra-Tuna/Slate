@@ -25,7 +25,7 @@ export function RuntimeChip({ compact }: { compact?: boolean } = {}) {
         >
           <ContextRing meter={info.meter} />
           {!compact && <span className={s.chipModel}>{label}</span>}
-          {info.usage && <span className={s.chipMeta}>{formatPercent(f)}{compact ? '' : ' ctx'}</span>}
+          {info.usage && <span className={s.chipMeta}>{formatPercent(f)} ctx</span>}
         </button>
       }
     >

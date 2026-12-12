@@ -57,6 +57,16 @@ describe('SessionChanges (CHG-1)', () => {
   });
 });
 
+describe('Review footer', () => {
+  it('Approve shows the approved status chip and disables itself', async () => {
+    const h = setup();
+    const { user } = renderWithStore(<SessionChanges />, { store: h.store });
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Approved · applying 2 files');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+  });
+});
+
 describe('InlineDiff', () => {
   it('shows path, +/- counts, hunk count, Revert and Open in Changes', async () => {
     const h = setup();
