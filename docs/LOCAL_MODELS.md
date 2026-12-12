@@ -4,7 +4,7 @@ Slate talks to Ollama. The owner's local GGUFs are registered under four stable 
 Ollama stores only small manifests that point at the original files plus its own blob copies as needed
 (`ollama create` from a GGUF path copies the weights into Ollama's store, so budget disk for it; this is Ollama's behavior, unverified here).
 
-Default folder (change it to where your GGUF files are; see "Point Slate at your models" below): `C:\Users\<you>\Documents\Slate-Models`
+Default: the first `Documents\*\models` folder that contains a .gguf file (auto-discovered); otherwise set the path yourself.
 Override: env `SLATE_MODEL_ROOT` or `-ModelRoot` / `--model-root`.
 
 | Alias | Model | File pattern (searched recursively, case-insensitive) | Modelfile |

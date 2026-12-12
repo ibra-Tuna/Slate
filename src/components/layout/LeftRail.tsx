@@ -25,6 +25,8 @@ export function LeftRail() {
   const { pane, open, openPane } = useAppStore(useShallow(st => ({ pane: leftPaneOf(st), open: drawerVisible(st), openPane: st.openPane })));
   const settings = useCommand('settings.open');
   const models = useCommand('models.open');
+  const palette = useCommand('palette.open');
+  const inspector = useCommand('view.inspector');
   const view = useMainView(v => v.view);
   const idx = PANES.findIndex(p => p.id === pane);
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
@@ -55,20 +57,27 @@ export function LeftRail() {
             </button>
           </Tooltip>
         ))}
+        <Tooltip label="Search" shortcut="Mod+K" side="right">
+          <button type="button" className={s.railBtn} aria-label="Search" aria-keyshortcuts={ariaKeys('Mod+K')} onClick={() => palette?.run()}>
+            <Icon name="search" size={16} animate />
+          </button>
+        </Tooltip>
+        <Tooltip label="Source control" shortcut="Mod+I" side="right">
+          <button type="button" className={s.railBtn} aria-label="Source control" aria-keyshortcuts={ariaKeys('Mod+I')} onClick={() => inspector?.run()}>
+            <Icon name="branch" size={16} animate />
+          </button>
+        </Tooltip>
+        <Tooltip label="Models" side="right">
+          <button type="button" className={s.railBtn} aria-label="Models" aria-current={view === 'models' ? 'page' : undefined} onClick={() => models?.run()}>
+            <Icon name="grid" size={16} />
+          </button>
+        </Tooltip>
       </div>
       <div className={s.railSpacer} />
-      <Tooltip label="Models" side="right">
-        <button type="button" className={s.railBtn} aria-label="Models" aria-current={view === 'models' ? 'page' : undefined} onClick={() => models?.run()}>
-          <Icon name="cpu" size={16} animate />
-        </button>
-      </Tooltip>
       <Tooltip label="Settings" shortcut="Mod+," side="right">
         <button type="button" className={s.railBtn} aria-label="Settings" aria-keyshortcuts={ariaKeys('Mod+,')} onClick={() => settings?.run()}>
           <Icon name="settings" size={16} animate />
         </button>
-      </Tooltip>
-      <Tooltip label="About & settings · local" side="right">
-        <button type="button" className={s.avatar} aria-label="About Slate" onClick={() => settings?.run()}>L</button>
       </Tooltip>
     </nav>
   );

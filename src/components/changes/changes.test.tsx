@@ -20,7 +20,7 @@ function setup(confirm = true) {
   const cid = store.getState().ensureConversation(tabId);
   const list = [rec('one'), rec('two')].map(r => ({ ...r, tabId, conversationId: cid }));
   store.getState().setChanges(tabId, list);
-  const calls = mockBackend({ list_changes: () => list, revert_file: () => null, revert_hunk: () => null, revert_session: () => null });
+  const calls = mockBackend({ list_changes: () => list, revert_file: () => null, revert_hunk: () => null, revert_session: () => null, create_checkpoint: () => ({ id: 'z' }) });
   return { store, calls, tabId, cid };
 }
 
@@ -37,14 +37,15 @@ describe('SessionChanges (CHG-1)', () => {
   it('Revert all asks first and calls revert_session; declining does nothing', async () => {
     const no = setup(false);
     const r1 = renderWithStore(<SessionChanges />, { store: no.store });
-    await r1.user.click(screen.getByRole('button', { name: 'Revert all' }));
+    await r1.user.click(screen.getByRole('button', { name: 'Reject' }));
     await new Promise(r => setTimeout(r, 20));
     expect(no.calls.some(c => c.cmd === 'revert_session')).toBe(false);
     r1.unmount();
     const yes = setup(true);
     const r2 = renderWithStore(<SessionChanges />, { store: yes.store });
-    await r2.user.click(screen.getByRole('button', { name: 'Revert all' }));
+    await r2.user.click(screen.getByRole('button', { name: 'Reject' }));
     await waitFor(() => expect(yes.calls.find(c => c.cmd === 'revert_session')?.args).toMatchObject({ conversationId: yes.cid }));
+    expect(yes.calls.map(c => c.cmd).filter(c => c === 'create_checkpoint' || c === 'revert_session')).toEqual(['create_checkpoint', 'revert_session']);
   });
 
   it('unified/split toggle is kept in the store', async () => {
@@ -53,6 +54,16 @@ describe('SessionChanges (CHG-1)', () => {
     await user.click(screen.getByRole('radio', { name: 'Split' }));
     expect(h.store.getState().diffMode).toBe('split');
     expect(screen.getAllByRole('table', { name: 'Side by side diff' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('Review footer', () => {
+  it('Approve shows the approved status chip and disables itself', async () => {
+    const h = setup();
+    const { user } = renderWithStore(<SessionChanges />, { store: h.store });
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Approved · applying 2 files');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
   });
 });
 

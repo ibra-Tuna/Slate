@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '../../primitives/Button';
+import { Chip } from '../../primitives/Chip';
+import { commands } from '../../shared/bindings';
+import type { CheckpointRecord, GitStatus } from '../../shared/bindings';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { EmptyState } from '../layout/EmptyState';
+import { gitErrorText, loadCheckpoints, restoreWithUndo, saveCheckpoint } from './historyApi';
+import s from './History.module.css';
+
+function when(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** History pane of the left drawer: checkpoints of the open folder, save, and restore with Undo. */
+export function HistoryPane() {
+  const store = useAppStoreApi();
+  const tabId = useAppStore(st => st.activeTabId);
+  const rooted = useAppStore(st => !!st.tabs.find(t => t.id === st.activeTabId)?.workspaceRoot);
+  const [items, setItems] = useState<CheckpointRecord[] | null>(null);
+  const [git, setGit] = useState<GitStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const reload = useCallback(async () => {
+    if (!tabId) return;
+    try {
+      setGit(await commands.gitStatus(tabId));
+      setItems(await loadCheckpoints(tabId));
+      setError(null);
+    } catch (e) {
+      setItems([]);
+      setError(gitErrorText(e, 'Could not load checkpoints'));
+    }
+  }, [tabId]);
+  useEffect(() => { setItems(null); void reload(); }, [reload]);
+
+  if (!tabId || !rooted) return <EmptyState glyph="history-empty" title="No folder open" hint="Open a folder to save and restore checkpoints." />;
+
+  const save = async () => {
+    setBusy(true);
+    await saveCheckpoint(store, tabId, 'Manual checkpoint');
+    await reload();
+    setBusy(false);
+  };
+
+  const restore = async (cp: CheckpointRecord) => {
+    const ok = await store.getState().requestConfirm({
+      title: `Restore "${cp.label}"?`,
+      body: 'Files in this folder go back to how they were at this checkpoint. Slate saves a safety checkpoint of your current files first, files you never committed to Git and ignored files such as .env are left alone, and you can Undo right after.',
+      confirmLabel: 'Restore',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    await restoreWithUndo(store, tabId, cp, () => void reload());
+    setBusy(false);
+  };
+
+  return (
+    <div className={s.pane} data-testid="history-pane">
+      {git && !git.isRepo && (
+        <p className={s.note} role="note">This folder is not a Git repository. Checkpoints are kept in Slate&apos;s own history, so your project folder gets no .git directory.</p>
+      )}
+      <Button size="sm" variant="secondary" icon="plus" disabled={busy} onClick={() => void save()}>Save checkpoint</Button>
+      {error && <p className={s.error} role="alert">{error}</p>}
+      {items && items.length === 0 && !error && (
+        <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files. You can also save one yourself." />
+      )}
+      {items && items.length > 0 && (
+        <ul className={s.list} aria-label="Checkpoints">
+          {items.map(cp => (
+            <li key={cp.id} className={s.item}>
+              <div className={s.meta}>
+                <span className={s.label} title={cp.label}>{cp.label}</span>
+                <span className={s.time}>{when(cp.createdAt)}</span>
+                {cp.isPreRestore && <Chip className={s.badge} tone="neutral" icon="history">Safety copy</Chip>}
+              </div>
+              <Button size="sm" variant="ghost" disabled={busy} aria-label={`Restore ${cp.label}`} onClick={() => void restore(cp)}>Restore</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

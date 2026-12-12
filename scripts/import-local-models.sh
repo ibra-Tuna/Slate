@@ -7,7 +7,10 @@
 # Env:   SLATE_MODEL_ROOT (default below), OLLAMA_BIN (default: ollama)
 set -u
 
-DEFAULT_ROOT="${SLATE_MODEL_ROOT:-${USERPROFILE:-$HOME}/Documents/Slate-Models}"
+DEFAULT_ROOT=''
+for d in "$HOME"/Documents/*/models "$HOME"/models; do
+  if [ -z "$DEFAULT_ROOT" ] && [ -d "$d" ] && find "$d" -iname '*.gguf' -print -quit 2>/dev/null | grep -q .; then DEFAULT_ROOT="$d"; fi
+done
 ROOT="${SLATE_MODEL_ROOT:-$DEFAULT_ROOT}"
 OLLAMA="${OLLAMA_BIN:-ollama}"
 DRY=0; FORCE=0; VERIFY=1; FALLBACK=1; SMOKE=1; ONLY="chat,router,tool,vision"

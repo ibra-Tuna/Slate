@@ -103,7 +103,7 @@ describe('models view', () => {
   it('shows the import hint with the script and the verbatim model folder', async () => {
     setup();
     expect(await screen.findByText('scripts/import-local-models.ps1')).toBeInTheDocument();
-    expect(screen.getByText('C:\\Users\\you\\Documents\\Slate-Models')).toBeInTheDocument();
+    expect(screen.getByText('C:\\Users\\you\\Documents\\Slate-Models\\models')).toBeInTheDocument();
   });
 
   it('daemon down shows a plain-words error', async () => {

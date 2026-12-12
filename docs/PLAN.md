@@ -1,0 +1,51 @@
+# Slate. plan and status
+
+Last updated 2026-12-12. The full spec is `roadmap-revised.md` (tasks 0.1 to 5.4); this file says where the build stands
+so you can continue from any machine. "Verified" means checked in the Linux build container against mock servers.
+Nothing here has run against a real Ollama, a real Tauri window or Windows yet, except what CI covers.
+
+## Done (all verified on Linux unless noted)
+
+| Area | Roadmap | What exists |
+|---|---|---|
+| Scaffold, config, CI | 0.1 | Tauri v2, React 19, TypeScript strict, Vite 8, Vitest, Playwright, size and token checks |
+| IPC contract | 0.2 | Rust models, `AppError`, specta bindings in `src/shared/bindings.ts` (48 commands), allowlist and capability checks |
+| Ollama client | 0.3 | version floor 0.9.0, capability detection, daemon health, process guard |
+| Design system | 0.4, 0.5 | 12 themes, tokens, rounded radius scale, primitives, overlay layer stack |
+| Icons | 0.6 | `icons/src` sources, generated React set in `src/design/icons`, animated variants |
+| Local models | 0.8 | `scripts/import-local-models.{ps1,sh}`, Modelfiles, preflight, manifest re-verify. PowerShell unrun |
+| Persistence | 1.1 | atomic versioned storage, conversations, tabs, logging, diagnostics bundle |
+| Chat | 1.2 to 1.4 | request builder with context trimming, NDJSON stream bridge, thinking parser, chat UI, composer with attachments, @ and / menus, queue, edit and resend, version switcher |
+| Telemetry | 1.5 | runtime chip, context ring, tok/s, Session pane, GPU status (nvidia-smi) |
+| Models and settings | 1.6, 1.7 | pull with progress, delete, unload, default model, settings persisted to disk |
+| Files | 2.0 to 2.5 | cap-std sandbox (Windows final-path check written, not run), file tree and watcher, grep_search, snapshots and revert, previewer |
+| Agent | 3.1 to 3.6, 3.8 | Rust agent loop, tool policy and approvals, shell tool, loop guards, JSON repair, git checkpoints with undoable restore, History pane, Changes pane with hunk revert |
+| Terminal | 4.1 | PTY manager in Rust (batched output, tree kill). Frontend is a small VT screen, mock-tested only |
+| UI revamp | | floating panels, pill title bar, icon rail, Threads cards, capsule composer, Review inspector (reference image) |
+| Branding | | logo, banner, installer icons, screenshots, README |
+
+## Not done, in suggested order
+
+1. **Run on real hardware.** `scripts/preflight.ps1`, `scripts/import-local-models.ps1 -DryRun`, then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
+2. **Release build** (4.6). `release.yml` builds an NSIS setup.exe on tag `v*`; it has not run on Windows with `tauri build` yet.
+3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
+4. **Dev server runner, preview server and reverse proxy** (4.2, 4.3), element picker (4.3b).
+5. **Skills and MCP stdio host** (4.4), shortcuts recorder (4.5). The `/` menu reads skills from a stub.
+6. **Worktree tabs** (3.7).
+7. **Hardening** (5.1, 5.2, 5.4): e2e matrix on Windows, daemon lifecycle, acceptance pass, `InferenceProvider` adapters (5.3, optional).
+
+## Known gaps and risks
+
+- Sandbox I/O uses cap-std handles; the Windows `GetFinalPathNameByHandleW` check compiled in isolation only. macOS `F_GETPATH` untested.
+- `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
+- Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
+- Title bar at 760 px and narrower overlaps the tab strip when a folder is open (cosmetic, listed in QA notes).
+- Entry JS is about 192 KB gzip against a 200 KB budget: lazy-load every new panel.
+- Settings `modelRoot` is stored but the import script reads `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`.
+
+## How to work on it
+
+- Checks before every push: `npx tsc -b`, `npm test -- --run`, `node scripts/check-tokens.mjs`, `node scripts/check-bindings.mjs`, `npm run build && node scripts/check-size.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri`), `npx playwright test --project=chromium`.
+- Add a Rust command in three places: `collect_commands!` in `lib.rs`, `allowlist.rs`, `capabilities/main.json`; then regenerate bindings with `cargo test`.
+- UI rules: tokens only (no raw hex, px radii or font sizes), radii from `--r-*`, icons from `src/design/icons`, panels lazy-loaded, reduced motion respected.
+- Where to read: `docs/ARCHITECTURE.md` (decisions), `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `roadmap-revised.md` (spec, per-task tests).

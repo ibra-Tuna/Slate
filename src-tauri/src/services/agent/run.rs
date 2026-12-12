@@ -16,14 +16,16 @@ use super::approvals::APPROVAL_TIMEOUT;
 use super::policy::{PolicyInput, Verdict, classify};
 use super::registry::{Target, category_of, resolve_target};
 use super::repair::{detect_repeated_call, parses_clean, repair_tool_json};
-use super::tools::{ToolOutput, fs, wrap_untrusted};
+use super::tools::{ToolOutput, fs, shell, wrap_untrusted};
 use crate::error::AppError;
 use crate::models::{
     AgentEvent, AgentRunRequest, ApiMessage, ApiToolCall, ApiToolFunction, AppSettings,
     ApprovalDecision, ChatRequest, MessageStatus, OllamaStreamChunk, TokenUsage, ToolCallStatus,
     ToolCategory,
 };
+use crate::services::git::GitService;
 use crate::services::ollama_bridge::stream_chat_turn_with;
+use crate::services::shell_policy::{assess as shell_assess, parse_invocation};
 use crate::services::snapshots::{ChangeCtx, SnapshotStore};
 use crate::services::workspace::{Intent, Sandbox, read_text_file};
 use crate::state::{AppState, RunToken};
@@ -38,6 +40,8 @@ pub struct AgentDeps<'a> {
     pub settings: AppSettings,
     pub run_id: String,
     pub cancel: RunToken,
+    /// Used for the automatic "before agent run" checkpoint; `None` skips it.
+    pub git: Option<Arc<GitService>>,
 }
 
 const MAX_MENTION_CHARS: usize = 20_000;
@@ -71,6 +75,8 @@ struct Run<'a, 's> {
     sink: EventSink<'s>,
     gone: bool,
     last_usage: Option<TokenUsage>,
+    /// The automatic checkpoint is taken at most once per run.
+    checkpointed: bool,
 }
 
 impl Run<'_, '_> {
@@ -83,6 +89,28 @@ impl Run<'_, '_> {
     fn finish(&mut self, status: MessageStatus) {
         let usage = self.last_usage.clone();
         self.emit(AgentEvent::Finished { status, usage });
+    }
+
+    /// Snapshots the workspace before the first write/edit runs (approved or auto-allowed). A
+    /// failure is logged and never fails the run.
+    async fn checkpoint_before_first_edit(
+        &mut self,
+        req: &AgentRunRequest,
+        category: ToolCategory,
+    ) {
+        if category != ToolCategory::Edit || self.checkpointed {
+            return;
+        }
+        self.checkpointed = true;
+        let deps = self.deps;
+        let Some(git) = deps.git.as_ref() else { return };
+        match git
+            .create_checkpoint(deps.sandbox.root(), &req.tab_id, "before agent run")
+            .await
+        {
+            Ok(rec) => self.emit(AgentEvent::Checkpoint(rec)),
+            Err(e) => tracing::warn!("automatic checkpoint failed: {}", e.message()),
+        }
     }
 
     fn stopped(&self) -> bool {
@@ -134,6 +162,7 @@ pub async fn run_agent(deps: &AgentDeps<'_>, req: AgentRunRequest, sink: EventSi
         sink,
         gone: false,
         last_usage: None,
+        checkpointed: false,
     };
     run.drive(req).await;
 }
@@ -341,14 +370,14 @@ impl Run<'_, '_> {
                 format!("unknown tool `{name}`"),
             );
         };
-        if name == "run_terminal_command" {
-            return err_result(
-                self,
-                category,
-                &Target::default(),
-                "run_terminal_command is not available yet".into(),
-            );
-        }
+        let shell_inv = if name == "run_terminal_command" {
+            match parse_invocation(args) {
+                Ok(i) => Some(i),
+                Err(e) => return err_result(self, category, &Target::default(), e),
+            }
+        } else {
+            None
+        };
         let target = match resolve_target(&deps.sandbox, name, args) {
             Ok(t) => t,
             Err(e) => {
@@ -360,17 +389,22 @@ impl Run<'_, '_> {
                 );
             }
         };
-        let class = classify(&PolicyInput {
-            category,
-            settings: &deps.settings,
-            sensitive: target.sensitive,
-            tainted,
-            target_mentioned: target.rel.as_deref().is_some_and(|r| mentions.contains(r)),
-            session_allowed: deps
-                .state
-                .approvals
-                .is_session_allowed(&req.tab_id, name, category),
-        });
+        let class = if let Some(inv) = &shell_inv {
+            shell_assess(&deps.settings, inv, tainted, Some(deps.sandbox.root())).classification
+        } else {
+            classify(&PolicyInput {
+                category,
+                settings: &deps.settings,
+                sensitive: target.sensitive,
+                tainted,
+                target_mentioned: target.rel.as_deref().is_some_and(|r| mentions.contains(r)),
+                session_allowed: deps.state.approvals.is_session_allowed(
+                    &req.tab_id,
+                    name,
+                    category,
+                ),
+            })
+        };
         if class.verdict == Verdict::Ask {
             self.tool_event(
                 call_id,
@@ -387,7 +421,7 @@ impl Run<'_, '_> {
                 category,
                 arguments_json: args_json.clone(),
                 resolved_target: target.abs.clone(),
-                argv: None,
+                argv: shell_inv.as_ref().map(|i| i.exec_argv.clone()),
                 tainted: class.tainted,
             });
             let decision = tokio::select! {
@@ -431,6 +465,7 @@ impl Run<'_, '_> {
                 }
             }
         }
+        self.checkpoint_before_first_edit(req, category).await;
         self.tool_event(
             call_id,
             name,
@@ -452,7 +487,7 @@ impl Run<'_, '_> {
         self.tool_result(call_id, &out);
         CallEnd::Result {
             text: wrap_untrusted(name, &out.text),
-            untrusted: category == ToolCategory::Read,
+            untrusted: matches!(category, ToolCategory::Read | ToolCategory::Shell),
         }
     }
 }
@@ -464,6 +499,9 @@ async fn execute(
     name: &str,
     args: &Value,
 ) -> ToolOutput {
+    if name == "run_terminal_command" {
+        return shell::run(&deps.sandbox, args, &deps.cancel).await;
+    }
     let sb = deps.sandbox.clone();
     let snaps = deps.snaps.clone();
     let ctx = ChangeCtx {

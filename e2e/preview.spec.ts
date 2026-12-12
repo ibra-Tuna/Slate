@@ -25,7 +25,7 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
         // Left drawer may be an overlay at narrow widths; markdown + image checks run docked.
         await tree.getByRole('treeitem', { name: 'README.md', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'slate-demo' })).toBeVisible();
-        await page.getByRole('button', { name: 'Source' }).click();
+        await page.getByRole('button', { name: 'Source', exact: true }).click();
         await expect(code).toContainText('# slate-demo');
         await tree.getByRole('treeitem', { name: 'blob.bin', exact: true }).click();
         await expect(page.getByText('Binary file, not shown.')).toBeVisible();

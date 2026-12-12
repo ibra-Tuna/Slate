@@ -166,6 +166,14 @@ export const commands = {
 	 */
 	verifyModelManifest: (modelRoot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ManifestFileStatus[]>("verify_model_manifest", { modelRoot }, options),
 	gpuStatus: (options?: InvokeOptions) => __TAURI_INVOKE<GpuStatus>("gpu_status", undefined, options),
+	/**
+	 * Starts (or restarts) the tab's shell with cwd = the workspace root. `Data` goes out as a
+	 * raw binary body, `Exited` as JSON `{"exited":{"code":n|null}}`.
+	 */
+	spawnTerminal: (tabId: string, cols: number, rows: number, channel: Channel<TermEvent>, options?: InvokeOptions) => __TAURI_INVOKE<null>("spawn_terminal", { tabId, cols, rows, channel }, options),
+	writeTerminal: (tabId: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_terminal", { tabId, data }, options),
+	resizeTerminal: (tabId: string, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_terminal", { tabId, cols, rows }, options),
+	killTerminal: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("kill_terminal", { tabId }, options),
 };
 
 /** Built-in Tauri events */
@@ -695,6 +703,14 @@ export type SpillEvent = {
 	at: string,
 	detail: string,
 };
+
+/**
+ *  Events delivered to the webview. `Data` is sent as a raw binary IPC message
+ *  (`ArrayBuffer`), `Exited` as JSON; see `commands::terminal`.
+ */
+export type TermEvent = ({ data: number[] }) & { exited?: never } | ({ exited: {
+	code?: number | null,
+} }) & { data?: never };
 
 export type TokenUsage = {
 	promptEvalCount: number,

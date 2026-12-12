@@ -151,6 +151,7 @@ async fn run(
         settings: e.settings.clone(),
         run_id: run_id.into(),
         cancel: token,
+        git: None,
     };
     let mut events = Vec::new();
     run_agent(&deps, req, &mut |ev| {
@@ -425,7 +426,7 @@ async fn taint_forces_ask_for_unmentioned_auto_edit() {
 }
 
 #[tokio::test]
-async fn terminal_tool_is_not_available_and_unknown_resolve_is_denied() {
+async fn terminal_tool_asks_with_argv_and_unknown_resolve_is_denied() {
     let m = mock(
         vec![
             call_step("run_terminal_command", json!({"argv":["ls"]}), 10),
@@ -435,8 +436,20 @@ async fn terminal_tool_is_not_available_and_unknown_resolve_is_denied() {
     )
     .await;
     let e = env(&m.base, |_| {});
-    let ev = run(&e, request(&[]), "r8", |_| {}).await;
-    assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { output, is_error: true, .. } if output.contains("not available"))));
+    let state = e.state.clone();
+    let mut argv_seen = None;
+    let ev = run(&e, request(&[]), "r8", |ev| {
+        if let AgentEvent::ApprovalRequired { call_id, argv, .. } = ev {
+            argv_seen = argv.clone();
+            state
+                .approvals
+                .resolve("r8", call_id, ApprovalDecision::Deny)
+                .unwrap();
+        }
+    })
+    .await;
+    assert_eq!(argv_seen, Some(vec!["ls".to_string()]));
+    assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { is_error: true, output, .. } if output.contains("denied"))));
     assert!(matches!(
         e.state
             .approvals

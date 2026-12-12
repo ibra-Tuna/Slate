@@ -30,6 +30,8 @@ export interface ChatSlice {
   appendMessages: (conversationId: string, ...messages: ChatMessage[]) => void;
   patchMessage: (conversationId: string, messageId: string, fn: (m: ChatMessage) => ChatMessage) => void;
   renameConversation: (conversationId: string, title: string) => void;
+  /** Pins or unpins a conversation in the threads list. */
+  setPinned: (conversationId: string, pinned: boolean) => void;
   /** Serializable conversation for `conversation_save`. */
   conversationOf: (conversationId: string) => Conversation | null;
   /** The user message open for inline editing (one at a time). */
@@ -127,6 +129,7 @@ export const createChatSlice: SliceCreator<ChatSlice> = (set, get) => {
       set(s => ({ messages: { ...s.messages, [conversationId]: copy } }));
     },
     renameConversation: (conversationId, title) => writeConv(conversationId, messagesOf(get(), conversationId), { title }),
+    setPinned: (conversationId, pinned) => writeConv(conversationId, messagesOf(get(), conversationId), { pinned }),
     editingMessageId: null,
     setEditing: editingMessageId => set({ editingMessageId }),
     conversationOf: conversationId => {

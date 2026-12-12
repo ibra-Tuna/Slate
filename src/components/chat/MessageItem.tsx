@@ -1,4 +1,5 @@
-import { lazy, memo, Suspense } from 'react';
+import { lazy, memo, Suspense, useState } from 'react';
+import { Icon } from '../../design/icons/Icon';
 import type { ChatMessage, MessageBlock } from '../../shared/bindings';
 
 type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
@@ -7,7 +8,6 @@ import { VariantSwitcher } from './VariantSwitcher';
 import { CopyButton } from './CopyButton';
 import { ThinkingBlock } from './blocks/ThinkingBlock';
 import { ErrorBlock } from './blocks/ErrorBlock';
-import { Button } from '../../primitives/Button';
 import { ToolCallBlock } from './ToolCallBlock';
 import { InlineDiff } from './InlineDiff';
 import { MessageEditor } from './composer/MessageEditor';
@@ -43,10 +43,10 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
           ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
           : <div className={s.userBubble}>{text}</div>}
         {!editing && (
-          <div className={s.actions}>
+          <div className={`${s.actions} ${s.actionsUser}`}>
             {versions}
             <CopyButton text={() => text} label="Copy message" compact />
-            {canEdit && onEdit && <Button variant="ghost" size="sm" icon="pencil" aria-label="Edit message" onClick={() => onEdit(m.id)}>Edit</Button>}
+            {canEdit && onEdit && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Edit message" onClick={() => onEdit(m.id)}><Icon name="pencil" size={13} /><span className={s.actLabel} aria-hidden="true">Edit</span></button>}
           </div>
         )}
       </article>
@@ -57,9 +57,11 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
   const empty = !text && thinking.length === 0 && !hasTools;
   return (
     <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-status={streaming ? 'streaming' : m.status}>
+      <div className={s.card}>
       <div className={s.who}>
-        <span className={s.whoName}>slate.</span>
-        {m.model && <span>{m.model}</span>}
+        <Icon name="sparkles" size={14} className={s.whoIcon} />
+        <span className={s.whoName}>Slate</span>
+        {m.model && <><span aria-hidden="true">·</span><span className={s.whoModel}>{m.model}</span></>}
       </div>
       <div className={s.body}>
         {m.blocks.map(b => b.type === 'thinking'
@@ -83,14 +85,27 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
         {m.status === 'stopped' && <span className={s.status}>Stopped</span>}
         {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} />}
       </div>
+      </div>
       {(versions || (!streaming && (text || m.status === 'stopped'))) && (
-        <div className={s.actions}>
+        <div className={`${s.actions} ${s.actionChips}`} role="group" aria-label="Reply actions">
           {versions}
-          {!streaming && text && <CopyButton text={() => text} label="Copy reply" />}
-          {!streaming && m.status === 'stopped' && <Button variant="ghost" size="sm" onClick={() => onContinue(m.id)}>Continue</Button>}
-          {!streaming && m.status !== 'error' && <Button variant="ghost" size="sm" icon="refresh" onClick={() => onRetry(m.id)}>Regenerate</Button>}
+          {!streaming && text && <CopyButton text={() => text} label="Copy reply" compact />}
+          {!streaming && m.status === 'stopped' && <button type="button" className={`${s.act} ${s.actCompact}`} onClick={() => onContinue(m.id)}><Icon name="play" size={13} /><span className={s.actLabel}>Continue</span></button>}
+          {!streaming && m.status !== 'error' && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Regenerate" title="Regenerate" onClick={() => onRetry(m.id)}><Icon name="refresh" size={13} /></button>}
+          {!streaming && text && <Rating />}
         </div>
       )}
     </article>
   );
 });
+
+/** Local-only thumbs: remembers the choice for this view, sends nothing anywhere. */
+function Rating() {
+  const [v, setV] = useState<'up' | 'down' | null>(null);
+  return (
+    <>
+      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Good reply" aria-pressed={v === 'up'} data-on={v === 'up' ? '' : undefined} onClick={() => setV(v === 'up' ? null : 'up')}><Icon name="thumbs-up" size={13} /></button>
+      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Poor reply" aria-pressed={v === 'down'} data-on={v === 'down' ? '' : undefined} onClick={() => setV(v === 'down' ? null : 'down')}><Icon name="thumbs-down" size={13} /></button>
+    </>
+  );
+}
