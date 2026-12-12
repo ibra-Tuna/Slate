@@ -12,7 +12,13 @@
   height: 30px; max-width: 200px; min-width: 96px;
   border: 1px solid transparent; border-radius: var(--r-sm);
   color: var(--text-muted);
+  animation: tabIn var(--dur-2) var(--ease-snap) both;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+}
+.tab[data-leaving] { pointer-events: none; animation: tabOut var(--dur-2) var(--ease-in) forwards; }
+@keyframes tabIn { from { opacity: 0; transform: translateY(-7px) scale(.94); } }
+@keyframes tabOut {
+  to { opacity: 0; max-width: 0; min-width: 0; padding: 0; border-width: 0; transform: translateY(-4px) scale(.9); }
 }
 .tab:hover { background: var(--surface-hover); color: var(--text-primary); }
 .active { background: var(--surface-canvas); border-color: var(--border-subtle); color: var(--text-primary); box-shadow: var(--highlight-panel); }

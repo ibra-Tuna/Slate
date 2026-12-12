@@ -1,0 +1,23 @@
+/* Circle-wipe theme switch (View Transitions). The origin vars are set at runtime by
+   applyAppearance whenever the user picks a theme. */
+
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+::view-transition-new(root) {
+  animation: theme-wipe var(--dur-4) var(--ease-snap) both;
+}
+
+@keyframes theme-wipe {
+  from { clip-path: circle(0 at var(--theme-x, 50%) var(--theme-y, 50%)); }
+  to { clip-path: circle(var(--theme-r, 150vmax) at var(--theme-x, 50%) var(--theme-y, 50%)); }
+}
+
+/* Fallback when View Transitions are unavailable: a short ink bloom from the picker. */
+.theme-splash {
+  position: fixed; inset: 0; z-index: var(--z-toast); pointer-events: none;
+  background: radial-gradient(circle var(--theme-r, 80vmax) at var(--theme-x, 50%) var(--theme-y, 50%),
+    color-mix(in srgb, var(--ink) 16%, transparent), transparent 62%);
+  animation: theme-splash var(--dur-4) var(--ease-out) both;
+}
+@keyframes theme-splash { from { opacity: 0; } 30% { opacity: 1; } to { opacity: 0; } }

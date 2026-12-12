@@ -363,7 +363,8 @@ const expectedGen = new Set([...outputs.keys()].filter(f => f.startsWith(GEN)).m
 const staleGen = fs.existsSync(GEN) ? fs.readdirSync(GEN).filter(f => !expectedGen.has(f)) : [];
 
 if (CHECK) {
-  const stale = [...outputs].filter(([f, t]) => !fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t).map(([f]) => path.relative(ROOT, f));
+  const read = f => fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
+  const stale = [...outputs].filter(([f, t]) => !fs.existsSync(f) || read(f) !== t.replace(/\r\n/g, '\n')).map(([f]) => path.relative(ROOT, f));
   stale.push(...staleGen.map(f => path.relative(ROOT, path.join(GEN, f))));
   if (stale.length) {
     console.error(`build-icons --check: stale outputs, run \`node scripts/build-icons.mjs\`:\n  ${stale.join('\n  ')}`);

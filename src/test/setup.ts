@@ -12,6 +12,22 @@ afterEach(() => {
 
 // ---- jsdom gaps used by the shell and Radix (§5.12 D.1) ----
 if (typeof window !== 'undefined') {
+  // Node 26 defines an unbacked `localStorage`, which jsdom copies over its own. Provide a
+  // small in-memory Storage so appearance/profile code behaves like a real browser.
+  if (!window.localStorage) {
+    class MemoryStorage implements Storage {
+      private map = new Map<string, string>();
+      get length() { return this.map.size; }
+      clear() { this.map.clear(); }
+      getItem(key: string) { return this.map.has(key) ? this.map.get(key)! : null; }
+      key(i: number) { return [...this.map.keys()][i] ?? null; }
+      removeItem(key: string) { this.map.delete(key); }
+      setItem(key: string, value: string) { this.map.set(key, String(value)); }
+    }
+    const storage = new MemoryStorage();
+    Object.defineProperty(window, 'localStorage', { value: storage, configurable: true });
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+  }
   const proto = window.HTMLDialogElement?.prototype as (HTMLDialogElement & { __slatePolyfill?: boolean }) | undefined;
   if (proto && typeof proto.showModal !== 'function') {
     proto.showModal = function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
