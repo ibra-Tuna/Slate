@@ -1,17 +1,76 @@
-import { Activity, type CSSProperties } from 'react';
+import { Activity, type CSSProperties, Suspense, lazy, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
 import { ariaKeys } from '../../lib/shortcuts';
 import { IconButton } from '../../primitives/IconButton';
+import { commands } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
+import { forgetTab, getControls, useTerminalStatus } from '../terminal/sessions';
 import s from './Shell.module.css';
+
+// xterm-style renderer chunk: only fetched the first time the terminal opens.
+const TerminalView = lazy(() => import('../terminal/TerminalView'));
+
+function statusText(state: string, code?: number | null): string {
+  switch (state) {
+    case 'starting': return '— starting';
+    case 'running': return '— running';
+    case 'exited': return code == null ? '— exited' : `— exited (${code})`;
+    case 'error': return '— failed to start';
+    default: return '— not started';
+  }
+}
 
 /**
  * Terminal bar (36px, always visible) + collapsible body (grid rows 0fr→1fr; content stays
- * mounted in <Activity>). The PTY and xterm arrive with Task 4.1; Clear/Restart stay disabled.
+ * mounted in <Activity>). One PTY per project tab: collapsing never kills it; closing the
+ * tab does (`kill_terminal`, and `close_tab` on the Rust side).
  */
 export function BottomTerminal() {
-  const { open, height, toggle } = useAppStore(useShallow(st => ({ open: st.settings.ui.terminalOpen, height: st.terminalHeight, toggle: st.toggleTerminal })));
+  const { open, height, toggle, tabs, activeTabId } = useAppStore(useShallow(st => ({
+    open: st.settings.ui.terminalOpen, height: st.terminalHeight, toggle: st.toggleTerminal, tabs: st.tabs, activeTabId: st.activeTabId,
+  })));
+  const [visited, setVisited] = useState<string[]>([]);
+  const active = tabs.find(t => t.id === activeTabId) ?? null;
+  const hasRoot = !!active?.workspaceRoot;
+  const { status } = useTerminalStatus(active?.id ?? null);
+
+  // Mount a view for every tab the terminal was opened on (their shells stay alive).
+  if (open && hasRoot && active && !visited.includes(active.id)) setVisited([...visited, active.id]);
+
+  // A closed tab loses its shell.
+  useEffect(() => {
+    const live = new Set(tabs.map(t => t.id));
+    const gone = visited.filter(id => !live.has(id));
+    if (gone.length === 0) return;
+    for (const id of gone) {
+      commands.killTerminal(id).catch(() => {});
+      forgetTab(id);
+    }
+    setVisited(v => v.filter(id => live.has(id)));
+  }, [tabs, visited]);
+
+  // Ctrl+` toggles from anywhere (also while the terminal has focus).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '`' || e.code === 'Backquote')) {
+        e.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [toggle]);
+
+  // Focus the shell when the terminal opens or the tab changes.
+  useEffect(() => {
+    if (!open || !active) return;
+    const id = setTimeout(() => getControls(active.id)?.focus(), 60);
+    return () => clearTimeout(id);
+  }, [open, active]);
+
+  const controls = getControls(active?.id ?? null);
+  const canRestart = hasRoot && !!controls;
   return (
     <section
       className={s.terminal}
@@ -20,19 +79,26 @@ export function BottomTerminal() {
       style={{ '--term-open-h': `${height}px` } as CSSProperties}
     >
       <div className={s.termBar}>
-        <button type="button" className={s.termToggle} aria-expanded={open} aria-controls="terminal-body" aria-keyshortcuts={ariaKeys('Mod+J')} onClick={toggle}>
+        <button type="button" className={s.termToggle} aria-expanded={open} aria-controls="terminal-body" aria-keyshortcuts={`${ariaKeys('Mod+J')} Control+\``} onClick={toggle}>
           <Icon name="terminal" size={12} />
           <span className={s.termLabel}>TERMINAL</span>
-          <span className={s.termMeta}>— not started</span>
+          <span className={s.termMeta} data-terminal-state={status.state}>{statusText(status.state, status.code)}</span>
         </button>
         <span className={s.termFill} onClick={toggle} aria-hidden="true" />
-        <button type="button" className={s.termBtn} disabled>Clear</button>
-        <button type="button" className={s.termBtn} disabled>Restart</button>
+        <button type="button" className={s.termBtn} disabled={!controls} onClick={() => controls?.clear()}>Clear</button>
+        <button type="button" className={s.termBtn} disabled={!canRestart} onClick={() => controls?.restart()}>Restart</button>
         <IconButton icon="chevron-down" iconSize={14} size="sm" className={s.termChev} label={open ? 'Collapse terminal' : 'Expand terminal'} shortcut="Mod+J" onClick={toggle} />
       </div>
       <div className={s.termBody} id="terminal-body" inert={!open}>
         <Activity mode={open ? 'visible' : 'hidden'}>
-          <div className={s.termBodyInner}>No terminal session yet</div>
+          <div className={s.termViews}>
+            {visited.length === 0 && <div className={s.termBodyInner}>{hasRoot ? 'Starting…' : 'Open a folder to start a terminal'}</div>}
+            <Suspense fallback={<div className={s.termBodyInner}>Starting…</div>}>
+              {visited.filter(id => tabs.some(t => t.id === id)).map(id => (
+                <TerminalView key={id} tabId={id} visible={id === activeTabId} />
+              ))}
+            </Suspense>
+          </div>
         </Activity>
       </div>
     </section>
