@@ -15,7 +15,7 @@ function Monogram() {
   );
 }
 
-/** Title-bar mark: the "k." monogram in ink. As a button it opens the File menu (§5.6). */
+/** Title-bar mark: the "s." monogram in ink. As a button it opens the File menu (§5.6). */
 export const BrandMark = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { asButton?: boolean }>(
   function BrandMark({ asButton, className, ...rest }, ref) {
     if (!asButton) return <span className={[s.mark, className].filter(Boolean).join(' ')} role="img" aria-label={BRAND.name}><Monogram /></span>;
