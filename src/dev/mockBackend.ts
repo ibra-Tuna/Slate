@@ -270,13 +270,13 @@ mockHandlers.agent_run = args => {
   void runScript(runId, req, send);
   return runId;
 };
-mockHandlers.agent_cancel = args => {
+mockHandlers.agent_abort = args => {
   const runId = String(args.runId);
   cancelled.add(runId);
   for (const [k, r] of waiting) if (k.startsWith(`${runId}:`)) { waiting.delete(k); r('deny'); }
   return null;
 };
-mockHandlers.approval_respond = args => {
+mockHandlers.agent_resolve_approval = args => {
   const k = `${String(args.runId)}:${String(args.callId)}`;
   waiting.get(k)?.(args.decision as ApprovalDecision);
   waiting.delete(k);
