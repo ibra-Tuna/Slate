@@ -144,6 +144,7 @@ impl WorkspaceStore {
 
     /// Removes a tab. Its conversations stay on disk. Unknown ids are fine (idempotent).
     pub fn close_tab(&self, tab_id: &str) -> Result<(), AppError> {
+        crate::services::file_watcher::unwatch(tab_id);
         let mut tabs = self.tabs.write().unwrap_or_else(|p| p.into_inner());
         if !tabs.iter().any(|t| t.id == tab_id) {
             return Ok(());
@@ -278,4 +279,422 @@ pub fn validate_keep_alive(v: &str) -> Result<(), AppError> {
             "keep alive `{v}` is invalid (use e.g. 5m, 1h, 0 or -1)"
         )))
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 2.0: workspace path sandbox (pure logic + canonicalisation; no cap-std handles yet)
+// ---------------------------------------------------------------------------------------------
+
+/// What the caller is about to do with a path. Writes and creates are denied under `.git`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Intent {
+    Read,
+    List,
+    Write,
+    Create,
+}
+
+impl Intent {
+    fn mutates(self) -> bool {
+        matches!(self, Intent::Write | Intent::Create)
+    }
+}
+
+/// A path that passed the sandbox. `rel` is `None` outside the workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Resolved {
+    pub abs: PathBuf,
+    pub rel: Option<PathBuf>,
+    /// `.env*`, `*.pem`, `*.key`, `id_*`: the agent policy always asks before touching these.
+    pub sensitive: bool,
+}
+
+/// Resolves paths for one tab: everything must stay under `root` unless `allow_outside`.
+#[derive(Clone, Debug)]
+pub struct Sandbox {
+    root: PathBuf,
+    allow_outside: bool,
+    /// Always denied (any intent), even with `allow_outside`: Slate's own app dirs.
+    deny_dirs: Vec<PathBuf>,
+}
+
+const WINDOWS_DEVICE_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "CONIN$",
+    "CONOUT$",
+];
+
+/// `true` for `CON`, `nul.txt`, `COM1.tar.gz` (the device name is the part before the first dot,
+/// trailing spaces ignored).
+pub fn is_windows_device_name(component: &str) -> bool {
+    let stem = component
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches([' ', '\t']);
+    WINDOWS_DEVICE_NAMES
+        .iter()
+        .any(|d| d.eq_ignore_ascii_case(stem))
+}
+
+/// Pure syntax checks on a user-supplied path string. `windows` enables the Windows-only rules
+/// (UNC, verbatim prefixes pointing at devices, ADS, reserved names, trailing dot/space) so they
+/// can be tested on any OS. NUL is rejected everywhere, `..` components too (no lexical tricks).
+pub fn check_path_syntax(raw: &str, windows: bool) -> Result<(), AppError> {
+    let bad = |why: &str| AppError::PathEscape(format!("{raw:?}: {why}"));
+    if raw.is_empty() {
+        return Err(bad("empty path"));
+    }
+    if raw.contains('\0') {
+        return Err(bad("NUL byte"));
+    }
+    let mut rest = raw;
+    if windows {
+        let norm = raw.replace('/', "\\");
+        if let Some(r) = norm.strip_prefix("\\\\?\\") {
+            // Verbatim paths are fine only as `\\?\C:\...` (the caller's root check decides).
+            let b = r.as_bytes();
+            if !(b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':') {
+                return Err(bad("verbatim path that is not a drive path"));
+            }
+        } else if norm.starts_with("\\\\") {
+            return Err(bad("UNC or device path"));
+        }
+        let skip = norm.strip_prefix("\\\\?\\").unwrap_or(&norm).to_string();
+        // Drop a leading `C:` drive designator; any other `:` is an alternate data stream.
+        let b = skip.as_bytes();
+        let after_drive = if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            &skip[2..]
+        } else {
+            &skip[..]
+        };
+        if after_drive.contains(':') {
+            return Err(bad("alternate data stream"));
+        }
+        for c in after_drive.split('\\').filter(|c| !c.is_empty()) {
+            if c == ".." {
+                return Err(bad("`..` component"));
+            }
+            if is_windows_device_name(c) {
+                return Err(bad("reserved device name"));
+            }
+            if c != "." && (c.ends_with('.') || c.ends_with(' ')) {
+                return Err(bad("trailing dot or space"));
+            }
+        }
+        rest = "";
+    }
+    if !rest.is_empty() {
+        for c in rest.split(['/', '\\']) {
+            if c == ".." {
+                return Err(bad("`..` component"));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn is_sensitive_name(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n == ".env"
+        || n.starts_with(".env.")
+        || n.ends_with(".pem")
+        || n.ends_with(".key")
+        || n.starts_with("id_")
+}
+
+impl Sandbox {
+    pub fn new(root: PathBuf, allow_outside: bool, deny_dirs: Vec<PathBuf>) -> Self {
+        let deny_dirs = deny_dirs
+            .into_iter()
+            .map(|d| dunce::canonicalize(&d).unwrap_or(d))
+            .collect();
+        Self {
+            root,
+            allow_outside,
+            deny_dirs,
+        }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Resolves `raw` (workspace-relative or absolute). For `Create`/`Write` the target may not
+    /// exist: the deepest existing ancestor is canonicalised and the rest re-appended.
+    pub fn resolve(&self, raw: &str, intent: Intent) -> Result<Resolved, AppError> {
+        // Relative `""` means the root itself for listing.
+        let raw = if raw.is_empty() && intent == Intent::List {
+            "."
+        } else {
+            raw
+        };
+        check_path_syntax(raw, cfg!(windows))?;
+        let p = Path::new(raw);
+        let joined = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            self.root.join(p)
+        };
+        let abs = canonicalize_deepest(&joined)?;
+        let rel = abs.strip_prefix(&self.root).ok().map(Path::to_path_buf);
+        if rel.is_none() && !self.allow_outside {
+            return Err(AppError::PathEscape(format!(
+                "{} is outside the workspace",
+                abs.display()
+            )));
+        }
+        if self.deny_dirs.iter().any(|d| abs.starts_with(d)) {
+            return Err(AppError::PermissionDenied(format!(
+                "{} is protected",
+                abs.display()
+            )));
+        }
+        if intent.mutates()
+            && rel.as_ref().is_some_and(|r| {
+                r.components()
+                    .next()
+                    .is_some_and(|c| c.as_os_str() == ".git")
+            })
+        {
+            return Err(AppError::PermissionDenied(
+                "the .git folder is read-only".into(),
+            ));
+        }
+        if intent == Intent::Write {
+            refuse_hardlink(&abs)?;
+        }
+        let sensitive = abs
+            .file_name()
+            .is_some_and(|n| is_sensitive_name(&n.to_string_lossy()));
+        Ok(Resolved {
+            abs,
+            rel,
+            sensitive,
+        })
+    }
+}
+
+#[cfg(unix)]
+fn refuse_hardlink(abs: &Path) -> Result<(), AppError> {
+    use std::os::unix::fs::MetadataExt;
+    if let Ok(m) = std::fs::symlink_metadata(abs) {
+        if m.is_file() && m.nlink() > 1 {
+            return Err(AppError::PermissionDenied(
+                "refusing to write a hard-linked file".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn refuse_hardlink(_abs: &Path) -> Result<(), AppError> {
+    Ok(())
+}
+
+/// Canonicalises the deepest existing ancestor of `path` and re-appends the remaining plain
+/// components (symlinks in the existing part are resolved, so escapes are visible).
+fn canonicalize_deepest(path: &Path) -> Result<PathBuf, AppError> {
+    let mut existing = path.to_path_buf();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    loop {
+        match dunce::canonicalize(&existing) {
+            Ok(mut canon) => {
+                for c in tail.iter().rev() {
+                    canon.push(c);
+                }
+                return Ok(canon);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let Some(name) = existing.file_name().map(|n| n.to_os_string()) else {
+                    return Err(AppError::Io(format!("cannot resolve {}", path.display())));
+                };
+                tail.push(name);
+                if !existing.pop() {
+                    return Err(AppError::Io(format!("cannot resolve {}", path.display())));
+                }
+            }
+            Err(e) => return Err(AppError::Io(format!("{}: {e}", path.display()))),
+        }
+    }
+}
+
+impl WorkspaceStore {
+    /// The sandbox for `tab_id` (`Config` error for unknown or root-less tabs).
+    pub fn sandbox_for_tab(&self, tab_id: &str) -> Result<Sandbox, AppError> {
+        let root = self
+            .tab_root(tab_id)
+            .ok_or_else(|| AppError::Config("this tab has no open folder".into()))?;
+        let root = dunce::canonicalize(&root)
+            .map_err(|e| AppError::Io(format!("workspace folder is gone: {e}")))?;
+        Ok(Sandbox::new(
+            root,
+            self.settings().allow_outside_workspace,
+            vec![
+                self.persistence.config_dir().to_path_buf(),
+                self.persistence.data_dir().to_path_buf(),
+            ],
+        ))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 2.1: directory listing and safe reads
+// ---------------------------------------------------------------------------------------------
+
+use crate::models::{FileNode, FileRead};
+
+/// Max entries returned for one directory (the rest is dropped; the UI shows what fits).
+pub const MAX_DIR_ENTRIES: usize = 5_000;
+/// Max bytes `read_file` reads.
+pub const MAX_READ_BYTES: u64 = 2 * 1024 * 1024;
+/// Folders never listed or watched, whatever the ignore files say.
+pub const ALWAYS_SKIP: &[&str] = &[".git", "node_modules"];
+
+/// Lists `dir` (gitignore-aware). `depth` 1 lists one level (directories get `children: None`
+/// so the UI loads them lazily); deeper levels are nested. Paths are workspace-relative with `/`.
+pub fn list_directory(sb: &Sandbox, dir: &Resolved, depth: u32) -> Result<Vec<FileNode>, AppError> {
+    if !dir.abs.is_dir() {
+        return Err(AppError::Io(format!(
+            "{} is not a folder",
+            dir.abs.display()
+        )));
+    }
+    let depth = depth.clamp(1, 8) as usize;
+    let walker = ignore::WalkBuilder::new(&dir.abs)
+        .max_depth(Some(depth))
+        .hidden(false)
+        .require_git(false)
+        .follow_links(false)
+        .parents(true)
+        .filter_entry(|e| {
+            e.depth() == 0
+                || !e
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|n| ALWAYS_SKIP.contains(&n))
+        })
+        .build();
+    // flat: (rel path, name, is_dir)
+    let mut flat: Vec<(String, String, bool)> = Vec::new();
+    for entry in walker.flatten() {
+        if entry.depth() == 0 {
+            continue;
+        }
+        if flat.len() >= MAX_DIR_ENTRIES {
+            break;
+        }
+        let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
+        let rel = entry
+            .path()
+            .strip_prefix(sb.root())
+            .unwrap_or(entry.path())
+            .to_string_lossy()
+            .replace('\\', "/");
+        flat.push((
+            rel,
+            entry.file_name().to_string_lossy().into_owned(),
+            is_dir,
+        ));
+    }
+    let base = dir
+        .rel
+        .as_ref()
+        .map(|r| r.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    Ok(build_nodes(&flat, &base, depth))
+}
+
+fn build_nodes(flat: &[(String, String, bool)], parent: &str, depth_left: usize) -> Vec<FileNode> {
+    let mut nodes: Vec<FileNode> = flat
+        .iter()
+        .filter(|(rel, _, _)| parent_of(rel) == parent)
+        .map(|(rel, name, is_dir)| FileNode {
+            path: rel.clone(),
+            name: name.clone(),
+            is_dir: *is_dir,
+            children: if *is_dir && depth_left > 1 {
+                Some(build_nodes(flat, rel, depth_left - 1))
+            } else {
+                None
+            },
+        })
+        .collect();
+    nodes.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    nodes
+}
+
+fn parent_of(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or("", |(p, _)| p)
+}
+
+/// Reads up to [`MAX_READ_BYTES`] of `file`. Binary files (NUL in the first 8 KiB) return `binary = true` and no content. `start_line`/`end_line` are 1-based and inclusive.
+pub fn read_text_file(
+    file: &Resolved,
+    start_line: Option<u32>,
+    end_line: Option<u32>,
+) -> Result<FileRead, AppError> {
+    use std::io::Read;
+    let path = file
+        .rel
+        .as_ref()
+        .unwrap_or(&file.abs)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let meta = std::fs::metadata(&file.abs)
+        .map_err(|e| AppError::Io(format!("{}: {e}", file.abs.display())))?;
+    if !meta.is_file() {
+        return Err(AppError::Io(format!(
+            "{} is not a file",
+            file.abs.display()
+        )));
+    }
+    let mut buf = Vec::new();
+    std::fs::File::open(&file.abs)
+        .and_then(|f| f.take(MAX_READ_BYTES).read_to_end(&mut buf))
+        .map_err(|e| AppError::Io(format!("{}: {e}", file.abs.display())))?;
+    let size_truncated = meta.len() > MAX_READ_BYTES;
+    if looks_binary(&buf) {
+        return Ok(FileRead {
+            path,
+            content: String::new(),
+            start_line: 1,
+            total_lines: 0,
+            truncated: size_truncated,
+            binary: true,
+        });
+    }
+    let text = match String::from_utf8(buf) {
+        Ok(t) => t,
+        // A multi-byte char cut by the cap is fine; real invalid UTF-8 is lossy-decoded.
+        Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
+    };
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let total = lines.len() as u32;
+    let start = start_line.unwrap_or(1).max(1);
+    let end = end_line.unwrap_or(u32::MAX).max(start);
+    let content: String = lines
+        .iter()
+        .skip((start - 1) as usize)
+        .take((end - start + 1) as usize)
+        .copied()
+        .collect();
+    Ok(FileRead {
+        path,
+        content,
+        start_line: start,
+        total_lines: total,
+        truncated: size_truncated || start > 1 || end < total,
+        binary: false,
+    })
+}
+
+/// NUL in the first 8 KiB means binary (git's heuristic).
+pub fn looks_binary(bytes: &[u8]) -> bool {
+    bytes[..bytes.len().min(8192)].contains(&0)
 }

@@ -710,6 +710,8 @@ pub struct FileRead {
     pub start_line: u32,
     pub total_lines: u32,
     pub truncated: bool,
+    /// Binary file (NUL in the first 8 KiB): `content` is empty.
+    pub binary: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]

@@ -53,3 +53,4 @@ pub async fn abort_stream(state: State<'_, AppState>, tab_id: String) -> Result<
     state.cancel(&tab_id);
     Ok(())
 }
+pub mod files;

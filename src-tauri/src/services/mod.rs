@@ -12,6 +12,7 @@
 
 pub mod agent;
 pub mod attachments;
+pub mod file_watcher;
 pub mod http_egress;
 pub mod logging;
 pub mod migrations;
