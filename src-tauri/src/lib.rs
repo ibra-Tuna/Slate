@@ -61,7 +61,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::conversations::conversation_load,
             commands::conversations::conversation_save,
             commands::conversations::conversation_delete,
-            commands::diagnostics::diagnostics_bundle
+            commands::diagnostics::diagnostics_bundle,
+            commands::manifest::verify_model_manifest
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()
