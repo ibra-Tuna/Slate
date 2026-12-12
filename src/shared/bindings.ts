@@ -144,6 +144,21 @@ export const commands = {
 	revertHunk: (tabId: string, changeId: string, hunkIndex: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_hunk", { tabId, changeId, hunkIndex }, options),
 	/** Reverts every open change of the conversation, newest first. */
 	revertSession: (tabId: string, conversationId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_session", { tabId, conversationId }, options),
+	/** `isRepo=false` (not an error) for folders outside Git, so the UI can disable Git features. */
+	gitStatus: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitStatus>("git_status", { tabId }, options),
+	/**
+	 * Saves the working tree (tracked + untracked, not ignored) under
+	 * `refs/slate/checkpoints/<tabId>/<n>` without touching the real index or branch. An
+	 * identical tree returns the previous record. Non-git folders use a shadow repo in app data.
+	 */
+	createCheckpoint: (tabId: string, label: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointRecord>("create_checkpoint", { tabId, label }, options),
+	/** Newest first. */
+	listCheckpoints: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointRecord[]>("list_checkpoints", { tabId }, options),
+	/**
+	 * Takes a pre-restore safety checkpoint, then moves the working tree to `checkpoint_id`.
+	 * Returns the **safety checkpoint** (restore it to undo; `isPreRestore: true`).
+	 */
+	restoreCheckpoint: (tabId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointRecord>("restore_checkpoint", { tabId, checkpointId }, options),
 	/**
 	 * Stream-hashes every file listed in `MANIFEST.json` (model root, or its parent) and reports
 	 * `ok | mismatch | missing | unlisted` per file. `model_root` defaults to `settings.modelRoot`.
