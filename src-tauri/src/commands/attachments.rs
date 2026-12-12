@@ -49,7 +49,7 @@ pub async fn attachment_put(
             .headers()
             .get(name)
             .and_then(|v| v.to_str().ok())
-            .map(|v| percent_decode(v))
+            .map(percent_decode)
     };
     let file_name = header("fileName").unwrap_or_else(|| "attachment".into());
     let mime = header("mimeType");
