@@ -14,6 +14,7 @@
 pub mod attachments;
 pub mod conversations;
 pub mod diagnostics;
+pub mod files;
 pub mod manifest;
 pub mod ollama;
 pub mod telemetry;
@@ -54,4 +55,3 @@ pub async fn abort_stream(state: State<'_, AppState>, tab_id: String) -> Result<
     state.cancel(&tab_id);
     Ok(())
 }
-pub mod files;

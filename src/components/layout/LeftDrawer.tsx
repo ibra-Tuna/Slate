@@ -9,6 +9,7 @@ import { useLayer } from '../../primitives/LayerStackProvider';
 import type { LeftPane } from '../../shared/uiTypes';
 import { drawerVisible, leftPaneOf, panelMode, resolvedDrawerWidth } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
+import { FilesPane } from '../files/FilesPane';
 import { EmptyState } from './EmptyState';
 import s from './Shell.module.css';
 
@@ -71,7 +72,7 @@ export function LeftDrawer() {
         )}
         {pane === 'files' && (
           <div className={s.paneScroll}>
-            <EmptyState glyph="files-empty" title="No folder open" hint="Open a folder to browse its files." />
+            <FilesPane />
           </div>
         )}
       </div>
