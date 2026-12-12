@@ -1,0 +1,38 @@
+import { useEffect, useMemo } from 'react';
+import { Icon } from '../../design/icons/Icon';
+import { Button } from '../../primitives/Button';
+import { Kbd } from '../../primitives/Kbd';
+import { useAppStore } from '../../store/StoreProvider';
+import { approvalKey } from './ToolApprovalCard';
+import s from './Tools.module.css';
+
+function focusOldest(first: { runId: string; callId: string } | undefined) {
+  if (!first) return;
+  const el = document.querySelector<HTMLElement>(`[data-approval="${CSS.escape(approvalKey(first))}"]`);
+  el?.scrollIntoView({ block: 'center' });
+  el?.focus();
+}
+
+/** Strip above the composer: "2 approvals · Review". Ctrl+Shift+A focuses the oldest card. */
+export function ActivityTray() {
+  const all = useAppStore(st => st.approvals);
+  const tabId = useAppStore(st => st.activeTabId);
+  const list = useMemo(() => all.filter(a => a.tabId === tabId), [all, tabId]);
+  const first = list[0];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'a' && first) { e.preventDefault(); focusOldest(first); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [first]);
+  if (list.length === 0) return null;
+  return (
+    <div className={s.tray} role="status" aria-live="polite" data-testid="activity-tray">
+      <Icon name="shield" size={14} />
+      <span>{list.length} {list.length === 1 ? 'approval' : 'approvals'}</span>
+      <span aria-hidden="true">·</span>
+      <Button size="sm" variant="ghost" onClick={() => focusOldest(first)}>Review <Kbd combo="Ctrl+Shift+A" /></Button>
+    </div>
+  );
+}

@@ -1,11 +1,15 @@
 import { lazy, memo, Suspense } from 'react';
-import type { ChatMessage } from '../../shared/bindings';
+import type { ChatMessage, MessageBlock } from '../../shared/bindings';
+
+type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
 import { messageText, variantCount } from '../../chat/messages';
 import { VariantSwitcher } from './VariantSwitcher';
 import { CopyButton } from './CopyButton';
 import { ThinkingBlock } from './blocks/ThinkingBlock';
 import { ErrorBlock } from './blocks/ErrorBlock';
 import { Button } from '../../primitives/Button';
+import { ToolCallBlock } from './ToolCallBlock';
+import { InlineDiff } from './InlineDiff';
 import { MessageEditor } from './composer/MessageEditor';
 import s from './Message.module.css';
 
@@ -49,7 +53,8 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
     );
   }
   const thinking = m.blocks.filter(b => b.type === 'thinking');
-  const empty = !text && thinking.length === 0;
+  const hasTools = m.blocks.some(b => b.type === 'toolCall' || b.type === 'fileDiff');
+  const empty = !text && thinking.length === 0 && !hasTools;
   return (
     <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-status={streaming ? 'streaming' : m.status}>
       <div className={s.who}>
@@ -60,7 +65,16 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
         {m.blocks.map(b => b.type === 'thinking'
           ? <ThinkingBlock key={b.id} content={b.content} isComplete={b.isComplete} durationMs={b.durationMs} />
           : null)}
-        {text && (
+        {hasTools ? m.blocks.map(b => {
+          if (b.type === 'toolCall') return <ToolCallBlock key={b.id} call={b} result={m.blocks.find((r): r is ResultBlock => r.type === 'toolResult' && r.callId === b.callId)} />;
+          if (b.type === 'fileDiff') return <InlineDiff key={b.id} changeId={b.changeId} filePath={b.filePath} hunks={b.hunks} />;
+          if (b.type === 'text' && b.content) return (
+            <Suspense key={b.id} fallback={<div className={s.plain}>{b.content}</div>}>
+              <Markdown content={b.content} streaming={streaming} />
+            </Suspense>
+          );
+          return null;
+        }) : text && (
           <Suspense fallback={<div className={s.plain}>{text}</div>}>
             <Markdown content={text} streaming={streaming} />
           </Suspense>

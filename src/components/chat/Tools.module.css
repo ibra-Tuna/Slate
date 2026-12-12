@@ -1,0 +1,57 @@
+/* Tool calls, approval cards, inline diffs, activity tray. Tokens only. */
+.tool { border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-inset); overflow: clip; }
+.toolHead {
+  display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--hit-min);
+  padding: var(--space-1) var(--space-3); border: 0; background: none; color: var(--text-muted);
+  font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+}
+.toolHead:disabled { cursor: default; }
+.toolHead:not(:disabled):hover { color: var(--text-primary); }
+.toolHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
+.toolName { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-primary); }
+.toolTarget { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); }
+.status { margin-left: auto; flex: none; padding: 0 var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--text-muted); }
+.status[data-status='running'] { color: var(--text-primary); }
+.status[data-status='error'], .status[data-status='denied'] { color: var(--danger, var(--text-primary)); }
+.chev { transition: transform var(--dur-1) var(--ease-out); }
+[aria-expanded='true'] > .chev { transform: rotate(90deg); }
+.result {
+  margin: 0; padding: var(--space-2) var(--space-3); max-height: 240px; overflow: auto; border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: var(--lh-prose); color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.result[data-error] { color: var(--danger, var(--text-primary)); }
+
+/* approval */
+.approval {
+  display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-2); padding: var(--space-3);
+  border: 1px solid var(--border-strong, var(--border-subtle)); border-radius: var(--r-md); background: var(--surface-raised, var(--surface-hover));
+}
+.approval:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.approvalHead { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-primary); }
+.approvalTitle { flex: 1; min-width: 0; }
+.taint { padding: 0 var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--r-pill); font-size: var(--fs-xs); color: var(--text-muted); }
+.target, .argv {
+  display: block; padding: var(--space-2); border-radius: var(--r-sm); background: var(--surface-inset);
+  font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.approvalActions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+/* inline diff */
+.diff { border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-inset); overflow: clip; }
+.diff[data-reverted] { opacity: .6; }
+.diffHead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-3); }
+.diffToggle { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--hit-min); border: 0; background: none; color: var(--text-primary); font: inherit; cursor: pointer; border-radius: var(--r-xs); }
+.diffToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.diffPath { font-family: var(--font-mono); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diffActions { margin-left: auto; display: inline-flex; gap: var(--space-1); }
+.counts { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); }
+.add { color: var(--diff-add, var(--text-primary)); }
+.del { color: var(--diff-del, var(--text-muted)); }
+
+/* tray */
+.tray {
+  display: flex; align-items: center; gap: var(--space-2); width: fit-content; max-width: 100%;
+  margin: 0 auto var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 1px solid var(--border-strong, var(--border-subtle)); border-radius: var(--r-pill); background: var(--surface-raised, var(--surface-hover));
+  font-size: var(--fs-sm); color: var(--text-primary);
+}

@@ -7,6 +7,7 @@ import { SettingsView } from '../settings/SettingsView';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule } from '../chat/PromptCapsule';
+import { ActivityTray } from '../chat/ActivityTray';
 import { SetupNotice } from '../chat/SetupNotice';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { useAppStore } from '../../store/StoreProvider';
@@ -57,6 +58,7 @@ function SetupDock() {
   return (
     <div className={dock.dock}>
       <SetupNotice />
+      <ActivityTray />
       <PromptCapsule />
     </div>
   );
