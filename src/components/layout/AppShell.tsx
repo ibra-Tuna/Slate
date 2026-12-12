@@ -1,4 +1,3 @@
-import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts';
@@ -11,7 +10,6 @@ import { ConfirmDialog } from '../../overlays/ConfirmDialog';
 import { ImageViewer } from '../../overlays/ImageViewer';
 import { ShortcutsSheet } from '../../overlays/ShortcutsSheet';
 import { Toaster } from '../../overlays/Toaster';
-import { IconButton } from '../../primitives/IconButton';
 import { Splitter } from '../../primitives/Splitter';
 import { drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -39,9 +37,9 @@ export function AppShell({ mac }: { mac?: boolean }) {
     return () => window.removeEventListener('resize', onResize);
   }, [setViewportWidth]);
 
-  const { mode, drawerOpen, inspOpen, overlayPanel, terminalOpen, closeOverlay, toggleInspector } = useAppStore(useShallow(st => ({
+  const { mode, drawerOpen, inspOpen, overlayPanel, terminalOpen, closeOverlay } = useAppStore(useShallow(st => ({
     mode: panelMode(st), drawerOpen: drawerVisible(st), inspOpen: inspectorVisible(st), overlayPanel: st.overlayPanel,
-    terminalOpen: st.settings.ui.terminalOpen, closeOverlay: st.closeOverlayPanel, toggleInspector: st.toggleInspector,
+    terminalOpen: st.settings.ui.terminalOpen, closeOverlay: st.closeOverlayPanel,
   })));
   const sizes = usePanelSizes();
   const docked = mode === 'docked';
@@ -73,18 +71,6 @@ export function AppShell({ mac }: { mac?: boolean }) {
                 />
               )}
               <RightDrawer />
-              <IconButton
-                className={s.inspToggle}
-                variant="outline"
-                icon="panel-right"
-                iconNode={<AnimatedIcon name="panel-right-toggle" size={14} state={inspOpen ? 'open' : 'closed'} />}
-                iconSize={14}
-                label="Toggle inspector"
-                shortcut="Mod+I"
-                pressed={inspOpen}
-                tooltipSide="left"
-                onClick={toggleInspector}
-              />
               {!docked && (
                 <div className={s.scrim} data-open={overlayPanel ? '' : undefined} onClick={closeOverlay} aria-hidden="true" />
               )}
