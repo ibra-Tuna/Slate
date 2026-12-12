@@ -134,3 +134,27 @@ export function installMockBackend(extra: Record<string, Handler> = {}) {
     return h((payload ?? {}) as Record<string, unknown>);
   }, { shouldMockEvents: true });
 }
+
+/* ---------------- Task 2.1: lazy file tree (appended) ---------------- */
+
+const MOCK_ROOT = '/home/dev/slate-demo';
+function mockListDir(path: string): FileNode[] {
+  const walk = (nodes: FileNode[], prefix: string): FileNode[] | null => {
+    if (prefix === path) return nodes;
+    for (const n of nodes) {
+      if (n.isDir && n.children && (path === n.path || path.startsWith(`${n.path}/`))) return walk(n.children, n.path);
+    }
+    return null;
+  };
+  const found = walk(TREE, '') ?? [];
+  // Depth 1: folders come back unloaded, like the Rust listing.
+  return found.map(n => ({ ...n, children: null }));
+}
+mockHandlers.read_directory = args => mockListDir(String(args.path ?? ''));
+mockHandlers['plugin:dialog|open'] = () => MOCK_ROOT;
+mockHandlers.open_workspace_tab = () => ({
+  id: 'mock-tab-1', title: 'slate-demo', workspaceRoot: MOCK_ROOT, isWorktree: false, worktreeBranch: null,
+  activeConversationId: null, openFilePath: null, rightDrawerTab: 'changes', bottomTerminalOpen: false,
+});
+mockHandlers.watch_workspace = () => null;
+mockHandlers.unwatch_workspace = () => null;
