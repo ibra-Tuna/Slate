@@ -1,0 +1,4 @@
+.page { padding: var(--space-4); overflow: auto; height: 100vh; color: var(--text-primary); background: var(--surface-canvas); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-2); }
+.cell { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-2); }
+.name { font-size: var(--fs-xs); color: var(--text-muted); }
