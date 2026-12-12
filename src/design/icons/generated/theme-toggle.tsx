@@ -6,8 +6,8 @@ export function SiThemeToggle({ uid }: IconBodyProps) {
   return (
     <>
       <defs>
-        <mask id={`${uid}si-theme-toggle-out`} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
-          <rect x="1" y="1" width="22" height="22" fill="white" />
+        <mask id={`${uid}si-theme-toggle-out`} maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48">
+          <rect x="-12" y="-12" width="48" height="48" fill="white" />
           <circle cx="16.25" cy="7.75" r="6" fill="black" />
         </mask>
         <mask id={`${uid}si-theme-toggle-in`} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">

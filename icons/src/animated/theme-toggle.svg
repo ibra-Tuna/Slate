@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" data-trigger="state" data-desc="Theme switch: crescent moon (dark) morphs into the sun (light); the carving disc slides away as the body shrinks and rays draw out in sequence." data-tags="theme,dark,light,moon,sun,toggle" data-states="dark light" data-replaces="" data-use="Title bar / settings theme toggle (data-state = current theme)">
   <defs>
-  <mask id="si-theme-toggle-out" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
-  <rect x="1" y="1" width="22" height="22" fill="#fff"/>
+  <mask id="si-theme-toggle-out" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48">
+  <rect x="-12" y="-12" width="48" height="48" fill="#fff"/>
   <circle cx="16.25" cy="7.75" r="6" fill="#000"/>
   </mask>
   <mask id="si-theme-toggle-in" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
