@@ -4,6 +4,7 @@ import { createChatSlice } from './slices/chat';
 import { createComposerSlice } from './slices/composer';
 import { createLayoutSlice } from './slices/layout';
 import { createModelsSlice } from './slices/models';
+import { createApprovalsSlice } from './slices/approvals';
 import { createStreamSlice } from './slices/stream';
 import { createSettingsSlice } from './slices/settings';
 import { createToastsSlice } from './slices/toasts';
@@ -36,6 +37,7 @@ export function createAppStore({ state, backend = {} }: CreateAppStoreOptions = 
       ...createStreamSlice(...a),
       ...createComposerSlice(...a),
       ...createModelsSlice(...a),
+      ...createApprovalsSlice(...a),
     })),
   ) as AppStore;
   store.backend = backend;

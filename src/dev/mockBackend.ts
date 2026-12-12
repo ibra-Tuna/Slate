@@ -185,3 +185,112 @@ TREE.push(
   { path: 'attachments', name: 'attachments', isDir: true, children: [f('attachments/sample.svg')] },
   f('big.log'), f('blob.bin'),
 );
+
+/* ---------------- Task 3.1 / 3.3: simulated agent run + changes (appended) ---------------- */
+
+import type { AgentEvent, ApprovalDecision, FileChangeRecord } from '../shared/bindings';
+
+let changeSeq = 0;
+const MOCK_CHANGES: FileChangeRecord[] = [];
+const waiting = new Map<string, (d: ApprovalDecision) => void>();
+const cancelled = new Set<string>();
+
+function agentSender(channel: unknown): (ev: AgentEvent) => void {
+  const id = (channel as { id?: number } | null)?.id;
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }).__TAURI_INTERNALS__;
+  let index = 0;
+  return ev => { if (typeof id === 'number') internals.runCallback(id, { index: index++, message: ev }); };
+}
+
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms * (Number(localStorage.getItem('slate.mock.speed') ?? '1') || 1)));
+const ask = (runId: string, callId: string) => new Promise<ApprovalDecision>(r => waiting.set(`${runId}:${callId}`, r));
+
+const APP_BEFORE = "export function App() {\n  const [n, setN] = useState(0);\n  return <button onClick={() => setN(n + 1)}>{n}</button>;\n}";
+function mockEditRecord(tabId: string, conversationId: string): FileChangeRecord {
+  return {
+    id: `chg_mock_${++changeSeq}`, tabId, conversationId, filePath: 'src/App.tsx', snapshotPath: 'snapshots/mock', preEditHash: 'abc123', timestamp: new Date().toISOString(),
+    hunks: [
+      { oldStart: 3, oldLines: 3, newStart: 3, newLines: 4, lines: [
+        { kind: 'context', text: 'export function App() {' },
+        { kind: 'remove', text: '  const [n, setN] = useState(0);' },
+        { kind: 'add', text: '  const [count, setCount] = useState(0);' },
+        { kind: 'add', text: '  const label = `Clicked ${count}`;' },
+        { kind: 'context', text: '  return <button' },
+      ] },
+      { oldStart: 9, oldLines: 2, newStart: 10, newLines: 2, lines: [
+        { kind: 'remove', text: "  onClick={() => setN(n + 1)}>{n}</button>;" },
+        { kind: 'add', text: '  onClick={() => setCount(count + 1)}>{label}</button>;' },
+      ] },
+    ],
+  };
+}
+
+async function runScript(runId: string, req: { tabId: string; conversationId: string; userMessage: { content: string } }, send: (ev: AgentEvent) => void) {
+  const dead = () => cancelled.has(runId);
+  const stop = () => { send({ type: 'finished', data: { status: 'stopped', usage: null } }); };
+  send({ type: 'stream', data: { type: 'thinkingDelta', data: 'Read the component first, then rename the state.' } });
+  await sleep(250);
+  for (const tok of ["I'll ", 'rename ', 'the ', 'counter ', 'state ', 'in ', 'App.tsx.']) { if (dead()) return stop(); send({ type: 'stream', data: { type: 'textDelta', data: tok } }); await sleep(30); }
+  const target = `${MOCK_ROOT}/src/App.tsx`;
+  send({ type: 'toolCall', data: { callId: 'c1', name: 'read_file', argumentsJson: '{"path":"src/App.tsx"}', category: 'read', resolvedTarget: target, status: 'running' } });
+  await sleep(200);
+  send({ type: 'toolResult', data: { callId: 'c1', output: `${APP_BEFORE}\n`, isError: false, truncated: false } });
+  if (dead()) return stop();
+  send({ type: 'approvalRequired', data: { callId: 'c2', name: 'edit_file', category: 'edit', argumentsJson: '{"path":"src/App.tsx","target":"useState(0)","replacement":"useState(0)"}', resolvedTarget: target, argv: null, tainted: false } });
+  send({ type: 'approvalRequired', data: { callId: 'c3', name: 'run_terminal_command', category: 'shell', argumentsJson: '{"argv":["npm","test","--","--run"]}', resolvedTarget: MOCK_ROOT, argv: ['npm', 'test', '--', '--run', 'src/App.test.tsx'], tainted: true } });
+  const [d2, d3] = await Promise.all([ask(runId, 'c2'), ask(runId, 'c3')]);
+  if (dead()) return stop();
+  if (d2 === 'deny') {
+    send({ type: 'toolCall', data: { callId: 'c2', name: 'edit_file', argumentsJson: '{}', category: 'edit', resolvedTarget: target, status: 'denied' } });
+    send({ type: 'toolResult', data: { callId: 'c2', output: 'The user denied this edit.', isError: true, truncated: false } });
+  } else {
+    send({ type: 'toolCall', data: { callId: 'c2', name: 'edit_file', argumentsJson: '{}', category: 'edit', resolvedTarget: target, status: 'running' } });
+    await sleep(200);
+    const rec = mockEditRecord(req.tabId, req.conversationId);
+    MOCK_CHANGES.push(rec);
+    send({ type: 'fileChanged', data: rec });
+    send({ type: 'toolResult', data: { callId: 'c2', output: 'Edited src/App.tsx (2 hunks).', isError: false, truncated: false } });
+  }
+  if (d3 === 'deny') {
+    send({ type: 'toolCall', data: { callId: 'c3', name: 'run_terminal_command', argumentsJson: '{}', category: 'shell', resolvedTarget: MOCK_ROOT, status: 'denied' } });
+    send({ type: 'toolResult', data: { callId: 'c3', output: 'The user denied this command.', isError: true, truncated: false } });
+  } else {
+    send({ type: 'toolCall', data: { callId: 'c3', name: 'run_terminal_command', argumentsJson: '{}', category: 'shell', resolvedTarget: MOCK_ROOT, status: 'running' } });
+    await sleep(250);
+    send({ type: 'toolResult', data: { callId: 'c3', output: 'Tests  1 passed (1)\n', isError: false, truncated: false } });
+  }
+  for (const tok of ['\n\nDone. ', 'Review the diff ', 'in the Changes tab.']) { if (dead()) return stop(); send({ type: 'stream', data: { type: 'textDelta', data: tok } }); await sleep(30); }
+  send({ type: 'finished', data: { status: 'complete', usage: { promptEvalCount: 900, promptEvalCachedCount: 0, evalCount: 60, totalDurationNs: 2e9, evalDurationNs: 1e9 } } });
+}
+
+mockHandlers.agent_run = args => {
+  const req = args.request as { tabId: string; conversationId: string; userMessage: { content: string } };
+  const send = agentSender(args.channel);
+  const runId = `run_mock_${Math.random().toString(36).slice(2, 8)}`;
+  void runScript(runId, req, send);
+  return runId;
+};
+mockHandlers.agent_abort = args => {
+  const runId = String(args.runId);
+  cancelled.add(runId);
+  for (const [k, r] of waiting) if (k.startsWith(`${runId}:`)) { waiting.delete(k); r('deny'); }
+  return null;
+};
+mockHandlers.agent_resolve_approval = args => {
+  const k = `${String(args.runId)}:${String(args.callId)}`;
+  waiting.get(k)?.(args.decision as ApprovalDecision);
+  waiting.delete(k);
+  return null;
+};
+mockHandlers.list_changes = () => MOCK_CHANGES.map(c => ({ ...c }));
+mockHandlers.revert_file = args => {
+  const i = MOCK_CHANGES.findIndex(c => c.id === String(args.changeId));
+  if (i >= 0) MOCK_CHANGES.splice(i, 1);
+  return null;
+};
+mockHandlers.revert_hunk = args => {
+  const c = MOCK_CHANGES.find(x => x.id === String(args.changeId));
+  if (c) { c.hunks = c.hunks.filter((_, i) => i !== Number(args.hunkIndex)); if (!c.hunks.length) MOCK_CHANGES.splice(MOCK_CHANGES.indexOf(c), 1); }
+  return null;
+};
+mockHandlers.revert_session = () => { MOCK_CHANGES.length = 0; return null; };

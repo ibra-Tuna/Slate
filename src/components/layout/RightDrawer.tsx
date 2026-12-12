@@ -1,15 +1,17 @@
-import { Activity, useEffect, type CSSProperties } from 'react';
+import { Activity, useEffect, type CSSProperties, lazy, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { openFileInPreview, registerFileOpener } from '../../lib/openFile';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { Tabs, TabsList, TabsTrigger } from '../../primitives/Tabs';
 import type { RightDrawerTab } from '../../shared/bindings';
 import { inspectorVisible, panelMode, resolvedInspectorWidth } from '../../store/slices/layout';
-import { PreviewPane } from '../preview/PreviewPane';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { SessionPane } from '../telemetry/SessionPane';
 import { EmptyState } from './EmptyState';
 import s from './Shell.module.css';
+
+const SessionChanges = lazy(() => import('../changes/SessionChanges').then(m => ({ default: m.SessionChanges })));
+const PreviewPane = lazy(() => import('../preview/PreviewPane').then(m => ({ default: m.PreviewPane })));
 
 const PANES: { id: RightDrawerTab; label: string }[] = [
   { id: 'changes', label: 'Changes' },
@@ -55,8 +57,8 @@ export function RightDrawer() {
         {PANES.map(p => (
           <Activity key={p.id} mode={p.id === pane ? 'visible' : 'hidden'}>
             <div className={s.inspPane} role="tabpanel" aria-label={p.label}>
-              {p.id === 'changes' && <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />}
-                            {p.id === 'preview' && <PreviewPane />}
+              {p.id === 'changes' && <Suspense fallback={null}><SessionChanges /></Suspense>}
+                            {p.id === 'preview' && <Suspense fallback={null}><PreviewPane /></Suspense>}
               {p.id === 'run' && <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />}
               {p.id === 'session' && <SessionPane visible={p.id === pane && open} />}
             </div>
