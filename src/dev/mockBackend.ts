@@ -101,6 +101,7 @@ function abortStream(args: Record<string, unknown>) {
 
 export const mockHandlers: Record<string, Handler> = {
   health_check: () => true,
+  update_settings: () => null,
   list_models: () => MODELS,
   show_model: args => CAPS[String(args.model)] ?? Promise.reject({ kind: 'ModelNotFound', message: `model "${String(args.model)}" not found` }),
   list_running_models: () => RUNNING,
