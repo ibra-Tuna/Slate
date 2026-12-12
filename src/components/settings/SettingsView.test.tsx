@@ -34,6 +34,21 @@ describe('settings view', () => {
     expect(store.getState().settings.modelRoot).toBe('C:\\Users\\you\\Documents\\Slate-Models\\models');
   });
 
+  it('models: summarises the installed models and opens the model manager', async () => {
+    useMainView.setState({ section: 'models' });
+    const store = createAppStore();
+    store.getState().setHealth('ok');
+    store.getState().setModels([
+      { name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+      { name: 'slate-vision', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+    ]);
+    const { user } = renderWithStore(<SettingsView />, { store });
+    expect(screen.getByText('2 installed')).toBeInTheDocument();
+    expect(screen.getByText('Ollama running')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open model manager' }));
+    expect(useMainView.getState().view).toBe('models');
+  });
+
   it('appearance: 12 themes, font size and density update the store', async () => {
     useMainView.setState({ section: 'appearance' });
     const { user, store } = renderWithStore(<SettingsView />);

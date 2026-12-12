@@ -6,6 +6,11 @@
   background: linear-gradient(to top, var(--surface-canvas) 55%, transparent);
 }
 .dock > * { pointer-events: auto; }
+.dock[data-empty] {
+  position: relative; z-index: var(--z-raised);
+  padding: var(--space-10) var(--gutter) 0; background: none;
+}
+.dock[data-empty] .capsule { box-shadow: var(--shadow-composer); }
 .wrap { display: contents; }
 .capsule {
   max-width: 780px; margin: 0 auto;

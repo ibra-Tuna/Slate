@@ -1,6 +1,5 @@
-import { forwardRef, lazy, Suspense, useEffect, useState } from 'react';
+import { forwardRef, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BRAND } from '../../design/brand';
-import { Kbd } from '../../primitives/Kbd';
 import { Wordmark } from '../brand/Wordmark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
@@ -24,6 +23,9 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
   });
   const hasMessages = useAppStore(st => messagesOf(st, activeConversationId(st)).length > 0);
   const view = useMainView(v => v.view);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const emptyRect = useRef<DOMRect | null>(null);
+  const wasEmpty = useRef(!hasMessages);
   // The hero fades down into the transcript instead of vanishing between frames.
   const [heroMounted, setHeroMounted] = useState(!hasMessages);
   useEffect(() => {
@@ -34,6 +36,33 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     return () => clearTimeout(t);
   }, [hasMessages]);
 
+  // FLIP the composer from the centred empty state to the bottom dock on the first message.
+  useLayoutEffect(() => {
+    const el = dockRef.current;
+    if (!el) return;
+    if (!hasMessages) {
+      emptyRect.current = el.getBoundingClientRect();
+      wasEmpty.current = true;
+      return;
+    }
+    if (!wasEmpty.current) return;
+    wasEmpty.current = false;
+    const before = emptyRect.current;
+    emptyRect.current = null;
+    if (!before || document.documentElement.dataset.motion === 'reduce') return;
+    const after = el.getBoundingClientRect();
+    const dx = before.left - after.left;
+    const dy = before.top - after.top;
+    if (!dx && !dy) return;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform var(--dur-4) var(--ease-snap)';
+      el.style.transform = '';
+      window.setTimeout(() => { el.style.transition = ''; }, 480);
+    });
+  }, [hasMessages, heroMounted]);
+
   if (view !== 'chat') {
     return (
       <main ref={ref} className={s.center} aria-label={view === 'models' ? 'Models' : 'Settings'} id="chat-main" tabIndex={-1}>
@@ -42,7 +71,7 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     );
   }
   return (
-    <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1} data-has-messages={hasMessages ? '' : undefined}>
+    <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1} data-has-messages={hasMessages ? '' : undefined} data-empty={hasMessages ? undefined : ''}>
       <div className={s.chatHead}>
         <ChatHeader title={title} />
       </div>
@@ -53,28 +82,23 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
       )}
       {!hasMessages && heroMounted && (
         <div className={[s.stage, hasMessages ? s.stageLeave : ''].filter(Boolean).join(' ')} aria-hidden={hasMessages ? 'true' : undefined}>
-          <Wordmark height={36} className={s.hero} label={BRAND.wordmark} />
-          <p className={s.heroText}>A local-first workspace. Open a project, then ask Slate to read, edit and run it, with every change reviewable.</p>
-          <div className={s.heroKeys}>
-            <span className={s.heroKey}><Kbd combo="Mod+K" /> Commands</span>
-            <span className={s.heroKey}><Kbd combo="Mod+B" /> Threads</span>
-            <span className={s.heroKey}><Kbd combo="Mod+I" /> Inspector</span>
-            <span className={s.heroKey}><Kbd combo="Mod+J" /> Terminal</span>
+          <div className={s.heroBrand}>
+            <Wordmark height={80} className={s.hero} label={BRAND.wordmark} blinkDot />
           </div>
         </div>
       )}
-      <SetupDock />
+      <SetupDock ref={dockRef} empty={!hasMessages} />
     </main>
   );
 });
 
 /** Notice + composer share one bottom dock so the notice sits above the capsule. */
-function SetupDock() {
+const SetupDock = forwardRef<HTMLDivElement, { empty: boolean }>(function SetupDock({ empty }, ref) {
   return (
-    <div className={dock.dock}>
+    <div ref={ref} className={dock.dock} data-empty={empty ? '' : undefined}>
       <SetupNotice />
       <ActivityTray />
       <PromptCapsule />
     </div>
   );
-}
+});
