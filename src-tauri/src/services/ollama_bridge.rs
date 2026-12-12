@@ -250,7 +250,20 @@ pub async fn stream_chat_turn(
     cancel: &CancellationToken,
     sink: ChunkSink<'_>,
 ) -> Result<(), AppError> {
-    match run_turn(state, request, cancel, &mut *sink).await {
+    stream_chat_turn_with(state, request, false, None, cancel, sink).await
+}
+
+/// Like [`stream_chat_turn`] for agent runs: `tools` sends the frozen built-in tool schemas and
+/// `dynamic_context` is appended to the latest user message only.
+pub async fn stream_chat_turn_with(
+    state: &AppState,
+    request: &ChatRequest,
+    tools: bool,
+    dynamic_context: Option<String>,
+    cancel: &CancellationToken,
+    sink: ChunkSink<'_>,
+) -> Result<(), AppError> {
+    match run_turn(state, request, tools, dynamic_context, cancel, &mut *sink).await {
         Ok(()) => Ok(()),
         Err(TurnError::Aborted) => Err(AppError::StreamAborted("stream cancelled".into())),
         Err(TurnError::Sink(e)) => Err(e),
@@ -273,6 +286,8 @@ async fn or_cancelled<T>(
 async fn run_turn(
     state: &AppState,
     request: &ChatRequest,
+    tools: bool,
+    dynamic_context: Option<String>,
     cancel: &CancellationToken,
     sink: ChunkSink<'_>,
 ) -> Result<(), TurnError> {
@@ -281,6 +296,8 @@ async fn run_turn(
     }
     let caps = or_cancelled(cancel, state.model_capabilities(&request.model)).await??;
     let opts = BuildOptions {
+        tools,
+        dynamic_context,
         attachments: state
             .attachments()
             .map(|a| a as std::sync::Arc<dyn AttachmentSource>),

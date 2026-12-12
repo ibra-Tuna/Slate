@@ -1,6 +1,6 @@
 import { classHighlighter, highlightCode } from '@lezer/highlight';
 import { useMemo, type ReactNode } from 'react';
-import { parserFor } from './previewKind';
+import { parserFor } from './previewParsers';
 import s from './FilePreviewer.module.css';
 
 const MAX_HIGHLIGHT = 200_000;

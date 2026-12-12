@@ -14,6 +14,7 @@ import {
   storeActiveReply, switchPromptVariant, switchReplyVariant, titleFrom, toApiMessages,
 } from './messages';
 import { createStreamController, type FrameScheduler, type StreamController } from './streamController';
+import { startAgentRun, type AgentHandle } from '../agent/agentClient';
 
 export interface ChatDeps {
   streamChat: (request: ChatRequest, channel: Channel<OllamaStreamChunk>) => Promise<unknown>;
@@ -38,6 +39,7 @@ interface Run {
   messageId: string;
   ctl: StreamController;
   settled: boolean;
+  agent?: AgentHandle;
 }
 
 export interface SendInput { text?: string; attachments?: PendingAttachment[]; source?: 'typed' | 'voice' }
@@ -156,6 +158,20 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       return;
     }
 
+    // Tool-capable model in a workspace tab: Rust runs the agent loop (Task 3.1).
+    const tab = S().tabs.find(t => t.id === tabId);
+    const lastUser = [...history].reverse().find(m => m.role === 'user');
+    if (tab?.workspaceRoot && lastUser && modelSupports(S(), model, 'tools') === true) {
+      const [userMessage] = toApiMessages([lastUser]).slice(-1);
+      if (userMessage) {
+        run.agent = startAgentRun(store, {
+          tabId, conversationId, messageId, model, userMessage, think: S().settings.thinkingSetting ?? null, now, scheduler: d.scheduler,
+          onSettle: (status, error) => settle(run, status, error),
+        });
+        return;
+      }
+    }
+
     const channel = d.makeChannel();
     channel.onmessage = chunk => ctl.push(chunk);
     const request: ChatRequest = {
@@ -252,7 +268,8 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const run = runs.get(tabId);
     if (!run) return;
     S().setStream(tabId, { status: 'stopping' });
-    void d.abortStream(tabId).catch(() => {});
+    if (run.agent) run.agent.cancel();
+    else void d.abortStream(tabId).catch(() => {});
     settle(run, 'stopped');
   }
 

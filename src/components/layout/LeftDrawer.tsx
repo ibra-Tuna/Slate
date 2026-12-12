@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
@@ -9,9 +10,10 @@ import { useLayer } from '../../primitives/LayerStackProvider';
 import type { LeftPane } from '../../shared/uiTypes';
 import { drawerVisible, leftPaneOf, panelMode, resolvedDrawerWidth } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
-import { FilesPane } from '../files/FilesPane';
 import { EmptyState } from './EmptyState';
 import s from './Shell.module.css';
+
+const FilesPane = lazy(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
 
 const TITLES: Record<LeftPane, string> = { threads: 'Threads', history: 'History', files: 'Files' };
 
@@ -72,7 +74,7 @@ export function LeftDrawer() {
         )}
         {pane === 'files' && (
           <div className={s.paneScroll}>
-            <FilesPane />
+            <Suspense fallback={null}><FilesPane /></Suspense>
           </div>
         )}
       </div>
