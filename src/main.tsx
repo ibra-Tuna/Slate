@@ -1,13 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { bootstrap, hydrate } from './bootstrap';
+import { isTauri } from './lib/platform';
 import './design/index.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing from index.html');
 
-createRoot(root).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+void bootstrap().then(store => {
+  createRoot(root).render(
+    <StrictMode>
+      <App store={store} boot />
+    </StrictMode>,
+  );
+  if (isTauri()) hydrate(store);
+});
