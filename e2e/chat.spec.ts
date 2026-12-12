@@ -40,3 +40,63 @@ test('error reply shows the daemon hint and retry', async ({ page }) => {
   await expect(alert.locator('code', { hasText: 'ollama serve' })).toBeVisible();
   await expect(alert.getByRole('button', { name: 'Retry' })).toBeVisible();
 });
+
+test('composer: attachment chip, @ file menu, / skill menu', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Message Slate' });
+
+  await page.getByTestId('file-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+  const chips = page.getByRole('list', { name: 'Attachments' });
+  await expect(chips).toContainText('notes.txt');
+  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled(); // attachments-only send
+
+  await input.click();
+  await input.pressSequentially('see @ma');
+  const files = page.getByRole('listbox', { name: 'Files' });
+  await expect(files.getByRole('option').first()).toContainText('main.tsx');
+  await page.keyboard.press('Escape');
+  await expect(files).toHaveCount(0);
+  await input.fill('');
+  await input.pressSequentially('/re');
+  const cmds = page.getByRole('listbox', { name: 'Slash commands' });
+  await expect(cmds.getByRole('option').first()).toContainText('/review');
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveValue('/review ');
+
+  await page.getByRole('button', { name: 'Remove notes.txt' }).click();
+  await expect(chips).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('composer: drag overlay, queued chip cancel, edit and resend', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('textbox', { name: 'Message Slate' }).waitFor();
+  await page.evaluate(() => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['x'], 'd.txt', { type: 'text/plain' }));
+    window.dispatchEvent(new DragEvent('dragenter', { dataTransfer: dt }));
+  });
+  await expect(page.getByTestId('drop-overlay')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new DragEvent('dragleave', { dataTransfer: new DataTransfer() })));
+
+  const input = page.getByRole('textbox', { name: 'Message Slate' });
+  await input.fill('first');
+  await input.press('Enter');
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await input.fill('second');
+  await input.press('Enter');
+  const queued = page.getByTestId('queued-chip');
+  await expect(queued).toContainText('second');
+  await queued.getByRole('button', { name: 'Cancel queued message' }).click();
+  await expect(queued).toHaveCount(0);
+
+  await expect(page.locator('[data-role="assistant"]')).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Edit message' }).click();
+  const editor = page.getByRole('textbox', { name: 'Edit message' });
+  await editor.fill('first edited');
+  await page.getByRole('button', { name: /Save/ }).click();
+  await expect(page.locator('[data-role="user"]')).toContainText('first edited');
+  await expect(page.locator('[data-role="assistant"]')).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+});
