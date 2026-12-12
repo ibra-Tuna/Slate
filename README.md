@@ -1,0 +1,26 @@
+# Karen
+
+Local-first desktop AI workspace: Tauri v2 (Rust) + React 19 + Vite 8, talking to a local
+Ollama daemon. The implementation plan is the roadmap; decisions are in `docs/ARCHITECTURE.md`.
+
+## Develop
+
+```sh
+npm ci
+npm run dev:mock          # frontend against the mock backend (no Rust, no Ollama)
+npm run tauri:dev         # full app
+```
+
+## Verify
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml      # also regenerates src/shared/bindings.ts
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+npm test -- --run
+npm run build && node scripts/check-size.mjs
+node scripts/check-bindings.mjs                       # contract markers + drift
+npm run test:e2e                                      # Playwright, mock mode
+```
+
+`src/shared/bindings.ts` is generated; never edit it by hand.
+GPU / real-model suites run only on the owner's machine: `KAREN_LIVE=1 cargo test --features gpu-tests`.
