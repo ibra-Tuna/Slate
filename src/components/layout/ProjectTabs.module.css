@@ -37,3 +37,7 @@
 .tab:hover .closeBtn, .tab:focus-within .closeBtn, .active .closeBtn { opacity: 1; }
 .closeBtn:hover { background: var(--surface-active); color: var(--text-primary); }
 .closeBtn::before { content: ""; position: absolute; inset: -2px; }
+
+@media (max-width: 520px) {
+  .tab { min-width: 64px; }
+}

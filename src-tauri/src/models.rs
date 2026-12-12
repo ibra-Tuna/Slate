@@ -651,6 +651,25 @@ pub struct ModelImportReport {
     pub notes: Vec<String>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ManifestState {
+    Ok,
+    Mismatch,
+    Missing,
+    Unlisted,
+}
+
+/// One row of `verify_model_manifest`. `path` is relative to the model root (`/`-separated).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestFileStatus {
+    pub path: String,
+    pub expected: Option<String>,
+    pub actual: Option<String>,
+    pub state: ManifestState,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct SpillEvent {

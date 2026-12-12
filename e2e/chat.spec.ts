@@ -100,3 +100,33 @@ test('composer: drag overlay, queued chip cancel, edit and resend', async ({ pag
   await expect(page.locator('[data-role="user"]')).toContainText('first edited');
   await expect(page.locator('[data-role="assistant"]')).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
 });
+
+test('version switcher: regenerate then step through versions by keyboard, edit versions the prompt', async ({ page }) => {
+  await page.goto('/');
+  const input = page.getByRole('textbox', { name: 'Message Slate' });
+  await input.fill('versions please');
+  await input.press('Enter');
+  const reply = page.locator('[data-role="assistant"]');
+  await expect(reply).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+  await expect(page.getByTestId('variant-switcher')).toHaveCount(0);
+  await page.getByRole('button', { name: /Regenerate/ }).click();
+  await expect(reply).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+  const sw = page.getByRole('group', { name: 'Reply versions' });
+  await expect(sw).toContainText('2/2');
+  await expect(sw.getByRole('button', { name: 'Next version' })).toBeDisabled();
+  await sw.getByRole('button', { name: 'Previous version' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(sw).toContainText('1/2');
+  await expect(sw.getByRole('button', { name: 'Previous version' })).toBeDisabled();
+  await page.screenshot({ path: `/root/work/shots/versions-${page.viewportSize()!.width}-${await page.locator('html').getAttribute('data-theme') ?? 'dark'}.png` });
+
+  await page.getByRole('button', { name: 'Edit message' }).click();
+  await page.getByRole('textbox', { name: 'Edit message' }).fill('versions edited');
+  await page.getByRole('button', { name: /Save/ }).click();
+  await expect(reply).toHaveAttribute('data-status', 'complete', { timeout: 20_000 });
+  const ps = page.getByRole('group', { name: 'Message versions' });
+  await expect(ps).toContainText('2/2');
+  await ps.getByRole('button', { name: 'Previous version' }).click();
+  await expect(page.locator('[data-role="user"]')).toContainText('versions please');
+  await expect(ps).toContainText('1/2');
+});

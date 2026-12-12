@@ -4,7 +4,7 @@ import type { ModelSummary, OllamaStreamChunk } from '../../shared/bindings';
 import { refreshModels } from '../../chat/models';
 import { createAppStore } from '../../store/createAppStore';
 import { emitToChannel, mockBackend } from '../../test/ipc';
-import { renderWithStore, screen, waitFor } from '../../test/render';
+import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { ChatStage } from '../layout/ChatStage';
 
 const model = (name: string): ModelSummary => ({ name, modifiedAt: '', sizeBytes: 2_700_000_000, details: { format: 'gguf', family: 'q', families: ['q'], parameterSize: '4B', quantizationLevel: 'Q4' } });
@@ -109,5 +109,43 @@ describe('chat screen', () => {
     expect(err).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('recovered')).toBeInTheDocument();
+  });
+
+  it('version switcher: regenerate adds a version, prev/next step, ends disabled, edit versions the prompt', async () => {
+    let n = 0;
+    const { user, store } = setup({
+      stream_chat: a => { n++; emitToChannel(a.channel, [{ type: 'textDelta', data: `reply ${n}` }, done]); return null; },
+    });
+    await act(() => refreshModels(store));
+    await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), 'hi{Enter}');
+    await screen.findByText('reply 1');
+    expect(screen.queryByTestId('variant-switcher')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Regenerate/ }));
+    await screen.findByText('reply 2');
+    const sw = await screen.findByRole('group', { name: 'Reply versions' });
+    expect(sw).toHaveTextContent('2/2');
+    const prev = screen.getByRole('button', { name: 'Previous version' });
+    const next = screen.getByRole('button', { name: 'Next version' });
+    expect(next).toBeDisabled();
+    prev.focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText('reply 1')).toBeInTheDocument();
+    expect(sw).toHaveTextContent('1/2');
+    expect(prev).toBeDisabled();
+    await user.click(next);
+    expect(await screen.findByText('reply 2')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Edit message' }));
+    const ed = screen.getByRole('textbox', { name: 'Edit message' });
+    await user.clear(ed);
+    await user.type(ed, 'hello');
+    await user.click(screen.getByRole('button', { name: /Save/ }));
+    await screen.findByText('reply 3');
+    const ps = await screen.findByRole('group', { name: 'Message versions' });
+    expect(ps).toHaveTextContent('2/2');
+    await user.click(within(ps).getByRole('button', { name: 'Previous version' }));
+    await waitFor(() => expect(document.querySelector('[data-role="user"]')).toHaveTextContent('hi'));
+    expect(ps).toHaveTextContent('1/2');
+    expect(await screen.findByText('reply 2')).toBeInTheDocument();
   });
 });
