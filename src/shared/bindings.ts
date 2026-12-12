@@ -55,6 +55,21 @@ export const commands = {
 	/** Current settings (same value as `load_workspace().settings`). */
 	getSettings: (options?: InvokeOptions) => __TAURI_INVOKE<AppSettings>("get_settings", undefined, options),
 	/**
+	 * Starts an agent run for the tab and returns its `runId`. Frames follow on `channel` and the
+	 * last one is always `finished`. A tab can have one run at a time.
+	 */
+	agentRun: (request: AgentRunRequest, channel: Channel<AgentEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("agent_run", { request, channel }, options),
+	/**
+	 * Resolves a pending approval shown to the user. `PermissionDenied` for an unknown call or a
+	 * call that belongs to another run.
+	 */
+	agentResolveApproval: (runId: string, callId: string, decision: ApprovalDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_resolve_approval", { runId, callId, decision }, options),
+	/**
+	 * Stops a run: the stream is cancelled, pending approvals are dropped, partial text is kept
+	 * and the channel ends with `finished{status:"stopped"}`. Idempotent.
+	 */
+	agentAbort: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_abort", { runId }, options),
+	/**
 	 * Streams a chat completion from Ollama over `channel` (`POST /api/chat`, NDJSON).
 	 * 
 	 * Frames: `thinkingDelta`, `textDelta`, `toolCallRequest`, then `done` (token metrics) or
