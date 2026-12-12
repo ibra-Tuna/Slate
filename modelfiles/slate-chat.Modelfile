@@ -1,0 +1,21 @@
+# slate-chat: Qwen3.5-4B Uncensored Aggressive, Q4_K_M (text only).
+# The @@-delimited placeholders are replaced by scripts/import-local-models.{sh,ps1} with the absolute path found on disk.
+# RENDERER/PARSER make Ollama use its built-in Qwen3.5 prompt renderer and tool/thinking parser
+# (needs a recent Ollama, roughly 0.17.4+). The import script retries without these two lines and
+# falls back to the ChatML TEMPLATE below if this Ollama rejects them. UNVERIFIED on real hardware.
+FROM @@GGUF@@
+RENDERER qwen3.5
+PARSER qwen3.5
+TEMPLATE """{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ if $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}"""
+PARAMETER stop <|im_end|>
+PARAMETER stop <|im_start|>
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.7
+PARAMETER top_p 0.8
+PARAMETER top_k 20
