@@ -10,8 +10,10 @@ import { windowControls } from './window';
  * lands in a later task stay listed but disabled (`when` returns false) so menus keep their shape.
  */
 export interface AppCommand extends CommandDef {
-  /** Short reason shown when disabled. */
+  /** Short user-facing reason shown when disabled. */
   pending?: string;
+  /** Roadmap task that enables it (developer reference, not shown). */
+  task?: string;
 }
 
 export interface CommandContext {
@@ -20,7 +22,7 @@ export interface CommandContext {
   openSettings?: () => void;
 }
 
-const later = (task: string) => ({ when: () => false, pending: `Arrives with ${task}`, run: () => {} });
+const later = (task: string) => ({ when: () => false, pending: 'Coming soon', task, run: () => {} });
 
 export function buildCommands({ store, openSettings }: CommandContext): AppCommand[] {
   const s = () => store.getState();
@@ -29,7 +31,7 @@ export function buildCommands({ store, openSettings }: CommandContext): AppComma
 
   const cmds: AppCommand[] = [
     { id: 'palette.open', label: 'Command palette', group: 'Navigation', shortcut: 'Mod+K', keywords: 'search run action', run: () => s().setPaletteOpen(true) },
-    { id: 'settings.open', label: 'Settings', group: 'Navigation', shortcut: 'Mod+,', keywords: 'preferences options', run: () => (openSettings ? openSettings() : s().pushToast({ message: 'Settings arrive with Task 1.7' })) },
+    { id: 'settings.open', label: 'Settings', group: 'Navigation', shortcut: 'Mod+,', keywords: 'preferences options', run: () => (openSettings ? openSettings() : s().pushToast({ message: 'Settings are coming soon' })) },
     { id: 'shortcuts.open', label: 'Keyboard shortcuts', group: 'Navigation', shortcut: '?', keywords: 'keys bindings help', run: () => s().setShortcutsOpen(true) },
 
     { id: 'session.new', label: 'New session', group: 'Session', shortcut: 'Mod+N', keywords: 'thread chat', ...later('Task 1.1') },

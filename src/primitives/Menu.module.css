@@ -20,6 +20,7 @@
   cursor: default; outline: none; user-select: none;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
+.item:focus-visible { outline: none; }
 .item[data-highlighted] { background: var(--surface-hover); color: var(--text-primary); }
 .item[data-disabled] { color: var(--text-faint); }
 .item[data-state="open"] { background: var(--surface-hover); color: var(--text-primary); }
