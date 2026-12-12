@@ -146,8 +146,22 @@ async fn drop_kills_job_tree_windows() {
         .unwrap();
     let mut cmd = tokio::process::Command::new("cmd");
     cmd.args([
-        "/c", "start", "/b", "ping", "-n", "61", "127.0.0.1", ">", "nul", "&", "ping", "-n", "61",
-        "127.0.0.1", ">", "nul",
+        "/c",
+        "start",
+        "/b",
+        "ping",
+        "-n",
+        "61",
+        "127.0.0.1",
+        ">",
+        "nul",
+        "&",
+        "ping",
+        "-n",
+        "61",
+        "127.0.0.1",
+        ">",
+        "nul",
     ]);
     let guard = ProcessGuard::spawn(cmd).unwrap();
     tokio::time::sleep(Duration::from_millis(1500)).await;
