@@ -27,6 +27,17 @@ fn export_bindings() {
         "showModel: (model: string",
         "listRunningModels",
         "unloadModel",
+        "loadWorkspace",
+        "saveWorkspace: (snapshot: WorkspaceSnapshot,",
+        "updateSettings: (settings: AppSettings,",
+        "conversationList: (tabId: string,",
+        "conversationLoad: (id: string,",
+        "conversationSave: (conversation: Conversation,",
+        "conversationDelete",
+        "openWorkspaceTab: (path: string,",
+        "closeTab: (tabId: string,",
+        "diagnosticsBundle",
+        "export type AppNotice",
     ] {
         assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
     }

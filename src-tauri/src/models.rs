@@ -18,8 +18,10 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Current schema versions of persisted root types. Task 1.1 adds migrations.
-pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
+/// Current schema versions of persisted root types (`services/migrations.rs` upgrades older
+/// files; newer files open read-only).
+/// Settings v2 (Task 1.1): `themeMode`/`accentColor` replaced by `appearance`.
+pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
 pub const CONVERSATION_SCHEMA_VERSION: u32 = 1;
 pub const WORKSPACE_SCHEMA_VERSION: u32 = 1;
 
@@ -819,6 +821,16 @@ pub struct PreviewItem {
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticsBundle {
     pub path: String,
+}
+
+/// Payload of the `APP_NOTICE` event (§4.2): migration, corrupt-file recovery, read-only mode.
+/// Notices raised before the first `load_workspace` arrive in `WorkspaceSnapshot.notices`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AppNotice {
+    /// info|warn|error.
+    pub level: String,
+    pub message: String,
 }
 
 /// Serializable view of an `AppError` for embedding in data (`ChatMessage.error`, stream frames).

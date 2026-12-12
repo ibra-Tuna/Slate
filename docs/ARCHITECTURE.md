@@ -94,8 +94,8 @@ command appears, or if the allowlist and the capability file disagree.
 ## State
 
 `AppState` (`src-tauri/src/state.rs`) holds the `OllamaMeta` client and `OllamaDaemon`
-(built from `AppSettings::default()` until Task 1.1 loads settings; a rejected URL falls back
-to the default), and per-key cancellation tokens with a generation id:
+(built from defaults, then reconfigured in `setup` from the stored settings; a rejected URL
+falls back to the default with a notice), a per-model `/api/show` cache, and per-key cancellation tokens with a generation id:
 `begin(key)` cancels any previous run for that key, `finish(key, &run)` removes only its own
 generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
 
@@ -106,6 +106,53 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   pins this and the CSP rule that `connect-src` never allows loopback ports.
 - Vite 8 `build.rolldownOptions.output.codeSplitting` groups produce `vendor-react` etc.;
   `scripts/check-size.mjs` checks the real `dist/` output.
+
+## Persistence, workspace, logging (Task 1.1)
+
+- Files: `$APPCONFIG/settings.json`; `$APPLOCALDATA/{tabs.json, prompts.json (drafts),
+  conversations/<id>.json, snapshots/, attachments/, logs/, diagnostics/}`. Logs go to
+  Tauri's `LogDir` (tauri-plugin-log), not `$APPLOCALDATA/logs`, which stays for later use.
+- `services/persistence.rs`: every write is `NamedTempFile` in the same dir → `sync_all` →
+  rename, retried up to 8x on Windows sharing/AV errors (5/32/33). Root files carry
+  `schemaVersion`; missing = v1. Older → `<file>.bak-v<N>` copy, `migrations.rs` steps on raw
+  JSON, rewrite. Newer → **read-only**: the value is read best-effort and every save
+  (`update_settings`, `save_workspace`, `conversation_save/delete`) fails with `Migration`.
+  Unparseable → `<file>.corrupt-<ts>` + defaults + notice. A corrupt conversation is moved
+  aside the same way and skipped in lists.
+- Settings schema is now **v2** (`themeMode`/`accentColor` → `appearance`). Rust stamps
+  `schemaVersion` on every save, so a stale value from the webview is harmless.
+- Notices: queued until the first `load_workspace` (`WorkspaceSnapshot.notices`), then emitted
+  live as the `APP_NOTICE` event (`AppNotice { level, message }`).
+- `services/workspace.rs` (`WorkspaceStore`, managed as `Arc<WorkspaceStore>`): Rust owns
+  settings and each tab's `workspaceRoot`. Roots come only from `open_workspace_tab(path)`
+  (absolute, existing directory, `dunce`-canonicalised, not a filesystem root, not Karen's own
+  data dirs; an already-open root returns its tab). `save_workspace` takes order and UI fields
+  from the webview, keeps Rust's root/worktree fields, saves unknown (webview-created) tabs
+  root-less and never drops a rooted tab — closing one is `close_tab` (also aborts the tab's
+  stream and drops its draft; conversations stay). `snapshot.settings`/`conversations` are
+  ignored by `save_workspace`. `update_settings` validates (`HttpEgress`, context 512–1M, tool
+  steps 1–200), saves, and reconfigures the Ollama client + clears the `/api/show` cache when
+  the URL changes. `tab_root(tabId)` is the hook for the Phase 2 sandbox.
+- Conversations: ids `[A-Za-z0-9_-]{1,128}` (no traversal). `conversation_list(tabId)` is
+  served from an in-memory index built lazily from disk: pinned first, then `updatedAt` desc.
+  `preview` = last non-empty text block, whitespace-collapsed, 140 chars; `status` is
+  `"stopped"`/`"error"` when the last message ended that way, else null.
+- Flush on close: closing the main window emits `FLUSH_REQUESTED` (no payload), waits for the
+  next `save_workspace` (max 800 ms), then closes. The webview should listen and flush its
+  debounced saves.
+- Logging (`services/logging.rs`): `log` + tauri-plugin-log (stdout + LogDir `karen.log`, 10 MB,
+  keep 7); `tracing` events reach it through tracing's `log` feature (no separate subscriber).
+  The plugin formatter runs `redact()` on every line: credentials in URLs, `Authorization`/
+  `x-api-key`/cookie headers, `Bearer` tokens, common API key shapes (`sk-`, `ghp_`, AKIA, AIza,
+  `xox?-`, `hf_`, JWT) and values of content keys (`prompt`, `content`, `thinking`, `messages`,
+  `arguments`, `output`, `audio`, `password`, `api_key`, ...). The panic hook writes a redacted
+  `crash-<ts>.log` into the log dir and chains to the default hook.
+- `diagnostics_bundle()` writes `$APPLOCALDATA/diagnostics/karen-diagnostics-<ts>.zip`:
+  `versions.txt` (Karen, Tauri, WebView, OS, Ollama version, daemon ownership, recommended env),
+  `api-ps.json`, `gpu.txt` (`nvidia-smi` via `ProcessGuard`, 5 s), `settings.json` (redacted),
+  `log-tail.txt` (last 256 KB, redacted). No conversations, prompts, attachments or audio.
+- Not covered by an automated test: the single-instance focus (needs two real app launches
+  with a display; `tauri-plugin-single-instance` is registered first in `run()`).
 
 ## Design system, store and shell (Tasks 0.4 / 0.5)
 

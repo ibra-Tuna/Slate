@@ -11,7 +11,10 @@
 //! `diagnostics` (1.1), `secrets` (5.3). Declare each with `pub mod <name>;` here and add its
 //! commands to `collect_commands!` in `lib.rs`.
 
+pub mod conversations;
+pub mod diagnostics;
 pub mod ollama;
+pub mod workspace;
 
 use tauri::State;
 use tauri::ipc::Channel;

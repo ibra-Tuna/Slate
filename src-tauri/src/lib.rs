@@ -8,8 +8,15 @@ pub mod models;
 pub mod services;
 pub mod state;
 
-use tauri::Manager;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use tauri::{Emitter, Manager};
 use tauri_specta::{Builder, collect_commands};
+
+use services::persistence::Persistence;
+use services::workspace::WorkspaceStore;
 
 pub use error::AppError;
 pub use state::AppState;
@@ -35,7 +42,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::ollama::list_running_models,
             commands::ollama::unload_model,
             commands::stream_chat,
-            commands::abort_stream
+            commands::abort_stream,
+            commands::workspace::load_workspace,
+            commands::workspace::save_workspace,
+            commands::workspace::update_settings,
+            commands::workspace::open_workspace_tab,
+            commands::workspace::close_tab,
+            commands::conversations::conversation_list,
+            commands::conversations::conversation_load,
+            commands::conversations::conversation_save,
+            commands::conversations::conversation_delete,
+            commands::diagnostics::diagnostics_bundle
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()
@@ -79,35 +96,26 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<PreviewSession>()
         .typ::<PreviewItem>()
         .typ::<DiagnosticsBundle>()
+        .typ::<AppNotice>()
 }
+
+/// Low-frequency events emitted by Rust (§4.2). Payload types are exported in the bindings.
+pub mod events {
+    /// `AppNotice`: migration, corrupt-file recovery, read-only mode (after the first
+    /// `load_workspace`; earlier ones are in `WorkspaceSnapshot.notices`).
+    pub const APP_NOTICE: &str = "APP_NOTICE";
+    /// No payload. The main window is closing: flush pending state now (`save_workspace`,
+    /// `conversation_save`). Rust waits for the next `save_workspace` (max
+    /// `FLUSH_TIMEOUT`) before the window closes.
+    pub const FLUSH_REQUESTED: &str = "FLUSH_REQUESTED";
+}
+
+/// How long the close-window flush waits for the webview's `save_workspace`.
+pub const FLUSH_TIMEOUT: Duration = Duration::from_millis(800);
 
 /// The TypeScript exporter configuration used for `src/shared/bindings.ts`.
 pub fn bindings_language() -> specta_typescript::Typescript {
     specta_typescript::Typescript::default().header(BINDINGS_HEADER)
-}
-
-/// Log rotation (§1 Logging): rotate at 10 MB, keep 7 files. Task 1.1 adds the redaction layer.
-const LOG_MAX_FILE_BYTES: u128 = 10 * 1024 * 1024;
-const LOG_KEEP_FILES: usize = 7;
-
-fn log_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
-    tauri_plugin_log::Builder::new()
-        .clear_targets()
-        .targets([
-            Target::new(TargetKind::Stdout),
-            Target::new(TargetKind::LogDir {
-                file_name: Some("karen".into()),
-            }),
-        ])
-        .level(if cfg!(debug_assertions) {
-            log::LevelFilter::Debug
-        } else {
-            log::LevelFilter::Info
-        })
-        .max_file_size(LOG_MAX_FILE_BYTES)
-        .rotation_strategy(RotationStrategy::KeepSome(LOG_KEEP_FILES))
-        .build()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -132,12 +140,42 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
-        .plugin(log_plugin())
+        .plugin(services::logging::log_plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(builder.invoke_handler())
         .setup(|app| {
+            let config_dir = app.path().app_config_dir()?;
+            let data_dir = app.path().app_local_data_dir()?;
+            services::logging::install_panic_hook(app.path().app_log_dir()?);
+
+            // Persistence first: settings decide the Ollama URL.
+            let persistence = Arc::new(Persistence::new(&config_dir, &data_dir)?);
+            let store = Arc::new(WorkspaceStore::load(persistence.clone()));
+            {
+                let handle = app.handle().clone();
+                persistence.set_notifier(move |message| {
+                    let _ = handle.emit(
+                        events::APP_NOTICE,
+                        models::AppNotice {
+                            level: "warn".into(),
+                            message: message.to_string(),
+                        },
+                    );
+                });
+            }
+            let settings = store.settings();
+            match services::http_egress::HttpEgress::from_settings(&settings) {
+                Ok(egress) => app.state::<AppState>().ollama.reconfigure(egress),
+                Err(e) => persistence.notice(format!(
+                    "The saved Ollama URL was not used ({}). Using {}.",
+                    e.message(),
+                    models::DEFAULT_OLLAMA_BASE_URL
+                )),
+            }
+            app.manage(store);
+
             // Start (or adopt) the local Ollama daemon in the background. Runs on a tokio
             // worker thread, which lives as long as the runtime (PR_SET_PDEATHSIG caveat in
             // `process_guard`).
@@ -151,6 +189,7 @@ pub fn run() {
             });
             Ok(())
         })
+        .on_window_event(flush_on_close)
         .build(tauri::generate_context!())
         .expect("error while building the Karen application")
         .run(|app, event| {
@@ -160,6 +199,34 @@ pub fn run() {
                 tauri::async_runtime::block_on(state.daemon.shutdown());
             }
         });
+}
+
+/// Close of the main window: ask the webview to flush (`FLUSH_REQUESTED`), wait for its
+/// `save_workspace` (or `FLUSH_TIMEOUT`), then close for real.
+fn flush_on_close<R: tauri::Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
+    static FLUSHED: AtomicBool = AtomicBool::new(false);
+    let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    if window.label() != "main" || FLUSHED.load(Ordering::SeqCst) {
+        return;
+    }
+    let Some(store) = window.try_state::<Arc<WorkspaceStore>>() else {
+        return;
+    };
+    let store = store.inner().clone();
+    api.prevent_close();
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        let saved = store.saved_signal().notified();
+        tokio::pin!(saved);
+        saved.as_mut().enable();
+        if window.emit(events::FLUSH_REQUESTED, ()).is_ok() {
+            let _ = tokio::time::timeout(FLUSH_TIMEOUT, saved).await;
+        }
+        FLUSHED.store(true, Ordering::SeqCst);
+        let _ = window.close();
+    });
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use dashmap::DashMap;
 use tokio_util::sync::CancellationToken;
 
-use crate::models::AppSettings;
+use crate::models::{AppSettings, ModelCapabilities};
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
 use crate::services::ollama_meta::OllamaMeta;
@@ -26,6 +26,9 @@ pub struct AppState {
     /// runs). Used by `abort_stream` (1.3) / `agent_abort` (3.2).
     cancellations: Arc<DashMap<String, (u64, CancellationToken)>>,
     next_generation: AtomicU64,
+    /// `/api/show` results per model, so each chat turn does not re-query. Cleared when the
+    /// Ollama URL changes or a model is pulled / deleted / re-imported.
+    model_caps: DashMap<String, ModelCapabilities>,
 }
 
 impl Default for AppState {
@@ -63,6 +66,7 @@ impl AppState {
             daemon: Arc::new(OllamaDaemon::new(DaemonConfig::default())),
             cancellations: Arc::default(),
             next_generation: AtomicU64::new(0),
+            model_caps: DashMap::new(),
         }
     }
 
@@ -94,6 +98,24 @@ impl AppState {
             }
             None => false,
         }
+    }
+
+    /// Cached capabilities of `model`, fetching `/api/show` on a miss.
+    pub async fn model_capabilities(
+        &self,
+        model: &str,
+    ) -> Result<ModelCapabilities, crate::error::AppError> {
+        if let Some(c) = self.model_caps.get(model) {
+            return Ok(c.clone());
+        }
+        let caps = self.ollama.show_model(model).await?;
+        self.model_caps.insert(model.to_string(), caps.clone());
+        Ok(caps)
+    }
+
+    /// Forget cached `/api/show` results (all models).
+    pub fn clear_model_cache(&self) {
+        self.model_caps.clear();
     }
 
     /// Whether work is registered under `key`.

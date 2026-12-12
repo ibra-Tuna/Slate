@@ -35,11 +35,14 @@ reqwest = { version = "0.12", default-features = false, features = ["stream", "j
 tokio = { version = "1", features = ["full"] }
 tokio-util = "0.7"
 futures-util = "0.3"
-tracing = "0.1"
+tracing = { version = "0.1", features = ["log"] }  # events forward to `log` (tauri-plugin-log + redaction)
 log = "0.4"
 tempfile = "3"
 url = "2"
 process-wrap = { version = "11", features = ["tokio1", "propagate-thread-death"] }  # C-18 ProcessGuard
+regex = "1"                              # 1.1 log redaction
+base64 = "0.22"                          # 1.2 images for Ollama
+zip = { version = "7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }  # 1.1 diagnostics bundle
 # added by later tasks: notify 9 + notify-debouncer-full 0.8 (2.1), cap-std 4 (2.0), ignore 0.4 + grep-searcher/grep-regex 0.1 (2.2),
 # axum 0.8 + tower-http 0.7 (4.3), portable-pty =0.9.0 (4.1), ort =2.0.0-rc.15 + tokenizers 0.23 (4.7), keyring 4.2 (5.3)
 
