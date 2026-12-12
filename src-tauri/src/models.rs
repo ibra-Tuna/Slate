@@ -531,9 +531,13 @@ pub enum AgentEvent {
     FileChanged(FileChangeRecord),
     Checkpoint(CheckpointRecord),
     #[serde(rename_all = "camelCase")]
-    StepLimitExceeded { steps: u32 },
+    StepLimitExceeded {
+        steps: u32,
+    },
     #[serde(rename_all = "camelCase")]
-    ToolLoopDetected { name: String },
+    ToolLoopDetected {
+        name: String,
+    },
     #[serde(rename_all = "camelCase")]
     Finished {
         status: MessageStatus,
@@ -846,8 +850,10 @@ mod tests {
 
     #[test]
     fn settings_tolerate_missing_fields() {
-        let s: AppSettings =
-            from_json_with_defaults(json!({ "contextLength": 8192, "appearance": { "theme": "nord" } })).unwrap();
+        let s: AppSettings = from_json_with_defaults(
+            json!({ "contextLength": 8192, "appearance": { "theme": "nord" } }),
+        )
+        .unwrap();
         assert_eq!(s.context_length, 8192);
         assert_eq!(s.ollama_base_url, DEFAULT_OLLAMA_BASE_URL);
         assert_eq!(s.appearance.theme, "nord");
@@ -863,16 +869,29 @@ mod tests {
             json!({ "type": "textDelta", "data": "hi" })
         );
         assert_eq!(
-            serde_json::to_value(MessageBlock::Text { id: "b1".into(), content: "x".into() }).unwrap(),
+            serde_json::to_value(MessageBlock::Text {
+                id: "b1".into(),
+                content: "x".into()
+            })
+            .unwrap(),
             json!({ "type": "text", "id": "b1", "content": "x" })
         );
         assert_eq!(
             serde_json::to_value(AgentEvent::StepLimitExceeded { steps: 25 }).unwrap(),
             json!({ "type": "stepLimitExceeded", "data": { "steps": 25 } })
         );
-        assert_eq!(serde_json::to_value(ToolCallStatus::PendingApproval).unwrap(), json!("pendingApproval"));
-        assert_eq!(serde_json::to_value(ApprovalDecision::AllowSession).unwrap(), json!("allowSession"));
-        assert_eq!(serde_json::to_value(RightDrawerTab::Session).unwrap(), json!("session"));
+        assert_eq!(
+            serde_json::to_value(ToolCallStatus::PendingApproval).unwrap(),
+            json!("pendingApproval")
+        );
+        assert_eq!(
+            serde_json::to_value(ApprovalDecision::AllowSession).unwrap(),
+            json!("allowSession")
+        );
+        assert_eq!(
+            serde_json::to_value(RightDrawerTab::Session).unwrap(),
+            json!("session")
+        );
     }
 
     #[test]

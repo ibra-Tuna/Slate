@@ -42,7 +42,9 @@ fn stream_probe(
     let sent = if run.is_cancelled() {
         Ok(())
     } else {
-        channel.send(OllamaStreamChunk::TextDelta(STREAM_PROBE.into())).map_err(AppError::from)
+        channel
+            .send(OllamaStreamChunk::TextDelta(STREAM_PROBE.into()))
+            .map_err(AppError::from)
     };
     state.finish(&request.tab_id, &run);
     sent
@@ -90,7 +92,13 @@ mod tests {
         let frames = frames.lock().unwrap();
         assert_eq!(frames.len(), 1);
         let v: serde_json::Value = serde_json::from_str(&frames[0]).unwrap();
-        assert_eq!(v, serde_json::json!({ "type": "textDelta", "data": STREAM_PROBE }));
-        assert!(!state.is_active("tab-1"), "finished streams release their token");
+        assert_eq!(
+            v,
+            serde_json::json!({ "type": "textDelta", "data": STREAM_PROBE })
+        );
+        assert!(
+            !state.is_active("tab-1"),
+            "finished streams release their token"
+        );
     }
 }

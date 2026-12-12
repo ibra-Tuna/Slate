@@ -26,5 +26,8 @@ fn export_bindings() {
     ] {
         assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
     }
-    assert!(!ts.contains("bigint"), "u64 fields must export as number (roadmap §1)");
+    assert!(
+        !ts.contains("bigint"),
+        "u64 fields must export as number (roadmap §1)"
+    );
 }
