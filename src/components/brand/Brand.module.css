@@ -2,6 +2,7 @@
 .dot { }
 .animated .px { animation: pxIn var(--dur-3) var(--ease-snap) both; animation-delay: calc(var(--col) * 14ms); }
 .animated .dot { animation: pxIn var(--dur-3) var(--ease-spring) both, blink 1.1s steps(1, end) 2 var(--dur-4); animation-delay: calc(var(--col) * 14ms), var(--dur-4); }
+.blinkDot .dot { animation: blink 1.15s steps(1, end) infinite; }
 @keyframes pxIn { from { opacity: 0; transform: translateY(-1px); } }
 @keyframes blink { 50% { opacity: 0; } }
 
@@ -32,27 +33,8 @@ button.mark:hover, button.mark[aria-expanded="true"] { background: var(--surface
   padding: var(--space-6);
   animation: bootIn var(--dur-4) var(--ease-snap) both;
 }
-.bootCanvasWrap { width: min(72vw, 640px); height: 170px; display: flex; align-items: center; justify-content: center; }
+.bootCanvasWrap { width: min(72vw, 640px); height: 190px; display: flex; align-items: center; justify-content: center; }
 .bootCanvas { width: 100%; height: 100%; display: block; }
-.bootKicker {
-  margin: var(--space-5) 0 var(--space-4);
-  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-xs);
-  letter-spacing: var(--ls-label); text-transform: uppercase;
-  animation: bootFade var(--dur-3) var(--ease-out) 220ms both;
-}
-.bootProgress {
-  display: block; width: 220px; max-width: 60vw; height: 2px;
-  border-radius: var(--r-pill); background: var(--border-default); overflow: hidden;
-}
-.bootProgress > span {
-  display: block; width: 0; height: 100%; border-radius: inherit; background: var(--text-primary);
-  transition: width 120ms linear;
-}
-.bootStatus {
-  width: 220px; max-width: 60vw; display: flex; justify-content: space-between;
-  margin: var(--space-2) 0 0; color: var(--text-faint);
-  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-label); text-transform: uppercase;
-}
 .bootSkip {
   position: absolute; bottom: var(--space-8); left: 0; right: 0; text-align: center;
   color: var(--text-faint); font-size: var(--fs-xs);

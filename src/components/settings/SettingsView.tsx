@@ -18,6 +18,7 @@ import s from './SettingsView.module.css';
 
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: 'general', label: 'General' },
+  { id: 'models', label: 'Models' },
   { id: 'appearance', label: 'Appearance' },
   { id: 'agent', label: 'Agent' },
   { id: 'interface', label: 'Interface' },
@@ -84,6 +85,30 @@ function General() {
           {!KEEP_ALIVE_OPTIONS.some(o => o.value === keepAlive) && <option value={keepAlive}>{keepAlive}</option>}
           {KEEP_ALIVE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
+      </SettingRow>
+    </>
+  );
+}
+
+function Models() {
+  const { models, health, defaultModel } = useAppStore(useShallow(st => ({
+    models: st.models, health: st.health, defaultModel: st.settings.defaultModel,
+  })));
+  const setView = useMainView(v => v.setView);
+  const active = defaultModel ?? models[0]?.name;
+  return (
+    <>
+      <SettingRow label="Installed models" hint="The local Ollama models Slate can run.">
+        <span className={s.value}>{models.length === 0 ? 'None installed' : `${models.length} installed`}</span>
+        <Chip font="sans" icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>
+          {health === 'ok' ? 'Ollama running' : health === 'down' ? 'Ollama not running' : 'Checking Ollama'}
+        </Chip>
+      </SettingRow>
+      <SettingRow label="Default model" hint="Used for new replies until you pick another one in the composer.">
+        <span className={s.value}>{active ?? 'First installed model'}</span>
+      </SettingRow>
+      <SettingRow wide label="Model manager" hint="Pull a model by name, unload it from memory, delete it, or re-verify the local model folder.">
+        <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
       </SettingRow>
     </>
   );
@@ -297,6 +322,7 @@ export function SettingsView() {
         <div className={s.panel}>
           <h2 className={s.sectionTitle}>{SECTIONS.find(x => x.id === section)?.label}</h2>
           {section === 'general' && <General />}
+          {section === 'models' && <Models />}
           {section === 'appearance' && <Appearance />}
           {section === 'agent' && <Agent />}
           {section === 'interface' && <Interface />}

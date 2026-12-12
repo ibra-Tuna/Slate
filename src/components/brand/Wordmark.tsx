@@ -12,16 +12,18 @@ export interface WordmarkProps {
   height?: number;
   /** Column cascade + dot blink (boot). Reduced motion turns it off in motion.css. */
   animated?: boolean;
+  /** Keeps the full-stop blinking in a loop (empty-state hero). */
+  blinkDot?: boolean;
   className?: string;
   /** Decorative by default; pass a label when it is the only brand text. */
   label?: string;
 }
 
-export function Wordmark({ height = 20, animated, className, label }: WordmarkProps) {
+export function Wordmark({ height = 20, animated, blinkDot, className, label }: WordmarkProps) {
   const size = 1 + BLEED * 2;
   return (
     <svg
-      className={[s.word, animated ? s.animated : '', className].filter(Boolean).join(' ')}
+      className={[s.word, animated ? s.animated : '', blinkDot ? s.blinkDot : '', className].filter(Boolean).join(' ')}
       viewBox={`0 0 ${WORD.width} ${WORD.height}`}
       height={height}
       width={(height * WORD.width) / WORD.height}
