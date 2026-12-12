@@ -97,3 +97,6 @@
 .verBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .verBtn:disabled { opacity: .35; cursor: default; }
 .verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-sm); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.act:active:not(:disabled) { background: var(--surface-active); }
+.act:disabled { opacity: .5; cursor: default; }
+.verBtn:active:not(:disabled) { background: var(--surface-active); }
