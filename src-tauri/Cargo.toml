@@ -17,7 +17,7 @@ tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
 tauri = { version = "2.13", features = ["protocol-asset"] }   # must match app.security.assetProtocol.enable
-tauri-plugin-opener = "2"
+tauri-plugin-opener = "2.7"
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"                   # NOT 3.0.0-alpha (Tauri v3)
 tauri-plugin-single-instance = "2"       # NOT 3.0.0-alpha
