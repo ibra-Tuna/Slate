@@ -24,4 +24,5 @@ pub mod ollama_meta;
 pub mod persistence;
 pub mod process_guard;
 pub mod request_builder;
+pub mod snapshots;
 pub mod workspace;
