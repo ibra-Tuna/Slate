@@ -151,6 +151,7 @@ async fn run(
         settings: e.settings.clone(),
         run_id: run_id.into(),
         cancel: token,
+        git: None,
     };
     let mut events = Vec::new();
     run_agent(&deps, req, &mut |ev| {

@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::error::AppError;
 use crate::models::{AgentEvent, AgentRunRequest, ApprovalDecision};
 use crate::services::agent::run::{AgentDeps, run_agent};
+use crate::services::git::GitService;
 use crate::services::snapshots::SnapshotStore;
 use crate::services::workspace::WorkspaceStore;
 use crate::state::AppState;
@@ -45,6 +46,9 @@ pub async fn agent_run(
             settings,
             run_id: id.clone(),
             cancel: token.clone(),
+            git: app
+                .try_state::<Arc<GitService>>()
+                .map(|g| g.inner().clone()),
         };
         run_agent(&deps, request.clone(), &mut |ev| {
             channel.send(ev).map_err(AppError::from)
