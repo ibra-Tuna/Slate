@@ -7,6 +7,7 @@
 pub const COMMANDS: &[&str] = &[
     // 0.3 Ollama metadata
     "health_check",
+    "ollama_version",
     "list_models",
     "show_model",
     "list_running_models",
@@ -26,6 +27,7 @@ pub const COMMANDS: &[&str] = &[
     "load_workspace",
     "save_workspace",
     "update_settings",
+    "get_settings",
     "conversation_list",
     "conversation_load",
     "conversation_save",
@@ -42,6 +44,8 @@ pub const COMMANDS: &[&str] = &[
     "list_changes",
     "attachment_put",
     "attachment_url",
+    "add_attachment",
+    "remove_attachment",
     "preview_register",
     // 3.x agent + git
     "agent_run",

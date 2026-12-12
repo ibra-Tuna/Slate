@@ -9,6 +9,7 @@
  */
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { ChatRequest, FileNode, ModelCapabilities, ModelSummary, OllamaStreamChunk, RunningModel, SkillInfo } from '../shared/bindings';
+import { modelMockHandlers } from './mockModels';
 import { approxTokens, planFor } from './mockStreams';
 
 const details = (family: string, parameterSize: string) => ({ format: 'gguf', family, families: [family], parameterSize, quantizationLevel: 'Q4_K_M' });
@@ -100,6 +101,7 @@ function abortStream(args: Record<string, unknown>) {
 
 export const mockHandlers: Record<string, Handler> = {
   health_check: () => true,
+  update_settings: () => null,
   list_models: () => MODELS,
   show_model: args => CAPS[String(args.model)] ?? Promise.reject({ kind: 'ModelNotFound', message: `model "${String(args.model)}" not found` }),
   list_running_models: () => RUNNING,
@@ -109,6 +111,8 @@ export const mockHandlers: Record<string, Handler> = {
   list_skills: () => SKILLS,
   read_directory: () => TREE,
   conversation_save: () => null,
+  attachment_put: args => { const n = Math.random().toString(36).slice(2, 8); return { id: `att_mock_${n}`, fileName: `upload-${n}`, mimeType: 'application/octet-stream', relativePath: `attachments/${n}`, sizeBytes: (args as unknown as { byteLength?: number }).byteLength ?? 0 }; },
+  remove_attachment: () => null,
   // window plugin calls from the title bar
   'plugin:window|minimize': () => null,
   'plugin:window|toggle_maximize': () => null,
@@ -117,6 +121,7 @@ export const mockHandlers: Record<string, Handler> = {
   'plugin:window|start_dragging': () => null,
   'plugin:event|listen': () => 0,
   'plugin:event|unlisten': () => null,
+  ...modelMockHandlers,
 };
 
 export function installMockBackend(extra: Record<string, Handler> = {}) {

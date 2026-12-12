@@ -37,10 +37,19 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             commands::ollama::health_check,
+            commands::ollama::ollama_version,
             commands::ollama::list_models,
             commands::ollama::show_model,
             commands::ollama::list_running_models,
             commands::ollama::unload_model,
+            commands::ollama::pull_model,
+            commands::ollama::cancel_pull,
+            commands::ollama::delete_model,
+            commands::attachments::add_attachment,
+            commands::attachments::attachment_put,
+            commands::attachments::remove_attachment,
+            commands::attachments::attachment_url,
+            commands::workspace::get_settings,
             commands::stream_chat,
             commands::abort_stream,
             commands::workspace::load_workspace,
@@ -173,6 +182,13 @@ pub fn run() {
                     e.message(),
                     models::DEFAULT_OLLAMA_BASE_URL
                 )),
+            }
+            {
+                let state = app.state::<AppState>();
+                state.set_keep_alive(&settings.keep_alive);
+                state.set_attachments(Arc::new(services::attachments::AttachmentStore::new(
+                    data_dir.join("attachments"),
+                )?));
             }
             app.manage(store);
 
