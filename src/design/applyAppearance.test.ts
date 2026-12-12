@@ -48,4 +48,19 @@ describe('applyAppearance', () => {
     expect(start).toHaveBeenCalledTimes(1);
     delete (document as unknown as { startViewTransition?: unknown }).startViewTransition;
   });
+
+  it('clears theme-switching even when animation frames are paused (maximized/occluded window)', () => {
+    vi.useFakeTimers();
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 0);
+    try {
+      applyAppearance({ theme: 'dark' });
+      applyAppearance({ theme: 'sand' }, { animate: true });
+      expect(document.documentElement.classList.contains('theme-switching')).toBe(true);
+      vi.advanceTimersByTime(200);
+      expect(document.documentElement.classList.contains('theme-switching')).toBe(false);
+    } finally {
+      raf.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

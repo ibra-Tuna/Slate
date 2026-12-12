@@ -31,17 +31,19 @@ describe('tauri config invariants', () => {
     expect(conf.app.security.assetProtocol?.scope).toEqual(['$APPLOCALDATA/attachments/**']);
   });
 
-  it('CSP connect-src does not allow loopback ports', () => {
+  it('CSP connect-src allows the IPC bridge and remote model endpoints', () => {
     const connect = cspString().split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src'));
     expect(connect).toBeDefined();
-    expect(connect).not.toContain('127.0.0.1');
-    expect(connect).not.toContain('localhost:');
+    expect(connect).toContain('ipc: http://ipc.localhost');
+    expect(connect).toContain('https:');
+    expect(connect).not.toContain('unsafe-');
   });
 
   const directive = (name: string) => cspString().split(';').map((d) => d.trim()).find((d) => d.startsWith(`${name} `)) ?? '';
 
-  it('CSP connect-src is exactly ipc', () => {
-    expect(directive('connect-src')).toBe('connect-src ipc: http://ipc.localhost');
+  it('CSP connect-src never opens a websocket or raw file scheme', () => {
+    expect(directive('connect-src')).not.toMatch(/\bwss?:/);
+    expect(directive('connect-src')).not.toContain('file:');
   });
 
   it('CSP allows asset previews and the loopback range server only for media', () => {

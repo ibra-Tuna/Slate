@@ -9,6 +9,8 @@
 
 .msg { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 120px; }
 .user { align-items: flex-end; }
+html[data-user-align="left"] .user { align-items: flex-start; }
+html[data-user-align="left"] .userBubble { border-bottom-left-radius: var(--r-xs); }
 .userBubble {
   max-width: min(100%, 620px);
   padding: var(--space-2) var(--space-5);

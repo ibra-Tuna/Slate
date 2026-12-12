@@ -15,6 +15,7 @@ export function toAppearanceInput(s: AppSettings): AppearanceInput {
     fontSize: a.fontSize as FontSize,
     reduceMotion: a.reduceMotion as MotionPref,
     userAlign: a.userAlign === 'left' ? 'left' : 'right',
+    monoFont: a.monoFont,
     showHints: s.ui.showHints,
   };
 }
@@ -33,6 +34,7 @@ export function seedAppearanceFromMirror(store: AppStore) {
   if (m.fontSize) patch.fontSize = m.fontSize;
   if (m.reduceMotion) patch.reduceMotion = m.reduceMotion;
   if (m.userAlign) patch.userAlign = m.userAlign;
+  if (m.monoFont) patch.monoFont = m.monoFont;
   const st = store.getState();
   st.hydrateSettings({
     ...st.settings,

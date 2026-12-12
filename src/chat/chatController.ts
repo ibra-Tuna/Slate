@@ -14,6 +14,7 @@ import {
   storeActiveReply, switchPromptVariant, switchReplyVariant, titleFrom, toApiMessages,
 } from './messages';
 import { createStreamController, type FrameScheduler, type StreamController } from './streamController';
+import { parseCloudModel } from '../store/slices/cloud';
 import { startAgentRun, toAgentHistory, type AgentHandle } from '../agent/agentClient';
 
 export interface ChatDeps {
@@ -40,6 +41,7 @@ interface Run {
   ctl: StreamController;
   settled: boolean;
   agent?: AgentHandle;
+  abort?: AbortController;
 }
 
 export interface SendInput { text?: string; attachments?: PendingAttachment[]; source?: 'typed' | 'voice' }
@@ -158,6 +160,31 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       return;
     }
 
+    // A configured cloud endpoint bypasses Rust and the local agent loop. Loaded on demand
+    // so the streaming client stays out of the first-paint bundle.
+    if (parseCloudModel(model)) {
+      const abort = new AbortController();
+      run.abort = abort;
+      void import('./cloudClient').then(({ cloudTargetFor, streamCloudReply }) => {
+        const target = cloudTargetFor(S().cloud.providers, model);
+        if (!target) {
+          settle(run, 'error', { kind: 'Config', message: 'The cloud provider for this model has no API key. Add one in Settings → Cloud.' });
+          return;
+        }
+        return streamCloudReply({ target, messages: toApiMessages(history), signal: abort.signal, push: chunk => ctl.push(chunk) }).then(
+          () => { if (!run.settled) ctl.flush(); },
+          err => {
+            if (run.settled) return;
+            ctl.flush();
+            if (run.settled) return;
+            if (errorKindOf(err) === 'StreamAborted' || abort.signal.aborted) settle(run, 'stopped');
+            else settle(run, 'error', toErrorView(err));
+          },
+        );
+      }, err => settle(run, 'error', toErrorView(err)));
+      return;
+    }
+
     // Tool-capable model in a workspace tab: Rust runs the agent loop (Task 3.1).
     const tab = S().tabs.find(t => t.id === tabId);
     const lastUser = [...history].reverse().find(m => m.role === 'user');
@@ -246,7 +273,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     }
     const model = activeModelOf(S());
     const images = attachments.filter(a => a.kind === 'image');
-    if (images.length && modelSupports(S(), model, 'vision') === false) return 'blocked';
+    if (images.length && (parseCloudModel(model) || modelSupports(S(), model, 'vision') === false)) return 'blocked';
 
     // Pasted text chips ride along as fenced text after the prompt.
     const pasted = attachments.filter(a => a.kind === 'pastedText' && a.text).map(a => `\`\`\`text\n${a.text}\n\`\`\``);
@@ -271,6 +298,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     if (!run) return;
     S().setStream(tabId, { status: 'stopping' });
     if (run.agent) run.agent.cancel();
+    else if (run.abort) run.abort.abort();
     else void d.abortStream(tabId).catch(() => {});
     settle(run, 'stopped');
   }

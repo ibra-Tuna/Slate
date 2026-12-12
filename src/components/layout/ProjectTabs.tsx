@@ -7,7 +7,7 @@ import { useAppStore } from '../../store/StoreProvider';
 import s from './ProjectTabs.module.css';
 
 /** Matches --dur-2; the tab shrinks out before it is removed from the store. */
-const CLOSE_MS = 180;
+const CLOSE_MS = 200;
 
 /**
  * Project tabs (§5.1): title, worktree badge, close on hover/focus, middle-click closes,
@@ -74,7 +74,7 @@ export function ProjectTabs() {
         {tabs.map((t, i) => {
           const active = t.id === activeTabId;
           return (
-            <div key={t.id} className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
+            <div key={t.id} className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-tab-id={t.id} data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
               <button
                 type="button"
                 role="tab"

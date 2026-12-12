@@ -8,7 +8,7 @@
 .dock > * { pointer-events: auto; }
 .dock[data-empty] {
   position: relative; z-index: var(--z-raised);
-  padding: var(--space-10) var(--gutter) 0; background: none;
+  padding: var(--space-6) var(--gutter) 0; background: none;
 }
 .dock[data-empty] .capsule { box-shadow: var(--shadow-composer); }
 .wrap { display: contents; }
@@ -38,14 +38,13 @@
 }
 .chipBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .chipBtn:focus-visible, .voiceBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.chipHint { font-family: var(--font-mono); }
 .voiceBtn {
   flex: none; display: grid; place-items: center; width: var(--hit-min); height: var(--hit-min);
   border: 0; border-radius: var(--r-pill); background: none; color: var(--text-muted); cursor: pointer;
 }
 .voiceBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn:disabled { opacity: .5; cursor: default; }
-@container (max-width: 560px) { .chipBtn span, .chipHint span { display: none; } .chipBtn { padding: 0; width: var(--hit-min); justify-content: center; } .chipHint { display: none; } }
+@container (max-width: 560px) { .chipBtn span { display: none; } .chipBtn { padding: 0; width: var(--hit-min); justify-content: center; } }
 .hint { margin-left: auto; color: var(--text-faint); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @container (max-width: 520px) { .hint { display: none; } }
 .capsule { container-type: inline-size; }
@@ -70,6 +69,12 @@
 .pickerBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .pickerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pickerPop { min-width: 280px; padding: var(--space-1); }
+.pickerGroup {
+  display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-3); color: var(--text-faint);
+  font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase;
+}
+.pickerGroup + .pickerGroup { margin-top: var(--space-2); }
 .pickerList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-0); }
 .pickerItem {
   display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left;

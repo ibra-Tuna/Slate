@@ -1,5 +1,8 @@
 /* Font-size and density settings (roadmap §5.2.2). The floor is 10.5px at the
    smallest size; nothing in the UI goes below --fs-xs. */
+html[data-mono="system"] {
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
 html[data-font-size="13"] { --fs-body: 13px; --fs-md: 12px; --fs-sm: 11px; --fs-xs: 10.5px; }
 html, html[data-font-size="14"] { --fs-body: 14px; --fs-md: 13px; --fs-sm: 12px; --fs-xs: 11px; }
 html[data-font-size="15"] { --fs-body: 15px; --fs-md: 14px; --fs-sm: 13px; --fs-xs: 12px; }

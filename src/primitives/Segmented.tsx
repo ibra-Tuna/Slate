@@ -8,10 +8,11 @@ export interface SegmentedProps<T extends string | number> {
   onChange: (v: T) => void;
   label: string;
   className?: string;
+  disabled?: boolean;
 }
 
 /** Radio group with roving tabindex: ←/→/↑/↓ move and select, Home/End jump. */
-export function Segmented<T extends string | number>({ value, options, onChange, label, className }: SegmentedProps<T>) {
+export function Segmented<T extends string | number>({ value, options, onChange, label, className, disabled = false }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const idx = Math.max(0, options.findIndex(o => o.value === value));
   const move = (to: number) => {
@@ -20,6 +21,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     refs.current[n]?.focus();
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    if (disabled) return;
     const map: Record<string, number> = { ArrowRight: idx + 1, ArrowDown: idx + 1, ArrowLeft: idx - 1, ArrowUp: idx - 1, Home: 0, End: options.length - 1 };
     const to = map[e.key];
     if (to === undefined) return;
@@ -27,7 +29,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     move(to);
   };
   return (
-    <div role="radiogroup" aria-label={label} className={[s.seg, className].filter(Boolean).join(' ')} onKeyDown={onKeyDown}>
+    <div role="radiogroup" aria-label={label} className={[s.seg, className].filter(Boolean).join(' ')} data-disabled={disabled ? '' : undefined} onKeyDown={onKeyDown}>
       {options.map((o, i) => (
         <button
           key={String(o.value)}
@@ -37,6 +39,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           aria-checked={i === idx}
           tabIndex={i === idx ? 0 : -1}
           className={s.opt}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
         >
           {o.label}

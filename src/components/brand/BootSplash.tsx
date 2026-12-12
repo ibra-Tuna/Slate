@@ -6,14 +6,14 @@ import s from './Brand.module.css';
 const TOTAL_MS = 4200;
 const CROSS_MS = 550;
 const CROSS_AT = 2550;
-const FADE_MS = 800;
+const FADE_MS = 480;
 
-type Phase = 'run' | 'out' | 'gone';
+type Phase = 'run' | 'out';
 
 /**
  * Boot intro taken from the workspace prototype: the dot-matrix wordmark decodes out of
- * quantized noise, then crossfades into the ambient wave that carries the app in. Click or
- * press any key to skip; reduced motion gets a static mark and a quick fade.
+ * quantized noise, then crossfades into the ambient wave that carries the app in. The intro
+ * always plays in full; reduced motion gets a static mark and a quick fade.
  */
 export function BootSplash({ reduced, onDone }: { reduced: boolean; onDone?: () => void }) {
   const [phase, setPhase] = useState<Phase>('run');
@@ -81,14 +81,9 @@ export function BootSplash({ reduced, onDone }: { reduced: boolean; onDone?: () 
       raf = requestAnimationFrame(frame);
     }
 
-    const skip = () => finish(reduced ? 0 : 260);
-    window.addEventListener('pointerdown', skip, { once: true });
-    window.addEventListener('keydown', skip, { once: true });
     return () => {
       cancelAnimationFrame(raf);
       clearTimeout(fadeTimer);
-      window.removeEventListener('pointerdown', skip);
-      window.removeEventListener('keydown', skip);
     };
   }, [done, reduced, onDone]);
 
@@ -100,7 +95,6 @@ export function BootSplash({ reduced, onDone }: { reduced: boolean; onDone?: () 
           <canvas ref={canvasRef} className={s.bootCanvas} aria-hidden="true" />
         </div>
       </div>
-      <span className={s.bootSkip}>Click or press any key to skip</span>
     </div>
   );
 }

@@ -32,13 +32,31 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     if (!hasMessages) { setHeroMounted(true); return; }
     const reduce = document.documentElement.dataset.motion === 'reduce';
     if (reduce) { setHeroMounted(false); return; }
-    const t = setTimeout(() => setHeroMounted(false), 260);
+    const t = setTimeout(() => setHeroMounted(false), 320);
     return () => clearTimeout(t);
   }, [hasMessages]);
 
-  // FLIP the composer from the centred empty state to the bottom dock on the first message.
+  // Tab and view changes cross-fade the stage. Web Animations keeps it deterministic and
+  // does not remount the transcript (scroll position survives a tab switch).
+  const activeTabId = useAppStore(st => st.activeTabId);
+  const stageKey = useRef('');
   useLayoutEffect(() => {
-    const el = dockRef.current;
+    const key = view === 'chat' ? `tab:${activeTabId ?? ''}` : `view:${view}`;
+    const prev = stageKey.current;
+    stageKey.current = key;
+    if (!prev || prev === key) return;
+    if (document.documentElement.dataset.motion !== 'full') return;
+    document.getElementById('chat-main')?.animate(
+      [{ opacity: 0.35, transform: 'translateY(6px) scale(.997)' }, { opacity: 1, transform: 'none' }],
+      { duration: 220, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    );
+  }, [view, activeTabId]);
+
+  // FLIP the composer capsule itself: the empty-state dock and the bottom dock have
+  // different padding, so morphing the dock would jump the capsule by that delta.
+  useLayoutEffect(() => {
+    const dockEl = dockRef.current;
+    const el = dockEl?.querySelector<HTMLElement>('[data-testid="capsule"]');
     if (!el) return;
     if (!hasMessages) {
       emptyRect.current = el.getBoundingClientRect();
@@ -54,13 +72,11 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     const dx = before.left - after.left;
     const dy = before.top - after.top;
     if (!dx && !dy) return;
-    el.style.transition = 'none';
-    el.style.transform = `translate(${dx}px, ${dy}px)`;
-    requestAnimationFrame(() => {
-      el.style.transition = 'transform var(--dur-4) var(--ease-snap)';
-      el.style.transform = '';
-      window.setTimeout(() => { el.style.transition = ''; }, 480);
-    });
+    // Web Animations gives a deterministic FLIP without inline transition warm-up races.
+    el.animate(
+      [{ transform: `translate3d(${dx}px, ${dy}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
+      { duration: 320, easing: 'cubic-bezier(.16, 1, .3, 1)' },
+    );
   }, [hasMessages, heroMounted]);
 
   if (view !== 'chat') {

@@ -4,7 +4,7 @@
 
 # Slate
 
-**A local-first AI coding workspace for Windows.** Chat with your own models through Ollama, let an agent read, edit and run your project, and review every change before you keep it. Nothing leaves your machine.
+**A local-first AI coding workspace for Windows.** Chat with your own models through Ollama, let an agent read, edit and run your project, and review every change before you keep it. Local models keep everything on your machine; cloud endpoints are opt-in.
 
 [![CI](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml/badge.svg)](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ibra-Tuna/Slate?label=release)](https://github.com/ibra-Tuna/Slate/releases/latest)
@@ -21,6 +21,7 @@
 ## Features
 
 - **Local-first chat** with Ollama models: streaming replies, thinking blocks, code blocks with copy, thread history.
+- **Optional cloud models**: add OpenAI, Anthropic, OpenRouter, Groq or any OpenAI-compatible endpoint in **Settings → Cloud**. Keys stay in the app's local storage and requests go straight to that provider; tools and image attachments remain local-only.
 - **Agent tools with approvals**: the agent can read files, edit files and run commands, and asks before anything that changes your project (Allow, Deny, Always).
 - **Checkpoints**: save the project state, restore it later, with an automatic safety copy before every restore.
 - **Diff review**: inline diffs in the conversation plus a Review pane with per-hunk and per-file revert, unified or split view, Approve / Reject.
@@ -41,6 +42,8 @@ Captured from the app running against its mock backend at 1600×900.
 | The agent asks before it edits or runs anything | The Review pane: per-file and per-hunk diffs |
 | ![Models](docs/screenshots/06-models.png) | ![Settings](docs/screenshots/07-settings.png) |
 | Local models with capabilities and context size | Settings, including the model root and appearance |
+| ![Cloud providers](docs/screenshots/17-cloud.png) | ![Appearance](docs/screenshots/08-settings-appearance.png) |
+| OpenAI, Anthropic or any compatible endpoint; keys stay in local storage | Theme, density, type and motion |
 | ![Light theme](docs/screenshots/13-theme-light.png) | ![Nord theme](docs/screenshots/14-theme-nord.png) |
 | Light | Nord — one of 12 themes |
 

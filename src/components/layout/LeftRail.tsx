@@ -22,7 +22,9 @@ const PANES: { id: LeftPane; label: string; icon: IconName; shortcut: string }[]
  * ↑/↓ move focus between rail buttons.
  */
 export function LeftRail() {
-  const { pane, open, openPane } = useAppStore(useShallow(st => ({ pane: leftPaneOf(st), open: drawerVisible(st), openPane: st.openPane })));
+  const { pane, open, openPane } = useAppStore(useShallow(st => ({
+    pane: leftPaneOf(st), open: drawerVisible(st), openPane: st.openPane,
+  })));
   const settings = useCommand('settings.open');
   const idx = PANES.findIndex(p => p.id === pane);
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {

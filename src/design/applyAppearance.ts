@@ -13,6 +13,7 @@ export interface AppearanceInput {
   reduceMotion?: MotionPref;
   userAlign?: 'right' | 'left';
   showHints?: boolean;
+  monoFont?: string;
 }
 export interface ResolvedAppearance {
   theme: ThemeId; tone: Tone; density: Density; fontSize: FontSize;
@@ -25,6 +26,8 @@ export const THEME_CHANGE_EVENT = 'themechange';
 
 /** The element whose centre seeds the next theme wipe (a click target). */
 let pendingOrigin: Element | null = null;
+/** Guards the theme-switch cleanup so an old wipe cannot clear a newer one's state. */
+let wipeToken = 0;
 export function rememberThemeOrigin(el: Element | null | undefined) { pendingOrigin = el ?? null; }
 
 const DENSITIES: readonly Density[] = ['compact', 'comfortable', 'spacious'];
@@ -94,6 +97,7 @@ export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {})
     root.dataset.motion = r.motion;
     root.dataset.motionPref = r.motionPref;
     root.dataset.userAlign = r.userAlign;
+    root.dataset.mono = input.monoFont === 'System' ? 'system' : 'jetbrains';
     if (input.showHints !== undefined) root.dataset.hints = input.showHints ? 'on' : 'off';
   };
 
@@ -114,10 +118,22 @@ export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {})
       root.style.removeProperty('--theme-y');
       root.style.removeProperty('--theme-r');
     };
+    // `theme-switching` turns every transition off, so it must never outlive the wipe: a paused
+    // requestAnimationFrame (window occluded, restored, or maximized mid-wipe) used to leave it
+    // on and the whole UI stopped animating. Every path ends through this token-guarded cleanup.
+    const token = ++wipeToken;
+    let done = false;
+    const end = () => {
+      if (done || token !== wipeToken) return;
+      done = true;
+      root.classList.remove('theme-switching');
+      clearVars();
+    };
     if (canWipe) {
       root.classList.add('theme-switching');
       const vt = doc.startViewTransition!(write) as { finished?: Promise<void> } | undefined;
-      void vt?.finished?.finally(() => { root.classList.remove('theme-switching'); clearVars(); });
+      void vt?.finished?.then(end, end);
+      setTimeout(end, 600);
     } else {
       // one frame without transitions, so surfaces don't sweep through mixed colors
       root.classList.add('theme-switching');
@@ -129,7 +145,8 @@ export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {})
         setTimeout(() => splash.remove(), 520);
       }
       const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb: FrameRequestCallback) => setTimeout(() => cb(0), 16);
-      raf(() => raf(() => { root.classList.remove('theme-switching'); clearVars(); }));
+      raf(() => raf(end));
+      setTimeout(end, 120);
     }
   } else {
     write();
