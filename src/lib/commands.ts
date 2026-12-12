@@ -1,6 +1,6 @@
 import type { CommandDef } from '../shared/uiTypes';
 import type { AppStore } from '../store/createAppStore';
-import { THEMES, toneOf } from '../design/themes';
+import { THEMES, isThemeId, toneOf } from '../design/themes';
 import type { ThemeId } from '../shared/uiTypes';
 import { windowControls } from './window';
 
@@ -57,7 +57,8 @@ export function buildCommands({ store, openSettings, openModels }: CommandContex
     {
       id: 'theme.toggle', label: 'Toggle light / dark', group: 'View', keywords: 'theme appearance mode',
       run: () => {
-        const tone = toneOf(theme());
+        const painted = isThemeId(document.documentElement.dataset.theme) ? document.documentElement.dataset.theme : theme();
+        const tone = toneOf(painted);
         setTheme(tone === 'dark' ? 'light' : 'dark');
       },
     },

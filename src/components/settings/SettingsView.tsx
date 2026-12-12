@@ -1,7 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import pkg from '../../../package.json';
 import { THEMES } from '../../design/themes';
+import { rememberThemeOrigin } from '../../design/applyAppearance';
+import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
+import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
 import { Segmented } from '../../primitives/Segmented';
@@ -16,6 +19,10 @@ import s from './SettingsView.module.css';
 const SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'appearance', label: 'Appearance' },
+  { id: 'agent', label: 'Agent' },
+  { id: 'interface', label: 'Interface' },
+  { id: 'profiles', label: 'Profiles' },
+  { id: 'voice', label: 'Voice' },
   { id: 'about', label: 'About' },
 ];
 const KEEP_ALIVE_OPTIONS = [
@@ -28,11 +35,17 @@ const KEEP_ALIVE_OPTIONS = [
 const CONTEXT_SIZES = [4096, 8192, 16384, 32768, 65536, 131072];
 const FONT_SIZES = [13, 14, 15, 16].map(n => ({ value: n, label: `${n}px` }));
 const DENSITIES = [{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }] as const;
+const MOTIONS = [{ value: 'system', label: 'System' }, { value: 'full', label: 'Full' }, { value: 'reduce', label: 'Reduced' }] as const;
+const ALIGNS = [{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }] as const;
+const MONOS = [{ value: 'JetBrains Mono', label: 'JetBrains Mono' }, { value: 'Google Sans Code', label: 'Google Sans Code' }] as const;
+
 
 function General() {
   const store = useAppStoreApi();
-  const { models, defaultModel, modelRoot, contextLength, keepAlive } = useAppStore(useShallow(st => ({
-    models: st.models, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot, contextLength: st.settings.contextLength, keepAlive: st.settings.keepAlive,
+  const { models, defaultModel, modelRoot, contextLength, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
+    models: st.models, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
+    contextLength: st.settings.contextLength, keepAlive: st.settings.keepAlive,
+    baseUrl: st.settings.ollamaBaseUrl, allowRemote: st.settings.allowRemoteOllama,
   })));
   const update = store.getState().updateSettings;
   const ctxOptions = CONTEXT_SIZES.includes(contextLength) ? CONTEXT_SIZES : [...CONTEXT_SIZES, contextLength].sort((a, b) => a - b);
@@ -45,6 +58,14 @@ function General() {
           {defaultModel && !names.includes(defaultModel) && <option value={defaultModel}>{defaultModel} (not installed)</option>}
           {names.map(n => <option key={n} value={n}>{n}</option>)}
         </select>
+      </SettingRow>
+      <SettingRow wide label="Ollama address" hint="Loopback by default. Point Slate at another machine only when you trust that network." htmlFor="set-ollama-url">
+        <input
+          id="set-ollama-url" className={s.input} value={baseUrl} spellCheck={false} autoComplete="off"
+          onChange={e => update({ ollamaBaseUrl: e.target.value })}
+        />
+        <Toggle checked={allowRemote} onChange={v => update({ allowRemoteOllama: v })} label="Allow a remote Ollama address" />
+        <span className={s.value}>Allow remote</span>
       </SettingRow>
       <SettingRow wide label="Model folder" hint="Where your local GGUF backup lives. scripts/import-local-models.ps1 reads it." htmlFor="set-model-root">
         <input
@@ -71,6 +92,9 @@ function General() {
 function Appearance() {
   const store = useAppStoreApi();
   const a = useAppStore(st => st.settings.appearance);
+  const painted = useResolvedTheme();
+  const resolved = a.followSystem ? painted : (a.theme as typeof painted);
+  const resolvedLabel = THEMES.find(t => t.id === resolved)?.label ?? resolved;
   const set = store.getState().setAppearance;
   return (
     <>
@@ -78,8 +102,8 @@ function Appearance() {
         <div className={s.themes} role="radiogroup" aria-label="Theme">
           {THEMES.map(t => (
             <button
-              key={t.id} type="button" role="radio" aria-checked={a.theme === t.id} className={s.theme}
-              data-tone={t.tone} onClick={() => set({ theme: t.id, followSystem: false })}
+              key={t.id} type="button" role="radio" aria-checked={resolved === t.id} className={s.theme}
+              data-tone={t.tone} onClick={e => { rememberThemeOrigin(e.currentTarget); set({ theme: t.id, followSystem: false }); }}
               style={{ '--sw-canvas': t.swatch.canvas, '--sw-sidebar': t.swatch.sidebar, '--sw-rail': t.swatch.rail, '--sw-ink': t.swatch.ink, '--sw-line': t.swatch.line } as React.CSSProperties}
             >
               <span className={s.swatch} aria-hidden="true"><span className={s.swRail} /><span className={s.swSide} /><span className={s.swInk} /></span>
@@ -88,7 +112,8 @@ function Appearance() {
           ))}
         </div>
       </SettingRow>
-      <SettingRow label="Follow system" hint="Switch between your last dark and light theme with the operating system.">
+      <SettingRow label="Follow system" hint="Follow the operating system's light/dark setting, using your last theme of each tone.">
+        <span className={s.value}>{a.followSystem ? `Following system · ${resolvedLabel}` : 'Manual'}</span>
         <Toggle checked={a.followSystem} onChange={v => set({ followSystem: v })} label="Follow system appearance" />
       </SettingRow>
       <SettingRow label="Font size">
@@ -96,6 +121,139 @@ function Appearance() {
       </SettingRow>
       <SettingRow label="Density" hint="Row height and spacing in lists and menus.">
         <Segmented label="Density" value={a.density as 'compact' | 'comfortable' | 'spacious'} options={DENSITIES} onChange={v => set({ density: v })} />
+      </SettingRow>
+      <SettingRow label="Motion" hint="Reduced turns off slides and wipes; fades stay.">
+        <Segmented label="Motion" value={a.reduceMotion as 'system' | 'full' | 'reduce'} options={MOTIONS} onChange={v => set({ reduceMotion: v })} />
+      </SettingRow>
+      <SettingRow label="Your messages" hint="Which side of the transcript your own messages sit on.">
+        <Segmented label="Message alignment" value={a.userAlign as 'right' | 'left'} options={ALIGNS} onChange={v => set({ userAlign: v })} />
+      </SettingRow>
+      <SettingRow label="Code font">
+        <Segmented label="Code font" value={a.monoFont} options={MONOS} onChange={v => set({ monoFont: v })} />
+      </SettingRow>
+    </>
+  );
+}
+
+function Agent() {
+  const store = useAppStoreApi();
+  const { reads, edits, shell, allowlist, outside, steps } = useAppStore(useShallow(st => ({
+    reads: st.settings.autoApproveReads, edits: st.settings.autoApproveEdits, shell: st.settings.autoApproveShell,
+    allowlist: st.settings.shellAllowlist, outside: st.settings.allowOutsideWorkspace, steps: st.settings.maxToolSteps,
+  })));
+  const update = store.getState().updateSettings;
+  const [list, setList] = useState(allowlist.join('\n'));
+  return (
+    <>
+      <SettingRow label="Auto-approve reads" hint="Let the agent read files in the workspace without asking.">
+        <Toggle checked={reads} onChange={v => update({ autoApproveReads: v })} label="Auto-approve reads" />
+      </SettingRow>
+      <SettingRow label="Auto-approve edits" hint="Applies file edits without a review prompt. Diffs still land in Review.">
+        <Toggle checked={edits} onChange={v => update({ autoApproveEdits: v })} label="Auto-approve edits" />
+      </SettingRow>
+      <SettingRow label="Auto-approve shell" hint="Run every command without asking. Only for sandboxes you trust.">
+        <Toggle checked={shell} onChange={v => update({ autoApproveShell: v })} label="Auto-approve shell commands" />
+      </SettingRow>
+      <SettingRow wide label="Shell allowlist" hint="One exact argv prefix per line, e.g. npm test or git status. Matching commands skip the prompt.">
+        <textarea
+          className={s.textarea} value={list} spellCheck={false} rows={4}
+          onChange={e => setList(e.target.value)}
+          onBlur={() => update({ shellAllowlist: list.split('\n').map(v => v.trim()).filter(Boolean) })}
+          aria-label="Shell allowlist"
+        />
+      </SettingRow>
+      <SettingRow label="Allow outside workspace" hint="Let reads, edits and commands reach paths outside the project root.">
+        <Toggle checked={outside} onChange={v => update({ allowOutsideWorkspace: v })} label="Allow access outside the workspace" />
+      </SettingRow>
+      <SettingRow label="Max tool steps" hint="Upper bound on tool calls in one agent run." htmlFor="set-steps">
+        <input
+          id="set-steps" className={s.input} type="number" min={1} max={200} value={steps}
+          onChange={e => update({ maxToolSteps: Math.max(1, Math.min(200, Number(e.target.value) || 1)) })}
+        />
+      </SettingRow>
+    </>
+  );
+}
+
+function Interface() {
+  const store = useAppStoreApi();
+  const ui = useAppStore(st => st.settings.ui);
+  const update = store.getState().updateSettings;
+  return (
+    <>
+      <SettingRow label="Send key" hint="Enter sends and Shift+Enter adds a line, or the other way round.">
+        <Segmented
+          label="Send key" value={ui.sendKey as 'enter' | 'ctrlEnter'}
+          options={[{ value: 'enter', label: 'Enter' }, { value: 'ctrlEnter', label: 'Mod+Enter' }] as const}
+          onChange={v => update({ ui: { sendKey: v } })}
+        />
+      </SettingRow>
+      <SettingRow label="On startup" hint="Reopen the last conversation or start a fresh session.">
+        <Segmented
+          label="Startup" value={ui.startup as 'restoreLast' | 'newSession'}
+          options={[{ value: 'restoreLast', label: 'Restore last' }, { value: 'newSession', label: 'New session' }] as const}
+          onChange={v => update({ ui: { startup: v } })}
+        />
+      </SettingRow>
+      <SettingRow label="Confirm destructive actions" hint="Ask before deleting, reverting or overwriting.">
+        <Toggle checked={ui.confirmDestructive} onChange={v => update({ ui: { confirmDestructive: v } })} label="Confirm destructive actions" />
+      </SettingRow>
+      <SettingRow label="Show hints" hint="Inline key hints and empty-state guidance.">
+        <Toggle checked={ui.showHints} onChange={v => update({ ui: { showHints: v } })} label="Show hints" />
+      </SettingRow>
+      <SettingRow label="Language" hint="Sets the document language for screen readers and spell-check." htmlFor="set-language">
+        <select id="set-language" className={s.select} value={ui.language} onChange={e => update({ ui: { language: e.target.value } })}>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="fr">Français</option>
+          <option value="ar">العربية</option>
+        </select>
+      </SettingRow>
+    </>
+  );
+}
+
+function Profiles() {
+  const store = useAppStoreApi();
+  const { profiles, activeId } = useProfiles();
+  const [name, setName] = useState('');
+  return (
+    <>
+      <SettingRow wide label="Create a profile" hint="Saves the current theme, density, font size and default model under a name.">
+        <div className={s.inline}>
+          <input className={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="Work, Personal, Research…" maxLength={32} aria-label="New profile name" />
+          <Button size="sm" variant="primary" disabled={!name.trim()} onClick={() => { createProfile(name, store); setName(''); }}>Create</Button>
+        </div>
+      </SettingRow>
+      {profiles.map(p => (
+        <SettingRow key={p.id} label={p.name} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ?? 'first installed model'}`}>
+          <span className={s.value}>{p.id === activeId ? 'Active' : ''}</span>
+          {p.id !== activeId && <Button size="sm" onClick={() => applyProfile(p.id, store)}>Switch</Button>}
+          <Button size="sm" variant="ghost" icon="trash" disabled={profiles.length <= 1} aria-label={`Delete profile ${p.name}`} onClick={() => deleteProfile(p.id, store)} />
+        </SettingRow>
+      ))}
+    </>
+  );
+}
+
+function Voice() {
+  const store = useAppStoreApi();
+  const v = useAppStore(st => st.settings.voice);
+  const update = store.getState().updateSettings;
+  return (
+    <>
+      <SettingRow label="Voice mode" hint="Microphone input and speech are not part of this release. These preferences are kept for when they land.">
+        <Chip font="sans" icon="mic" tone="warn">Not available yet</Chip>
+      </SettingRow>
+      <SettingRow label="Visualizer" hint="Style used by the voice stage.">
+        <Segmented
+          label="Voice visualizer" value={v.style as 'orb' | 'wave' | 'pillars'}
+          options={[{ value: 'orb', label: 'Orb' }, { value: 'wave', label: 'Wave' }, { value: 'pillars', label: 'Pillars' }] as const}
+          onChange={style => update({ voice: { style } })}
+        />
+      </SettingRow>
+      <SettingRow label="Start minimized">
+        <Toggle checked={v.startMinimized} onChange={startMinimized => update({ voice: { startMinimized } })} label="Start voice minimized" disabled />
       </SettingRow>
     </>
   );
@@ -113,6 +271,7 @@ function About() {
         <span className={s.value}>{version ? `Version ${version}` : 'Version unknown'}</span>
         <Chip font="sans" icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>{`Daemon: ${status}`}</Chip>
       </SettingRow>
+      <SettingRow label="License"><span className={s.value}>MIT</span></SettingRow>
     </>
   );
 }
@@ -139,6 +298,10 @@ export function SettingsView() {
           <h2 className={s.sectionTitle}>{SECTIONS.find(x => x.id === section)?.label}</h2>
           {section === 'general' && <General />}
           {section === 'appearance' && <Appearance />}
+          {section === 'agent' && <Agent />}
+          {section === 'interface' && <Interface />}
+          {section === 'profiles' && <Profiles />}
+          {section === 'voice' && <Voice />}
           {section === 'about' && <About />}
         </div>
       </div>

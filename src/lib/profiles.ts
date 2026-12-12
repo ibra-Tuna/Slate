@@ -1,0 +1,100 @@
+import { useSyncExternalStore } from 'react';
+import type { ThemeId } from '../shared/uiTypes';
+import type { AppStore } from '../store/createAppStore';
+
+/** A local profile: identity plus the look and default model it restores. */
+export interface Profile {
+  id: string;
+  name: string;
+  theme: ThemeId;
+  density: string;
+  fontSize: number;
+  defaultModel: string | null;
+}
+
+export interface ProfileState {
+  profiles: Profile[];
+  activeId: string;
+}
+
+const KEY = 'slate.profiles';
+const FALLBACK: ProfileState = {
+  activeId: 'personal',
+  profiles: [{ id: 'personal', name: 'Personal', theme: 'dark', density: 'comfortable', fontSize: 14, defaultModel: null }],
+};
+
+let state: ProfileState = load();
+const listeners = new Set<() => void>();
+
+function load(): ProfileState {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return FALLBACK;
+    const parsed = JSON.parse(raw) as Partial<ProfileState>;
+    if (!Array.isArray(parsed.profiles) || parsed.profiles.length === 0) return FALLBACK;
+    const profiles = parsed.profiles.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string') as Profile[];
+    if (!profiles.length) return FALLBACK;
+    const activeId = profiles.some(p => p.id === parsed.activeId) ? parsed.activeId! : profiles[0]!.id;
+    return { profiles, activeId };
+  } catch {
+    return FALLBACK;
+  }
+}
+
+function commit(next: ProfileState) {
+  state = next;
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
+  listeners.forEach(fn => fn());
+}
+
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => listeners.delete(fn); };
+const snapshot = () => state;
+
+export function useProfiles() {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+export function activeProfile(s: ProfileState = state): Profile {
+  return s.profiles.find(p => p.id === s.activeId) ?? s.profiles[0]!;
+}
+
+/** Writes a profile's look and default model into the live settings. */
+export function applyProfile(id: string, store: AppStore) {
+  const next = state.profiles.find(p => p.id === id);
+  if (!next) return;
+  commit({ ...state, activeId: id });
+  store.getState().setAppearance({ theme: next.theme, density: next.density as 'compact' | 'comfortable' | 'spacious', fontSize: next.fontSize as 13 | 14 | 15 | 16, followSystem: false });
+  store.getState().updateSettings({ defaultModel: next.defaultModel });
+}
+
+export function createProfile(name: string, store: AppStore, from?: Partial<Profile>): Profile {
+  const a = store.getState().settings.appearance;
+  const profile: Profile = {
+    id: `p-${Date.now().toString(36)}`,
+    name: name.trim() || 'Untitled',
+    theme: (isTheme(a.theme) ? a.theme : 'dark') as ThemeId,
+    density: a.density,
+    fontSize: a.fontSize,
+    defaultModel: store.getState().settings.defaultModel ?? null,
+    ...from,
+  };
+  commit({ profiles: [...state.profiles, profile], activeId: profile.id });
+  return profile;
+}
+
+export function renameProfile(id: string, name: string) {
+  commit({ ...state, profiles: state.profiles.map(p => (p.id === id ? { ...p, name: name.trim() || p.name } : p)) });
+}
+
+export function deleteProfile(id: string, store: AppStore) {
+  if (state.profiles.length <= 1) return;
+  const wasActive = state.activeId === id;
+  const profiles = state.profiles.filter(p => p.id !== id);
+  const activeId = wasActive ? profiles[0]!.id : state.activeId;
+  commit({ profiles, activeId });
+  if (wasActive) applyProfile(activeId, store);
+}
+
+function isTheme(v: string): boolean {
+  return ['dark', 'oled', 'nocturne', 'moss', 'dusk', 'espresso', 'nord', 'oceanic', 'light', 'sand', 'mist', 'lavender'].includes(v);
+}

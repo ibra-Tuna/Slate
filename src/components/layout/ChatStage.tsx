@@ -1,4 +1,4 @@
-import { forwardRef, lazy, Suspense } from 'react';
+import { forwardRef, lazy, Suspense, useEffect, useState } from 'react';
 import { BRAND } from '../../design/brand';
 import { Kbd } from '../../primitives/Kbd';
 import { Wordmark } from '../brand/Wordmark';
@@ -24,6 +24,16 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
   });
   const hasMessages = useAppStore(st => messagesOf(st, activeConversationId(st)).length > 0);
   const view = useMainView(v => v.view);
+  // The hero fades down into the transcript instead of vanishing between frames.
+  const [heroMounted, setHeroMounted] = useState(!hasMessages);
+  useEffect(() => {
+    if (!hasMessages) { setHeroMounted(true); return; }
+    const reduce = document.documentElement.dataset.motion === 'reduce';
+    if (reduce) { setHeroMounted(false); return; }
+    const t = setTimeout(() => setHeroMounted(false), 260);
+    return () => clearTimeout(t);
+  }, [hasMessages]);
+
   if (view !== 'chat') {
     return (
       <main ref={ref} className={s.center} aria-label={view === 'models' ? 'Models' : 'Settings'} id="chat-main" tabIndex={-1}>
@@ -32,14 +42,17 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     );
   }
   return (
-    <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1}>
+    <main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1} data-has-messages={hasMessages ? '' : undefined}>
       <div className={s.chatHead}>
         <ChatHeader title={title} />
       </div>
-      {hasMessages ? (
-        <MessageList />
-      ) : (
-        <div className={s.stage}>
+      {hasMessages && (
+        <div className={s.transcript}>
+          <MessageList />
+        </div>
+      )}
+      {!hasMessages && heroMounted && (
+        <div className={[s.stage, hasMessages ? s.stageLeave : ''].filter(Boolean).join(' ')} aria-hidden={hasMessages ? 'true' : undefined}>
           <Wordmark height={36} className={s.hero} label={BRAND.wordmark} />
           <p className={s.heroText}>A local-first workspace. Open a project, then ask Slate to read, edit and run it, with every change reviewable.</p>
           <div className={s.heroKeys}>

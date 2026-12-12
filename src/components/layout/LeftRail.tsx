@@ -9,6 +9,7 @@ import { useMainView } from '../settings/viewStore';
 import { drawerVisible, leftPaneOf } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
 import s from './Shell.module.css';
+import { ProfileMenu } from '../profiles/ProfileMenu';
 
 const PANES: { id: LeftPane; label: string; icon: IconName; shortcut: string }[] = [
   { id: 'threads', label: 'Threads', icon: 'chat', shortcut: 'Mod+1' },
@@ -74,6 +75,7 @@ export function LeftRail() {
         </Tooltip>
       </div>
       <div className={s.railSpacer} />
+      <ProfileMenu />
       <Tooltip label="Settings" shortcut="Mod+," side="right">
         <button type="button" className={s.railBtn} aria-label="Settings" aria-keyshortcuts={ariaKeys('Mod+,')} onClick={() => settings?.run()}>
           <Icon name="settings" size={16} animate />

@@ -23,6 +23,10 @@ export interface ThemeChangeDetail { theme: ThemeId; tone: Tone }
 export const APPEARANCE_MIRROR_KEY = 'slate.appearance';
 export const THEME_CHANGE_EVENT = 'themechange';
 
+/** The element whose centre seeds the next theme wipe (a click target). */
+let pendingOrigin: Element | null = null;
+export function rememberThemeOrigin(el: Element | null | undefined) { pendingOrigin = el ?? null; }
+
 const DENSITIES: readonly Density[] = ['compact', 'comfortable', 'spacious'];
 const FONT_SIZES: readonly FontSize[] = [13, 14, 15, 16];
 const MOTIONS: readonly MotionPref[] = ['system', 'reduce', 'full'];
@@ -96,14 +100,36 @@ export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {})
   if (themeChanged && prevTheme) {
     const doc = root.ownerDocument as ViewTransitionDoc;
     const canWipe = opts.animate && r.motion !== 'reduce' && typeof doc.startViewTransition === 'function';
+    // Circle wipe seeded at the click target (or the window centre).
+    const rect = pendingOrigin?.getBoundingClientRect?.();
+    const x = rect ? Math.round(rect.left + rect.width / 2) : Math.round(window.innerWidth / 2);
+    const y = rect ? Math.round(rect.top + rect.height / 2) : Math.round(window.innerHeight / 2);
+    const radius = Math.ceil(Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)));
+    pendingOrigin = null;
+    root.style.setProperty('--theme-x', `${x}px`);
+    root.style.setProperty('--theme-y', `${y}px`);
+    root.style.setProperty('--theme-r', `${radius}px`);
+    const clearVars = () => {
+      root.style.removeProperty('--theme-x');
+      root.style.removeProperty('--theme-y');
+      root.style.removeProperty('--theme-r');
+    };
     if (canWipe) {
-      doc.startViewTransition!(write);
+      root.classList.add('theme-switching');
+      const vt = doc.startViewTransition!(write) as { finished?: Promise<void> } | undefined;
+      void vt?.finished?.finally(() => { root.classList.remove('theme-switching'); clearVars(); });
     } else {
       // one frame without transitions, so surfaces don't sweep through mixed colors
       root.classList.add('theme-switching');
       write();
+      if (opts.animate && r.motion !== 'reduce') {
+        const splash = root.ownerDocument.createElement('div');
+        splash.className = 'theme-splash';
+        root.ownerDocument.body.appendChild(splash);
+        setTimeout(() => splash.remove(), 520);
+      }
       const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb: FrameRequestCallback) => setTimeout(() => cb(0), 16);
-      raf(() => raf(() => root.classList.remove('theme-switching')));
+      raf(() => raf(() => { root.classList.remove('theme-switching'); clearVars(); }));
     }
   } else {
     write();

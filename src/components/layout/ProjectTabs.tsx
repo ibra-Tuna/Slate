@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
 import { IconButton } from '../../primitives/IconButton';
@@ -6,9 +6,13 @@ import { Menu } from '../../primitives/Menu';
 import { useAppStore } from '../../store/StoreProvider';
 import s from './ProjectTabs.module.css';
 
+/** Matches --dur-2; the tab shrinks out before it is removed from the store. */
+const CLOSE_MS = 180;
+
 /**
  * Project tabs (§5.1): title, worktree badge, close on hover/focus, middle-click closes,
- * ←/→ roving focus, overflow ▾ menu. The strip background is a drag region; tabs are not.
+ * ←/→ roving focus, overflow ▾ menu. Tabs slide in when created and shrink out when closed.
+ * The strip background is a drag region; tabs are not.
  */
 export function ProjectTabs() {
   const { tabs, activeTabId, setActiveTab, closeTab, addTab } = useAppStore(
@@ -16,6 +20,23 @@ export function ProjectTabs() {
   );
   const stripRef = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
+  const [leaving, setLeaving] = useState<Record<string, true>>({});
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => () => { timers.current.forEach(clearTimeout); timers.current.clear(); }, []);
+
+  const requestClose = (id: string) => {
+    if (leaving[id]) return;
+    const animate = document.documentElement.dataset.motion === 'full';
+    if (!animate) { closeTab(id); return; }
+    setLeaving(v => ({ ...v, [id]: true }));
+    const t = setTimeout(() => {
+      timers.current.delete(id);
+      closeTab(id);
+      setLeaving(v => { const next = { ...v }; delete next[id]; return next; });
+    }, CLOSE_MS);
+    timers.current.set(id, t);
+  };
 
   useLayoutEffect(() => {
     const el = stripRef.current;
@@ -41,10 +62,10 @@ export function ProjectTabs() {
   const onKeyDown = (e: KeyboardEvent, i: number) => {
     const to = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 } as Record<string, number>)[e.key];
     if (to !== undefined) { e.preventDefault(); focusTab(to); }
-    else if (e.key === 'Delete') { e.preventDefault(); closeTab(tabs[i]!.id); }
+    else if (e.key === 'Delete') { e.preventDefault(); requestClose(tabs[i]!.id); }
   };
   const onAux = (e: MouseEvent, id: string) => {
-    if (e.button === 1) { e.preventDefault(); closeTab(id); }
+    if (e.button === 1) { e.preventDefault(); requestClose(id); }
   };
 
   return (
@@ -53,7 +74,7 @@ export function ProjectTabs() {
         {tabs.map((t, i) => {
           const active = t.id === activeTabId;
           return (
-            <div key={t.id} className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
+            <div key={t.id} className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
               <button
                 type="button"
                 role="tab"
@@ -69,7 +90,7 @@ export function ProjectTabs() {
                   <span className={s.wt}><Icon name="branch" size={11} />{t.worktreeBranch}</span>
                 )}
               </button>
-              <button type="button" className={s.closeBtn} tabIndex={-1} aria-label={`Close ${t.title}`} onClick={() => closeTab(t.id)}>
+              <button type="button" className={s.closeBtn} tabIndex={-1} aria-label={`Close ${t.title}`} onClick={() => requestClose(t.id)}>
                 <Icon name="x" size={12} />
               </button>
             </div>
