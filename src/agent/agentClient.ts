@@ -1,0 +1,158 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+import type {
+  AgentEvent, AgentRunRequest, ApiMessage, ApprovalDecision, AppErrorView, ChatMessage, MessageBlock, MessageStatus, OllamaStreamChunk,
+} from '../shared/bindings';
+import { applyChunks, type RunClock } from '../chat/applyChunks';
+import { newId } from '../chat/messages';
+import { createStreamController, type FrameScheduler } from '../chat/streamController';
+import type { AppStore } from '../store/createAppStore';
+
+/** Backend seam. Defaults call the Tauri commands by name (agent_run / agent_cancel / approval_respond). */
+export interface AgentDeps {
+  run: (request: AgentRunRequest, channel: Channel<AgentEvent>) => Promise<string>;
+  cancel: (runId: string) => Promise<unknown>;
+  respond: (runId: string, callId: string, decision: ApprovalDecision) => Promise<unknown>;
+  makeChannel: () => Channel<AgentEvent>;
+}
+
+const defaultDeps: AgentDeps = {
+  run: (request, channel) => invoke<string>('agent_run', { request, channel }),
+  cancel: runId => invoke('agent_cancel', { runId }),
+  respond: (runId, callId, decision) => invoke('approval_respond', { runId, callId, decision }),
+  makeChannel: () => new Channel<AgentEvent>(),
+};
+let deps: AgentDeps = defaultDeps;
+/** Test seam. */
+export function setAgentDeps(next: Partial<AgentDeps> | null) { deps = next ? { ...defaultDeps, ...next } : defaultDeps; }
+
+const upsertTool = (blocks: MessageBlock[], callId: string, patch: Partial<Extract<MessageBlock, { type: 'toolCall' }>>, init: () => MessageBlock): MessageBlock[] => {
+  const i = blocks.findIndex(b => b.type === 'toolCall' && b.callId === callId);
+  if (i < 0) return [...blocks, init()];
+  return blocks.map((b, j) => (j === i && b.type === 'toolCall' ? { ...b, ...patch } : b));
+};
+
+const closeThinking = (blocks: MessageBlock[]): MessageBlock[] =>
+  blocks.map(b => (b.type === 'thinking' && !b.isComplete ? { ...b, isComplete: true } : b));
+
+/** Pure reducer for the non-stream agent events (stream chunks go through applyChunks). */
+export function applyAgentEvent(m: ChatMessage, ev: Exclude<AgentEvent, { type: 'stream' }>): ChatMessage {
+  const blocks = closeThinking(m.blocks);
+  switch (ev.type) {
+    case 'toolCall': {
+      const d = ev.data;
+      return { ...m, blocks: upsertTool(blocks, d.callId, { status: d.status, resolvedTarget: d.resolvedTarget ?? null, argumentsJson: d.argumentsJson },
+        () => ({ type: 'toolCall', id: newId('b'), callId: d.callId, name: d.name, argumentsJson: d.argumentsJson, status: d.status, category: d.category, resolvedTarget: d.resolvedTarget ?? null })) };
+    }
+    case 'approvalRequired': {
+      const d = ev.data;
+      return { ...m, blocks: upsertTool(blocks, d.callId, { status: 'pendingApproval', resolvedTarget: d.resolvedTarget ?? null },
+        () => ({ type: 'toolCall', id: newId('b'), callId: d.callId, name: d.name, argumentsJson: d.argumentsJson, status: 'pendingApproval', category: d.category, resolvedTarget: d.resolvedTarget ?? null })) };
+    }
+    case 'toolResult': {
+      const d = ev.data;
+      const withStatus = blocks.map(b => (b.type === 'toolCall' && b.callId === d.callId ? { ...b, status: b.status === 'denied' ? b.status : d.isError ? 'error' as const : 'completed' as const } : b));
+      return { ...m, blocks: [...withStatus, { type: 'toolResult', id: newId('b'), callId: d.callId, output: d.output, isError: d.isError, truncated: d.truncated }] };
+    }
+    case 'fileChanged': {
+      const r = ev.data;
+      if (blocks.some(b => b.type === 'fileDiff' && b.changeId === r.id)) return { ...m, blocks };
+      return { ...m, blocks: [...blocks, { type: 'fileDiff', id: newId('b'), changeId: r.id, filePath: r.filePath, preEditHash: r.preEditHash, hunks: r.hunks }] };
+    }
+    case 'stepLimitExceeded': return { ...m, blocks, status: 'error', error: { kind: 'StepLimitExceeded', message: `Stopped after ${ev.data.steps} tool steps.` } };
+    case 'toolLoopDetected': return { ...m, blocks, status: 'error', error: { kind: 'ToolLoopDetected', message: `Repeated ${ev.data.name} call.` } };
+    case 'finished': return { ...m, blocks, status: ev.data.status, tokenUsage: ev.data.usage ?? m.tokenUsage };
+    default: return { ...m, blocks };
+  }
+}
+
+export interface AgentRunParams {
+  tabId: string; conversationId: string; messageId: string; model: string;
+  userMessage: ApiMessage; think?: AgentRunRequest['think'];
+  scheduler?: FrameScheduler; now?: () => number;
+  onSettle: (status: MessageStatus, error: AppErrorView | null) => void;
+}
+export interface AgentHandle { cancel: () => void; readonly runId: Promise<string> }
+
+const toErr = (err: unknown): AppErrorView => err && typeof err === 'object' && 'kind' in err
+  ? { kind: String((err as { kind: unknown }).kind), message: String((err as { message?: unknown }).message ?? '') }
+  : { kind: 'Internal', message: typeof err === 'string' ? err : 'Unexpected error' };
+
+/** Starts `agent_run`: Channel<AgentEvent> -> message blocks, approvals and changes in the store. */
+export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
+  const S = () => store.getState();
+  const now = p.now ?? (() => Date.now());
+  const clock: RunClock = { thinkingStartedAt: null };
+  let settled = false;
+  let id: string | null = null;
+
+  const patch = (fn: (m: ChatMessage) => ChatMessage) => store.setState(st => {
+    const msgs = st.messages[p.conversationId];
+    const i = msgs?.findIndex(m => m.id === p.messageId) ?? -1;
+    if (!msgs || i < 0) return {};
+    const copy = msgs.slice();
+    copy[i] = fn(msgs[i]!);
+    return { messages: { ...st.messages, [p.conversationId]: copy } };
+  });
+
+  const ctl = createStreamController((chunks: OllamaStreamChunk[]) => {
+    if (settled) return;
+    const t = now();
+    patch(m => applyChunks(m, chunks.filter(c => c.type !== 'done' && c.type !== 'error'), clock, t));
+    const prev = S().streams[p.tabId];
+    if (prev) S().setStream(p.tabId, { chunkCount: prev.chunkCount + chunks.length, lastChunkAt: t, firstTokenAt: prev.firstTokenAt ?? t });
+  }, p.scheduler);
+
+  const finish = (status: MessageStatus, error: AppErrorView | null) => {
+    if (settled) return;
+    ctl.flush();
+    settled = true;
+    ctl.dispose();
+    if (id) S().clearApprovals(id);
+    p.onSettle(status, error);
+  };
+
+  const handle = (ev: AgentEvent) => {
+    if (settled) return;
+    if (ev.type === 'stream') { ctl.push(ev.data); return; }
+    ctl.flush();
+    patch(m => applyAgentEvent(m, ev));
+    switch (ev.type) {
+      case 'approvalRequired': {
+        const d = ev.data;
+        void runIdP.then(runId => {
+          if (settled) return;
+          S().addApproval({ runId, callId: d.callId, tabId: p.tabId, conversationId: p.conversationId, toolName: d.name, category: d.category,
+            argumentsJson: d.argumentsJson, resolvedTarget: d.resolvedTarget ?? null, argv: d.argv ?? null, tainted: d.tainted, requestedAt: now() });
+        });
+        break;
+      }
+      case 'toolResult': void runIdP.then(runId => S().removeApproval(runId, ev.data.callId)); break;
+      case 'fileChanged': S().upsertChange(ev.data); break;
+      case 'stepLimitExceeded': finish('error', { kind: 'StepLimitExceeded', message: `Stopped after ${ev.data.steps} tool steps.` }); break;
+      case 'toolLoopDetected': finish('error', { kind: 'ToolLoopDetected', message: `Repeated ${ev.data.name} call.` }); break;
+      case 'finished': finish(ev.data.status === 'error' ? 'error' : ev.data.status, null); break;
+    }
+  };
+
+  const channel = deps.makeChannel();
+  channel.onmessage = handle;
+  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, mentions: [], think: p.think ?? null };
+  const runIdP = deps.run(request, channel).then(r => { id = r; return r; });
+  runIdP.catch(err => { const e = toErr(err); finish(e.kind === 'StreamAborted' ? 'stopped' : 'error', e.kind === 'StreamAborted' ? null : e); });
+  // `agent_run` that resolves without a `finished` frame still ends the turn.
+  void runIdP.then(() => { /* the run continues until `finished` */ }, () => {});
+
+  return {
+    runId: runIdP,
+    cancel() {
+      void runIdP.then(r => deps.cancel(r)).catch(() => {});
+      if (id) S().clearApprovals(id);
+    },
+  };
+}
+
+/** Allow once / Deny / Always (this session). Removes the card at once; Rust owns the real decision. */
+export async function respondApproval(store: AppStore, runId: string, callId: string, decision: ApprovalDecision): Promise<void> {
+  store.getState().removeApproval(runId, callId);
+  try { await deps.respond(runId, callId, decision); } catch { /* the run may have ended */ }
+}
