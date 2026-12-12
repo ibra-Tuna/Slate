@@ -15,6 +15,7 @@ pub mod attachments;
 pub mod http_egress;
 pub mod logging;
 pub mod migrations;
+pub mod model_manifest;
 pub mod model_pull;
 pub mod ollama_bridge;
 pub mod ollama_daemon;
