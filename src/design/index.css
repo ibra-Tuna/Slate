@@ -1,0 +1,7 @@
+/* Global design layer, imported once from main.tsx. */
+@import "./fonts.css";
+@import "./tokens.css";
+@import "./themes.css";
+@import "./density.css";
+@import "./base.css";
+@import "./motion.css";
