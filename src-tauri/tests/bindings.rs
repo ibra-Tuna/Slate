@@ -1,0 +1,30 @@
+//! Task 0.2: export `src/shared/bindings.ts` from the Rust contract. CI then runs
+//! `node scripts/check-bindings.mjs`, which fails on drift (`git diff --exit-code`).
+
+use std::path::PathBuf;
+
+fn bindings_path() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(karen_lib::BINDINGS_PATH)
+}
+
+#[test]
+fn export_bindings() {
+    let path = bindings_path();
+    karen_lib::specta_builder()
+        .export(karen_lib::bindings_language(), &path)
+        .expect("export TypeScript bindings");
+
+    let ts = std::fs::read_to_string(&path).expect("read bindings");
+    for needle in [
+        "export type OllamaStreamChunk",
+        "export type AgentEvent",
+        "export type AppError",
+        "export type WorkspaceSnapshot",
+        "Channel<OllamaStreamChunk>",
+        "sizeVramBytes: number",
+        "streamChat",
+    ] {
+        assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
+    }
+    assert!(!ts.contains("bigint"), "u64 fields must export as number (roadmap §1)");
+}
