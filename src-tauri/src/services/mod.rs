@@ -11,9 +11,11 @@
 //!   `voice/{session, mel, stt_parakeet, tts_chatterbox, chunker, ort_env}`
 
 pub mod agent;
+pub mod attachments;
 pub mod http_egress;
 pub mod logging;
 pub mod migrations;
+pub mod model_pull;
 pub mod ollama_bridge;
 pub mod ollama_daemon;
 pub mod ollama_meta;

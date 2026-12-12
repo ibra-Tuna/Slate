@@ -5,6 +5,7 @@ import { CopyButton } from './CopyButton';
 import { ThinkingBlock } from './blocks/ThinkingBlock';
 import { ErrorBlock } from './blocks/ErrorBlock';
 import { Button } from '../../primitives/Button';
+import { MessageEditor } from './composer/MessageEditor';
 import s from './Message.module.css';
 
 const Markdown = lazy(() => import('./markdown/Markdown'));
@@ -14,16 +15,28 @@ export interface MessageItemProps {
   streaming: boolean;
   onRetry: (id: string) => void;
   onContinue: (id: string) => void;
+  editing?: boolean;
+  canEdit?: boolean;
+  onEdit?: (id: string) => void;
+  onSaveEdit?: (id: string, text: string) => void;
+  onCancelEdit?: () => void;
 }
 
 /** One transcript turn. Memoized by message identity: only the streaming message re-renders per frame. */
-export const MessageItem = memo(function MessageItem({ message: m, streaming, onRetry, onContinue }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message: m, streaming, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit }: MessageItemProps) {
   const text = messageText(m);
   if (m.role === 'user') {
     return (
       <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user">
-        <div className={s.userBubble}>{text}</div>
-        <div className={s.actions}><CopyButton text={() => text} label="Copy message" compact /></div>
+        {editing && onSaveEdit && onCancelEdit
+          ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
+          : <div className={s.userBubble}>{text}</div>}
+        {!editing && (
+          <div className={s.actions}>
+            <CopyButton text={() => text} label="Copy message" compact />
+            {canEdit && onEdit && <Button variant="ghost" size="sm" icon="pencil" aria-label="Edit message" onClick={() => onEdit(m.id)}>Edit</Button>}
+          </div>
+        )}
       </article>
     );
   }

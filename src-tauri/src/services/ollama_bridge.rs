@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::AppError;
 use crate::models::{ChatRequest, OllamaStreamChunk, TokenUsage};
 use crate::services::ollama_meta::map_error_status;
-use crate::services::request_builder::{BuildOptions, build_payload};
+use crate::services::request_builder::{AttachmentSource, BuildOptions, build_payload};
 use crate::state::AppState;
 
 const THINK_OPEN: &str = "<think>";
@@ -280,7 +280,14 @@ async fn run_turn(
         return Err(TurnError::Aborted);
     }
     let caps = or_cancelled(cancel, state.model_capabilities(&request.model)).await??;
-    let payload = build_payload(request, &caps, &BuildOptions::default())?;
+    let opts = BuildOptions {
+        attachments: state
+            .attachments()
+            .map(|a| a as std::sync::Arc<dyn AttachmentSource>),
+        keep_alive: Some(state.keep_alive()).filter(|k| !k.is_empty()),
+        ..BuildOptions::default()
+    };
+    let payload = build_payload(request, &caps, &opts)?;
 
     let egress = state.ollama.egress();
     let (client, url) = egress.ollama("api/chat")?;

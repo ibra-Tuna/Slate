@@ -5,6 +5,7 @@ import { useCommand } from '../../lib/CommandsContext';
 import { ariaKeys } from '../../lib/shortcuts';
 import { Tooltip } from '../../primitives/Tooltip';
 import type { LeftPane } from '../../shared/uiTypes';
+import { useMainView } from '../settings/viewStore';
 import { drawerVisible, leftPaneOf } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
 import s from './Shell.module.css';
@@ -23,6 +24,8 @@ const PANES: { id: LeftPane; label: string; icon: IconName; shortcut: string }[]
 export function LeftRail() {
   const { pane, open, openPane } = useAppStore(useShallow(st => ({ pane: leftPaneOf(st), open: drawerVisible(st), openPane: st.openPane })));
   const settings = useCommand('settings.open');
+  const models = useCommand('models.open');
+  const view = useMainView(v => v.view);
   const idx = PANES.findIndex(p => p.id === pane);
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -54,6 +57,11 @@ export function LeftRail() {
         ))}
       </div>
       <div className={s.railSpacer} />
+      <Tooltip label="Models" side="right">
+        <button type="button" className={s.railBtn} aria-label="Models" aria-current={view === 'models' ? 'page' : undefined} onClick={() => models?.run()}>
+          <Icon name="cpu" size={16} animate />
+        </button>
+      </Tooltip>
       <Tooltip label="Settings" shortcut="Mod+," side="right">
         <button type="button" className={s.railBtn} aria-label="Settings" aria-keyshortcuts={ariaKeys('Mod+,')} onClick={() => settings?.run()}>
           <Icon name="settings" size={16} animate />

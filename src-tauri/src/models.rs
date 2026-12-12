@@ -27,6 +27,8 @@ pub const WORKSPACE_SCHEMA_VERSION: u32 = 1;
 
 pub const DEFAULT_OLLAMA_BASE_URL: &str = "http://localhost:11434";
 pub const DEFAULT_CONTEXT_LENGTH: u32 = 32768;
+/// Default Ollama `keep_alive` (how long a model stays loaded after the last request).
+pub const DEFAULT_KEEP_ALIVE: &str = "5m";
 pub const DEFAULT_MAX_TOOL_STEPS: u32 = 25;
 
 /// Deserializes `value` on top of `T::default()`: missing (or extra) object keys at any depth
@@ -73,6 +75,9 @@ pub struct AppSettings {
     pub context_length: u32,
     /// `"default"|"off"|"on"|` or an exact `/api/show` named value.
     pub thinking_setting: Option<String>,
+    /// How long Ollama keeps a model loaded after a reply: `"5m"`, `"30m"`, `"-1"` (forever) or
+    /// `"0"` (unload at once). Sent as `keep_alive` on every chat request.
+    pub keep_alive: String,
     /// Model backup root, validated against MANIFEST.json (Task 0.8 resolves the default).
     pub model_root: String,
     pub auto_approve_reads: bool,
@@ -99,6 +104,7 @@ impl Default for AppSettings {
             default_model: None,
             context_length: DEFAULT_CONTEXT_LENGTH,
             thinking_setting: None,
+            keep_alive: DEFAULT_KEEP_ALIVE.into(),
             model_root: String::new(),
             auto_approve_reads: true,
             auto_approve_edits: false,

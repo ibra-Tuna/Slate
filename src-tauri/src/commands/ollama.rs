@@ -2,9 +2,10 @@
 //! `services::ollama_meta::OllamaMeta`; all HTTP goes through `HttpEgress`.
 
 use tauri::State;
+use tauri::ipc::Channel;
 
 use crate::error::AppError;
-use crate::models::{ModelCapabilities, ModelSummary, RunningModel};
+use crate::models::{ModelCapabilities, ModelSummary, PullProgress, RunningModel};
 use crate::state::AppState;
 
 /// Whether the Ollama daemon answers (`GET /api/version`, 2 s timeout). Never spawns:
@@ -12,6 +13,12 @@ use crate::state::AppState;
 #[tauri::command]
 pub async fn health_check(state: State<'_, AppState>) -> Result<bool, AppError> {
     Ok(state.ollama.health_check().await)
+}
+
+/// Daemon version string (`GET /api/version`).
+#[tauri::command]
+pub async fn ollama_version(state: State<'_, AppState>) -> Result<String, AppError> {
+    state.ollama.version().await
 }
 
 /// Installed models (`GET /api/tags`).
@@ -41,4 +48,45 @@ pub async fn list_running_models(
 #[tauri::command]
 pub async fn unload_model(state: State<'_, AppState>, model: String) -> Result<(), AppError> {
     state.ollama.unload_model(&model).await
+}
+
+/// Downloads `model` (`POST /api/pull`), sending a `PullProgress` per NDJSON line over
+/// `channel`. Resolves after `status: "success"`. A failure also arrives as a frame with
+/// `error` set; `cancel_pull` rejects with `StreamAborted`. One pull per model: a second call
+/// cancels the first.
+#[tauri::command]
+pub async fn pull_model(
+    state: State<'_, AppState>,
+    model: String,
+    channel: Channel<PullProgress>,
+) -> Result<(), AppError> {
+    let key = pull_key(&model);
+    let run = state.begin(key.clone());
+    let result = state
+        .ollama
+        .pull_model(&model, &run, &mut |p| {
+            channel.send(p).map_err(AppError::from)
+        })
+        .await;
+    state.finish(&key, &run);
+    state.clear_model_cache();
+    result
+}
+
+/// Cancels the running pull of `model`. Idempotent; returns whether one was running.
+#[tauri::command]
+pub async fn cancel_pull(state: State<'_, AppState>, model: String) -> Result<bool, AppError> {
+    Ok(state.cancel(&pull_key(&model)))
+}
+
+/// Deletes an installed model (`DELETE /api/delete`).
+#[tauri::command]
+pub async fn delete_model(state: State<'_, AppState>, model: String) -> Result<(), AppError> {
+    state.ollama.delete_model(&model).await?;
+    state.clear_model_cache();
+    Ok(())
+}
+
+fn pull_key(model: &str) -> String {
+    format!("pull:{}", model.trim())
 }
