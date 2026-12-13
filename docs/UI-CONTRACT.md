@@ -124,7 +124,7 @@ parsing on the window side.
 | `boot:start` | `startBoot()` in `main.tsx` | — | — | — |
 | appearance | first rAF after the mirror (`<html data-theme>`) | 120 ms | yes | default theme |
 | `boot:shell` | `App` effect (`onShellReady`) | 3 s cap | yes | overlay error + reload |
-| settings | `load_workspace`, fallback `get_settings` | 800 ms | yes | defaults stand, toast |
+| settings | `load_workspace` (settings + notices), fallback `get_settings` | 800 ms | yes | defaults stand, toast |
 | fonts | `document.fonts.ready` | 600 ms | no | system fallback |
 | daemon | `health_check` + `list_models` (`refreshModels`) | 1.5 s | no | `health='down'` → `SetupNotice` banner |
 | `boot:ready` | overlay fading; shell takes input | — | — | — |
@@ -134,6 +134,11 @@ continues. Minimum visible: 600 ms warm, 1.5 s on a first run after `INTRO_REVIS
 with reduced motion (must clear under 500 ms). Escape skips the intro. The overlay is static
 HTML, so it exists before the module graph and cannot be blocked by a React render failure.
 Warm starts never import the intro renderer (lazy chunk).
+
+Tabs and conversations from `load_workspace` are **not** hydrated at boot yet: their message
+bodies need `conversation_load`, so a restored tab would open an empty transcript. Boot takes
+settings + notices; tab/thread restore ships with the chat phase (P3) and must prove the body
+load before it is enabled.
 
 ## 8. Settings registry contract
 
