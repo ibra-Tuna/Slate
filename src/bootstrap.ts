@@ -24,6 +24,10 @@ export async function bootstrap(): Promise<AppStore> {
       providerModels: (provider, kind, baseUrl) => commands.providerModels(provider, kind, baseUrl),
     },
   });
+  if (import.meta.env.MODE === 'mock') {
+    // E2E perf/seed hook. The mock branch is dead code in a production build.
+    (window as unknown as { __slateStore?: AppStore }).__slateStore = store;
+  }
   seedAppearanceFromMirror(store);
   return store;
 }
