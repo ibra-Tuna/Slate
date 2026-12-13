@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { setTone } from './helpers';
 
 // Runs against `vite --mode mock`: checkpoints are canned; restore returns a safety checkpoint.
 for (const [w, h] of [[1440, 900], [760, 800]] as const) {
@@ -8,8 +9,7 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
       page.on('pageerror', e => errors.push(e.message));
       await page.setViewportSize({ width: w, height: h });
       await page.goto('/');
-      const tone = await page.locator('html').getAttribute('data-theme');
-      if ((tone ?? 'dark') !== theme) await page.getByRole('button', { name: /Switch to (light|dark) theme/ }).click();
+      await setTone(page, theme);
       const nav = page.getByRole('navigation', { name: 'Sections' });
       await nav.getByRole('button', { name: /^Files/ }).click();
       await page.getByRole('button', { name: 'Open folder' }).click();

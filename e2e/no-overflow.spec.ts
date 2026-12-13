@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openView } from './helpers';
 
 // Mock mode: no pane may scroll the page or .app sideways at any width, including overlay drawers.
 const WIDTHS = [1440, 1024, 760, 600, 380];
@@ -35,8 +36,8 @@ for (const w of WIDTHS) {
       await noOverflow(page, `inspector ${tab}`);
       if (await toggle.getAttribute('aria-pressed') === 'true') await toggle.click();
     }
-    for (const view of ['Models', 'Settings']) {
-      await page.getByRole('button', { name: view, exact: true }).click();
+    for (const view of ['Models', 'Settings'] as const) {
+      await openView(page, view);
       await noOverflow(page, view);
     }
   });
