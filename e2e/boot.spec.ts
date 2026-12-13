@@ -27,6 +27,7 @@ test('first run: full intro, ordered marks, overlay removed', async ({ page }) =
   expect(at[2]).toBeGreaterThan(at[1]!);
   expect(at[2]! - at[0]!).toBeGreaterThanOrEqual(1490);
   expect(at[2]! - at[0]!).toBeLessThanOrEqual(3000);
+  console.log(`boot full: ${Math.round(at[2]! - at[0]!)} ms`);
   expect(await page.evaluate(() => document.documentElement.dataset.bootIntro)).toBe('full');
   expect(await page.evaluate(() => document.documentElement.dataset.boot)).toBe('ready');
 });
@@ -37,6 +38,7 @@ test('warm start: no intro, clears at the 600 ms floor', async ({ page }) => {
   const at = await readyFrame(page);
   expect(at[2]! - at[0]!).toBeGreaterThanOrEqual(590);
   expect(at[2]! - at[0]!).toBeLessThanOrEqual(1500);
+  console.log(`boot warm: ${Math.round(at[2]! - at[0]!)} ms; marks ${at.map(v => Math.round(v)).join('/')}`);
   expect(await page.evaluate(() => document.documentElement.dataset.bootIntro)).toBe('warm');
 });
 
@@ -45,6 +47,7 @@ test('reduced motion: static mark clears under 500 ms', async ({ page }) => {
   await page.goto('/');
   const at = await readyFrame(page);
   expect(at[2]! - at[0]!).toBeLessThanOrEqual(500);
+  console.log(`boot reduced: ${Math.round(at[2]! - at[0]!)} ms`);
   expect(await page.evaluate(() => document.documentElement.dataset.bootIntro)).toBe('warm');
 });
 
