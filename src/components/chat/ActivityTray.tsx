@@ -28,7 +28,7 @@ export function ActivityTray() {
   }, [first]);
   if (list.length === 0) return null;
   return (
-    <div className={s.tray} role="status" aria-live="polite" data-testid="activity-tray">
+    <div className={s.tray} role="group" aria-label="Pending approvals" data-testid="activity-tray">
       <Icon name="shield" size={14} />
       <span>{list.length} {list.length === 1 ? 'approval' : 'approvals'}</span>
       <span aria-hidden="true">·</span>

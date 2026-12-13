@@ -38,7 +38,7 @@
 .closeBtn {
   position: absolute; right: var(--space-1); top: 50%; transform: translateY(-50%);
   width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-xs);
-  color: var(--text-muted); opacity: 0;
+  color: var(--text-muted); opacity: 0; cursor: pointer;
   transition: opacity var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .tab:hover .closeBtn, .tab:focus-within .closeBtn, .active .closeBtn { opacity: 1; }

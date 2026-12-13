@@ -43,7 +43,7 @@
 .md[data-live] > :last-child > :last-child:is(ul, ol) > li:last-child::after {
   content: ""; display: inline-block; width: .5em; height: 1.05em; margin-left: 2px;
   vertical-align: -.17em; background: var(--text-primary); border-radius: 1px;
-  animation: caretBlink 1s steps(1, end) infinite;
+  animation: caretBlink var(--dur-loop) var(--ease-step) infinite;
 }
 @keyframes caretBlink { 50% { opacity: 0; } }
 

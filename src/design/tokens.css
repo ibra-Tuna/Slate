@@ -28,10 +28,15 @@
   --ease-in: cubic-bezier(.4, 0, 1, 1);          /* exits */
   --ease-io: cubic-bezier(.65, 0, .35, 1);       /* loops */
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* toggles/knobs only */
+  --ease-step: steps(1, end);                     /* blink/caret: on-off, no in-between */
+  --ease-linear: linear;                          /* constant travel: indeterminate bars */
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --dur-4: 480ms;
   --dur-menu-in: 160ms; --dur-menu-out: 100ms;
   --dur-tip-in: 120ms; --dur-tip-out: 80ms;
   --dur-dialog-in: 200ms; --dur-dialog-out: 140ms;
+  /* loops: every infinite animation reads one of these (motion.test.ts) */
+  --dur-loop: 1.15s; --dur-shimmer: 1.6s; --dur-skeleton: 1.2s;
+  --dur-stagger: 14ms;
   --tip-delay: 600ms;
 
   /* layout */

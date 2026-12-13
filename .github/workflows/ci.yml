@@ -68,6 +68,21 @@ jobs:
       - run: node scripts/check-tokens.mjs
       - run: node scripts/build-icons.mjs --check
 
+  a11y:
+    name: accessibility (axe)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # One spec, two tones, WCAG A/AA only. `--no-deps` skips the perf project, which the
+      # `chromium` project otherwise depends on; this job must not spend CPU on frame rates.
+      - run: npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps
+
   bindings-drift:
     name: bindings drift
     runs-on: ubuntu-24.04

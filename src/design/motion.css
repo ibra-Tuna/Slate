@@ -7,6 +7,12 @@ html.preload *, html.preload *::before, html.preload *::after { transition: none
 /* Theme switch: one frame without transitions, so colors don't sweep. */
 html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after { transition: none !important; }
 
+/* Window hidden: freeze every animation at its current frame instead of drawing
+   loops nobody sees (D-12). `pauseWhenHidden` in src/design/motion.ts owns the attribute. */
+html[data-anim-paused] *, html[data-anim-paused] *::before, html[data-anim-paused] *::after {
+  animation-play-state: paused !important;
+}
+
 html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after {
   animation-duration: 1ms !important;
   animation-iteration-count: 1 !important;

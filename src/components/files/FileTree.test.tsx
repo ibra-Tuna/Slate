@@ -70,4 +70,25 @@ describe('FileTree', () => {
     render(<FileTree tabId="t1" />);
     expect((await screen.findByRole('alert')).textContent).toContain('permission denied');
   });
+
+  it('windows a wide folder and keeps logical positions for the screen reader', async () => {
+    const wide = Array.from({ length: 300 }, (_, i) => file(`f-${String(i).padStart(3, '0')}.ts`));
+    backend({ '': wide });
+    render(<FileTree tabId="t1" />);
+    const tree = await screen.findByRole('tree', { name: 'Files' });
+    const initial = screen.getAllByRole('treeitem');
+    expect(initial.length).toBeLessThan(60);
+    expect(tree).toHaveAttribute('aria-label', 'Files');
+
+    const lastCached = initial.at(-1)!;
+    expect(lastCached).toHaveAttribute('aria-setsize', '300');
+    expect(lastCached).toHaveAttribute('aria-posinset', String(initial.length));
+
+    const scroller = screen.getByTestId('file-tree');
+    scroller.scrollTop = 26 * 200;
+    fireEvent.scroll(scroller);
+    const far = await screen.findByRole('treeitem', { name: 'f-200.ts' });
+    expect(far).toHaveAttribute('aria-posinset', '201');
+    expect(screen.getAllByRole('treeitem').length).toBeLessThan(60);
+  });
 });

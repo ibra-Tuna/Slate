@@ -27,8 +27,16 @@ export function SessionChanges() {
   const pending = useMemo(() => approvals.filter(a => a.tabId === tabId), [approvals, tabId]);
   const [scope, setScope] = useState<Scope>('session');
   const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const filesRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (tabId) void refreshChanges(store, tabId); }, [store, tabId]);
+  useEffect(() => {
+    if (!tabId) { setPhase('ready'); return; }
+    let live = true;
+    setPhase('loading');
+    void refreshChanges(store, tabId).then(ok => { if (live) setPhase(ok ? 'ready' : 'error'); });
+    return () => { live = false; };
+  }, [store, tabId, attempt]);
 
   const list = useMemo(() => all.filter(c => (!conversationId || c.conversationId === conversationId) && (scope === 'session' || c.timestamp >= lastUserAt)), [all, conversationId, scope, lastUserAt]);
   const totals = useMemo(() => list.reduce((t, c) => { const d = diffStats(c.hunks); return { add: t.add + d.add, remove: t.remove + d.remove }; }, { add: 0, remove: 0 }), [list]);
@@ -49,6 +57,16 @@ export function SessionChanges() {
   };
   const jumpToFiles = () => { const el = filesRef.current; if (el) { el.scrollTo({ top: 0 }); el.querySelector<HTMLElement>('article')?.focus(); } };
 
+  if (phase === 'loading' && all.length === 0) return <div className={s.loading} role="status" aria-busy="true">Loading changes</div>;
+  if (phase === 'error' && all.length === 0) {
+    return (
+      <div className={s.loadError} role="status">
+        <Icon name="alert" size={13} />
+        <span>Could not load changes for this tab.</span>
+        <Button size="sm" variant="secondary" onClick={() => setAttempt(n => n + 1)}>Retry</Button>
+      </div>
+    );
+  }
   if (all.length === 0) return <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />;
   return (
     <div className={s.pane} data-testid="session-changes">
@@ -58,6 +76,7 @@ export function SessionChanges() {
       </div>
       <div className={s.summary}>
         <span>{list.length} {list.length === 1 ? 'file' : 'files'} · <span className={s.add}>+{totals.add}</span> <span className={s.del}>−{totals.remove}</span></span>
+        {phase === 'error' && <span className={s.stale} role="status"><Icon name="alert" size={12} /> Showing the last known changes</span>}
       </div>
       <div className={s.files} ref={filesRef}>
         {list.map(c => {

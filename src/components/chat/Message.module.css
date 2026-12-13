@@ -8,6 +8,9 @@
 .inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 .msg { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 120px; }
+/* The last two turns are on screen: they must lay out fully (a growing streamed reply is not
+   size-contained) and keep their real height for the "follow the stream" scroll. */
+.msg[data-live] { content-visibility: visible; contain-intrinsic-size: none; }
 .user { align-items: flex-end; }
 html[data-user-align="left"] .user { align-items: flex-start; }
 html[data-user-align="left"] .userBubble { border-bottom-left-radius: var(--r-xs); }
@@ -57,7 +60,7 @@ html[data-user-align="left"] .userBubble { border-bottom-left-radius: var(--r-xs
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .thinkTime { margin-left: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); }
-.thinkLive .thinkLabel { animation: shimmer 1.6s var(--ease-io) infinite; }
+.thinkLive .thinkLabel { animation: shimmer var(--dur-shimmer) var(--ease-io) infinite; }
 @keyframes shimmer { 50% { opacity: .5; } }
 .thinkBody {
   max-height: 220px; overflow-y: auto; padding: 0 var(--space-3) var(--space-3);

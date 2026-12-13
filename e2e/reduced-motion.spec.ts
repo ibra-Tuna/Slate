@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
+import { openView } from './helpers';
 
 // Every CSS animation must be a 1ms single-iteration jump and every transition a short fade
 // (no looping caret/shimmer/spinner, nothing left half-way) when motion is reduced.
@@ -40,9 +41,9 @@ for (const mode of ['attribute', 'media'] as const) {
 
       await page.getByRole('button', { name: 'Threads', exact: true }).click();
       await settle(page);
-      await page.getByRole('button', { name: 'Models' }).click();
+      await openView(page, 'Models');
       await settle(page);
-      await page.getByRole('button', { name: 'Settings' }).first().click();
+      await openView(page, 'Settings');
       await settle(page);
       await page.getByRole('button', { name: 'Threads', exact: true }).click();
       await page.getByRole('button', { name: 'Toggle inspector' }).click();
