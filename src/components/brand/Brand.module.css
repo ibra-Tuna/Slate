@@ -1,8 +1,8 @@
 .word { display: block; height: 20px; width: auto; fill: currentColor; overflow: visible; }
 .dot { }
-.animated .px { animation: pxIn var(--dur-3) var(--ease-snap) both; animation-delay: calc(var(--col) * 14ms); }
-.animated .dot { animation: pxIn var(--dur-3) var(--ease-spring) both, blink 1.1s steps(1, end) 2 var(--dur-4); animation-delay: calc(var(--col) * 14ms), var(--dur-4); }
-.blinkDot .dot { animation: blink 1.15s steps(1, end) infinite; }
+.animated .px { animation: pxIn var(--dur-3) var(--ease-snap) both; animation-delay: calc(var(--col) * var(--dur-stagger)); }
+.animated .dot { animation: pxIn var(--dur-3) var(--ease-spring) both, blink var(--dur-loop) var(--ease-step) 2 var(--dur-4); animation-delay: calc(var(--col) * var(--dur-stagger)), var(--dur-4); }
+.blinkDot .dot { animation: blink var(--dur-loop) var(--ease-step) infinite; }
 @keyframes pxIn { from { opacity: 0; transform: translateY(-1px); } }
 @keyframes blink { 50% { opacity: 0; } }
 

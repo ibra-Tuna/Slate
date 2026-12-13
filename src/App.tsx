@@ -20,11 +20,15 @@ export function usePreloadGate() {
   useEffect(() => {
     const root = document.documentElement;
     const clear = () => root.classList.remove('preload');
-    // rAF can be paused while the window is occluded or restored maximized; a timer and
-    // focus/visibility/resize wake-ups guarantee the gate opens either way.
+    // Hidden windows stop drawing CSS loops (D-12); the same wake-ups open the gate when
+    // rAF was stalled (occluded window, restored maximized).
+    const wake = () => {
+      root.toggleAttribute('data-anim-paused', document.hidden);
+      if (!document.hidden) clear();
+    };
+    root.toggleAttribute('data-anim-paused', document.hidden);
     const id = requestAnimationFrame(clear);
     const timer = setTimeout(clear, 250);
-    const wake = () => { if (!document.hidden) clear(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);
     window.addEventListener('resize', wake);
@@ -34,6 +38,7 @@ export function usePreloadGate() {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('focus', wake);
       window.removeEventListener('resize', wake);
+      root.removeAttribute('data-anim-paused');
     };
   }, []);
 }
