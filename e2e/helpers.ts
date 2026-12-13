@@ -20,3 +20,40 @@ export async function openView(page: Page, view: 'Models' | 'Settings') {
   await page.getByRole('combobox', { name: 'Search commands' }).fill(view);
   await page.getByRole('option', { name: view, exact: true }).click();
 }
+
+interface MockStore {
+  getState: () => {
+    tabs: { id: string }[];
+    activeTabId: string | null;
+    ensureConversation: (tabId: string) => string;
+    setMessages: (conversationId: string, messages: unknown[]) => void;
+  };
+}
+
+/** Mock-only: seeds a long transcript through the real store actions for scroll/perf tests. */
+export async function seedTranscript(page: Page, count: number) {
+  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
+  await page.evaluate((n: number) => {
+    const store = (window as unknown as { __slateStore?: MockStore }).__slateStore;
+    if (!store) throw new Error('__slateStore missing; run the mock build');
+    const st = store.getState();
+    const tabId = st.activeTabId ?? st.tabs[0]?.id;
+    if (!tabId) throw new Error('no tab to seed');
+    const conversationId = st.ensureConversation(tabId);
+    const ts = new Date().toISOString();
+    const messages = Array.from({ length: n }, (_, i) => {
+      const user = i % 2 === 0;
+      const body = user
+        ? `Question ${i}: how does this part work?`
+        : `Answer ${i}: the render path stays short.\n\n- point one\n- point two\n\n\`\`\`ts\nconst n = ${i};\n\`\`\``;
+      return {
+        id: `seed-${i}`, role: user ? 'user' : 'assistant', timestamp: ts,
+        model: user ? null : 'slate-chat', blocks: [{ type: 'text', id: `seed-b-${i}`, content: body }],
+        tokenUsage: null, attachmentIds: [], status: 'complete', error: null,
+        variants: [], activeVariant: 0, source: 'typed',
+      };
+    });
+    st.setMessages(conversationId, messages);
+  }, count);
+  await expect(page.locator('[data-testid="message-list"] [data-role]')).toHaveCount(count, { timeout: 10_000 });
+}
