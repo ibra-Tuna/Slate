@@ -68,9 +68,11 @@ function parseColor(value: string): RGB | null {
 /** Ink and a quiet muted tone derived from the live theme, so the logo matches every palette. */
 export function bootPalette(): { isDark: boolean; ink: RGB; muted: RGB } {
   const style = getComputedStyle(document.documentElement);
-  const ink = parseColor(style.getPropertyValue('--ink')) ?? [250, 250, 250];
-  const bg = parseColor(style.getPropertyValue('--bg-page')) ?? [9, 9, 11];
   const isDark = document.documentElement.dataset.tone !== 'light';
+  // Themes.css may not be applied yet on the very first frame; the fallbacks follow the
+  // mirror's data-tone so a light theme never flashes dark ink.
+  const ink = parseColor(style.getPropertyValue('--ink')) ?? (isDark ? [250, 250, 250] : [24, 24, 27]);
+  const bg = parseColor(style.getPropertyValue('--bg-page')) ?? (isDark ? [9, 9, 11] : [244, 244, 245]);
   const muted: RGB = [0, 1, 2].map(i => Math.round(bg[i]! + (ink[i]! - bg[i]!) * 0.2)) as RGB;
   return { isDark, ink, muted };
 }
@@ -85,8 +87,9 @@ export function drawBootFrame(
   preset: 'glitch' | 'ripple',
 ) {
   const { ink, muted } = palette;
-  const maxW = cw * 0.78;
-  const maxH = ch * 0.52;
+  // The canvas fills the viewport; cap the logo so it reads as a mark, not a billboard.
+  const maxW = Math.min(cw * 0.78, 560);
+  const maxH = Math.min(ch * 0.52, 190);
   const u = Math.max(4, Math.floor(Math.min(maxW / BOOT_WORDMARK.width, maxH / BOOT_WORDMARK.height)));
   const logoW = BOOT_WORDMARK.width * u;
   const logoH = BOOT_WORDMARK.height * u;

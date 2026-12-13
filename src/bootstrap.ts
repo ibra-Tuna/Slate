@@ -5,8 +5,8 @@ import { createAppStore, type AppStore } from './store/createAppStore';
 
 /**
  * Startup (§5.13 INIT): the appearance mirror is already on <html> (public/appearance-mirror.js),
- * the shell renders from defaults, then backend data hydrates the stores. `load_workspace`
- * arrives with Task 1.1; until then only the daemon health is probed.
+ * the shell renders from defaults, then backend data hydrates the stores. Boot gates only on
+ * settings; daemon health and cloud keys degrade in place (UI-CONTRACT §7).
  */
 export async function bootstrap(): Promise<AppStore> {
   if (import.meta.env.MODE === 'mock') {
@@ -28,10 +28,32 @@ export async function bootstrap(): Promise<AppStore> {
   return store;
 }
 
-/** Fire-and-forget backend probes after first render. */
-export function hydrate(store: AppStore) {
-  void commands.getSettings().then(s => store.getState().hydrateSettings(s)).catch(() => undefined);
+export interface Hydration {
+  /** Settles when settings (and any stored workspace) are applied. Boot gates on this. */
+  settings: Promise<void>;
+  /** Settles when the Ollama probe answers or fails; never blocks the shell. */
+  daemon: Promise<void>;
+}
+
+/** Fire-and-forget backend hydration after first render. */
+export function hydrate(store: AppStore): Hydration {
+  const settings = (async () => {
+    try {
+      // `load_workspace` is the single snapshot the store is built for (Task 1.1);
+      // `get_settings` is the fallback when the workspace store is unavailable.
+      const snapshot = await commands.loadWorkspace();
+      if (snapshot.tabs.length) store.getState().hydrateWorkspace(snapshot);
+      store.getState().hydrateSettings(snapshot.settings);
+      for (const message of snapshot.notices) {
+        store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
+      }
+    } catch {
+      try { store.getState().hydrateSettings(await commands.getSettings()); } catch { /* defaults stand */ }
+    }
+  })();
+
   void store.getState().migrateLegacyCloudKeys().catch(() => undefined);
   void store.getState().refreshCloudKeys().catch(() => undefined);
-  void refreshModels(store);
+  const daemon = refreshModels(store);
+  return { settings, daemon };
 }

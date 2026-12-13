@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { BootSplash } from './components/brand/BootSplash';
 import { AppShell } from './components/layout/AppShell';
 import { useAppearance } from './hooks/useAppearance';
 import { LayerStackProvider } from './primitives/LayerStackProvider';
@@ -10,8 +9,8 @@ import { StoreProvider } from './store/StoreProvider';
 export interface AppProps {
   /** Injected in tests; main.tsx passes the bootstrapped store. */
   store?: AppStore;
-  /** Show the ≤600 ms boot splash (main.tsx only). */
-  boot?: boolean;
+  /** Called once the shell has committed; main.tsx advances the boot milestone. */
+  onShellReady?: () => void;
   /** Force the macOS title-bar layout (tests). */
   mac?: boolean;
 }
@@ -39,7 +38,7 @@ export function usePreloadGate() {
   }, []);
 }
 
-export default function App({ store: given, boot = false, mac }: AppProps) {
+export default function App({ store: given, onShellReady, mac }: AppProps) {
   const [store] = useState(() => {
     const st = given ?? createAppStore();
     if (st.getState().tabs.length === 0) st.getState().addTab({ title: 'New project' });
@@ -47,13 +46,12 @@ export default function App({ store: given, boot = false, mac }: AppProps) {
   });
   useAppearance(store);
   usePreloadGate();
-  const reduced = typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduce';
+  useEffect(() => { onShellReady?.(); }, [onShellReady]);
   return (
     <StoreProvider store={store}>
       <LayerStackProvider>
         <TooltipProvider>
           <AppShell mac={mac} />
-          {boot && <BootSplash reduced={reduced} />}
         </TooltipProvider>
       </LayerStackProvider>
     </StoreProvider>
