@@ -103,6 +103,14 @@ describe('settings view', () => {
       expect(screen.getByLabelText('Groq models')).toHaveValue('openai/gpt-oss-20b\nqwen/qwen3.8-27b');
     });
 
+    it('clears the fetched count once the list is edited by hand', async () => {
+      const { user } = await renderCloud({ fetch: async () => ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b'] });
+      await user.click(screen.getByRole('button', { name: 'Fetch models from provider' }));
+      expect(await screen.findByText('2 models fetched')).toBeInTheDocument();
+      await user.type(screen.getByLabelText('Groq models'), '\nopenai/gpt-oss-120b');
+      expect(screen.queryByText('2 models fetched')).not.toBeInTheDocument();
+    });
+
     it('a rejected key is named honestly and keeps the old list', async () => {
       const { user } = await renderCloud({ fetch: async () => { throw { kind: 'Secret' }; } });
       await user.click(screen.getByRole('button', { name: 'Fetch models from provider' }));
