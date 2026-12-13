@@ -158,7 +158,8 @@ export function startBoot(): BootController {
   // 3. Intro: full decode only on first run after a revision. Warm starts keep the static mark.
   if (intro === 'full' && !reduced && el) runIntro(el, () => ended);
   // 4. Floor: the overlay never clears before `minMs`, even if every milestone is instant.
-  after(minMs, maybeFinish);
+  // The +16 ms pads timer-resolution jitter so the floor check cannot fire a hair early.
+  after(minMs + 16, maybeFinish);
 
   return {
     intro,
