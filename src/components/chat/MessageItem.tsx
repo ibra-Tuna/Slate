@@ -19,6 +19,8 @@ const Markdown = lazy(() => import('./markdown/Markdown'));
 export interface MessageItemProps {
   message: ChatMessage;
   streaming: boolean;
+  /** Last two turns skip `content-visibility` so a growing reply never gets size-contained. */
+  live?: boolean;
   onRetry: (id: string) => void;
   onContinue: (id: string) => void;
   editing?: boolean;
@@ -32,7 +34,7 @@ export interface MessageItemProps {
 }
 
 /** One transcript turn. Memoized by message identity: only the streaming message re-renders per frame. */
-export const MessageItem = memo(function MessageItem({ message: m, streaming, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message: m, streaming, live, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
   const text = messageText(m);
   const shownModel = m.model ? (parseCloudModel(m.model)?.model ?? m.model) : null;
   const versions = onVariant && m.variants.length > 1
@@ -40,7 +42,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
     : null;
   if (m.role === 'user') {
     return (
-      <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user" data-copy={text} data-copy-label="message">
+      <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user" data-live={live ? '' : undefined} data-copy={text} data-copy-label="message">
         {editing && onSaveEdit && onCancelEdit
           ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
           : <div className={s.userBubble}>{text}</div>}
@@ -58,7 +60,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, on
   const hasTools = m.blocks.some(b => b.type === 'toolCall' || b.type === 'fileDiff');
   const empty = !text && thinking.length === 0 && !hasTools;
   return (
-    <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-status={streaming ? 'streaming' : m.status} data-copy={text} data-copy-label="reply">
+    <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-live={live ? '' : undefined} data-status={streaming ? 'streaming' : m.status} data-copy={text} data-copy-label="reply">
       <div className={s.card}>
       <div className={s.who}>
         <Icon name="sparkles" size={14} className={s.whoIcon} />

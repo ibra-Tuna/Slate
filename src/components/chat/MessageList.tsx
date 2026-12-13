@@ -26,6 +26,7 @@ export function MessageList() {
   const following = useRef(true);
   const [away, setAway] = useState(false);
   const editingId = useAppStore(st => st.editingMessageId);
+  const approvals = useAppStore(st => st.approvals.filter(a => a.tabId === st.activeTabId).length);
   const ctl = chatControllerFor(store);
 
   const toBottom = useCallback(() => {
@@ -63,19 +64,29 @@ export function MessageList() {
   const saveEdit = useCallback((id: string, text: string) => { if (tabId) ctl.editAndResend(tabId, id, text); }, [ctl, tabId]);
   const cancelEdit = useCallback(() => store.getState().setEditing(null), [store]);
 
-  const announce = busy ? 'Slate is replying' : last?.role === 'assistant' && messageText(last) ? 'Reply complete' : '';
+  // One polite announcement per state change, never per token. Approvals win: they block work.
+  const announce = approvals > 0
+    ? `${approvals} ${approvals === 1 ? 'approval' : 'approvals'} waiting`
+    : busy
+      ? 'Slate is replying'
+      : last?.status === 'error'
+        ? 'Reply failed'
+        : last?.status === 'stopped'
+          ? 'Reply stopped'
+          : last?.role === 'assistant' && messageText(last) ? 'Reply complete' : '';
 
   return (
     <div className={s.listWrap}>
       <div ref={ref} className={s.list} onScroll={onScroll} role="log" aria-live="off" aria-label="Conversation" aria-busy={busy} tabIndex={-1} data-testid="message-list">
         <div className={s.inner}>
-          {messages.map(m => (
-            <MessageItem key={m.id} message={m} streaming={busy && stream.messageId === m.id} onRetry={retry} onContinue={cont}
+          {messages.map((m, i) => (
+            <MessageItem key={m.id} message={m} streaming={busy && stream.messageId === m.id}
+              live={i >= messages.length - 2} onRetry={retry} onContinue={cont}
               editing={editingId === m.id} canEdit={!busy} onEdit={edit} onSaveEdit={saveEdit} onCancelEdit={cancelEdit} onVariant={pick} busy={busy} />
           ))}
         </div>
       </div>
-      <VisuallyHidden><span role="status" aria-live="polite">{announce}</span></VisuallyHidden>
+      <VisuallyHidden><span role="status" aria-live="polite" data-testid="chat-status">{announce}</span></VisuallyHidden>
       {away && (
         <button type="button" className={s.latest} onClick={toBottom}>
           <Icon name="arrow-down" size={12} /> Latest
