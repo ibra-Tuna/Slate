@@ -45,11 +45,15 @@ export function hydrate(store: AppStore): Hydration {
       // That restore lands with the chat phase (UI-REVAMP P3).
       const snapshot = await commands.loadWorkspace();
       store.getState().hydrateSettings(snapshot.settings);
+      store.getState().hydrateLayout();
       for (const message of snapshot.notices) {
         store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
       }
     } catch {
-      try { store.getState().hydrateSettings(await commands.getSettings()); } catch { /* defaults stand */ }
+      try {
+        store.getState().hydrateSettings(await commands.getSettings());
+        store.getState().hydrateLayout();
+      } catch { /* defaults stand */ }
     }
   })();
 

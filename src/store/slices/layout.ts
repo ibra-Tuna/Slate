@@ -6,11 +6,20 @@ export const OVERLAY_BREAKPOINT = 1060;
 export const RAIL_W = 52;
 export const SPLITTER_W = 5;
 export const CENTER_MIN = 420;
+/** Mirrors --space-2: `.main` has four gaps and `.shell` pads its right edge by one. */
+export const SHELL_GAP = 8;
+/**
+ * Everything that is not a panel: rail, shell padding, four flex gaps and the chat minimum.
+ * Splitters are 5px wide with -2.5px side margins, so they add 0 to the flex line.
+ */
+const DOCKED_CHROME = RAIL_W + 5 * SHELL_GAP + CENTER_MIN;
 export const LIMITS = {
   drawer: { min: 240, max: 420 },
   inspector: { min: 300, max: 480 },
   terminal: { min: 120, max: 480 },
 } as const;
+/** Mirrors `ui.terminalHeight` in defaults.ts; reset returns here, not to a literal in the shell. */
+export const DEFAULT_TERMINAL_H = 260;
 /** Rust's UiPrefs defaults; a stored width equal to these means "token default". */
 const RUST_DEFAULT_WIDTH = { drawer: 280, inspector: 420 } as const;
 
@@ -43,9 +52,9 @@ export interface LayoutSlice {
   toggleInspector: () => void;
   toggleTerminal: () => void;
   closeOverlayPanel: () => void;
-  setDrawerWidth: (w: number | null) => void;
-  setInspectorWidth: (w: number | null) => void;
-  setTerminalHeight: (h: number) => void;
+  setDrawerWidth: (w: number | null, persist?: boolean) => void;
+  setInspectorWidth: (w: number | null, persist?: boolean) => void;
+  setTerminalHeight: (h: number, persist?: boolean) => void;
   setPaletteOpen: (open: boolean) => void;
   setShortcutsOpen: (open: boolean) => void;
   hydrateLayout: () => void;
@@ -63,6 +72,11 @@ export const leftPaneOf = (s: AppState): LeftPane => {
 };
 export const resolvedDrawerWidth = (s: AppState) => s.drawerWidth ?? tokenDrawerWidth(s.viewportWidth);
 export const resolvedInspectorWidth = (s: AppState) => s.inspectorWidth ?? tokenInspectorWidth(s.viewportWidth);
+/** Viewport width needed to keep both docked panels open above the 420px chat minimum. */
+export const dockedMinWidth = (s: AppState) =>
+  DOCKED_CHROME + resolvedDrawerWidth(s) + resolvedInspectorWidth(s);
+/** `false` means a docked panel must collapse or the centre would be squeezed below 420px. */
+export const dockedFitsBoth = (s: AppState) => s.viewportWidth >= dockedMinWidth(s);
 
 export const createLayoutSlice: SliceCreator<LayoutSlice> = (set, get) => {
   const ui = (patch: Partial<AppState['settings']['ui']>) => get().updateSettings({ ui: patch });
@@ -71,7 +85,7 @@ export const createLayoutSlice: SliceCreator<LayoutSlice> = (set, get) => {
     overlayPanel: null,
     drawerWidth: null,
     inspectorWidth: null,
-    terminalHeight: 240,
+    terminalHeight: DEFAULT_TERMINAL_H,
     paletteOpen: false,
     shortcutsOpen: false,
     recentCommands: [],
@@ -83,11 +97,23 @@ export const createLayoutSlice: SliceCreator<LayoutSlice> = (set, get) => {
       set({ viewportWidth: w });
       // leaving overlay mode drops the transient overlay panel
       if (wasOverlay && panelMode(get()) === 'docked') set({ overlayPanel: null });
+      // A narrower window can invalidate two open docked panels; keep the inspector, drop the drawer.
+      const s = get();
+      if (panelMode(s) === 'docked' && s.settings.ui.drawerOpen && s.settings.ui.inspectorOpen && !dockedFitsBoth(s)) {
+        ui({ drawerOpen: false });
+      }
     },
     toggleDrawer: () => {
       const s = get();
-      if (panelMode(s) === 'overlay') set({ overlayPanel: s.overlayPanel === 'drawer' ? null : 'drawer' });
-      else ui({ drawerOpen: !s.settings.ui.drawerOpen });
+      if (panelMode(s) === 'overlay') { set({ overlayPanel: s.overlayPanel === 'drawer' ? null : 'drawer' }); return; }
+      if (!s.settings.ui.drawerOpen) {
+        if (s.settings.ui.inspectorOpen && !dockedFitsBoth(s)) {
+          ui({ drawerOpen: true, inspectorOpen: false });
+          s.pushToast({ message: 'Inspector hidden to make room · Ctrl+I' });
+          return;
+        }
+      }
+      ui({ drawerOpen: !s.settings.ui.drawerOpen });
     },
     openPane: (pane, opts) => {
       const s = get();
@@ -106,33 +132,30 @@ export const createLayoutSlice: SliceCreator<LayoutSlice> = (set, get) => {
         return;
       }
       const opening = !s.settings.ui.inspectorOpen;
-      if (opening && s.settings.ui.drawerOpen) {
+      if (opening && s.settings.ui.drawerOpen && !dockedFitsBoth(s)) {
         // §5.1: keep the chat column ≥ --center-min; collapse the drawer if needed
-        const need = RAIL_W + resolvedDrawerWidth(s) + resolvedInspectorWidth(s) + 2 * SPLITTER_W + CENTER_MIN;
-        if (s.viewportWidth < need) {
-          ui({ drawerOpen: false, inspectorOpen: true });
-          s.pushToast({ message: 'Threads hidden to make room · Ctrl+B' });
-          return;
-        }
+        ui({ drawerOpen: false, inspectorOpen: true });
+        s.pushToast({ message: 'Threads hidden to make room · Ctrl+B' });
+        return;
       }
       ui({ inspectorOpen: opening });
     },
     toggleTerminal: () => ui({ terminalOpen: !get().settings.ui.terminalOpen }),
     closeOverlayPanel: () => set({ overlayPanel: null }),
-    setDrawerWidth: w => {
+    setDrawerWidth: (w, persist = true) => {
       const v = w === null ? null : clamp(Math.round(w), LIMITS.drawer.min, LIMITS.drawer.max);
       set({ drawerWidth: v });
-      ui({ drawerWidth: v ?? RUST_DEFAULT_WIDTH.drawer });
+      if (persist) ui({ drawerWidth: v ?? RUST_DEFAULT_WIDTH.drawer });
     },
-    setInspectorWidth: w => {
+    setInspectorWidth: (w, persist = true) => {
       const v = w === null ? null : clamp(Math.round(w), LIMITS.inspector.min, LIMITS.inspector.max);
       set({ inspectorWidth: v });
-      ui({ inspectorWidth: v ?? RUST_DEFAULT_WIDTH.inspector });
+      if (persist) ui({ inspectorWidth: v ?? RUST_DEFAULT_WIDTH.inspector });
     },
-    setTerminalHeight: h => {
+    setTerminalHeight: (h, persist = true) => {
       const v = clamp(Math.round(h), LIMITS.terminal.min, LIMITS.terminal.max);
       set({ terminalHeight: v });
-      ui({ terminalHeight: v });
+      if (persist) ui({ terminalHeight: v });
     },
     setPaletteOpen: open => set({ paletteOpen: open }),
     setShortcutsOpen: open => set({ shortcutsOpen: open }),
