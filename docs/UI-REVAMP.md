@@ -12,27 +12,27 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 
 | Fact | Value | How |
 |---|---|---|
-| Entry JS, gzip | 199.6 KB | `npm run check:size` (gate 200 KB) after Phase 3 |
+| Entry JS, gzip | 199.9 KB | `npm run check:size` (gate 200 KB) after Phase 4 |
 | CSS modules | 38 | `src/**/*.module.css` count |
 | Static sprite symbols | 137 | `index.html` `<symbol>` count |
 | Animated/pixel glyphs | 117 | `npm run check:icons` |
 | Settings sections | 9 | `SettingsView.tsx:23-31` |
 | Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice) |
 | Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
-| e2e specs | 15 | `e2e/*.spec.ts` |
-| Unit tests | 219 | `npm run test -- --run` |
+| e2e specs | 16 | `e2e/*.spec.ts` |
+| Unit tests | 228 | `npm run test -- --run` |
 | Boot sequence | static shell + milestone loader | `index.html`, `src/boot/boot.ts` (Phase 1) |
 | Boot floors | warm 600 ms, cold intro 1.5 s, reduced 350 ms, cap 3 s | `BOOT` in `src/boot/boot.ts` |
 | Boot readiness marks | `boot:start`, `boot:shell`, `boot:ready` | `performance.getEntriesByName` in `e2e/boot.spec.ts` |
 | Boot, dev cold load (chromium, 1 run) | start 2578 ms, shell +138 ms, ready +1517 ms | `performance.mark` after `page.goto` |
 | Boot, dev warm (chromium, 1 run) | start 141 ms, shell +99 ms, ready +617 ms | same, with `slate.boot.intro` already set |
 
-Local e2e evidence: the chromium suite is **58 passed** (`npx playwright test --project=chromium`)
+Local e2e evidence: the chromium suite is **59 passed** (`npx playwright test --project=chromium`)
 on 2026-12-13. The stream batch (427 deltas → 115 commits over 115 frames) and the 500-turn
-scroll (120 frames / 2.0 s, 0 frames over 50 ms) are measured by `e2e/chat-perf.spec.ts` in a
-dev build. Still unmeasured: time-to-interactive in a packaged build, panel open cost, stream
-commit rate with a live model, file-tree expand, idle RSS. They are recorded as **unmeasured**,
-not passing.
+scroll (107–120 frames / 2.0 s, 0 frames over 50 ms) are measured by `e2e/chat-perf.spec.ts` in a
+dev build; `e2e/panels.spec.ts` measures which pane chunks load and when. Still unmeasured:
+time-to-interactive in a packaged build, panel open cost, stream commit rate with a live model,
+file-tree expand, idle RSS. They are recorded as **unmeasured**, not passing.
 
 ## 1. Screen and overlay inventory
 
@@ -76,7 +76,7 @@ Severity: **S1** blocks the revamp's premise, **S2** user-visible wrongness, **S
 | D-05 | S2 | ~~Reduced motion still waits 500 ms + 480 ms fade~~ **fixed P1** — reduced path clears at 350 ms, no canvas | `src/boot/boot.ts` | P1-A4 |
 | D-06 | S2 | Settings says the model folder is read by `scripts/import-local-models.ps1`; the script reads `$env:SLATE_MODEL_ROOT` or a Documents default, never `settings.modelRoot` | `SettingsView.tsx:85` vs `scripts/import-local-models.ps1:8,18` | P5-A2 |
 | D-07 | S2 | Voice visualizer Segmented persists `settings.voice.style`; no component reads it (0 readers) | `SettingsView.tsx:464-468` | P5-A2 |
-| D-08 | S2 | Inspector tab "Terminal" shows a permanent "No dev server running" empty state; the real terminal is a different panel, so the label lies twice | `RightDrawer.tsx` PANES + `run` pane | P4-A1 |
+| D-08 | S2 | ~~Inspector tab "Terminal" shows a permanent "No dev server running" empty state; the real terminal is a different panel, so the label lies twice~~ **fixed P4** — the tab is "Run" and a gated pane names the missing command | `RightDrawer.tsx` PANES + `GatedPane`, `src/lib/capabilities.ts` | P4-A1 |
 | D-09 | S2 | Interface → "Show hints" writes `ui.showHints` and `data-hints`, but no CSS or code consumes `[data-hints]` | `applyAppearance.ts:101`, CSS grep 0 | P5-A1 |
 | D-10 | S2 | Interface → "On startup" is disabled with a hint promising workspace restore; no restore path reads `ui.startup` | `SettingsView.tsx:405-411`, grep 3 (defaults + binding + UI) | P5-A2 |
 | D-11 | S2 | ~~No `performance.mark` for boot~~ **fixed P1** — `boot:start`, `boot:shell`, `boot:ready` + measure | `src/boot/boot.ts`, `e2e/boot.spec.ts` | P1-A3 |
@@ -86,7 +86,7 @@ Severity: **S1** blocks the revamp's premise, **S2** user-visible wrongness, **S
 | D-15 | S3 | Only 3 `useShallow` uses in the UI; the rest are per-key selectors or object selectors — verify with profiler before claiming re-render safety | grep `useShallow` 3 | P7-A1 |
 | D-16 | S3 | `read_directory` returns the whole tree in one payload; no paging | `bindings.ts` command list | P7-A2 |
 | D-17 | S3 | Settings has no search field; the brief's "search finds rows" has nothing to use | `SettingsView.tsx` nav only | P5-A3 |
-| D-18 | S3 | `Run` (inspector) and `Terminal` (bottom) both exist as names; one is a placeholder | `RightDrawer.tsx`, `Shell.module.css:162` | P4-A1 |
+| D-18 | S3 | ~~`Run` (inspector) and `Terminal` (bottom) both exist as names; one is a placeholder~~ **fixed P4** — the inspector says "Run" and is gated; "Terminal" belongs to the bottom panel only | `RightDrawer.tsx`, `Shell.module.css:162` | P4-A1 |
 | D-19 | S3 | Boot copy is 4.2 s of animation with no words; a user cannot tell loading from stuck | `BootSplash.tsx:92-99` | P1-A1 |
 | D-20 | S3 | Empty-state and rail affordances rely on hover in some rows; hover-only affordances are untested | audit pending P0-A1 shots | P6-A1 |
 
@@ -200,11 +200,11 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P3-A2 | `role=log` + status announcements for responding/stopped/approval | One polite region owns announcements (`[data-testid=chat-status]`): "Slate is replying", "Reply complete", "Reply stopped", "N approvals waiting". The transcript is `role=log aria-live=off aria-busy`; the activity tray became a labelled `group` (it was a second polite status). Covered by the `chat.test.tsx` stop case and `e2e/chat-perf.spec.ts` + `e2e/agent.spec.ts` |
 | P3-A3 | 500-message scroll stays 60 fps; content-visibility except last two | `MessageItem` gets `live` for the last two turns; `.msg[data-live]` opts out of `content-visibility`/`contain-intrinsic-size` so a growing reply and the follow-scroll keep real geometry. `e2e/chat-perf.spec.ts` seeds 500 turns through store actions: **120 frames in 2013 ms, 0 frames over 50 ms** (floor 50 fps to absorb six parallel workers), first item `content-visibility:auto`, last `visible` |
 
-### Phase 4 — panels
+### Phase 4 - panels - **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P4-A1 | Run tab gated honestly or removed; terminal naming distinct; every pane has loading/empty/error/partial | screenshots + RTL tests |
-| P4-A2 | Pane state survives tab switches; lazy chunks per pane | network panel |
+| P4-A1 | Run tab gated honestly or removed; terminal naming distinct; every pane has loading/empty/error/partial | `src/lib/capabilities.ts` (flags default false with a reason; `devServer` gates the inspector). The inspector tab is **Run**, renders `GatedPane` ("Not available yet" + "No dev-server or preview proxy in this build") instead of the invented "No dev server running". Review has loading/error/Retry and a stale-data note (`SessionChanges.tsx`); Files keeps skeleton/empty/binary/truncated; Session keeps empty/partial/error; the bottom terminal names itself TERMINAL and shows a failed PTY as an alert + Retry (`BottomTerminal.tsx`). RTL: `RightDrawer.test.tsx`, `BottomTerminal.test.tsx`; e2e: `panels.spec.ts` |
+| P4-A2 | Pane state survives tab switches; lazy chunks per pane | A pane mounts on first open and then stays in `<Activity>`; unopened panes render nothing. `SessionPane` is now a lazy chunk (its `SpillRows` split into `SpillRows.tsx` so the runtime chip does not pull it into the entry). `panels.spec.ts` records dev-server module requests: none before the inspector opens, `SessionChanges` only on Review, `PreviewPane` on Files, `SessionPane` on Session; leaving Session keeps its DOM and text. Entry JS stayed under the gate: 199.9 KB gzip |
 
 ### Phase 5 — settings
 | Task | Acceptance | Evidence |

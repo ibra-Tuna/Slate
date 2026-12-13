@@ -52,6 +52,11 @@ Every flag that is `false` must have a visible, non-interactive state with a rea
 ("Not available yet"), never a silent no-op. Current gaps: `devServer`, `voice`, `skills`,
 `mcp`, `worktrees`, `fileTreePaging`.
 
+The frontend side lives in `src/lib/capabilities.ts`: one `CAPABILITIES` record with
+`{ available, reason }`, `isAvailable()` and `unavailableReason()`. Flip a flag only together
+with the command, its caller and a test. `devServer` is the first gated consumer
+(inspector → Run, `GatedPane`); the rest gate their controls as those phases land.
+
 ## 3. Error taxonomy
 
 `AppError` kinds are the only branch points.
