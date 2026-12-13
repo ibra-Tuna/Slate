@@ -188,14 +188,15 @@ function runIntro(el: HTMLElement, ended: () => boolean) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sb-canvas';
   canvas.setAttribute('aria-hidden', 'true');
-  const markBox = el.querySelector<HTMLElement>('.sb-mark');
-  if (markBox) markBox.style.display = 'none';
   el.prepend(canvas);
 
   void import('../components/brand/bootMark').then(({ bootPalette, drawBootFrame }) => {
     if (ended()) { canvas.remove(); return; }
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+    if (!ctx) { canvas.remove(); return; }
+    // Hide the static mark only once the renderer is here; a failed chunk keeps the mark.
+    const markBox = el.querySelector<HTMLElement>('.sb-mark');
+    if (markBox) markBox.style.display = 'none';
     const palette = bootPalette();
     const started = performance.now();
     const crossAt = 900;
