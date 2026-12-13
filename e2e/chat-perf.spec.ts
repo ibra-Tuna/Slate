@@ -30,7 +30,7 @@ test('a fast stream commits at most once per frame, never once per token', async
   await page.evaluate(() => localStorage.setItem('slate.mock.speed', '0.5'));
 
   await page.evaluate(() => {
-    interface Probe { commits: number; frames: number; chunks: number; stop: boolean }
+    interface Probe { commits: number; frames: number; chunks: number; chunkCommits: number; maxChunkCommitsInFrame: number; stop: boolean }
     const store = (window as unknown as {
       __slateStore: {
         getState: () => { activeTabId: string | null; streams: Record<string, { chunkCount: number }> };
@@ -38,15 +38,23 @@ test('a fast stream commits at most once per frame, never once per token', async
       };
     }).__slateStore;
     if (!store) throw new Error('__slateStore missing; run the mock build');
-    const probe: Probe = { commits: 0, frames: 0, chunks: 0, stop: false };
+    const probe: Probe = { commits: 0, frames: 0, chunks: 0, chunkCommits: 0, maxChunkCommitsInFrame: 0, stop: false };
+    // Count only commits that advance the stream: send/status notifications are not the contract.
+    let inFrame = 0;
     const unsub = store.subscribe(s => {
       probe.commits++;
       const tab = s.activeTabId;
       const n = tab ? s.streams[tab]?.chunkCount ?? 0 : 0;
-      if (n > probe.chunks) probe.chunks = n;
+      if (n > probe.chunks) {
+        probe.chunks = n;
+        probe.chunkCommits++;
+        inFrame++;
+      }
     });
     const tick = () => {
       if (probe.stop) return;
+      probe.maxChunkCommitsInFrame = Math.max(probe.maxChunkCommitsInFrame, inFrame);
+      inFrame = 0;
       probe.frames++;
       requestAnimationFrame(tick);
     };
@@ -60,19 +68,20 @@ test('a fast stream commits at most once per frame, never once per token', async
   await expect(page.getByTestId('chat-status')).toHaveText('Reply complete', { timeout: 30_000 });
 
   const result = await page.evaluate(() => {
-    const w = window as unknown as { __probe: { probe: { commits: number; frames: number; chunks: number; stop: boolean }; unsub: () => void } };
+    const w = window as unknown as { __probe: { probe: { commits: number; frames: number; chunks: number; chunkCommits: number; maxChunkCommitsInFrame: number; stop: boolean }; unsub: () => void } };
     w.__probe.probe.stop = true;
     w.__probe.unsub();
-    const { commits, frames, chunks } = w.__probe.probe;
-    return { commits, frames, chunks };
+    const { commits, frames, chunks, chunkCommits, maxChunkCommitsInFrame } = w.__probe.probe;
+    return { commits, frames, chunks, chunkCommits, maxChunkCommitsInFrame };
   });
-  console.log(`stream: ${result.chunks} deltas → ${result.commits} commits over ${result.frames} frames`);
+  console.log(`stream: ${result.chunks} deltas → ${result.chunkCommits} stream commits over ${result.frames} frames (max ${result.maxChunkCommitsInFrame}/frame)`);
   expect(result.chunks).toBeGreaterThanOrEqual(40);
   // 300 deltas in one frame is one commit (unit-tested); this proves it against the real channel.
-  // The probe counts store notifications on its own rAF loop, so the commit stream may cross one
-  // frame boundary (start/settle) ahead of the frame counter; per-token commits would be 427.
-  expect(result.commits).toBeLessThanOrEqual(result.frames + 2);
-  expect(result.chunks).toBeGreaterThanOrEqual(result.commits * 2);
+  // The probe has its own rAF loop, so it may miss one frame and see two commits; per-token
+  // commits would put ~427 commits in every window, and would exceed the frame count outright.
+  expect(result.maxChunkCommitsInFrame).toBeLessThanOrEqual(2);
+  expect(result.chunkCommits).toBeLessThanOrEqual(result.frames);
+  expect(result.commits).toBeLessThan(result.chunks / 2);
 });
 
 test('500 turns scroll at frame rate with only the last two laid out eagerly', async ({ page }) => {
