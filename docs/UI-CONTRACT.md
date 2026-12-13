@@ -1,0 +1,169 @@
+# UI ↔ core contract
+
+Status: **draft for the v0.3 UI revamp** (Phase 0). Source of truth for what the window may
+assume. If a capability is not in this file, the UI must not pretend it exists.
+
+Rules:
+1. The UI renders five resource states and nothing else: `idle`, `loading`, `ready`,
+   `partial`, `error` (plus `offline`, a degradation of `ready`).
+2. Every control maps to a key in `settings` and an effect that survives restart, or it is
+   gated by a capability flag with a written reason.
+3. Errors are typed, not string-matched. The window shows the message; it may branch on `kind`.
+4. Optimistic UI is allowed only where this file says so, with a rollback path.
+5. No command returns a secret. `secret_status` returns `{ stored, hint }` only.
+
+## 1. Resource state
+
+```ts
+type Resource<T> =
+  | { state: 'idle' }
+  | { state: 'loading'; since: number; slow?: boolean }   // slow after 1.5 s
+  | { state: 'ready'; data: T; stale?: boolean }
+  | { state: 'partial'; data: T; missing: string[] }      // some pages failed
+  | { state: 'error'; kind: AppErrorKind; message: string; retry?: () => void };
+```
+
+Rules:
+- `loading` never renders without a skeleton, and a skeleton never renders for work that
+  finishes under 150 ms (avoid flash).
+- `slow` adds "Still working…" plus a cancel affordance; it is not a second spinner.
+- `partial` is for paged resources: show what arrived, name what did not.
+- `error` is inline for a pane, a banner for the whole app, a toast for a failed action.
+  Never a modal for a recoverable read.
+- Nothing polls. Push via Tauri events or Channel; refetch on focus only where the file says so.
+
+## 2. Capability flags
+
+The window reads these once from settings/capabilities and gates UI. Defaults are `false`
+until the backend proves them.
+
+| Flag | True when | Gates |
+|---|---|---|
+| `cloud` | keychain + provider adapters shipped | Settings → Cloud (true in 0.2.0) |
+| `cloudTools` | cloud turns carry tools | the "Text only" chip, cloud tool rows |
+| `voice` | capture + playback pipeline exists | Settings → Voice, voice stage |
+| `devServer` | a preview/proxy command exists | inspector → Run tab |
+| `skills` | skill discovery/enable commands exist | skill menu, `enabledSkills` |
+| `mcp` | MCP server commands exist | MCP section, approval rows |
+| `worktrees` | git worktree commands exist | title-bar worktree menu |
+| `fileTreePaging` | `read_directory` accepts `cursor`/`limit` | paged tree rendering |
+
+Every flag that is `false` must have a visible, non-interactive state with a reason
+("Not available yet"), never a silent no-op. Current gaps: `devServer`, `voice`, `skills`,
+`mcp`, `worktrees`, `fileTreePaging`.
+
+## 3. Error taxonomy
+
+`AppError` kinds are the only branch points.
+
+| kind | UI treatment |
+|---|---|
+| `Config` | inline field error, keep the user's input |
+| `Secret` | inline error on the cloud card; never echo the key |
+| `PermissionDenied` | inline error naming the blocked path/URL |
+| `Http` | pane/banner error with retry; show message, not status code alone |
+| `NotFound` | empty state, not an error state |
+| `ModelNotFound` | picker empty state + "pull it" affordance |
+| `Internal` | banner + "Copy diagnostics" (`diagnostics_bundle`) |
+| `Timeout` (add if missing) | slow state → retry |
+
+Rules: no `alert()`; no raw stack traces in the UI; every error message is a sentence a
+person can act on. A failed write never leaves the optimistic value in place.
+
+## 4. Commands the UI relies on today
+
+Verified against `src/shared/bindings.ts` (52 commands, 0.2.0):
+
+- Boot/workspace: `load_workspace`, `save_workspace`, `get_settings`, `update_settings`.
+- Health/models: `health_check`, `ollama_version`, `list_models`, `show_model`,
+  `list_running_models`, `pull_model`, `unload_model`, `delete_model`.
+- Chat/agent: `stream_chat`, `abort_stream`, `agent_run`, `agent_resolve_approval`,
+  `agent_abort`.
+- Files/search: `read_directory`, `read_file`, `watch_workspace`, `grep_search`, `list_changes`.
+- Git: `git_status`, `list_checkpoints`, `create_checkpoint`, `restore_checkpoint`,
+  `revert_file`, `revert_hunk`, `revert_session`.
+- Terminal: `spawn_terminal`, `write_terminal`, `resize_terminal`, `kill_terminal`.
+- Cloud: `secret_set`, `secret_status`, `secret_delete`, `provider_models`.
+
+## 5. Commands and events the UI needs next
+
+Missing, required by the revamp (UI must gate until they exist):
+
+1. **Paged tree** — `read_directory(path, cursor?, limit?)` returning
+   `{ entries, nextCursor, truncated }`; 5k nodes must first-paint in ≤150 ms. Today one
+   payload (`D-16`).
+2. **Diff hunks** — `list_changes` must return hunks with stable ids for partial revert at
+   1024 px; today the UI derives hunks from full text.
+3. **Dev server** — start/stop/status + URL for the inspector Run tab (`capabilities.devServer`).
+4. **Voice** — device list, capture start/stop, level stream (`capabilities.voice`).
+5. **Skills** — list/enable/disable (`capabilities.skills`).
+6. **Boot timing** — no backend command; the UI owns `performance.mark`. Core only needs to
+   answer `load_workspace` and `health_check` within their timeouts.
+7. **Terminal lifecycle event** — one event (`terminal:exit`) instead of polling the PTY.
+
+Event contract (when added): `{ event: string, payload }` typed in `bindings.ts`; no string
+parsing on the window side.
+
+## 6. Optimistic and rollback rules
+
+| Action | Optimistic? | Rollback |
+|---|---|---|
+| Settings change | yes, debounce 300 ms | restore previous value, toast |
+| Theme/density/motion | yes, immediate paint | restore previous `<html>` data |
+| Panel width/height | yes, local until pointer-up | restore persisted width |
+| Send message | yes, append with `pending` state | mark failed, keep text, offer retry |
+| Approve tool | no | wait for `agent_resolve_approval` |
+| Revert file/hunk | no | confirmation dialog first (`ui.confirmDestructive`) |
+| Cloud key save | no | inline error, key field cleared only on success |
+
+## 7. Boot contract (frontend-owned)
+
+| Milestone | Source | Timeout | Failure |
+|---|---|---|---|
+| `boot:start` | static shell paint | — | — |
+| appearance | `appearance-mirror.js` on `<html>` | 100 ms | default dark, banner |
+| `boot:shell` | shell + chat chunks resolved | 2 s | error panel with retry |
+| fonts | `document.fonts.ready` | 1 s | system fallback, no banner |
+| workspace | `load_workspace` | 2 s | empty workspace + banner |
+| daemon | `health_check` + `list_models` | 1.5 s | `offline` shell, retry button |
+| `boot:ready` | shell interactive | — | — |
+
+Hard cap: 3 s, then "Continue without waiting"; hydration continues in the background.
+Minimum visible: 600 ms to avoid a flash. No milestone may make the shell unclickable once
+`boot:shell` resolves.
+
+## 8. Settings registry contract
+
+One registry entry per key:
+
+```ts
+interface SettingSpec {
+  key: string;              // 'defaultModel'
+  label: string;
+  section: 'general' | 'models' | ...;
+  default: unknown;
+  validate?: (v: unknown) => string | null;
+  command: 'update_settings' | 'set_appearance' | 'local';
+  effect: string;           // what visibly changes after restart
+  test: string;             // test id that proves the round-trip
+  capability?: CapabilityFlag; // when the row must be gated
+}
+```
+
+Rules:
+- A row without `effect` does not ship; it is either wired or gated with a reason.
+- The registry is the only place that knows defaults; `settings` slice reads it.
+- Round-trip test: change → `update_settings` → reload → assert applied, for every key.
+
+## 9. Performance budget the UI owns
+
+| Metric | Budget |
+|---|---|
+| click → visual response | ≤100 ms |
+| panel open animation | ≤320 ms, no chat reflow |
+| stream commits | ≤1 per frame |
+| settings save round-trip | ≤80 ms optimistic |
+| main-thread action | ≤8 ms; move work to Rust past that |
+| entry JS gzip | ≤200 KB (gate) |
+
+Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.

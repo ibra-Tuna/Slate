@@ -1,0 +1,230 @@
+# Slate UI revamp — Phase 0 audit
+
+Status: **Phase 0 audit complete, Phase 1 not started.**
+Baseline commit: `6b027eb` (main, v0.2.0 release). Work branch: `ui/revamp`.
+Audit date: 2026-12-13, owner's Windows machine.
+
+This document is the contract for the revamp: what is broken, how it is proven, and the
+order of repair. Every defect row names a file and line, not a feeling. Every task has an
+acceptance test and an evidence column. Unmeasured numbers are labelled, never guessed.
+
+## 0. Measured baseline
+
+| Fact | Value | How |
+|---|---|---|
+| Entry JS, gzip | 199.4 KB | `npm run check:size` (gate 200 KB) |
+| CSS modules | 38 | `src/**/*.module.css` count |
+| Static sprite symbols | 137 | `index.html` `<symbol>` count |
+| Animated/pixel glyphs | 117 | `npm run check:icons` |
+| Settings sections | 9 | `SettingsView.tsx:23-31` |
+| Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice) |
+| Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
+| e2e specs | 12 | `e2e/*.spec.ts` |
+| Unit tests | 210 | `npm run test -- --run` |
+| Boot sequence | fixed 4.2 s, always full | `BootSplash.tsx:6,78` |
+| Boot readiness marks | none | `performance.mark` absent from boot path |
+
+Not yet measured (blocked on a Playwright browser install on this machine):
+cold/warm boot wall time, time-to-interactive, panel open cost, stream commit rate,
+file-tree expand, idle RSS. They are recorded as **unmeasured**, not as passing.
+
+## 1. Screen and overlay inventory
+
+Screens are reachable from the rail and title bar; overlays from commands and context menus.
+"States" lists which designed states exist today, from code.
+
+| Surface | Entry | States today | Known gap |
+|---|---|---|---|
+| Boot overlay | every launch | one 4.2 s film; reduced-motion variant | not tied to real work (D-01…D-05) |
+| Chat | default view | empty, streaming, stopped, error banner, tool approval, queued | no virtualization/content-visibility (D-13) |
+| Threads drawer | rail · Threads | empty, list, search | — |
+| History drawer | rail · History | empty, list, search | — |
+| Files drawer | rail · Files | tree, empty | tree not paged (D-16) |
+| Inspector · Review | rail · Review | per-file diff, session diff, empty | hunk state untested at 1024 |
+| Inspector · Files | tab | file previewer, empty | — |
+| Inspector · Terminal | tab | **permanent empty state** "No dev server running" | label collides with bottom terminal; promises a server that does not exist (D-08) |
+| Inspector · Session | tab | session facts | — |
+| Bottom terminal | rail/terminal toggle | open/closed, running PTY | empty/error states need a pass |
+| Settings | rail · Settings | 9 sections, 40 keys | no search; 4 dead/no-op controls (D-06, D-07, D-09, D-10) |
+| Model manager | Settings → Models | list, pull, delete, verify | — |
+| Command palette | Mod+K | results, empty | — |
+| Shortcuts sheet | ? | static list | — |
+| Dialogs (danger/confirm) | destructive actions | default, danger | — |
+| Menus / popovers / tooltips | right-click, title bar | open/closed | tooltip clipping unverified |
+| Image viewer | attachment click | open, error | — |
+| Voice stage | none | none | no pipeline; settings persist a style nothing reads (D-07) |
+
+Screenshot capture at 1024×700, 1280×800, 1440×900, 1920×1080, 760 px and 200 % zoom is
+task **P0-A1**; the current 17 PNGs are 1440-only and predate v0.2.0.
+
+## 2. Defect register
+
+Severity: **S1** blocks the revamp's premise, **S2** user-visible wrongness, **S3** polish.
+
+| ID | Sev | Defect | Evidence | Task |
+|---|---|---|---|---|
+| D-01 | S1 | Boot is a fixed 4200 ms film, not a loader; `TOTAL_MS` is a constant and the run always plays in full | `BootSplash.tsx:6`, `:78` | P1-A2 |
+| D-02 | S1 | Splash mounts only after `bootstrap()` resolves, so it decorates an already-live shell, then covers it for 4.2 s and swallows input | `main.tsx:13-17`, `App.tsx:55-56` | P1-A2, P1-A4 |
+| D-03 | S1 | The code claims a "≤600 ms boot splash" while the splash is 4.2 s | `App.tsx:13` vs `BootSplash.tsx:6` | P1-A1 |
+| D-04 | S1 | No critical CSS or static shell in `index.html`; before the module graph loads, first paint is browser default | `index.html:1-17` | P1-A1 |
+| D-05 | S2 | Reduced motion still waits 500 ms + 480 ms fade = ~980 ms | `BootSplash.tsx:50`, `:9` | P1-A4 |
+| D-06 | S2 | Settings says the model folder is read by `scripts/import-local-models.ps1`; the script reads `$env:SLATE_MODEL_ROOT` or a Documents default, never `settings.modelRoot` | `SettingsView.tsx:85` vs `scripts/import-local-models.ps1:8,18` | P5-A2 |
+| D-07 | S2 | Voice visualizer Segmented persists `settings.voice.style`; no component reads it (0 readers) | `SettingsView.tsx:464-468` | P5-A2 |
+| D-08 | S2 | Inspector tab "Terminal" shows a permanent "No dev server running" empty state; the real terminal is a different panel, so the label lies twice | `RightDrawer.tsx` PANES + `run` pane | P4-A1 |
+| D-09 | S2 | Interface → "Show hints" writes `ui.showHints` and `data-hints`, but no CSS or code consumes `[data-hints]` | `applyAppearance.ts:101`, CSS grep 0 | P5-A1 |
+| D-10 | S2 | Interface → "On startup" is disabled with a hint promising workspace restore; no restore path reads `ui.startup` | `SettingsView.tsx:405-411`, grep 3 (defaults + binding + UI) | P5-A2 |
+| D-11 | S2 | No `performance.mark` for boot; readiness cannot be asserted or debugged | grep `boot:` 0 | P1-A3 |
+| D-12 | S2 | Boot canvas has no pause when `document.hidden`; `BootSplash` runs rAF regardless | `BootSplash.tsx:52-81` | P6-A1 |
+| D-13 | S2 | Transcript has no `content-visibility` or virtualization; 500-message scroll is untested and unbounded | grep `content-visibility` 0, `virtual` 0 | P3-A3 |
+| D-14 | S2 | 80 of 137 sprite symbols are not referenced by any literal name; some may be reached dynamically, so this is a candidate list, not a verdict | `icon-audit` (see §4) | P6-A2 |
+| D-15 | S3 | Only 3 `useShallow` uses in the UI; the rest are per-key selectors or object selectors — verify with profiler before claiming re-render safety | grep `useShallow` 3 | P7-A1 |
+| D-16 | S3 | `read_directory` returns the whole tree in one payload; no paging | `bindings.ts` command list | P7-A2 |
+| D-17 | S3 | Settings has no search field; the brief's "search finds rows" has nothing to use | `SettingsView.tsx` nav only | P5-A3 |
+| D-18 | S3 | `Run` (inspector) and `Terminal` (bottom) both exist as names; one is a placeholder | `RightDrawer.tsx`, `Shell.module.css:162` | P4-A1 |
+| D-19 | S3 | Boot copy is 4.2 s of animation with no words; a user cannot tell loading from stuck | `BootSplash.tsx:92-99` | P1-A1 |
+| D-20 | S3 | Empty-state and rail affordances rely on hover in some rows; hover-only affordances are untested | audit pending P0-A1 shots | P6-A1 |
+
+Verified-correct (do not "fix"):
+- Layout tokens already match §5.1: `--rail-w 52`, `--drawer-w clamp(272,21vw,320)`, `--insp-w clamp(344,26vw,396)`, `--read-w 780`, `--title-h 44`, `--term-bar-h 36` (`tokens.css`).
+- Panel open uses translate/opacity, never width animation; overlay uses transform (`Shell.module.css:57-78`).
+- `role="log"`, `aria-live="off"` on the transcript plus a polite status line already exist (`MessageList.tsx:70,78`).
+- Streaming already commits once per frame (`chatController.ts:131`).
+- All 12 themes pass `check:tokens`; neutral themes are token-level monochrome.
+
+## 3. Settings inventory (control → key → effect)
+
+Legend: **backed** = persists and visibly changes the app after restart; **partial** = wired
+but effect is indirect; **dead** = persists and changes nothing.
+
+| Section | Control | Key | Command | Effect after restart | Verdict |
+|---|---|---|---|---|---|
+| General | Default model | `defaultModel` | `updateSettings` | composer default | backed |
+| General | Ollama address | `ollamaBaseUrl` | `updateSettings` | all Ollama calls | backed |
+| General | Allow remote | `allowRemoteOllama` | `updateSettings` | egress rule | backed |
+| General | Model folder | `modelRoot` | `updateSettings` | manifest verify only; hint says import script | **partial, hint false (D-06)** |
+| General | Context size | `contextLength` | `updateSettings` | chat request | backed |
+| General | Keep loaded | `keepAlive` | `updateSettings` | chat request | backed |
+| Models | Installed / manager | — | `listModels` | view | backed |
+| Cloud | Providers + keys | cloud slice + keychain | `secret_*`, `providerModels` | composer list, chat | backed |
+| Appearance | Theme / follow / size / density / motion / align / mono | `appearance.*` | `setAppearance` | `<html>` attributes | backed |
+| Agent | 3 approvals, allowlist, outside, steps | `autoApprove*`, `shellAllowlist`, `allowOutsideWorkspace`, `maxToolSteps` | `updateSettings` | `agentRun` gating | backed |
+| Interface | Send key | `ui.sendKey` | `updateSettings` | composer Enter/Mod+Enter | backed |
+| Interface | On startup | `ui.startup` | `updateSettings` | none | **dead, control disabled (D-10)** |
+| Interface | Confirm destructive | `ui.confirmDestructive` | `updateSettings` | dialog vs undo | backed |
+| Interface | Show hints | `ui.showHints` | `updateSettings` | `data-hints`, nothing reads it | **dead (D-09)** |
+| Interface | Language | `ui.language` | `updateSettings` | `<html lang>` | backed |
+| Profiles | create/switch/delete | localStorage profiles | — | appearance + default model | backed |
+| Voice | Visualizer | `voice.style` | `updateSettings` | none | **dead (D-07)** |
+| Voice | Start minimized | `voice.startMinimized` | `updateSettings` | none | dead, disabled |
+| About | read-only | — | — | — | fine |
+
+Key-level gaps: `settings.enabledSkills` and `settings.shortcuts` persist but have no UI
+(`enabledSkills` 2 references total). `ui.leftPane`, widths, `terminalOpen/Height` are
+backed by the layout slice.
+
+## 4. Icon inventory
+
+`node` audit over `index.html` sprite + `src/**/*.{ts,tsx,css}` literal references:
+
+- 137 sprite symbols, 57 referenced by literal name.
+- 80 unreferenced candidates: `archive arrow-right arrow-up audio-lines bell bookmark bot bug
+  calendar captions-off captions chevron-up clipboard expand external eye-off file-plus flag
+  gauge git-commit git-merge git-pull-request globe hand hash headphones help home image inbox
+  info key keyboard layout lock log-out menu mic-off minimize minus monitor-off monitor moon
+  more-vertical more package palette panel-bottom panel-left panel pause phone-off phone plug
+  redo rotate save scissors send server share sort square star stop-circle sun type undo
+  unlock user users video-off video volume-1 volume-off volume wand wifi-off window-maximize
+  window-restore`.
+- Some are composed dynamically (`icon={` i-${name} `}`) or used by the animated glyph set, so
+  each removal needs a grep for the exact id before deletion. P6-A2 owns this.
+
+Missing coverage seen in code: Settings nav and rail have labels but several rows rely on text
+only for actions that have an obvious icon (`Use default path`, `Create`, `Switch`).
+
+## 5. Motion inventory
+
+| Metric | Count | Note |
+|---|---|---|
+| `transition:` declarations | 40 | all token-timed in modules sampled |
+| `animation:` declarations | 25 | |
+| `@keyframes` | 23 | |
+| `prefers-reduced-motion` blocks | 4 | `motion.css` + boot + 2 components |
+| `document.hidden` pauses | 0 | live indicators and boot canvas keep running (D-12) |
+| Width/height animations | 0 found | compliant with MOTION-3 |
+
+## 6. Contract gaps → `docs/UI-CONTRACT.md`
+
+- Paged directory listing (today one `read_directory` payload; D-16).
+- Dev-server capability for the inspector Run tab: absent, so the tab must be gated (D-08).
+- Boot readiness: frontend-only; no backend command needed, but `load_workspace` and
+  `health_check` timeouts must be owned by the UI.
+- Voice pipeline: absent; gate the section behind `capabilities.voice`.
+- Skills/MCP enablement: settings key exists, no command surface; gate behind
+  `capabilities.skills`.
+
+## 7. Task plan
+
+Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
+
+### Phase 0 — audit (this document)
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P0-A1 | Capture every screen at 1024×700, 1280×800, 1440×900, 1920×1080, 760 px + 200 % zoom; append shot list to §1 | `docs/audit/*.png` + a table row per shot |
+| P0-A2 | `docs/UI-CONTRACT.md` written; every capability flag names its command/event or "none yet" | file review |
+
+### Phase 1 — boot
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P1-A1 | Static boot shell + critical CSS in `index.html`; first paint shows the mark without JS | screenshot at 50 ms, HTML source |
+| P1-A2 | Splash waits on milestones, weighted; each has timeout; failures degrade to a banner; shell usable ≤3 s with daemon down | e2e + measured wall time |
+| P1-A3 | `boot:start`, `boot:shell`, `boot:ready` marks; warm ≤1.2 s | `performance.getEntriesByName` in e2e |
+| P1-A4 | Intro only on first run/version change or toggle; compact warm loader; non-blocking once shell ready; reduced ≤500 ms | e2e both paths |
+
+### Phase 2 — shell
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P2-A1 | Splitters: pointer capture, rAF, double-click/Enter reset, arrows 16 px, widths persist | e2e on each splitter |
+| P2-A2 | No reflow while streaming during panel open/close; zero horizontal overflow at 1024 | trace + `no-overflow` spec |
+
+### Phase 3 — chat
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P3-A1 | ≤1 commit/frame under stream; profiler shows no full transcript re-render | React Profiler capture |
+| P3-A2 | `role=log` + status announcements for responding/stopped/approval | e2e with live region |
+| P3-A3 | 500-message scroll stays 60 fps; content-visibility except last two | trace |
+
+### Phase 4 — panels
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P4-A1 | Run tab gated honestly or removed; terminal naming distinct; every pane has loading/empty/error/partial | screenshots + RTL tests |
+| P4-A2 | Pane state survives tab switches; lazy chunks per pane | network panel |
+
+### Phase 5 — settings
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P5-A1 | Registry drives rows; round-trip test per key | unit + e2e |
+| P5-A2 | Dead controls gated with tone-warn chip + reason; modelRoot hint truthful | e2e + copy review |
+| P5-A3 | Settings search finds rows | e2e |
+
+### Phase 6 — motion and icons
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P6-A1 | One vocabulary; pause on `document.hidden`; reduced rest pose | CSS audit + e2e |
+| P6-A2 | Icon matrix complete; unused ids removed or wired; icon-only buttons have aria-label + tooltip | matrix table + `check:icons` |
+
+### Phase 7 — performance
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P7-A1 | Selector/compiler audit; marks + Playwright trace; actuals in `docs/PERF.md` | numbers, not claims |
+| P7-A2 | Paged file tree; no >8 ms main-thread action | trace + command contract |
+
+### Phase 8 — QA and docs
+| Task | Acceptance | Evidence |
+|---|---|---|
+| P8-A1 | Visual snapshots 17 screens × dark/light × 4 sizes; axe narrow matrix in CI | passing CI job, zero violations |
+| P8-A2 | `docs/PLAN.md`, `docs/PERF.md`, this file and `UI-CONTRACT.md` current | file review |
+
+## 8. Definition of done for this revamp
+
+The brief's definition of done is the gate. This audit adds one rule: a phase is not
+"complete" until its row in §7 has evidence attached in the PR or this document.
