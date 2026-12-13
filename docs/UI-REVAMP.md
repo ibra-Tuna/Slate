@@ -12,17 +12,18 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 
 | Fact | Value | How |
 |---|---|---|
-| Entry JS, gzip | 199.4 KB | `npm run check:size` (gate 200 KB) |
+| Entry JS, gzip | 199.0 KB | `npm run check:size` (gate 200 KB) after Phase 1 |
 | CSS modules | 38 | `src/**/*.module.css` count |
 | Static sprite symbols | 137 | `index.html` `<symbol>` count |
 | Animated/pixel glyphs | 117 | `npm run check:icons` |
 | Settings sections | 9 | `SettingsView.tsx:23-31` |
 | Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice) |
 | Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
-| e2e specs | 12 | `e2e/*.spec.ts` |
-| Unit tests | 210 | `npm run test -- --run` |
-| Boot sequence | fixed 4.2 s, always full | `BootSplash.tsx:6,78` |
-| Boot readiness marks | none | `performance.mark` absent from boot path |
+| e2e specs | 13 | `e2e/*.spec.ts` |
+| Unit tests | 213 | `npm run test -- --run` |
+| Boot sequence | static shell + milestone loader | `index.html`, `src/boot/boot.ts` (Phase 1) |
+| Boot floors | warm 600 ms, cold intro 1.5 s, reduced 350 ms, cap 3 s | `BOOT` in `src/boot/boot.ts` |
+| Boot readiness marks | `boot:start`, `boot:shell`, `boot:ready` | `performance.getEntriesByName` in `e2e/boot.spec.ts` |
 
 Not yet measured (blocked on a Playwright browser install on this machine):
 cold/warm boot wall time, time-to-interactive, panel open cost, stream commit rate,
@@ -35,7 +36,7 @@ Screens are reachable from the rail and title bar; overlays from commands and co
 
 | Surface | Entry | States today | Known gap |
 |---|---|---|---|
-| Boot overlay | every launch | one 4.2 s film; reduced-motion variant | not tied to real work (D-01…D-05) |
+| Boot overlay | every launch | static first paint, milestone bar, cold intro, reduced/static, error + Escape | visual matrix not captured (P0-A1) |
 | Chat | default view | empty, streaming, stopped, error banner, tool approval, queued | no virtualization/content-visibility (D-13) |
 | Threads drawer | rail · Threads | empty, list, search | — |
 | History drawer | rail · History | empty, list, search | — |
@@ -63,18 +64,18 @@ Severity: **S1** blocks the revamp's premise, **S2** user-visible wrongness, **S
 
 | ID | Sev | Defect | Evidence | Task |
 |---|---|---|---|---|
-| D-01 | S1 | Boot is a fixed 4200 ms film, not a loader; `TOTAL_MS` is a constant and the run always plays in full | `BootSplash.tsx:6`, `:78` | P1-A2 |
-| D-02 | S1 | Splash mounts only after `bootstrap()` resolves, so it decorates an already-live shell, then covers it for 4.2 s and swallows input | `main.tsx:13-17`, `App.tsx:55-56` | P1-A2, P1-A4 |
-| D-03 | S1 | The code claims a "≤600 ms boot splash" while the splash is 4.2 s | `App.tsx:13` vs `BootSplash.tsx:6` | P1-A1 |
-| D-04 | S1 | No critical CSS or static shell in `index.html`; before the module graph loads, first paint is browser default | `index.html:1-17` | P1-A1 |
-| D-05 | S2 | Reduced motion still waits 500 ms + 480 ms fade = ~980 ms | `BootSplash.tsx:50`, `:9` | P1-A4 |
+| D-01 | S1 | ~~Boot is a fixed 4200 ms film, not a loader~~ **fixed P1** — milestones, floor and cap in `BOOT` | `src/boot/boot.ts` | P1-A2 |
+| D-02 | S1 | ~~Splash mounts only after `bootstrap()` resolves, so it decorates an already-live shell, then covers it for 4.2 s~~ **fixed P1** — static HTML overlay, removed at `boot:ready` | `index.html`, `src/main.tsx` | P1-A2 |
+| D-03 | S1 | ~~The code claims a "≤600 ms boot splash" while the splash is 4.2 s~~ **fixed P1** — warm floor is now 600 ms | `src/boot/boot.ts` | P1-A1 |
+| D-04 | S1 | ~~No critical CSS or static shell in `index.html`~~ **fixed P1** — inline critical paint + static wordmark | `index.html` | P1-A1 |
+| D-05 | S2 | ~~Reduced motion still waits 500 ms + 480 ms fade~~ **fixed P1** — reduced path clears at 350 ms, no canvas | `src/boot/boot.ts` | P1-A4 |
 | D-06 | S2 | Settings says the model folder is read by `scripts/import-local-models.ps1`; the script reads `$env:SLATE_MODEL_ROOT` or a Documents default, never `settings.modelRoot` | `SettingsView.tsx:85` vs `scripts/import-local-models.ps1:8,18` | P5-A2 |
 | D-07 | S2 | Voice visualizer Segmented persists `settings.voice.style`; no component reads it (0 readers) | `SettingsView.tsx:464-468` | P5-A2 |
 | D-08 | S2 | Inspector tab "Terminal" shows a permanent "No dev server running" empty state; the real terminal is a different panel, so the label lies twice | `RightDrawer.tsx` PANES + `run` pane | P4-A1 |
 | D-09 | S2 | Interface → "Show hints" writes `ui.showHints` and `data-hints`, but no CSS or code consumes `[data-hints]` | `applyAppearance.ts:101`, CSS grep 0 | P5-A1 |
 | D-10 | S2 | Interface → "On startup" is disabled with a hint promising workspace restore; no restore path reads `ui.startup` | `SettingsView.tsx:405-411`, grep 3 (defaults + binding + UI) | P5-A2 |
-| D-11 | S2 | No `performance.mark` for boot; readiness cannot be asserted or debugged | grep `boot:` 0 | P1-A3 |
-| D-12 | S2 | Boot canvas has no pause when `document.hidden`; `BootSplash` runs rAF regardless | `BootSplash.tsx:52-81` | P6-A1 |
+| D-11 | S2 | ~~No `performance.mark` for boot~~ **fixed P1** — `boot:start`, `boot:shell`, `boot:ready` + measure | `src/boot/boot.ts`, `e2e/boot.spec.ts` | P1-A3 |
+| D-12 | S2 | ~~Boot canvas has no pause when `document.hidden`~~ **fixed P1** — intro skips drawing while hidden | `src/boot/boot.ts` (`runIntro`) | P6-A1 |
 | D-13 | S2 | Transcript has no `content-visibility` or virtualization; 500-message scroll is untested and unbounded | grep `content-visibility` 0, `virtual` 0 | P3-A3 |
 | D-14 | S2 | 80 of 137 sprite symbols are not referenced by any literal name; some may be reached dynamically, so this is a candidate list, not a verdict | `icon-audit` (see §4) | P6-A2 |
 | D-15 | S3 | Only 3 `useShallow` uses in the UI; the rest are per-key selectors or object selectors — verify with profiler before claiming re-render safety | grep `useShallow` 3 | P7-A1 |
@@ -172,13 +173,13 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P0-A1 | Capture every screen at 1024×700, 1280×800, 1440×900, 1920×1080, 760 px + 200 % zoom; append shot list to §1 | `docs/audit/*.png` + a table row per shot |
 | P0-A2 | `docs/UI-CONTRACT.md` written; every capability flag names its command/event or "none yet" | file review |
 
-### Phase 1 — boot
+### Phase 1 — boot — **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P1-A1 | Static boot shell + critical CSS in `index.html`; first paint shows the mark without JS | screenshot at 50 ms, HTML source |
-| P1-A2 | Splash waits on milestones, weighted; each has timeout; failures degrade to a banner; shell usable ≤3 s with daemon down | e2e + measured wall time |
-| P1-A3 | `boot:start`, `boot:shell`, `boot:ready` marks; warm ≤1.2 s | `performance.getEntriesByName` in e2e |
-| P1-A4 | Intro only on first run/version change or toggle; compact warm loader; non-blocking once shell ready; reduced ≤500 ms | e2e both paths |
+| P1-A1 | Static boot shell + critical CSS in `index.html`; first paint shows the mark without JS | `index.html` `<style>` + `#slate-boot` (wordmark, bar, status, error link); screenshot pending P0-A1 |
+| P1-A2 | Splash waits on milestones, weighted; each has timeout; failures degrade to a banner; shell usable ≤3 s with daemon down | `src/boot/boot.ts`: weights, per-milestone timeouts, 3 s cap; daemon is non-gating, `refreshModels` sets `health='down'` → `SetupNotice` banner |
+| P1-A3 | `boot:start`, `boot:shell`, `boot:ready` marks; warm ≤1.2 s | `src/boot/boot.ts` marks + `e2e/boot.spec.ts` (local run blocked: no Playwright browser; CI e2e job lands in P8) |
+| P1-A4 | Intro only on first run/version change or toggle; compact warm loader; non-blocking once shell ready; reduced ≤500 ms | `INTRO_REVISION` in `localStorage`; warm keeps static SVG; reduced floor 350 ms; Escape skips; `e2e/boot.spec.ts` |
 
 ### Phase 2 — shell
 | Task | Acceptance | Evidence |
