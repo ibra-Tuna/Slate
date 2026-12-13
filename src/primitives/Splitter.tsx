@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import s from './Splitter.module.css';
 
 export interface SplitterProps {
@@ -6,7 +6,10 @@ export interface SplitterProps {
   value: number;
   min: number;
   max: number;
+  /** Live value, called at most once per animation frame while dragging. */
   onChange: (v: number) => void;
+  /** Final value on release; defaults to `onChange`. Persist widths here, not per frame. */
+  onCommit?: (v: number) => void;
   /** Double-click / Enter resets (to the token default). */
   onReset: () => void;
   label: string;
@@ -17,25 +20,64 @@ export interface SplitterProps {
 }
 
 /** role="separator", focusable, keyboard-resizable: arrows ±16px, Home/End, Enter resets (§5.13). */
-export function Splitter({ orientation, value, min, max, onChange, onReset, label, invert, step = 16, className }: SplitterProps) {
+export function Splitter({ orientation, value, min, max, onChange, onCommit, onReset, label, invert, step = 16, className }: SplitterProps) {
   const [dragging, setDragging] = useState(false);
   const start = useRef<{ pos: number; value: number } | null>(null);
+  const frame = useRef(0);
+  const pending = useRef<number | null>(null);
+  const last = useRef<number | null>(null);
+  const commit = onCommit ?? onChange;
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   const sign = invert ? -1 : 1;
+
+  const stopFrame = () => {
+    if (frame.current) cancelAnimationFrame(frame.current);
+    frame.current = 0;
+  };
+
+  // A drag can end with the pointer outside the window (or the node unmounted): never leave
+  // the resize cursor or a queued frame behind.
+  useEffect(() => () => {
+    stopFrame();
+    delete document.documentElement.dataset.resizing;
+  }, []);
+
+  const flush = () => {
+    frame.current = 0;
+    const v = pending.current;
+    pending.current = null;
+    if (v === null) return;
+    last.current = v;
+    onChange(v);
+  };
+
+  const finish = () => {
+    if (!start.current) return;
+    stopFrame();
+    const v = pending.current ?? last.current;
+    pending.current = null;
+    last.current = null;
+    start.current = null;
+    setDragging(false);
+    delete document.documentElement.dataset.resizing;
+    if (v !== null) commit(v);
+  };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     start.current = { pos: orientation === 'vertical' ? e.clientX : e.clientY, value };
+    last.current = null;
+    document.documentElement.dataset.resizing = orientation;
     setDragging(true);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!start.current) return;
     const pos = orientation === 'vertical' ? e.clientX : e.clientY;
-    onChange(clamp(start.current.value + sign * (pos - start.current.pos)));
+    pending.current = clamp(start.current.value + sign * (pos - start.current.pos));
+    if (!frame.current) frame.current = requestAnimationFrame(flush);
   };
-  const end = () => { start.current = null; setDragging(false); };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const grow = orientation === 'vertical' ? (invert ? 'ArrowLeft' : 'ArrowRight') : (invert ? 'ArrowUp' : 'ArrowDown');
@@ -60,12 +102,14 @@ export function Splitter({ orientation, value, min, max, onChange, onReset, labe
       aria-valuenow={Math.round(value)}
       aria-valuemin={min}
       aria-valuemax={max}
+      aria-valuetext={`${Math.round(value)} pixels`}
       data-dragging={dragging ? '' : undefined}
       className={[s.splitter, s[orientation], className].filter(Boolean).join(' ')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={end}
-      onPointerCancel={end}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+      onLostPointerCapture={finish}
       onDoubleClick={onReset}
       onKeyDown={onKeyDown}
     />
