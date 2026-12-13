@@ -1,6 +1,6 @@
 # Slate UI revamp — Phase 0 audit
 
-Status: **Phase 0 audit complete, Phase 1 not started.**
+Status: **Phases 0–8 implemented on `ui/revamp`; final review and the hardware acceptance pass pending.**
 Baseline commit: `6b027eb` (main, v0.2.0 release). Work branch: `ui/revamp`.
 Audit date: 2026-12-13, owner's Windows machine.
 
@@ -18,16 +18,18 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 | Animated/pixel glyphs | 117 | `npm run check:icons` |
 | Settings sections | 9 | `SETTINGS_SECTIONS` in `src/components/settings/registry.ts` |
 | Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice); every one owned by the settings registry |
-| Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
-| e2e specs | 17 | `e2e/*.spec.ts` |
-| Unit tests | 276 | `npm run test -- --run` |
+| Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, kept as the before record) |
+| Review captures | 83 images | e2e `shotPath()`: 5 widths × dark/light, `test-results/shots` |
+| e2e specs | 20 | `e2e/*.spec.ts` |
+| Unit tests | 286 | `npm run test -- --run` |
+| Accessibility gate | 2 tones, 0 violations | `e2e/a11y.spec.ts` (axe, WCAG A/AA) |
 | Boot sequence | static shell + milestone loader | `index.html`, `src/boot/boot.ts` (Phase 1) |
 | Boot floors | warm 600 ms, cold intro 1.5 s, reduced 350 ms, cap 3 s | `BOOT` in `src/boot/boot.ts` |
 | Boot readiness marks | `boot:start`, `boot:shell`, `boot:ready` | `performance.getEntriesByName` in `e2e/boot.spec.ts` |
 | Boot, dev cold load (chromium, 1 run) | start 2578 ms, shell +138 ms, ready +1517 ms | `performance.mark` after `page.goto` |
 | Boot, dev warm (chromium, 1 run) | start 141 ms, shell +99 ms, ready +617 ms | same, with `slate.boot.intro` already set |
 
-Local e2e evidence: the chromium suite is **61 passed** (`npx playwright test --project=chromium`)
+Local e2e evidence: the chromium suite is **96 passed** (`npx playwright test --project=chromium`)
 on 2026-12-13. The stream batch (427 deltas → 112–115 commits over 112–115 frames) and the
 500-turn scroll (121–122 frames / 2.0 s, 0 frames over 50 ms) are measured by
 `e2e/chat-perf.spec.ts` in a dev build; that spec runs in its own `perf` project with one worker
@@ -63,8 +65,13 @@ Screens are reachable from the rail and title bar; overlays from commands and co
 | Image viewer | attachment click | open, error | — |
 | Voice stage | none | none | no pipeline; settings persist a style nothing reads (D-07) |
 
-Screenshot capture at 1024×700, 1280×800, 1440×900, 1920×1080, 760 px and 200 % zoom is
-task **P0-A1**; the current 17 PNGs are 1440-only and predate v0.2.0.
+Screenshot capture is automated: `e2e/shots.ts` writes to `test-results/shots` (git-ignored,
+override with `SLATE_SHOTS_DIR`), and the surface specs render the agent, files, history, preview
+and telemetry screens at 1920×1080, 1440×900, 1280×800, 1024×700 and 760×800 in dark and light —
+83 images from a full pass, with the functional assertions running at every size. `docs/screenshots`
+keeps the 17 0.1-era PNGs as the before record; re-shooting that gallery at 1600×900 is the
+remaining manual pass (P0-A1). Pixel-diff baselines are deliberately not a gate: text raster
+differs across machines, and the value here is review coverage plus the assertions beside it.
 
 ## 2. Defect register
 
@@ -249,11 +256,11 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P7-A1 | Selector/compiler audit; marks + Playwright trace; actuals in `docs/PERF.md` | Selector audit: 97 `useAppStore` calls, 14 `useShallow`, **0 fresh-object selectors without shallow** (§PERF 3). Boot marks from `e2e/boot.spec.ts`: warm 617 ms, reduced 367 ms, full 1517 ms. Chat: 427 deltas → 105 stream commits over 111 frames, 500 turns in 122 frames with no frame over 50 ms. The file tree was traced through CDP (`RunTask`, 6.76 ms max) as well as asserted by long-task and frame p95. All numbers and methods in `docs/PERF.md`; a packaged-build Profiler capture stays on the manual list |
 | P7-A2 | Paged file tree; no >8 ms main-thread action | `FileTree` is windowed: fixed row stride (`ROW_H` 26 px, `PAD` 8 px), `OVERSCAN` 8, the focused row is pinned so it never unmounts, and `aria-posinset`/`aria-setsize` keep logical positions for assistive tech. A 2,000-file folder went from **93 ms + 251 ms long tasks and 2,000 row nodes** to 46 mounted rows, no long task, p95 frame 17 ms, and a 6.76 ms longest main-thread task across 20 scroll steps; `End` reaches the real last row. `e2e/tree-perf.spec.ts` runs in the single-worker `perf` project. Backend paging (`limit/offset`) stays a contract ask, not a behaviour change here |
 
-### Phase 8 — QA and docs
+### Phase 8 - QA and docs - **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P8-A1 | Visual snapshots 17 screens × dark/light × 4 sizes; axe narrow matrix in CI | passing CI job, zero violations |
-| P8-A2 | `docs/PLAN.md`, `docs/PERF.md`, this file and `UI-CONTRACT.md` current | file review |
+| P8-A1 | Visual snapshots 17 screens x dark/light x 4 sizes; axe narrow matrix in CI | **Axe:** `e2e/a11y.spec.ts` boots with reduced motion, waits for fonts and two frames, then scans the shell in dark and light with `wcag2a/2aa/21aa/22aa` — **2 tests, 0 violations**; no rule is disabled and `KNOWN_EXCLUSIONS` is empty (a future exclusion must carry its reason). The CI `a11y` job installs chromium and runs only that spec (`--no-deps`, so it does not also pay for the perf project). Fixed on the way: the tab strip carried a Close button beside each tab, which axe flagged as `aria-required-children`; it is now a pointer-only span, with Delete/context menu as the keyboard path (A11Y-9). **Captures:** six surface specs write 83 images at 5 widths x 2 tones into `test-results/shots` (`SLATE_SHOTS_DIR` overrides), and all 96 chromium tests pass at those sizes. The 17-screen gallery re-shoot at 1600x900 and the 200% zoom pass remain manual (P0-A1); `docs/screenshots` is the before record |
+| P8-A2 | `docs/PLAN.md`, `docs/PERF.md`, this file and `UI-CONTRACT.md` current | `docs/PLAN.md` refreshed for 0.2.0/revamp, `docs/PERF.md` carries measured bundle, boot, chat, selector and tree numbers with methods, this file closes P8, and `UI-CONTRACT.md` §12 records the a11y gate and capture contract. Hardware-only rows stay listed as unmeasured |
 
 ## 8. Definition of done for this revamp
 

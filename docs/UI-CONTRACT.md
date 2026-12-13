@@ -1,6 +1,6 @@
 # UI ↔ core contract
 
-Status: **draft for the v0.3 UI revamp** (Phase 0). Source of truth for what the window may
+Status: **implemented through Phase 8 on `ui/revamp` (final review pending).** Source of truth for what the window may
 assume. If a capability is not in this file, the UI must not pretend it exists.
 
 Rules:
@@ -210,4 +210,17 @@ Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
 - Icons come from the vendored sprite (`index.html`), validated by `npm run check:icons` and
   `scripts/icons-matrix.test.ts`. An icon-only control needs an `aria-label`; add a `title` when the
   glyph alone is ambiguous. An animated icon that names a `replaces` rest pose must keep it.
+
+## 12. Accessibility gate and review captures
+
+- `e2e/a11y.spec.ts` scans the booted shell with axe (`@axe-core/playwright`, dev dependency only)
+  under `wcag2a`, `wcag2aa`, `wcag21aa` and `wcag22aa`, in dark and light, after reduced motion,
+  fonts and two committed frames. Rules are never disabled; `KNOWN_EXCLUSIONS` is empty, and a
+  future node exclusion must carry its written reason. The CI `a11y` job runs this one spec.
+- Axe does not replace `npm run check:tokens` or the manual pass: focus order, 200% zoom reflow,
+  screen-reader announcements and contrast pairs it cannot sample still need a person.
+- Review captures come from the surface specs through `e2e/shots.ts` (default `test-results/shots`,
+  `SLATE_SHOTS_DIR` overrides): 1920x1080, 1440x900, 1280x800, 1024x700 and 760x800, dark and light.
+  They are review artifacts, not committed pixel baselines; `docs/screenshots` stays the 0.1-era
+  before record.
 

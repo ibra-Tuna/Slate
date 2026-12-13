@@ -10,7 +10,7 @@ Re-measure after any build that touches the entry chunk, the boot path, chat, or
 
 | Metric | Value | Method |
 |---|---|---|
-| Entry JS, gzip | 199.9 KB (56 B under the 200 KB gate) | `check-size` (index + vendor-react + uid) |
+| Entry JS, gzip | 199.9 KB (70 B under the 200 KB gate) | `check-size` (index + vendor-react + uid) |
 | All JS, raw | 1,273 KB across 28 files | summed `dist/**/*.js` |
 | Largest lazy chunk | `vendor-codemirror` 277 KB raw / 105.5 KB gzip | sorted `dist/assets` |
 | Largest app chunk | `SettingsView` 44 KB raw / 14.8 KB gzip | same listing |
@@ -18,7 +18,7 @@ Re-measure after any build that touches the entry chunk, the boot path, chat, or
 | `dist/` total | 1.80 MB across 50 files | summed `dist/**` |
 
 The file tree's windowing added 1.2 KB raw (3.3 KB → lazy `FilesPane` chunk) and nothing to the
-entry. The entry budget has little room left: Phase 8 must not add entry code without trimming.
+entry. The entry budget has almost no room left: Phase 8 must not add entry code without trimming.
 
 ## 2. Boot (`e2e/boot.spec.ts`, mock dev build)
 
