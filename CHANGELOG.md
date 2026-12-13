@@ -6,6 +6,8 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 
 - **Cloud models.** Settings → Cloud adds OpenAI, Anthropic, OpenRouter, Groq or any
