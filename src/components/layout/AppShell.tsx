@@ -10,7 +10,7 @@ import { ImageViewer } from '../../overlays/ImageViewer';
 import { ShortcutsSheet } from '../../overlays/ShortcutsSheet';
 import { Toaster } from '../../overlays/Toaster';
 import { Splitter } from '../../primitives/Splitter';
-import { drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
+import { DEFAULT_TERMINAL_H, drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { useMainView } from '../settings/viewStore';
 import { BottomTerminal } from './BottomTerminal';
@@ -58,7 +58,8 @@ export function AppShell({ mac }: { mac?: boolean }) {
                 <Splitter
                   orientation="vertical" label="Resize threads panel"
                   value={sizes.drawerWidth} min={LIMITS.drawer.min} max={LIMITS.drawer.max}
-                  onChange={sizes.setDrawerWidth} onReset={() => sizes.setDrawerWidth(null)}
+                  onChange={v => sizes.setDrawerWidth(v, false)} onCommit={v => sizes.setDrawerWidth(v)}
+                  onReset={() => sizes.setDrawerWidth(null)}
                 />
               )}
               <ChatStage ref={centerRef} />
@@ -66,7 +67,8 @@ export function AppShell({ mac }: { mac?: boolean }) {
                 <Splitter
                   orientation="vertical" label="Resize inspector" invert
                   value={sizes.inspectorWidth} min={LIMITS.inspector.min} max={LIMITS.inspector.max}
-                  onChange={sizes.setInspectorWidth} onReset={() => sizes.setInspectorWidth(null)}
+                  onChange={v => sizes.setInspectorWidth(v, false)} onCommit={v => sizes.setInspectorWidth(v)}
+                  onReset={() => sizes.setInspectorWidth(null)}
                 />
               )}
               <RightDrawer />
@@ -78,7 +80,8 @@ export function AppShell({ mac }: { mac?: boolean }) {
               <Splitter
                 orientation="horizontal" label="Resize terminal" invert
                 value={sizes.terminalHeight} min={LIMITS.terminal.min} max={LIMITS.terminal.max}
-                onChange={sizes.setTerminalHeight} onReset={() => sizes.setTerminalHeight(240)}
+                onChange={v => sizes.setTerminalHeight(v, false)} onCommit={v => sizes.setTerminalHeight(v)}
+                onReset={() => sizes.setTerminalHeight(DEFAULT_TERMINAL_H)}
               />
             )}
             <BottomTerminal />

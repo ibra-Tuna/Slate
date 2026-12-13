@@ -42,6 +42,36 @@ describe('Splitter', () => {
     expect(reset).toHaveBeenCalledTimes(2);
   });
 
+  it('throttles a drag to one update per frame and commits once on release', async () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    render(<Splitter orientation="vertical" label="Resize" value={300} min={240} max={420} onChange={onChange} onCommit={onCommit} onReset={() => {}} />);
+    const sep = screen.getByRole('separator');
+    fireEvent.pointerDown(sep, { button: 0, pointerId: 1, clientX: 100 });
+    expect(document.documentElement.dataset.resizing).toBe('vertical');
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 140 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 160 });
+    expect(onChange).not.toHaveBeenCalled();
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(360);
+    fireEvent.pointerUp(sep, { pointerId: 1, clientX: 160 });
+    expect(onCommit).toHaveBeenCalledOnce();
+    expect(onCommit).toHaveBeenLastCalledWith(360);
+    expect(document.documentElement.dataset.resizing).toBeUndefined();
+  });
+
+  it('clamps a drag and never commits past the bounds', async () => {
+    const onCommit = vi.fn();
+    render(<Splitter orientation="horizontal" invert label="Terminal" value={240} min={120} max={480} onChange={() => {}} onCommit={onCommit} onReset={() => {}} />);
+    const sep = screen.getByRole('separator');
+    fireEvent.pointerDown(sep, { button: 0, pointerId: 1, clientY: 100 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientY: -1000 });
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    fireEvent.pointerUp(sep, { pointerId: 1, clientY: -1000 });
+    expect(onCommit).toHaveBeenLastCalledWith(480);
+  });
+
   it('inverted splitters grow toward the start', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
