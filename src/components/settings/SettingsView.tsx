@@ -277,7 +277,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         <input
           className={s.input} value={p.baseUrl} spellCheck={false} autoComplete="off"
           placeholder="https://api.openai.com/v1"
-          onChange={e => patch({ baseUrl: e.target.value })}
+          onChange={e => { patch({ baseUrl: e.target.value }); setNote(null); }}
         />
       </label>
       <div className={s.cloudField}>
@@ -292,7 +292,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         </div>
         <textarea
           className={s.textarea} rows={3} value={models} spellCheck={false}
-          onChange={e => setModels(e.target.value)}
+          onChange={e => { setModels(e.target.value); setNote(null); }}
           onBlur={() => patch({ models: models.split('\n').map(v => v.trim()).filter(Boolean) })}
           aria-label={`${p.name} models`}
         />
