@@ -155,6 +155,12 @@ export function installMockBackend(extra: Record<string, Handler> = {}) {
 
 const MOCK_ROOT = '/home/dev/slate-demo';
 function mockListDir(path: string): FileNode[] {
+  // E2E can ask for a wide folder without a real workspace: localStorage `slate.mock.tree` = N.
+  const many = Number(localStorage.getItem('slate.mock.tree') ?? '0');
+  if (many > 0 && path === '') {
+    const ext = ['ts', 'tsx', 'css', 'md', 'json'];
+    return Array.from({ length: many }, (_, i) => f(`file-${String(i).padStart(4, '0')}.${ext[i % ext.length]}`));
+  }
   const walk = (nodes: FileNode[], prefix: string): FileNode[] | null => {
     if (prefix === path) return nodes;
     for (const n of nodes) {

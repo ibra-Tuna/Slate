@@ -8,6 +8,15 @@ import { parentOf, useFileTree } from './useFileTree';
 const CODE = /\.(tsx?|jsx?|css|json|html|rs|toml|ya?ml|md|sh|py|go|c|h|cpp)$/i;
 const fileIcon = (name: string): IconName => (CODE.test(name) ? 'file-code' : 'file');
 
+/** `.row` height (24px) + the 2px gap; the absolute offsets below are measured in this stride. */
+const ROW_H = 26;
+/** Breathing room above the first row (`--space-2`), included in the scroll offsets. */
+const PAD = 8;
+/** Rows drawn outside the viewport, so a fast wheel or PageDown does not flash empty space. */
+const OVERSCAN = 8;
+/** jsdom reports clientHeight 0; the fallback keeps unit tests rendering a window. */
+const FALLBACK_H = 600;
+
 interface Props {
   tabId: string;
   /** Called when a file row is activated (Enter, Space or click). */
@@ -15,18 +24,27 @@ interface Props {
 }
 
 /**
- * Lazy file tree (§5.6 Files pane). WAI-ARIA tree: one tab stop (roving tabindex), Up/Down move,
- * Right expands or enters a folder, Left collapses or goes to the parent, Home/End jump,
- * Enter/Space toggle a folder or open a file.
+ * Lazy, windowed file tree (§5.6 Files pane). WAI-ARIA tree: one tab stop (roving tabindex),
+ * Up/Down move, Right expands or enters a folder, Left collapses or goes to the parent,
+ * Home/End jump, Enter/Space toggle a folder or open a file.
+ *
+ * Only the rows around the viewport are mounted (a wide folder used to mount thousands of
+ * rows and SVG uses), and `aria-posinset`/`aria-setsize` keep each rendered row's logical
+ * position, so the tree still reads as a whole. The focused row is pinned so it never
+ * unmounts while the pointer scrolls elsewhere.
  */
 export function FileTree({ tabId, onOpenFile }: Props) {
   const { rows, toggle, error, rootLoading, empty, reload } = useFileTree(tabId);
   const [active, setActive] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [height, setHeight] = useState(FALLBACK_H);
+  const scroller = useRef<HTMLDivElement>(null);
   const refs = useRef(new Map<string, HTMLDivElement>());
   const focusNext = useRef<string | null>(null);
 
   const activePath = rows.some(r => r.node.path === active) ? active : (rows[0]?.node.path ?? null);
+  const activeIndex = rows.findIndex(r => r.node.path === activePath);
 
   useEffect(() => {
     if (focusNext.current) {
@@ -35,19 +53,41 @@ export function FileTree({ tabId, onOpenFile }: Props) {
     }
   });
 
-  const move = (path: string | undefined) => {
-    if (!path) return;
-    setActive(path);
-    focusNext.current = path;
-    refs.current.get(path)?.focus();
+  // Scroll state is the windowing input; the height fallback keeps a zero-height pane usable.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const sync = () => { setScrollTop(el.scrollTop); setHeight(el.clientHeight || FALLBACK_H); };
+    sync();
+    el.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('resize', sync);
+    return () => { el.removeEventListener('scroll', sync); window.removeEventListener('resize', sync); };
+  }, [error, rootLoading, empty]);
+
+  /** Brings row `i` into view before it is focused; a far jump (Home/End) relies on this. */
+  const ensureVisible = (i: number) => {
+    const el = scroller.current;
+    if (!el || i < 0) return;
+    const top = PAD + i * ROW_H;
+    const bottom = top + ROW_H;
+    if (top < el.scrollTop) el.scrollTop = top;
+    else if (bottom > el.scrollTop + (el.clientHeight || FALLBACK_H)) el.scrollTop = bottom - (el.clientHeight || FALLBACK_H);
+    setScrollTop(el.scrollTop);
   };
 
-  const activate = (i: number) => {
-    const r = rows[i];
+  const move = (path: string | undefined) => {
+    if (!path) return;
+    ensureVisible(rows.findIndex(r => r.node.path === path));
+    setActive(path);
+    focusNext.current = path;
+  };
+
+  const activate = (path: string) => {
+    const r = rows.find(r => r.node.path === path);
     if (!r) return;
-    setActive(r.node.path);
-    if (r.node.isDir) toggle(r.node.path);
-    else { setSelected(r.node.path); onOpenFile?.(r.node.path); }
+    setActive(path);
+    if (r.node.isDir) toggle(path);
+    else { setSelected(path); onOpenFile?.(path); }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -69,7 +109,7 @@ export function FileTree({ tabId, onOpenFile }: Props) {
         else if (r.level > 1) move(parentOf(r.node.path));
         break;
       case 'Enter':
-      case ' ': activate(i); break;
+      case ' ': activate(r.node.path); break;
       default: return;
     }
     e.preventDefault();
@@ -86,31 +126,47 @@ export function FileTree({ tabId, onOpenFile }: Props) {
   if (rootLoading) return <div className={s.status} role="status">Reading folder…</div>;
   if (empty) return <EmptyState glyph="files-empty" title="This folder is empty" hint="Files you add show up here." />;
 
+  const total = rows.length;
+  const first = Math.max(0, Math.floor((scrollTop - PAD) / ROW_H) - OVERSCAN);
+  const last = Math.min(total, Math.ceil((scrollTop + height - PAD) / ROW_H) + OVERSCAN);
+  const windowed: number[] = [];
+  for (let i = first; i < last; i++) windowed.push(i);
+  // The focused row stays mounted even when the pointer scrolls it out of the window.
+  if (activeIndex >= 0 && (activeIndex < first || activeIndex >= last)) windowed.push(activeIndex);
+  windowed.sort((a, b) => a - b);
+
   return (
-    <div role="tree" aria-label="Files" className={s.tree} onKeyDown={onKeyDown} data-testid="file-tree">
-      {rows.map(({ node, level, expanded, loading }) => (
-        <div
-          key={node.path}
-          ref={el => { if (el) refs.current.set(node.path, el); else refs.current.delete(node.path); }}
-          role="treeitem"
-          aria-level={level}
-          aria-expanded={node.isDir ? expanded : undefined}
-          aria-selected={selected === node.path}
-          aria-busy={loading || undefined}
-          tabIndex={node.path === activePath ? 0 : -1}
-          className={s.row}
-          style={{ '--level': level } as React.CSSProperties}
-          data-path={node.path}
-          onFocus={() => setActive(node.path)}
-          onClick={() => activate(rows.findIndex(r => r.node.path === node.path))}
-        >
-          <span className={s.chevron} data-open={expanded || undefined} aria-hidden="true">
-            {node.isDir && <Icon name="chevron-right" size={12} />}
-          </span>
-          <Icon name={node.isDir ? (expanded ? 'folder-open' : 'folder') : fileIcon(node.name)} size={13} className={s.icon} />
-          <span className={s.name}>{node.name}</span>
-        </div>
-      ))}
+    <div ref={scroller} role="tree" aria-label="Files" className={s.tree} onKeyDown={onKeyDown} data-testid="file-tree">
+      <div className={s.sizer} style={{ height: PAD + total * ROW_H }}>
+        {windowed.map(i => {
+          const { node, level, expanded, loading, pos, size } = rows[i]!;
+          return (
+            <div
+              key={node.path}
+              ref={el => { if (el) refs.current.set(node.path, el); else refs.current.delete(node.path); }}
+              role="treeitem"
+              aria-level={level}
+              aria-posinset={pos}
+              aria-setsize={size}
+              aria-expanded={node.isDir ? expanded : undefined}
+              aria-selected={selected === node.path}
+              aria-busy={loading || undefined}
+              tabIndex={node.path === activePath ? 0 : -1}
+              className={s.row}
+              style={{ '--level': level, top: PAD + i * ROW_H } as React.CSSProperties}
+              data-path={node.path}
+              onFocus={() => setActive(node.path)}
+              onClick={() => activate(node.path)}
+            >
+              <span className={s.chevron} data-open={expanded || undefined} aria-hidden="true">
+                {node.isDir && <Icon name="chevron-right" size={12} />}
+              </span>
+              <Icon name={node.isDir ? (expanded ? 'folder-open' : 'folder') : fileIcon(node.name)} size={13} className={s.icon} />
+              <span className={s.name}>{node.name}</span>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
