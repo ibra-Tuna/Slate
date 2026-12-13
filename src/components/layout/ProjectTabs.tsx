@@ -74,7 +74,7 @@ export function ProjectTabs() {
         {tabs.map((t, i) => {
           const active = t.id === activeTabId;
           return (
-            <div key={t.id} className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-tab-id={t.id} data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
+            <div key={t.id} role="presentation" className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-tab-id={t.id} data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
               <button
                 type="button"
                 role="tab"
@@ -90,9 +90,11 @@ export function ProjectTabs() {
                   <span className={s.wt}><Icon name="branch" size={11} />{t.worktreeBranch}</span>
                 )}
               </button>
-              <button type="button" className={s.closeBtn} tabIndex={-1} aria-label={`Close ${t.title}`} onClick={() => requestClose(t.id)}>
+              {/* Pointer affordance only: the tablist may contain tabs, and the keyboard path is
+                  Delete on a focused tab (plus the app context menu's "Close tab"). */}
+              <span className={s.closeBtn} aria-hidden="true" onClick={() => requestClose(t.id)}>
                 <Icon name="x" size={12} />
-              </button>
+              </span>
             </div>
           );
         })}

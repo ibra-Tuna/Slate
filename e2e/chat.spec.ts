@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { shotPath } from './shots';
 
 // Runs against `vite --mode mock`: stream_chat replays canned replies over the real Channel contract.
 test('send a message and see the streamed reply', async ({ page }) => {
@@ -118,7 +119,7 @@ test('version switcher: regenerate then step through versions by keyboard, edit 
   await page.keyboard.press('Enter');
   await expect(sw).toContainText('1/2');
   await expect(sw.getByRole('button', { name: 'Previous version' })).toBeDisabled();
-  await page.screenshot({ path: `/root/work/shots/versions-${page.viewportSize()!.width}-${await page.locator('html').getAttribute('data-theme') ?? 'dark'}.png` });
+  await page.screenshot({ path: shotPath(`versions-${page.viewportSize()!.width}-${await page.locator('html').getAttribute('data-theme') ?? 'dark'}`) });
 
   await page.getByRole('button', { name: 'Edit message' }).click();
   await page.getByRole('textbox', { name: 'Edit message' }).fill('versions edited');

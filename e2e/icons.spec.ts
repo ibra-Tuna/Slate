@@ -47,16 +47,14 @@ test('ICON-1: the OS reduced-motion setting freezes icons unless motion is force
   expect(await partAnimations(page, glyph)).toBeGreaterThan(0);
 });
 
-test('theme toggle morphs its icon and switches the tone', async ({ page }) => {
+test('View › Theme switches the tone', async ({ page }) => {
   await page.goto('/');
   const html = page.locator('html');
-  const tone = await html.getAttribute('data-tone');
-  const btn = page.getByRole('button', { name: /Switch to (light|dark) theme/ });
-  await expect(btn.locator('svg.si-theme-toggle')).toHaveAttribute('data-state', tone ?? 'dark');
-  await btn.click();
-  const next = tone === 'dark' ? 'light' : 'dark';
-  await expect(html).toHaveAttribute('data-tone', next);
-  await expect(page.getByRole('button', { name: /Switch to (light|dark) theme/ }).locator('svg.si-theme-toggle')).toHaveAttribute('data-state', next);
+  const tone = (await html.getAttribute('data-tone')) ?? 'dark';
+  await page.getByRole('menuitem', { name: 'View' }).click();
+  await page.getByRole('menuitem', { name: 'Theme' }).hover();
+  await page.getByRole('menuitemradio', { name: tone === 'dark' ? 'Light' : 'Dark' }).click();
+  await expect(html).toHaveAttribute('data-tone', tone === 'dark' ? 'light' : 'dark');
 });
 
 test('inspector toggle icon follows the drawer state', async ({ page }) => {

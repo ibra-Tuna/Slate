@@ -27,7 +27,7 @@ export function AttachmentChips({ items, onRemove, onShowInField }: AttachmentCh
             </span>
           </span>
           {a.kind === 'pastedText' && <button type="button" className={s.chipLink} onClick={() => onShowInField(a)}>Show in field</button>}
-          <button type="button" className={s.chipX} aria-label={`Remove ${a.fileName}`} onClick={() => onRemove(a)}>
+          <button type="button" className={s.chipX} aria-label={`Remove ${a.fileName}`} title={`Remove ${a.fileName}`} onClick={() => onRemove(a)}>
             <Icon name="x" size={12} />
           </button>
         </li>

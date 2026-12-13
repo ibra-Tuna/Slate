@@ -13,7 +13,7 @@ export function QueuedChip({ queued, onCancel, onSendNow }: QueuedChipProps) {
       <span className={s.queuedLabel}>Queued</span>
       <span className={s.queuedText}>{label}</span>
       <button type="button" className={s.chipLink} onClick={onSendNow}>Send now</button>
-      <button type="button" className={s.chipX} aria-label="Cancel queued message" onClick={onCancel}><Icon name="x" size={12} /></button>
+      <button type="button" className={s.chipX} aria-label="Cancel queued message" title="Cancel queued message" onClick={onCancel}><Icon name="x" size={12} /></button>
     </div>
   );
 }

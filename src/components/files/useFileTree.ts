@@ -7,6 +7,10 @@ export interface TreeRow {
   level: number;
   expanded: boolean;
   loading: boolean;
+  /** Logical position among this folder's children (WAI-ARIA `aria-posinset`). */
+  pos: number;
+  /** Logical sibling count, so a windowed tree still reads as a whole (`aria-setsize`). */
+  size: number;
 }
 
 export function parentOf(path: string): string {
@@ -87,11 +91,12 @@ export function useFileTree(tabId: string) {
 
   const rows: TreeRow[] = [];
   const walk = (path: string, level: number) => {
-    for (const node of dirs[path] ?? []) {
+    const children = dirs[path] ?? [];
+    children.forEach((node, i) => {
       const open = node.isDir && expanded.has(node.path);
-      rows.push({ node, level, expanded: open, loading: node.isDir && loading.has(node.path) });
+      rows.push({ node, level, expanded: open, loading: node.isDir && loading.has(node.path), pos: i + 1, size: children.length });
       if (open) walk(node.path, level + 1);
-    }
+    });
   };
   walk('', 1);
 

@@ -5,8 +5,8 @@ import { createAppStore, type AppStore } from './store/createAppStore';
 
 /**
  * Startup (§5.13 INIT): the appearance mirror is already on <html> (public/appearance-mirror.js),
- * the shell renders from defaults, then backend data hydrates the stores. `load_workspace`
- * arrives with Task 1.1; until then only the daemon health is probed.
+ * the shell renders from defaults, then backend data hydrates the stores. Boot gates only on
+ * settings; daemon health and cloud keys degrade in place (UI-CONTRACT §7).
  */
 export async function bootstrap(): Promise<AppStore> {
   if (import.meta.env.MODE === 'mock') {
@@ -24,14 +24,45 @@ export async function bootstrap(): Promise<AppStore> {
       providerModels: (provider, kind, baseUrl) => commands.providerModels(provider, kind, baseUrl),
     },
   });
+  if (import.meta.env.MODE === 'mock') {
+    // E2E perf/seed hook. The mock branch is dead code in a production build.
+    (window as unknown as { __slateStore?: AppStore }).__slateStore = store;
+  }
   seedAppearanceFromMirror(store);
   return store;
 }
 
-/** Fire-and-forget backend probes after first render. */
-export function hydrate(store: AppStore) {
-  void commands.getSettings().then(s => store.getState().hydrateSettings(s)).catch(() => undefined);
+export interface Hydration {
+  /** Settles when settings (and any stored workspace) are applied. Boot gates on this. */
+  settings: Promise<void>;
+  /** Settles when the Ollama probe answers or fails; never blocks the shell. */
+  daemon: Promise<void>;
+}
+
+/** Fire-and-forget backend hydration after first render. */
+export function hydrate(store: AppStore): Hydration {
+  const settings = (async () => {
+    try {
+      // `load_workspace` is the canonical boot snapshot; `get_settings` is the fallback.
+      // Tabs and conversations are not hydrated yet: their message bodies need
+      // `conversation_load`, so restoring a tab now would open an empty transcript.
+      // That restore lands with the chat phase (UI-REVAMP P3).
+      const snapshot = await commands.loadWorkspace();
+      store.getState().hydrateSettings(snapshot.settings);
+      store.getState().hydrateLayout();
+      for (const message of snapshot.notices) {
+        store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
+      }
+    } catch {
+      try {
+        store.getState().hydrateSettings(await commands.getSettings());
+        store.getState().hydrateLayout();
+      } catch { /* defaults stand */ }
+    }
+  })();
+
   void store.getState().migrateLegacyCloudKeys().catch(() => undefined);
   void store.getState().refreshCloudKeys().catch(() => undefined);
-  void refreshModels(store);
+  const daemon = refreshModels(store);
+  return { settings, daemon };
 }

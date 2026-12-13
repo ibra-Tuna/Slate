@@ -56,10 +56,12 @@ describe('chat screen', () => {
     await act(() => refreshModels(store));
     await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), 'go{Enter}');
     const stop = await screen.findByRole('button', { name: 'Stop' });
+    expect(screen.getByTestId('chat-status')).toHaveTextContent('Slate is replying');
     await user.click(stop);
     await waitFor(() => expect(calls.some(c => c.cmd === 'abort_stream')).toBe(true));
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument();
     expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-status')).toHaveTextContent('Reply stopped');
   });
 
   it('model picker lists models with capability badges, slate-chat default, and switches', async () => {

@@ -9,6 +9,7 @@
  */
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type { CheckpointRecord, ChatRequest, FileNode, ModelCapabilities, ModelSummary, OllamaStreamChunk, RunningModel, SkillInfo } from '../shared/bindings';
+import { defaultSettings } from '../store/defaults';
 import { modelMockHandlers } from './mockModels';
 import { approxTokens, planFor } from './mockStreams';
 
@@ -103,6 +104,9 @@ const SECRETS = new Map<string, string>();
 
 export const mockHandlers: Record<string, Handler> = {
   health_check: () => true,
+  get_settings: () => defaultSettings(),
+  // Empty tabs: the App keeps the tab it already created. Settings are the real defaults.
+  load_workspace: () => ({ schemaVersion: 1, tabs: [], settings: defaultSettings(), drafts: {}, conversations: [], notices: [] }),
   update_settings: () => null,
   list_models: () => MODELS,
   show_model: args => CAPS[String(args.model)] ?? Promise.reject({ kind: 'ModelNotFound', message: `model "${String(args.model)}" not found` }),
@@ -151,6 +155,12 @@ export function installMockBackend(extra: Record<string, Handler> = {}) {
 
 const MOCK_ROOT = '/home/dev/slate-demo';
 function mockListDir(path: string): FileNode[] {
+  // E2E can ask for a wide folder without a real workspace: localStorage `slate.mock.tree` = N.
+  const many = Number(localStorage.getItem('slate.mock.tree') ?? '0');
+  if (many > 0 && path === '') {
+    const ext = ['ts', 'tsx', 'css', 'md', 'json'];
+    return Array.from({ length: many }, (_, i) => f(`file-${String(i).padStart(4, '0')}.${ext[i % ext.length]}`));
+  }
   const walk = (nodes: FileNode[], prefix: string): FileNode[] | null => {
     if (prefix === path) return nodes;
     for (const n of nodes) {

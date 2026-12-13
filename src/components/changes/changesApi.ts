@@ -3,8 +3,14 @@ import type { AppStore } from '../../store/createAppStore';
 
 const message = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Revert failed');
 
-export async function refreshChanges(store: AppStore, tabId: string): Promise<void> {
-  try { store.getState().setChanges(tabId, await commands.listChanges(tabId, null)); } catch { /* keep the view */ }
+/** Re-reads open changes for a tab. Returns false when the command failed (the view keeps its data). */
+export async function refreshChanges(store: AppStore, tabId: string): Promise<boolean> {
+  try {
+    store.getState().setChanges(tabId, await commands.listChanges(tabId, null));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function run(store: AppStore, fn: (tabId: string) => Promise<unknown>, done: string): Promise<boolean> {

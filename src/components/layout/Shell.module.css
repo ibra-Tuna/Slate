@@ -188,7 +188,16 @@
 .termBtn:disabled { opacity: .5; cursor: default; }
 .termChev svg { transition: transform var(--dur-2) var(--ease-snap); }
 .terminal:not([data-open]) .termChev svg { transform: rotate(180deg); }
-.termBody { min-height: 0; overflow: hidden; }
+.termBody { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.termError {
+  flex: none; display: flex; align-items: center; gap: var(--space-2);
+  margin: var(--space-2) var(--space-3) 0; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border: 1px solid var(--status-danger); border-radius: var(--r-md);
+  background: var(--status-danger-soft); color: var(--text-primary);
+  font-family: var(--font-mono); font-size: var(--fs-xs);
+}
+.termError > svg { flex: none; color: var(--status-danger); }
+.termErrorText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .termBodyInner {
   height: 100%; padding: var(--space-2) var(--space-4);
   display: grid; place-items: center;
@@ -201,5 +210,5 @@
 .termToggle:focus-visible, .railBtn:focus-visible, .avatar:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* TERMINAL 4.1: live views fill the body */
-.termViews { position: relative; height: 100%; min-height: 0; padding: var(--space-1) 0; }
+.termViews { position: relative; flex: 1; min-height: 0; padding: var(--space-1) 0; }
 .overlayMode .main { overflow: clip; }

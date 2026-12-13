@@ -85,6 +85,49 @@ describe('createAppStore', () => {
     expect(s.toasts[0]?.message).toBe('Threads hidden to make room · Ctrl+B');
   });
 
+  it('fits both docked panels only when the centre keeps its 420px minimum', () => {
+    // 512px chrome + 272px drawer + 344px inspector = 1128px.
+    const narrow = createAppStore({ state: { viewportWidth: 1120 } });
+    narrow.getState().toggleInspector();
+    expect(narrow.getState().settings.ui.drawerOpen).toBe(false);
+    expect(narrow.getState().settings.ui.inspectorOpen).toBe(true);
+
+    const wide = createAppStore({ state: { viewportWidth: 1140 } });
+    wide.getState().toggleInspector();
+    expect(wide.getState().settings.ui.drawerOpen).toBe(true);
+    expect(wide.getState().settings.ui.inspectorOpen).toBe(true);
+  });
+
+  it('drops the drawer when a resize leaves no room for both docked panels', () => {
+    const store = createAppStore({ state: { viewportWidth: 1300 } });
+    store.getState().toggleInspector();
+    expect(store.getState().settings.ui.inspectorOpen).toBe(true);
+    store.getState().setViewportWidth(1100);
+    expect(store.getState().settings.ui.inspectorOpen).toBe(true);
+    expect(store.getState().settings.ui.drawerOpen).toBe(false);
+  });
+
+  it('keeps drag widths local until the splitter commits', () => {
+    const store = createAppStore();
+    store.getState().setDrawerWidth(360, false);
+    expect(store.getState().drawerWidth).toBe(360);
+    expect(store.getState().settings.ui.drawerWidth).toBe(280);
+    store.getState().setDrawerWidth(360);
+    expect(store.getState().settings.ui.drawerWidth).toBe(360);
+  });
+
+  it('restores persisted panel widths with hydrateLayout', () => {
+    const store = createAppStore();
+    store.getState().hydrateSettings({
+      ...store.getState().settings,
+      ui: { ...store.getState().settings.ui, drawerWidth: 360, inspectorWidth: 400, terminalHeight: 200 },
+    });
+    store.getState().hydrateLayout();
+    expect(store.getState().drawerWidth).toBe(360);
+    expect(store.getState().inspectorWidth).toBe(400);
+    expect(store.getState().terminalHeight).toBe(200);
+  });
+
   it('openPane switches panes and toggles closed on the active pane', () => {
     const store = createAppStore({ state: { viewportWidth: 1440 } });
     store.getState().openPane('files', { toggle: true });

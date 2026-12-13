@@ -18,7 +18,9 @@ test.describe('overlays at 1024×700 (LAYOUT-1/4)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await page.keyboard.press('Escape'); // skip boot
-    await page.waitForTimeout(400);
+    // Wait for the static overlay to clear instead of guessing; a fixed sleep raced the shell
+    // mount under parallel workers and left the first menu click without a target.
+    await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
   });
 
   test('every title-bar menu and submenu lies inside the viewport', async ({ page }) => {
@@ -67,7 +69,7 @@ test.describe('overlays at 1024×700 (LAYOUT-1/4)', () => {
 test('MOTION-1: rapid open/close leaves no half-opacity and no stuck inert', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
+  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press('Control+k');
     await page.keyboard.press('Escape');

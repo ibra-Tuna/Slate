@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { BootSplash } from './components/brand/BootSplash';
 import { AppShell } from './components/layout/AppShell';
 import { useAppearance } from './hooks/useAppearance';
 import { LayerStackProvider } from './primitives/LayerStackProvider';
@@ -10,8 +9,8 @@ import { StoreProvider } from './store/StoreProvider';
 export interface AppProps {
   /** Injected in tests; main.tsx passes the bootstrapped store. */
   store?: AppStore;
-  /** Show the ≤600 ms boot splash (main.tsx only). */
-  boot?: boolean;
+  /** Called once the shell has committed; main.tsx advances the boot milestone. */
+  onShellReady?: () => void;
   /** Force the macOS title-bar layout (tests). */
   mac?: boolean;
 }
@@ -21,11 +20,15 @@ export function usePreloadGate() {
   useEffect(() => {
     const root = document.documentElement;
     const clear = () => root.classList.remove('preload');
-    // rAF can be paused while the window is occluded or restored maximized; a timer and
-    // focus/visibility/resize wake-ups guarantee the gate opens either way.
+    // Hidden windows stop drawing CSS loops (D-12); the same wake-ups open the gate when
+    // rAF was stalled (occluded window, restored maximized).
+    const wake = () => {
+      root.toggleAttribute('data-anim-paused', document.hidden);
+      if (!document.hidden) clear();
+    };
+    root.toggleAttribute('data-anim-paused', document.hidden);
     const id = requestAnimationFrame(clear);
     const timer = setTimeout(clear, 250);
-    const wake = () => { if (!document.hidden) clear(); };
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('focus', wake);
     window.addEventListener('resize', wake);
@@ -35,11 +38,12 @@ export function usePreloadGate() {
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('focus', wake);
       window.removeEventListener('resize', wake);
+      root.removeAttribute('data-anim-paused');
     };
   }, []);
 }
 
-export default function App({ store: given, boot = false, mac }: AppProps) {
+export default function App({ store: given, onShellReady, mac }: AppProps) {
   const [store] = useState(() => {
     const st = given ?? createAppStore();
     if (st.getState().tabs.length === 0) st.getState().addTab({ title: 'New project' });
@@ -47,13 +51,12 @@ export default function App({ store: given, boot = false, mac }: AppProps) {
   });
   useAppearance(store);
   usePreloadGate();
-  const reduced = typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduce';
+  useEffect(() => { onShellReady?.(); }, [onShellReady]);
   return (
     <StoreProvider store={store}>
       <LayerStackProvider>
         <TooltipProvider>
           <AppShell mac={mac} />
-          {boot && <BootSplash reduced={reduced} />}
         </TooltipProvider>
       </LayerStackProvider>
     </StoreProvider>

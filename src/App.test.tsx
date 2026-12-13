@@ -35,6 +35,23 @@ describe('App shell', () => {
     raf.mockRestore();
   });
 
+  it('D-12: pauses CSS loops while the window is hidden', () => {
+    const root = document.documentElement;
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    renderApp(<App />);
+    expect(root.hasAttribute('data-anim-paused')).toBe(false);
+
+    hidden = true;
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(root.getAttribute('data-anim-paused')).toBe('');
+
+    hidden = false;
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    expect(root.hasAttribute('data-anim-paused')).toBe(false);
+    Reflect.deleteProperty(document, 'hidden');
+  });
+
   it('applies the stored appearance to <html>', () => {
     const store = createAppStore();
     store.getState().setAppearance({ theme: 'lavender', fontSize: 15 });

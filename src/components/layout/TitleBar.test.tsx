@@ -65,6 +65,17 @@ describe('TitleBar', () => {
     expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('A11Y-9: the tab strip owns tabs only; the close affordance is pointer-only', () => {
+    const { store } = setup();
+    const strip = screen.getByRole('tablist', { name: 'Project tabs' });
+    // axe's aria-required-children: a tablist may own only tabs, so the close glyph is not a
+    // button; Delete on a focused tab and the app context menu are the keyboard paths.
+    expect(within(strip).queryAllByRole('button')).toEqual([]);
+    const close = screen.getByRole('tab', { name: 'alpha' }).parentElement!.querySelector<HTMLElement>('[aria-hidden="true"]')!;
+    fireEvent.click(close);
+    expect(store.getState().tabs.map(t => t.title)).toEqual(['beta']);
+  });
+
   it('middle-click closes a tab', () => {
     const { store } = setup();
     const alpha = screen.getByRole('tab', { name: 'alpha' }).parentElement!;

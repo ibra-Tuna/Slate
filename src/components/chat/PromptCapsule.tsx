@@ -191,11 +191,11 @@ export function PromptCapsule() {
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
             <button type="button" className={s.voiceBtn} aria-label="Voice input (not available yet)" disabled><Icon name="mic" size={16} /></button>
             {busy ? (
-              <button type="button" className={s.send} data-mode="stop" aria-label="Stop" onClick={() => ctl.stop(tabId)}>
+              <button type="button" className={s.send} data-mode="stop" aria-label="Stop" title="Stop" onClick={() => ctl.stop(tabId)}>
                 <AnimatedIcon name="send-stop" size={16} state="stop" />
               </button>
             ) : (
-              <button type="button" className={s.send} aria-label="Send" disabled={!canSend} onClick={submit}>
+              <button type="button" className={s.send} aria-label="Send" title="Send" disabled={!canSend} onClick={submit}>
                 <AnimatedIcon name="send-stop" size={16} state="send" />
               </button>
             )}

@@ -25,5 +25,5 @@
 .banner { margin: var(--space-2) var(--space-3) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--r-sm); background: var(--surface-elevated); color: var(--text-secondary); font-size: var(--fs-xs); position: sticky; left: var(--space-3); }
 .imageWrap { display: flex; align-items: center; justify-content: center; padding: var(--space-4); }
 .image { max-width: 100%; max-height: 100%; border-radius: var(--r-md); object-fit: contain; }
-@media (prefers-reduced-motion: no-preference) { .skeleton { animation: pulse 1.2s ease-in-out infinite; } }
+@media (prefers-reduced-motion: no-preference) { .skeleton { animation: pulse var(--dur-skeleton) var(--ease-io) infinite; } }
 @keyframes pulse { 50% { opacity: 0.5; } }
