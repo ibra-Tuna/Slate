@@ -67,7 +67,7 @@ describe('settings view', () => {
     const store = createAppStore();
     store.getState().setHealth('ok');
     renderWithStore(<SettingsView />, { store });
-    expect(screen.getByText(/Version 0\.1\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/Version 0\.2\.0/)).toBeInTheDocument();
     expect(await screen.findByText('Version 0.13.2')).toBeInTheDocument();
     expect(screen.getByText('Daemon: Running')).toBeInTheDocument();
   });

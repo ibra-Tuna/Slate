@@ -18,6 +18,9 @@ Known risks:
 - Windows `drop_kills_job_tree_windows` test was fixed (ping instead of timeout.exe). It is green on hosted runners.
 - Entry JS budget: 200 KB gzip (`scripts/check-size.mjs`). Currently 199.4 KB. Keep new panels lazy-loaded.
 - Local models: PowerShell import scripts and real-Ollama runs are untested (see docs/SETUP.md).
+- CI action bump to `checkout@v5` / `setup-node@v5` was **cut** on 2026-12-13: the local `gh`
+  token lacks the `workflow` scope, so a workflow change is rejected on push. Node 20
+  deprecation warnings stay until `gh auth refresh -s workflow` is run.
 
 ## v0.2.0 - "bring your own key"
 
