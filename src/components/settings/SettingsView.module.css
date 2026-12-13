@@ -82,3 +82,14 @@
 .cloudLabel { color: var(--text-secondary); font-size: var(--fs-sm); display: flex; align-items: center; gap: var(--space-2); }
 .cloudHint { color: var(--text-faint); font-size: var(--fs-xs); }
 .cloudNote { margin: 0; color: var(--text-faint); font-size: var(--fs-sm); line-height: var(--lh-prose); }
+
+/* Provider guide (v0.2.0) */
+.cloudGuide { display: flex; flex-direction: column; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); }
+.cloudGuideRow {
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3);
+  align-items: baseline; padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.cloudGuideRow strong { flex: 0 0 140px; color: var(--text-primary); font-size: var(--fs-sm); }
+.cloudGuideRow span { min-width: 0; color: var(--text-secondary); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.cloudGuideRow .cloudHint { color: var(--text-faint); font-size: var(--fs-xs); }

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { mockBackend } from '../../test/ipc';
 import { createAppStore } from '../../store/createAppStore';
-import { renderWithStore, screen, waitFor } from '../../test/render';
+import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from '../models/modelsRuntime';
 import { SettingsView } from './SettingsView';
 import { useMainView } from './viewStore';
@@ -140,6 +140,36 @@ describe('settings view', () => {
       const box = screen.getByLabelText('Groq models');
       expect(box).toHaveValue('openai/gpt-oss-20b\nopenai/gpt-oss-120b\nqwen/qwen3.8-27b');
       expect((box as HTMLTextAreaElement).value).not.toContain('llama-3');
+    });
+  });
+
+  describe('provider guide', () => {
+    beforeEach(() => { localStorage.clear(); });
+
+    const openGuide = async () => {
+      useMainView.setState({ section: 'cloud' });
+      const view = renderWithStore(<SettingsView />);
+      await view.user.click(screen.getByRole('button', { name: 'Provider guide' }));
+      return view;
+    };
+
+    it('starts collapsed, expands, and lists free groq ids only', async () => {
+      useMainView.setState({ section: 'cloud' });
+      const { user } = renderWithStore(<SettingsView />);
+      expect(screen.queryByText('https://api.groq.com/openai/v1')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Provider guide' }));
+      expect(screen.getByText('https://api.groq.com/openai/v1')).toBeInTheDocument();
+      expect(screen.getByText(/openai\/gpt-oss-20b/)).toBeInTheDocument();
+      expect(screen.queryByText(/llama-3/)).not.toBeInTheDocument();
+    });
+
+    it('names every built-in provider and the custom option', async () => {
+      await openGuide();
+      const guide = within(document.getElementById('provider-guide')!);
+      for (const name of ['OpenAI', 'Anthropic', 'OpenRouter', 'Groq', 'Custom OpenAI-compatible']) {
+        expect(guide.getByText(name)).toBeInTheDocument();
+      }
+      expect(screen.getByText(/Verified 2026-12-13/)).toBeInTheDocument();
     });
   });
 });

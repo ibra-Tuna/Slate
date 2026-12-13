@@ -5,6 +5,8 @@ import { THEMES } from '../../design/themes';
 import { rememberThemeOrigin } from '../../design/applyAppearance';
 import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
 import { cloudModelId, type CloudProvider } from '../../store/slices/cloud';
+import { openExternal } from '../../lib/openExternal';
+import { PROVIDER_GUIDE, PROVIDER_GUIDE_VERIFIED } from './providerGuide';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
@@ -130,6 +132,7 @@ function Cloud() {
   const providers = useAppStore(st => st.cloud.providers);
   const addProvider = useAppStore(st => st.addCloudProvider);
   const [presetId, setPresetId] = useState('openai');
+  const [guideOpen, setGuideOpen] = useState(false);
   return (
     <>
       <SettingRow wide label="Add a provider" hint="Cloud models run on the provider's servers. Slate stores the key in your OS keychain and sends it only to the endpoint below, never through this window.">
@@ -152,6 +155,30 @@ function Cloud() {
         </SettingRow>
       )}
       {providers.map(p => <CloudCard key={p.id} provider={p} />)}
+      <div className={s.cloudField}>
+        <div className={s.inline}>
+          <Button
+            size="sm" variant="ghost" aria-expanded={guideOpen} aria-controls="provider-guide"
+            onClick={() => setGuideOpen(v => !v)}
+          >Provider guide</Button>
+          <span className={s.cloudHint}>Where each key comes from. Verified {PROVIDER_GUIDE_VERIFIED}.</span>
+        </div>
+        {guideOpen && (
+          <div id="provider-guide" className={s.cloudGuide}>
+            {PROVIDER_GUIDE.map(g => (
+              <div key={g.name} className={s.cloudGuideRow}>
+                <strong>{g.name}</strong>
+                <span className={s.cloudHint}>{g.baseUrl}</span>
+                <span>{`Key ${g.keyHint} \u00b7 ${g.auth}`}</span>
+                <span className={s.cloudHint}>{g.free}</span>
+                {g.keyUrl && (
+                  <Button size="sm" variant="ghost" onClick={() => void openExternal(g.keyUrl)}>Create key</Button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <SettingRow label="Cloud tools" hint="Cloud replies stream as plain text for now; tools, approvals and image attachments stay with local models.">
         <Chip font="sans" icon="cloud" tone="warn">Text only</Chip>
       </SettingRow>
