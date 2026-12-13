@@ -3,6 +3,7 @@ import { mockBackend } from '../../test/ipc';
 import { createAppStore } from '../../store/createAppStore';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from '../models/modelsRuntime';
+import { rowDomId, SETTING_ROWS, type SettingRowSpec } from './registry';
 import { SettingsView } from './SettingsView';
 import { useMainView } from './viewStore';
 
@@ -178,6 +179,58 @@ describe('settings view', () => {
         expect(guide.getByText(name)).toBeInTheDocument();
       }
       expect(screen.getByText(/Verified 2026-12-13/)).toBeInTheDocument();
+    });
+  });
+
+  describe('registry-driven rows', () => {
+    it('renders every registry row with its label and hint', () => {
+      for (const spec of SETTING_ROWS as readonly SettingRowSpec[]) {
+        useMainView.setState({ section: spec.section });
+        const { unmount } = renderWithStore(<SettingsView />);
+        const row = document.querySelector(`[data-setting="${spec.id}"]`);
+        expect(row, spec.id).not.toBeNull();
+        expect(row as HTMLElement).toHaveTextContent(spec.label);
+        if (spec.hint) expect(row as HTMLElement).toHaveTextContent(spec.hint);
+        unmount();
+      }
+    });
+
+    it('gates the startup and voice controls with a reason and a disabled fieldset', () => {
+      useMainView.setState({ section: 'interface' });
+      const first = renderWithStore(<SettingsView />);
+      const startup = document.getElementById(rowDomId('interface.startup'))!;
+      expect(within(startup).getByText('Not available yet')).toBeInTheDocument();
+      expect(within(startup).getByText(/workspace restore is not in this build/i)).toBeInTheDocument();
+      expect(within(startup).getByRole('radio', { name: 'Restore last' })).toBeDisabled();
+      first.unmount();
+
+      useMainView.setState({ section: 'voice' });
+      renderWithStore(<SettingsView />);
+      const mode = document.getElementById(rowDomId('voice.mode'))!;
+      expect(within(mode).getByText(/not in this release/i)).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Orb' })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: 'Wave' })).toBeDisabled();
+      expect(screen.getByRole('switch', { name: 'Start voice minimized' })).toBeDisabled();
+    });
+
+    it('search crosses sections, then clears and focuses the found row', async () => {
+      const { user } = renderWithStore(<SettingsView />);
+      const box = screen.getByRole('searchbox', { name: 'Search settings' });
+      await user.type(box, 'visualizer');
+      const hit = await screen.findByRole('button', { name: /Visualizer/ });
+      expect(screen.getByRole('heading', { name: 'Voice' })).toBeInTheDocument();
+      expect(screen.queryByText('Installed models')).not.toBeInTheDocument();
+
+      await user.click(hit);
+      expect(useMainView.getState().section).toBe('voice');
+      expect(box).toHaveValue('');
+      expect(document.activeElement).toBe(document.getElementById(rowDomId('voice.visualizer')));
+    });
+
+    it('search names the miss instead of showing an empty panel', async () => {
+      const { user } = renderWithStore(<SettingsView />);
+      await user.type(screen.getByRole('searchbox', { name: 'Search settings' }), 'qwertyuiop');
+      expect(await screen.findByRole('status')).toHaveTextContent('No setting matches "qwertyuiop".');
     });
   });
 });
