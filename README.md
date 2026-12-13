@@ -21,7 +21,7 @@
 ## Features
 
 - **Local-first chat** with Ollama models: streaming replies, thinking blocks, code blocks with copy, thread history.
-- **Optional cloud models**: add OpenAI, Anthropic, OpenRouter, Groq or any OpenAI-compatible endpoint in **Settings → Cloud**. Keys go into the OS keychain (Windows Credential Manager, macOS Keychain, Secret Service) and the Rust core proxies each request, so the window never sees a key. Tools and image attachments remain local-only.
+- **Optional cloud models**: add OpenAI, Anthropic, OpenRouter, Groq or any OpenAI-compatible endpoint in **Settings → Cloud**. Keys go into the OS keychain (Windows Credential Manager, macOS Keychain, Secret Service) and the Rust core proxies each request, so the window never sees a key. Tools and image attachments remain local-only. See [docs/PROVIDERS.md](docs/PROVIDERS.md) for each provider's key page, endpoint and free options.
 - **Agent tools with approvals**: the agent can read files, edit files and run commands, and asks before anything that changes your project (Allow, Deny, Always).
 - **Checkpoints**: save the project state, restore it later, with an automatic safety copy before every restore.
 - **Diff review**: inline diffs in the conversation plus a Review pane with per-hunk and per-file revert, unified or split view, Approve / Reject.

@@ -15,6 +15,12 @@ Notable changes to Slate, newest first. Format follows
   four characters. Requests are proxied through Rust so every provider reply streams as the
   same channel Ollama uses, and plain `http` is accepted only on this machine. Ids use the
   `cloud:<provider>:<model>` form so they cannot collide with Ollama tags.
+- **Provider model discovery.** Settings → Cloud gets a **Fetch models** action that asks the
+  provider for its model ids and proves the saved key works without sending a chat turn; a
+  missing key disables it, and failures name the cause (rejected key, no model list, unreachable).
+- **Provider guide.** Every API-key provider is documented in Settings → Cloud (key page,
+  endpoint, auth shape, free options, verified date) and in `docs/PROVIDERS.md`. Groq ships
+  free-plan models only; the Llama 3 ids are Enterprise and are not offered.
 - **Custom right-click menu.** Messages, file rows, project tabs, links and selections get
   Slate's own menu (copy message/reply, copy path, copy link, close tab/others, select all,
   command palette, inspector, settings). Text fields and the terminal keep the native menu.
