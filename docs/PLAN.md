@@ -1,15 +1,15 @@
 # Slate. plan and status
 
-Last updated 2026-12-12. The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
-so you can continue from any machine. "Verified" means checked in the Linux build container against mock servers.
-Nothing here has run against a real Ollama, a real Tauri window or Windows yet, except what CI covers.
+Last updated 2026-12-13. The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
+so you can continue from any machine. "Verified" means checked against the mock backend in the local Windows
+build or in CI; the installed app and a real Ollama remain the manual acceptance pass.
 
 ## Done (all verified on Linux unless noted)
 
 | Area | Roadmap | What exists |
 |---|---|---|
 | Scaffold, config, CI | 0.1 | Tauri v2, React 19, TypeScript strict, Vite 8, Vitest, Playwright, size and token checks |
-| IPC contract | 0.2 | Rust models, `AppError`, specta bindings in `src/shared/bindings.ts` (48 commands), allowlist and capability checks |
+| IPC contract | 0.2 | Rust models, `AppError`, specta bindings in `src/shared/bindings.ts` (52 commands), allowlist and capability checks |
 | Ollama client | 0.3 | version floor 0.9.0, capability detection, daemon health, process guard |
 | Design system | 0.4, 0.5 | 12 themes, tokens, rounded radius scale, primitives, overlay layer stack |
 | Icons | 0.6 | `icons/src` sources, generated React set in `src/design/icons`, animated variants |
@@ -21,13 +21,13 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 | Files | 2.0 to 2.5 | cap-std sandbox (Windows final-path check written, not run), file tree and watcher, grep_search, snapshots and revert, previewer |
 | Agent | 3.1 to 3.6, 3.8 | Rust agent loop, tool policy and approvals, shell tool, loop guards, JSON repair, git checkpoints with undoable restore, History pane, Changes pane with hunk revert |
 | Terminal | 4.1 | PTY manager in Rust (batched output, tree kill). Frontend is a small VT screen, mock-tested only |
-| UI revamp | | floating panels, pill title bar, icon rail, Threads cards, capsule composer, Review inspector (verified against `docs/screenshots`) |
-| Branding | | logo, banner, installer icons, screenshots, README |
+| UI revamp (`ui/revamp`) | 5 | static boot shell + milestone loader, splitter/panel rules, stream/scroll budgets, gated inspector Run, settings registry + search, tokenised motion, icon matrix, windowed 2,000-file tree, axe gate. Evidence in `docs/UI-REVAMP.md` |
+| Branding | | logo, banner, installer icons, screenshots in `docs/screenshots` (0.1-era before record), README |
 
 ## Not done, in suggested order
 
 1. **Run on real hardware.** `scripts/preflight.ps1`, `scripts/import-local-models.ps1 -DryRun`, then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
-2. **Release build** (4.6). Done for v0.1.0: `release.yml` produced `Slate_0.1.0_x64-setup.exe` on `windows-latest` and published it. Remaining: install it and use the app (see 1).
+2. **Release build** (4.6). v0.2.0 (bring-your-own-key) is tagged and `release.yml` publishes the installer. Remaining: install that build, run `npm run preflight`, use a real Ollama turn and the Groq path (see 1 and `RELEASE-PLAN.md`).
 3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
 4. **Dev server runner, preview server and reverse proxy** (4.2, 4.3), element picker (4.3b).
 5. **Skills and MCP stdio host** (4.4), shortcuts recorder (4.5). The `/` menu reads skills from a stub.
@@ -41,12 +41,14 @@ Nothing here has run against a real Ollama, a real Tauri window or Windows yet, 
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
 - Title bar at 760 px and narrower: fixed — the search pill hides below 900 px, so the tab strip no longer collides with it (verified at 760 x 800 against the running build).
-- Entry JS is about 192 KB gzip against a 200 KB budget: lazy-load every new panel.
-- Settings `modelRoot` is stored but the import script reads `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`.
+- Entry JS is 199.9 KB gzip against a 200 KB gate (56 B headroom): lazy-load every new panel, and trim an entry glyph set before adding code.
+- Settings `modelRoot` is stored but the import script reads `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`; the hint now says so.
+- `docs/screenshots` predates v0.2.0. Current e2e captures land in `test-results/shots` (5 widths x 2 tones); re-shooting the README gallery at 1600x900 is still manual.
+- The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
 
 ## How to work on it
 
-- Checks before every push: `npx tsc -b`, `npm test -- --run`, `node scripts/check-tokens.mjs`, `node scripts/check-bindings.mjs`, `npm run build && node scripts/check-size.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri`), `npx playwright test --project=chromium`.
+- Checks before every push: `npx tsc -b`, `npm test -- --run`, `node scripts/check-tokens.mjs`, `node scripts/build-icons.mjs --check`, `node scripts/check-bindings.mjs`, `npm run build && node scripts/check-size.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri`), `npx playwright test --project=chromium` (the axe spec alone: `npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps`).
 - Add a Rust command in three places: `collect_commands!` in `lib.rs`, `allowlist.rs`, `capabilities/main.json`; then regenerate bindings with `cargo test`.
 - UI rules: tokens only (no raw hex, px radii or font sizes), radii from `--r-*`, icons from `src/design/icons`, panels lazy-loaded, reduced motion respected.
 - Where to read: `docs/ARCHITECTURE.md` (decisions), `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `docs/ROADMAP.md` (spec, per-task tests).
