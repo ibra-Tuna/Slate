@@ -480,6 +480,30 @@ pub struct ApiMessage {
     pub tool_name: Option<String>,
 }
 
+/// Wire shape of a cloud provider (Task 5.3).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ProviderKind {
+    /// OpenAI-compatible `POST /chat/completions` (OpenAI, OpenRouter, Groq, xAI, ...).
+    Openai,
+    /// Anthropic `POST /messages`.
+    Anthropic,
+}
+
+/// The cloud endpoint behind a `cloud:<providerId>:<model>` model id.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudTarget {
+    /// Keychain id; Rust reads the key itself, so it never crosses IPC.
+    pub provider_id: String,
+    /// Adapter wire shape.
+    pub kind: ProviderKind,
+    /// Absolute http(s) base URL; `HttpEgress` allows it for this turn only.
+    pub base_url: String,
+    /// Provider model id, without the `cloud:` prefix.
+    pub model: String,
+}
+
 /// Plain chat (no tools). Agent runs use `AgentRunRequest`. The system prompt and tool
 /// schemas are Rust constants (`services/agent/prompt.rs`), never sent from the frontend.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -492,6 +516,8 @@ pub struct ChatRequest {
     /// Ceiling; Rust computes effectiveContext.
     pub context_length: u32,
     pub think: Option<serde_json::Value>,
+    /// Set for `cloud:` models; Rust proxies the request instead of Ollama.
+    pub cloud: Option<CloudTarget>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]

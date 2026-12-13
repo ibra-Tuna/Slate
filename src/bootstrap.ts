@@ -18,6 +18,9 @@ export async function bootstrap(): Promise<AppStore> {
       persistSettings: async settings => {
         try { await commands.updateSettings(settings); } catch (e) { console.warn('settings not saved', e); }
       },
+      secretSet: async (provider, secret) => { await commands.secretSet(provider, secret); },
+      secretStatus: provider => commands.secretStatus(provider),
+      secretDelete: async provider => { await commands.secretDelete(provider); },
     },
   });
   seedAppearanceFromMirror(store);
@@ -27,5 +30,7 @@ export async function bootstrap(): Promise<AppStore> {
 /** Fire-and-forget backend probes after first render. */
 export function hydrate(store: AppStore) {
   void commands.getSettings().then(s => store.getState().hydrateSettings(s)).catch(() => undefined);
+  void store.getState().migrateLegacyCloudKeys().catch(() => undefined);
+  void store.getState().refreshCloudKeys().catch(() => undefined);
   void refreshModels(store);
 }

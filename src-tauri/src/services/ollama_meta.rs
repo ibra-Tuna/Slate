@@ -323,10 +323,10 @@ pub fn context_length_from_model_info(info: &Map<String, Value>) -> Option<u64> 
         v.as_u64()
             .or_else(|| v.as_f64().filter(|f| *f >= 1.0).map(|f| f as u64))
     };
-    if let Some(arch) = info.get("general.architecture").and_then(Value::as_str) {
-        if let Some(n) = info.get(&format!("{arch}.context_length")).and_then(as_u64) {
-            return Some(n);
-        }
+    if let Some(arch) = info.get("general.architecture").and_then(Value::as_str)
+        && let Some(n) = info.get(&format!("{arch}.context_length")).and_then(as_u64)
+    {
+        return Some(n);
     }
     info.iter()
         .filter(|(k, _)| k.ends_with(".context_length") && k.matches('.').count() == 1)

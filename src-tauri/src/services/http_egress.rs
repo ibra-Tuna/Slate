@@ -62,10 +62,27 @@ impl HttpEgress {
     }
 
     /// Allow an enabled provider endpoint (Task 5.3). Requests must stay under its path.
+    ///
+    /// Provider traffic must be encrypted unless it is loopback (a local OpenAI-compatible
+    /// server), so an API key is never sent over plain HTTP to another machine.
     pub fn allow_provider(&mut self, endpoint: &str) -> Result<(), AppError> {
         let url = parse_base_url(endpoint)?;
+        if url.scheme() != "https" && !is_loopback(&url) {
+            return Err(AppError::PermissionDenied(format!(
+                "provider {} must use https (plain http is only allowed on this machine)",
+                display_url(&url)
+            )));
+        }
         self.providers.push(url);
         Ok(())
+    }
+
+    /// Resolve `path` under a provider base URL: `https://host/v1` + `chat/completions` is
+    /// `https://host/v1/chat/completions` (the base keeps its trailing `/`).
+    pub fn provider_url(&self, base: &str, path: &str) -> Result<Url, AppError> {
+        let base = parse_base_url(base)?;
+        base.join(path.trim_start_matches('/'))
+            .map_err(|e| AppError::Config(format!("invalid provider path {path}: {e}")))
     }
 
     /// The Ollama base URL, always with a trailing `/`.
@@ -242,5 +259,30 @@ mod tests {
         assert!(e.client_for(&p).is_err());
         e.allow_provider("https://api.example.com/v1").unwrap();
         assert!(e.client_for(&p).is_ok());
+        assert_eq!(
+            e.provider_url("https://api.example.com/v1", "chat/completions")
+                .unwrap()
+                .as_str(),
+            "https://api.example.com/v1/chat/completions"
+        );
+        // A sibling path of the enabled base stays denied.
+        assert!(
+            e.client_for(&Url::parse("https://api.example.com/v2/chat/completions").unwrap())
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn provider_urls_must_be_encrypted_or_loopback() {
+        let mut e = HttpEgress::new("http://localhost:11434", false).unwrap();
+        assert!(matches!(
+            e.allow_provider("http://api.example.com/v1"),
+            Err(AppError::PermissionDenied(_))
+        ));
+        e.allow_provider("http://127.0.0.1:1234/v1").unwrap();
+        assert!(
+            e.client_for(&Url::parse("http://127.0.0.1:1234/v1/chat/completions").unwrap())
+                .is_ok()
+        );
     }
 }

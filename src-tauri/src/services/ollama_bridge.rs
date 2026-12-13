@@ -15,8 +15,9 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
-use crate::models::{ChatRequest, OllamaStreamChunk, TokenUsage};
+use crate::models::{ChatRequest, CloudTarget, OllamaStreamChunk, TokenUsage};
 use crate::services::ollama_meta::map_error_status;
+use crate::services::provider::{self, CloudStreamState, SseDecoder};
 use crate::services::request_builder::{AttachmentSource, BuildOptions, build_payload};
 use crate::state::AppState;
 
@@ -294,6 +295,10 @@ async fn run_turn(
     if cancel.is_cancelled() {
         return Err(TurnError::Aborted);
     }
+    // A cloud target bypasses Ollama entirely (Task 5.3): same chunks, different transport.
+    if let Some(target) = request.cloud.as_ref() {
+        return run_cloud_turn(state, request, target, tools, cancel, sink).await;
+    }
     let caps = or_cancelled(cancel, state.model_capabilities(&request.model)).await??;
     let opts = BuildOptions {
         tools,
@@ -346,5 +351,105 @@ async fn run_turn(
         Ok(())
     } else {
         Err(AppError::Http("Ollama closed the stream before the reply finished".into()).into())
+    }
+}
+
+/// One cloud turn (Task 5.3): the key comes from the OS keychain, the endpoint is allowed for
+/// this turn only, and SSE frames map onto the same chunk union the local bridge emits.
+async fn run_cloud_turn(
+    state: &AppState,
+    request: &ChatRequest,
+    target: &CloudTarget,
+    tools: bool,
+    cancel: &CancellationToken,
+    sink: ChunkSink<'_>,
+) -> Result<(), TurnError> {
+    if tools {
+        return Err(AppError::Config(
+            "cloud models do not support tools yet; use a local model for agent runs".into(),
+        )
+        .into());
+    }
+    let provider = provider::for_kind(target.kind);
+    let secrets = state.secrets.clone();
+    let provider_id = target.provider_id.clone();
+    let key = or_cancelled(
+        cancel,
+        tokio::task::spawn_blocking(move || secrets.get(&provider_id)),
+    )
+    .await?
+    .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))??;
+    let built = provider.build(target, &request.messages, &key)?;
+
+    let mut egress = (*state.ollama.egress()).clone();
+    egress.allow_provider(&target.base_url)?;
+    let url = egress.provider_url(&target.base_url, built.path)?;
+    let client = egress.client_for(&url)?;
+    let mut http = client.post(url).json(&built.body);
+    for (name, value) in &built.headers {
+        http = http.header(*name, value.as_str());
+    }
+    let resp = or_cancelled(cancel, http.send())
+        .await?
+        .map_err(AppError::from)?;
+    let status = resp.status();
+    if !status.is_success() {
+        let body = or_cancelled(cancel, resp.text())
+            .await?
+            .map_err(AppError::from)?;
+        return Err(cloud_http_error(status, &body).into());
+    }
+
+    let mut stream = resp.bytes_stream();
+    let mut decoder = SseDecoder::default();
+    let mut st = CloudStreamState::default();
+    loop {
+        let Some(next) = or_cancelled(cancel, stream.next()).await? else {
+            break;
+        };
+        let bytes = next.map_err(AppError::from)?;
+        for data in decoder.push(&bytes) {
+            for chunk in provider.parse(&data, &mut st) {
+                sink(chunk).map_err(TurnError::Sink)?;
+            }
+            if st.is_finished() {
+                return Ok(());
+            }
+        }
+    }
+    for data in decoder.finish() {
+        for chunk in provider.parse(&data, &mut st) {
+            sink(chunk).map_err(TurnError::Sink)?;
+        }
+    }
+    // Providers that close without `[DONE]` / `message_stop` still get one `Done` frame.
+    if let Some(chunk) = st.finish() {
+        sink(chunk).map_err(TurnError::Sink)?;
+    }
+    Ok(())
+}
+
+/// Maps a provider HTTP error to the typed error the transcript shows. The body is truncated
+/// and never contains the request headers, so the key cannot leak here.
+fn cloud_http_error(status: StatusCode, body: &str) -> AppError {
+    let detail = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("error").map(provider::error_message))
+        .unwrap_or_else(|| body.trim().chars().take(300).collect());
+    match status.as_u16() {
+        401 | 403 => AppError::Secret(
+            "the provider rejected the API key; check it in Settings > Cloud".into(),
+        ),
+        404 => AppError::ModelNotFound(if detail.is_empty() {
+            "the provider has no such model".into()
+        } else {
+            detail
+        }),
+        429 => AppError::Http("the provider is rate limiting requests; try again shortly".into()),
+        code => AppError::Http(if detail.is_empty() {
+            format!("the provider returned HTTP {code}")
+        } else {
+            format!("HTTP {code}: {detail}")
+        }),
     }
 }

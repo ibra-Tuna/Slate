@@ -21,6 +21,7 @@ pub mod git;
 pub mod manifest;
 pub mod ollama;
 pub mod search;
+pub mod secrets;
 pub mod telemetry;
 pub mod terminal;
 pub mod workspace;

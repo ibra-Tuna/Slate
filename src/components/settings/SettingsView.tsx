@@ -60,7 +60,7 @@ function General() {
   const update = store.getState().updateSettings;
   const ctxOptions = CONTEXT_SIZES.includes(contextLength) ? CONTEXT_SIZES : [...CONTEXT_SIZES, contextLength].sort((a, b) => a - b);
   const names = models.map(m => m.name);
-  const cloudModels = providers.filter(p => p.apiKey.trim()).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} · ${m}` })));
+  const cloudModels = providers.filter(p => p.hasKey).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} \u00b7 ${m}` })));
   const known = new Set([...names, ...cloudModels.map(c => c.id)]);
   return (
     <>
@@ -132,7 +132,7 @@ function Cloud() {
   const [presetId, setPresetId] = useState('openai');
   return (
     <>
-      <SettingRow wide label="Add a provider" hint="Cloud models run on the provider's servers. Keys stay in this app's local storage on this machine and are sent only to the endpoint you enter.">
+      <SettingRow wide label="Add a provider" hint="Cloud models run on the provider's servers. Slate stores the key in your OS keychain and sends it only to the endpoint below, never through this window.">
         <div className={s.inline}>
           <select className={s.select} value={presetId} onChange={e => setPresetId(e.target.value)} aria-label="Provider preset">
             {CLOUD_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -162,8 +162,29 @@ function Cloud() {
 function CloudCard({ provider: p }: { provider: CloudProvider }) {
   const update = useAppStore(st => st.updateCloudProvider);
   const remove = useAppStore(st => st.removeCloudProvider);
+  const setCloudKey = useAppStore(st => st.setCloudKey);
   const [models, setModels] = useState(p.models.join('\n'));
+  const [key, setKey] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const patch = (v: Partial<CloudProvider>) => update(p.id, v);
+  const saveKey = async () => {
+    if (!key.trim() || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await setCloudKey(p.id, key);
+      setKey('');
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : 'Could not save the key to the OS keychain.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const forgetKey = async () => {
+    setError(null);
+    try { await setCloudKey(p.id, ''); } catch { setError('Could not remove the key from the OS keychain.'); }
+  };
   return (
     <div className={s.cloudCard}>
       <div className={s.cloudHead}>
@@ -174,14 +195,26 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         </select>
         <Button size="sm" variant="ghost" icon="trash" aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)} />
       </div>
-      <label className={s.cloudField}>
-        <span className={s.cloudLabel}>API key {p.apiKey ? <Chip font="sans" tone="ok">Saved</Chip> : null}</span>
-        <input
-          className={s.input} type="password" value={p.apiKey} spellCheck={false} autoComplete="off"
-          placeholder={p.kind === 'anthropic' ? 'sk-ant-…' : 'sk-…'}
-          onChange={e => patch({ apiKey: e.target.value })}
-        />
-      </label>
+      <div className={s.cloudField}>
+        <span className={s.cloudLabel}>
+          API key{' '}
+          {p.hasKey
+            ? <Chip font="sans" icon="check" tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
+            : <Chip font="sans" icon="cloud-off" tone="warn">Missing</Chip>}
+        </span>
+        <div className={s.inline}>
+          <input
+            className={s.input} type="password" value={key} spellCheck={false} autoComplete="off"
+            placeholder={p.hasKey ? 'Replace key' : p.kind === 'anthropic' ? 'sk-ant-\u2026' : 'sk-\u2026'}
+            onChange={e => setKey(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') void saveKey(); }}
+            aria-label={`${p.name} API key`}
+          />
+          <Button size="sm" variant="primary" icon="check" onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
+          {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
+        </div>
+        {error && <p className={s.cloudNote} role="alert">{error}</p>}
+      </div>
       <label className={s.cloudField}>
         <span className={s.cloudLabel}>Base URL</span>
         <input
@@ -199,7 +232,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
           aria-label={`${p.name} models`}
         />
       </label>
-      <p className={s.cloudNote}>The key is saved in this app's local storage, not in the OS keychain. Anyone who can read this profile can read it.</p>
+      <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
     </div>
   );
 }

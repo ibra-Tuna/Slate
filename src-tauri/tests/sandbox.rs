@@ -4,6 +4,7 @@ use std::fs;
 use std::io::{Read, Write};
 
 use proptest::prelude::*;
+#[cfg(unix)]
 use slate_lib::AppError;
 use slate_lib::services::workspace::{Intent, Sandbox, check_path_syntax};
 

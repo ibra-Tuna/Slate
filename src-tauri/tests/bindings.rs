@@ -38,6 +38,11 @@ fn export_bindings() {
         "closeTab: (tabId: string,",
         "diagnosticsBundle",
         "export type AppNotice",
+        "export type CloudTarget",
+        "export type ProviderKind",
+        "secretSet: (provider: string, secret: string,",
+        "secretStatus: (provider: string,",
+        "secretDelete: (provider: string,",
     ] {
         assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
     }

@@ -9,7 +9,7 @@ import type { StreamSlice } from './slices/stream';
 import type { ComposerSlice } from './slices/composer';
 import type { ModelsSlice } from './slices/models';
 import type { ApprovalsSlice } from './slices/approvals';
-import type { AppSettings, Conversation } from '../shared/bindings';
+import type { AppSettings, Conversation, SecretStatus } from '../shared/bindings';
 
 export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlice & ChatSlice & StreamSlice & ComposerSlice & ModelsSlice & CloudSlice & ApprovalsSlice;
 
@@ -20,6 +20,12 @@ export interface StoreBackend {
   persistDelayMs?: number;
   /** `conversation_save` (Task 1.1). Called after each turn settles. */
   saveConversation?: (conversation: Conversation) => void | Promise<void>;
+  /** `secret_set` (Task 5.3): the key goes straight to the OS keychain. */
+  secretSet?: (provider: string, secret: string) => void | Promise<void>;
+  /** `secret_status` (Task 5.3): `{ stored, hint }`, never the key. */
+  secretStatus?: (provider: string) => Promise<SecretStatus>;
+  /** `secret_delete` (Task 5.3). */
+  secretDelete?: (provider: string) => void | Promise<void>;
 }
 
 export type SliceCreator<T> = StateCreator<AppState, [['zustand/subscribeWithSelector', never]], [], T>;

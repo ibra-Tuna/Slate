@@ -174,6 +174,12 @@ export const commands = {
 	writeTerminal: (tabId: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_terminal", { tabId, data }, options),
 	resizeTerminal: (tabId: string, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_terminal", { tabId, cols, rows }, options),
 	killTerminal: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("kill_terminal", { tabId }, options),
+	/** Saves the API key for `provider` in the OS keychain; an empty `secret` deletes it. */
+	secretSet: (provider: string, secret: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_set", { provider, secret }, options),
+	/** `{ stored, hint }` for `provider`; `hint` is the last four characters, never the key. */
+	secretStatus: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<SecretStatus>("secret_status", { provider }, options),
+	/** Deletes the key for `provider`. Idempotent. */
+	secretDelete: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_delete", { provider }, options),
 };
 
 /** Built-in Tauri events */
@@ -400,6 +406,8 @@ export type ChatRequest = {
 	/**  Ceiling; Rust computes effectiveContext. */
 	contextLength: number,
 	think?: Value | null,
+	/**  Set for `cloud:` models; Rust proxies the request instead of Ollama. */
+	cloud?: CloudTarget | null,
 };
 
 export type CheckpointRecord = {
@@ -411,6 +419,18 @@ export type CheckpointRecord = {
 	createdAt: string,
 	label: string,
 	isPreRestore: boolean,
+};
+
+/**  The cloud endpoint behind a `cloud:<providerId>:<model>` model id. */
+export type CloudTarget = {
+	/**  Keychain id; Rust reads the key itself, so it never crosses IPC. */
+	providerId: string,
+	/**  Adapter wire shape. */
+	kind: ProviderKind,
+	/**  Absolute http(s) base URL; `HttpEgress` allows it for this turn only. */
+	baseUrl: string,
+	/**  Provider model id, without the `cloud:` prefix. */
+	model: string,
 };
 
 export type Conversation = {
@@ -658,6 +678,13 @@ export type ProjectTabState = {
 	rightDrawerTab: RightDrawerTab,
 	bottomTerminalOpen: boolean,
 };
+
+/**  Wire shape of a cloud provider (Task 5.3). */
+export type ProviderKind = 
+/**  OpenAI-compatible `POST /chat/completions` (OpenAI, OpenRouter, Groq, xAI, ...). */
+"openai" | 
+/**  Anthropic `POST /messages`. */
+"anthropic";
 
 export type PullProgress = {
 	model: string,

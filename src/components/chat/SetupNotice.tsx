@@ -13,7 +13,7 @@ export function SetupNotice() {
   const error = useAppStore(st => st.modelsError);
   const count = useAppStore(st => st.models.length);
   const loading = useAppStore(st => st.modelsLoading);
-  const hasCloud = useAppStore(st => st.cloud.providers.some(p => p.apiKey.trim() && p.models.length > 0));
+  const hasCloud = useAppStore(st => st.cloud.providers.some(p => p.hasKey && p.models.length > 0));
   const retry = <Button size="sm" icon="refresh" disabled={loading} onClick={() => void refreshModels(store)}>Retry</Button>;
   if (hasCloud) return null;
   if (health === 'down') {
