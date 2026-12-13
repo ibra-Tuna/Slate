@@ -77,4 +77,69 @@ describe('settings view', () => {
     await user.click(screen.getByRole('button', { name: 'Chat' }));
     expect(useMainView.getState().view).toBe('chat');
   });
+
+  describe('cloud provider models', () => {
+    beforeEach(() => { localStorage.clear(); });
+
+    const addGroq = (store: ReturnType<typeof createAppStore>, models: string[]) => {
+      store.getState().addCloudProvider({ name: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', models });
+    };
+
+    const renderCloud = async (opts: { models?: string[]; hasKey?: boolean; fetch?: (id: string, kind: 'openai' | 'anthropic', base: string) => Promise<string[]> }) => {
+      useMainView.setState({ section: 'cloud' });
+      const store = createAppStore({ backend: {
+        secretStatus: async () => (opts.hasKey === false ? { stored: false, hint: null } : { stored: true, hint: 'oss0' }),
+        providerModels: opts.fetch,
+      } });
+      addGroq(store, opts.models ?? ['openai/gpt-oss-20b']);
+      await store.getState().refreshCloudKeys();
+      return renderWithStore(<SettingsView />, { store });
+    };
+
+    it('fetch models fills the textarea and names the count', async () => {
+      const { user } = await renderCloud({ fetch: async () => ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b'] });
+      await user.click(screen.getByRole('button', { name: 'Fetch models from provider' }));
+      expect(await screen.findByText('2 models fetched')).toBeInTheDocument();
+      expect(screen.getByLabelText('Groq models')).toHaveValue('openai/gpt-oss-20b\nqwen/qwen3.8-27b');
+    });
+
+    it('a rejected key is named honestly and keeps the old list', async () => {
+      const { user } = await renderCloud({ fetch: async () => { throw { kind: 'Secret' }; } });
+      await user.click(screen.getByRole('button', { name: 'Fetch models from provider' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Key rejected by the provider');
+      expect(screen.getByLabelText('Groq models')).toHaveValue('openai/gpt-oss-20b');
+    });
+
+    it('a missing list is not mistaken for an empty one', async () => {
+      const { user } = await renderCloud({ fetch: async () => { throw { kind: 'Config' }; } });
+      await user.click(screen.getByRole('button', { name: 'Fetch models from provider' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No model list at this endpoint');
+      expect(screen.getByLabelText('Groq models')).toHaveValue('openai/gpt-oss-20b');
+    });
+
+    it('fetch models is disabled without a stored key', async () => {
+      await renderCloud({ hasKey: false });
+      expect(screen.getByRole('button', { name: 'Fetch models from provider' })).toBeDisabled();
+    });
+
+    it('the button is disabled while fetching', async () => {
+      let done!: (v: string[]) => void;
+      const { user } = await renderCloud({ fetch: () => new Promise<string[]>(r => { done = r; }) });
+      const button = screen.getByRole('button', { name: 'Fetch models from provider' });
+      await user.click(button);
+      expect(button).toBeDisabled();
+      done(['qwen/qwen3.8-27b']);
+      expect(await screen.findByText('1 model fetched')).toBeInTheDocument();
+    });
+
+    it('the groq preset ships free-plan ids only', async () => {
+      useMainView.setState({ section: 'cloud' });
+      const { user } = renderWithStore(<SettingsView />);
+      await user.selectOptions(screen.getByLabelText('Provider preset'), 'groq');
+      await user.click(screen.getByRole('button', { name: 'Add' }));
+      const box = screen.getByLabelText('Groq models');
+      expect(box).toHaveValue('openai/gpt-oss-20b\nopenai/gpt-oss-120b\nqwen/qwen3.8-27b');
+      expect((box as HTMLTextAreaElement).value).not.toContain('llama-3');
+    });
+  });
 });
