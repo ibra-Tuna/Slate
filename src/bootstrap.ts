@@ -39,10 +39,11 @@ export interface Hydration {
 export function hydrate(store: AppStore): Hydration {
   const settings = (async () => {
     try {
-      // `load_workspace` is the single snapshot the store is built for (Task 1.1);
-      // `get_settings` is the fallback when the workspace store is unavailable.
+      // `load_workspace` is the canonical boot snapshot; `get_settings` is the fallback.
+      // Tabs and conversations are not hydrated yet: their message bodies need
+      // `conversation_load`, so restoring a tab now would open an empty transcript.
+      // That restore lands with the chat phase (UI-REVAMP P3).
       const snapshot = await commands.loadWorkspace();
-      if (snapshot.tabs.length) store.getState().hydrateWorkspace(snapshot);
       store.getState().hydrateSettings(snapshot.settings);
       for (const message of snapshot.notices) {
         store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
