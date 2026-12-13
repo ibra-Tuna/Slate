@@ -175,3 +175,14 @@ Rules:
 | entry JS gzip | ≤200 KB (gate) |
 
 Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
+
+## 10. Chat transcript contract
+
+- The transcript is one `role="log"` scroller with `aria-live="off"` and `aria-busy` while a reply
+  is in flight. Tokens must never be announced.
+- Exactly one polite status region (`chat-status`) announces state changes: replying, complete,
+  stopped, failed, and "N approvals waiting". Approvals take precedence over "replying".
+- The activity tray is a labelled `role="group"`, not a second live region.
+- The last two turns render with `content-visibility: visible`; older turns use `auto` so a
+  500-turn transcript scrolls at frame rate. A live reply must never be size-contained.
+- Streaming commits are batched to one store update per animation frame (`streamController`).

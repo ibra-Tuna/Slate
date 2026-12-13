@@ -12,14 +12,14 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 
 | Fact | Value | How |
 |---|---|---|
-| Entry JS, gzip | 199.4 KB | `npm run check:size` (gate 200 KB) after Phase 2 |
+| Entry JS, gzip | 199.6 KB | `npm run check:size` (gate 200 KB) after Phase 3 |
 | CSS modules | 38 | `src/**/*.module.css` count |
 | Static sprite symbols | 137 | `index.html` `<symbol>` count |
 | Animated/pixel glyphs | 117 | `npm run check:icons` |
 | Settings sections | 9 | `SettingsView.tsx:23-31` |
 | Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice) |
 | Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
-| e2e specs | 14 | `e2e/*.spec.ts` |
+| e2e specs | 15 | `e2e/*.spec.ts` |
 | Unit tests | 219 | `npm run test -- --run` |
 | Boot sequence | static shell + milestone loader | `index.html`, `src/boot/boot.ts` (Phase 1) |
 | Boot floors | warm 600 ms, cold intro 1.5 s, reduced 350 ms, cap 3 s | `BOOT` in `src/boot/boot.ts` |
@@ -27,9 +27,12 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 | Boot, dev cold load (chromium, 1 run) | start 2578 ms, shell +138 ms, ready +1517 ms | `performance.mark` after `page.goto` |
 | Boot, dev warm (chromium, 1 run) | start 141 ms, shell +99 ms, ready +617 ms | same, with `slate.boot.intro` already set |
 
-Local e2e evidence: the chromium suite is **55 passed** (`npx playwright test --project=chromium`)
-on 2026-12-13. Still unmeasured: time-to-interactive in a packaged build, panel open cost,
-stream commit rate, file-tree expand, idle RSS. They are recorded as **unmeasured**, not passing.
+Local e2e evidence: the chromium suite is **58 passed** (`npx playwright test --project=chromium`)
+on 2026-12-13. The stream batch (427 deltas → 115 commits over 115 frames) and the 500-turn
+scroll (120 frames / 2.0 s, 0 frames over 50 ms) are measured by `e2e/chat-perf.spec.ts` in a
+dev build. Still unmeasured: time-to-interactive in a packaged build, panel open cost, stream
+commit rate with a live model, file-tree expand, idle RSS. They are recorded as **unmeasured**,
+not passing.
 
 ## 1. Screen and overlay inventory
 
@@ -190,12 +193,12 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P2-A2 | No reflow while streaming during panel open/close; zero horizontal overflow at 1024 | `dockedMinWidth`/`dockedFitsBoth` (`layout.ts`) add the real chrome (rail 52 + shell padding 8 + four 8px gaps + 420 centre) = 1128px with default panels. `toggleInspector`/`toggleDrawer` collapse the other panel with a toast at 1120, both stay open at 1140, and a narrowing resize drops the drawer. `no-overflow` passes at 1440/1024/760/600/380; `shell.spec.ts` repeats it mid-stream with the inspector opening. Full-width trace measurement stays P7-A1 |
 | P2-A3 | Persisted widths survive a restart | `hydrateLayout()` now runs after `hydrateSettings()` (`bootstrap.ts`); unit test asserts settings → live widths. Boot takes `ui.terminalHeight` (260) as the one terminal default (`DEFAULT_TERMINAL_H`) |
 
-### Phase 3 — chat
+### Phase 3 - chat - **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P3-A1 | ≤1 commit/frame under stream; profiler shows no full transcript re-render | React Profiler capture |
-| P3-A2 | `role=log` + status announcements for responding/stopped/approval | e2e with live region |
-| P3-A3 | 500-message scroll stays 60 fps; content-visibility except last two | trace |
+| P3-A1 | ≤1 commit/frame under stream; profiler shows no full transcript re-render | `streamController` batches channel chunks into one rAF commit (`src/chat/streamController.ts`); `chatController.test.ts` asserts 300 deltas → 1 commit. Against the real mock channel, `e2e/chat-perf.spec.ts` measured **427 deltas → 115 commits over 115 frames** (`__slateStore` probe). A React Profiler capture in a packaged build is still unmeasured |
+| P3-A2 | `role=log` + status announcements for responding/stopped/approval | One polite region owns announcements (`[data-testid=chat-status]`): "Slate is replying", "Reply complete", "Reply stopped", "N approvals waiting". The transcript is `role=log aria-live=off aria-busy`; the activity tray became a labelled `group` (it was a second polite status). Covered by the `chat.test.tsx` stop case and `e2e/chat-perf.spec.ts` + `e2e/agent.spec.ts` |
+| P3-A3 | 500-message scroll stays 60 fps; content-visibility except last two | `MessageItem` gets `live` for the last two turns; `.msg[data-live]` opts out of `content-visibility`/`contain-intrinsic-size` so a growing reply and the follow-scroll keep real geometry. `e2e/chat-perf.spec.ts` seeds 500 turns through store actions: **120 frames in 2013 ms, 0 frames over 50 ms** (floor 50 fps to absorb six parallel workers), first item `content-visibility:auto`, last `visible` |
 
 ### Phase 4 — panels
 | Task | Acceptance | Evidence |
