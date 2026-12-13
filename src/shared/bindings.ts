@@ -180,6 +180,13 @@ export const commands = {
 	secretStatus: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<SecretStatus>("secret_status", { provider }, options),
 	/** Deletes the key for `provider`. Idempotent. */
 	secretDelete: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_delete", { provider }, options),
+	/**
+	 * Model ids for a saved cloud provider (`GET {base}/models`).
+	 * 
+	 * Failures: `Secret` when no key is stored or the provider rejects it, `Config` when the
+	 * endpoint has no model list, `PermissionDenied` when a remote base URL is not https.
+	 */
+	providerModels: (provider: string, kind: ProviderKind, baseUrl: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("provider_models", { provider, kind, baseUrl }, options),
 };
 
 /** Built-in Tauri events */

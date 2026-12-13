@@ -20,6 +20,7 @@ pub mod files;
 pub mod git;
 pub mod manifest;
 pub mod ollama;
+pub mod providers;
 pub mod search;
 pub mod secrets;
 pub mod telemetry;

@@ -43,6 +43,7 @@ fn export_bindings() {
         "secretSet: (provider: string, secret: string,",
         "secretStatus: (provider: string,",
         "secretDelete: (provider: string,",
+        "providerModels: (provider: string, kind: ProviderKind, baseUrl: string",
     ] {
         assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
     }
