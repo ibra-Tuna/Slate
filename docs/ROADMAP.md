@@ -2936,7 +2936,9 @@ Expected: PASS.
 - [ ] Run tests → PASS. Pins Review Focus #5.
 - [ ] Commit.
 
-### Task 5.3 — `InferenceProvider` adapters + secrets (optional, behind `providers` flag) [Linux ok]
+### Task 5.3 - `InferenceProvider` adapters + secrets (optional, behind `providers` flag) [Linux ok]
+
+> Shipped in 0.2.0 default-on: the optional `providers` flag was dropped, and the cloud UI lives in Settings > Cloud rather than `sections/ApiKeys.tsx`. See `docs/PROVIDERS.md`.
 
 **Files:** Create `src-tauri/src/commands/secrets.rs`; modify `src-tauri/src/services/provider.rs`, `ollama_bridge.rs`, `http_egress.rs`; `src/components/settings/sections/ApiKeys.tsx` (hidden unless the flag is on, D-8)
 
