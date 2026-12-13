@@ -77,7 +77,7 @@ function General() {
           id="set-model-root" className={s.input} value={modelRoot} spellCheck={false} autoComplete="off"
           placeholder={DEFAULT_MODEL_ROOT} onChange={e => update({ modelRoot: e.target.value })}
         />
-        {!modelRoot && <Button size="sm" onClick={() => update({ modelRoot: DEFAULT_MODEL_ROOT })}>Use default path</Button>}
+        {!modelRoot && <Button size="sm" icon="refresh" onClick={() => update({ modelRoot: DEFAULT_MODEL_ROOT })}>Use default path</Button>}
       </SettingRow>
       <SettingRow setting="general.context" htmlFor="set-context">
         <select id="set-context" className={s.select} value={contextLength} onChange={e => update({ contextLength: Number(e.target.value) })}>
@@ -426,13 +426,13 @@ function Profiles() {
       <SettingRow wide setting="profiles.create">
         <div className={s.inline}>
           <input className={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="Work, Personal, Research…" maxLength={32} aria-label="New profile name" />
-          <Button size="sm" variant="primary" disabled={!name.trim()} onClick={() => { createProfile(name, store); setName(''); }}>Create</Button>
+          <Button size="sm" variant="primary" icon="plus" disabled={!name.trim()} onClick={() => { createProfile(name, store); setName(''); }}>Create</Button>
         </div>
       </SettingRow>
       {profiles.map(p => (
         <SettingRow key={p.id} label={p.name} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ?? 'first installed model'}`}>
           <span className={s.value}>{p.id === activeId ? 'Active' : ''}</span>
-          {p.id !== activeId && <Button size="sm" onClick={() => applyProfile(p.id, store)}>Switch</Button>}
+          {p.id !== activeId && <Button size="sm" icon="arrow-right" onClick={() => applyProfile(p.id, store)}>Switch</Button>}
           <Button size="sm" variant="ghost" icon="trash" disabled={profiles.length <= 1} aria-label={`Delete profile ${p.name}`} onClick={() => deleteProfile(p.id, store)} />
         </SettingRow>
       ))}
