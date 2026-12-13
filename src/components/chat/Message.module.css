@@ -8,6 +8,9 @@
 .inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
 
 .msg { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 120px; }
+/* The last two turns are on screen: they must lay out fully (a growing streamed reply is not
+   size-contained) and keep their real height for the "follow the stream" scroll. */
+.msg[data-live] { content-visibility: visible; contain-intrinsic-size: none; }
 .user { align-items: flex-end; }
 html[data-user-align="left"] .user { align-items: flex-start; }
 html[data-user-align="left"] .userBubble { border-bottom-left-radius: var(--r-xs); }
