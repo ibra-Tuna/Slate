@@ -108,8 +108,8 @@ function Rating() {
   const [v, setV] = useState<'up' | 'down' | null>(null);
   return (
     <>
-      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Good reply" aria-pressed={v === 'up'} data-on={v === 'up' ? '' : undefined} onClick={() => setV(v === 'up' ? null : 'up')}><Icon name="thumbs-up" size={13} /></button>
-      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Poor reply" aria-pressed={v === 'down'} data-on={v === 'down' ? '' : undefined} onClick={() => setV(v === 'down' ? null : 'down')}><Icon name="thumbs-down" size={13} /></button>
+      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Good reply" title="Good reply" aria-pressed={v === 'up'} data-on={v === 'up' ? '' : undefined} onClick={() => setV(v === 'up' ? null : 'up')}><Icon name="thumbs-up" size={13} /></button>
+      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Poor reply" title="Poor reply" aria-pressed={v === 'down'} data-on={v === 'down' ? '' : undefined} onClick={() => setV(v === 'down' ? null : 'down')}><Icon name="thumbs-down" size={13} /></button>
     </>
   );
 }
