@@ -27,6 +27,7 @@ pub mod ollama_meta;
 pub mod persistence;
 pub mod process_guard;
 pub mod provider;
+pub mod provider_catalog;
 pub mod pty;
 pub mod request_builder;
 pub mod secrets;
