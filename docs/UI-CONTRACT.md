@@ -147,26 +147,32 @@ load before it is enabled.
 
 ## 8. Settings registry contract
 
-One registry entry per key:
+Implemented in `src/components/settings/registry.ts` (P5). One entry per row, not per key:
 
 ```ts
-interface SettingSpec {
-  key: string;              // 'defaultModel'
+interface SettingRowSpec {
+  id: string;                 // 'general.defaultModel'; also the DOM anchor
+  section: SettingsSection;
   label: string;
-  section: 'general' | 'models' | ...;
-  default: unknown;
-  validate?: (v: unknown) => string | null;
-  command: 'update_settings' | 'set_appearance' | 'local';
-  effect: string;           // what visibly changes after restart
-  test: string;             // test id that proves the round-trip
-  capability?: CapabilityFlag; // when the row must be gated
+  hint?: string;
+  keys: string[];             // persisted keys this row edits; [] for read-only/action rows
+  gate?: { capability: CapabilityName } | { reason: string };
+  keywords?: string;          // extra search terms
 }
 ```
 
 Rules:
-- A row without `effect` does not ship; it is either wired or gated with a reason.
-- The registry is the only place that knows defaults; `settings` slice reads it.
-- Round-trip test: change → `update_settings` → reload → assert applied, for every key.
+- Every persisted leaf key is owned by exactly one row, or listed in `NON_ROW_KEYS` with a
+  written reason (shell-driven keys, keys with no control). `registry.test.ts` fails otherwise.
+- Rows read label, hint and availability from the registry; they do not repeat copy at the call
+  site. A gated row renders "Not available yet" + the reason and puts its control in a disabled
+  `<fieldset>`; capability gates resolve through `src/lib/capabilities.ts`.
+- Defaults stay in `src/store/defaults.ts`, the mirror of `AppSettings::default()`; the registry
+  points at keys, it does not restate values.
+- Round-trip test per key: `updateSettings` → debounced `persistSettings` → hydrate a fresh
+  store → read the path back.
+- Search reads the same registry (label, hint, keywords, keys) across sections, then clears the
+  query, switches section and focuses `rowDomId(id)`. A miss is a sentence, never an empty panel.
 
 ## 9. Performance budget the UI owns
 
