@@ -21,6 +21,8 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
 
       const tray = page.getByTestId('activity-tray');
       await expect(tray).toContainText('2 approvals', { timeout: 15_000 });
+      // One live region owns announcements; the tray is a labelled group, not a second status.
+      await expect(page.getByTestId('chat-status')).toHaveText('2 approvals waiting');
       await expect(page.getByTestId('approval-target').first()).toContainText('/home/dev/slate-demo/src/App.tsx');
       await expect(page.getByTestId('approval-argv')).toContainText('npm test -- --run src/App.test.tsx');
       await page.screenshot({ path: `/root/work/shots/agent-approvals-${w}-${theme}.png` });
