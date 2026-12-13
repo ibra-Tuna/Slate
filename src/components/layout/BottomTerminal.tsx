@@ -91,6 +91,13 @@ export function BottomTerminal() {
       </div>
       <div className={s.termBody} id="terminal-body" inert={!open}>
         <Activity mode={open ? 'visible' : 'hidden'}>
+          {status.state === 'error' && (
+            <div className={s.termError} role="alert">
+              <Icon name="alert" size={12} />
+              <span className={s.termErrorText}>{status.message ?? 'The terminal could not start.'}</span>
+              <button type="button" className={s.termBtn} disabled={!canRestart} onClick={() => controls?.restart()}>Retry</button>
+            </div>
+          )}
           <div className={s.termViews}>
             {visited.length === 0 && <div className={s.termBodyInner}>{hasRoot ? 'Starting…' : 'Open a folder to start a terminal'}</div>}
             <Suspense fallback={<div className={s.termBodyInner}>Starting…</div>}>
