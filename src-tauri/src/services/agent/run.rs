@@ -189,6 +189,7 @@ impl Run<'_, '_> {
                 messages: messages.clone(),
                 context_length: deps.settings.context_length,
                 think: req.think.clone(),
+                cloud: None,
             };
             let (mut text, mut thinking) = (String::new(), String::new());
             let mut calls: Vec<(String, String, String)> = Vec::new();

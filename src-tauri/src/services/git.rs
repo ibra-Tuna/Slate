@@ -378,10 +378,10 @@ pub fn parse_porcelain_z(raw: &[u8], prefix: &str) -> Vec<String> {
             continue;
         }
         let path = String::from_utf8_lossy(&rec[3..]).into_owned();
-        if let Some(rel) = path.strip_prefix(prefix) {
-            if !rel.is_empty() {
-                out.insert(rel.to_string());
-            }
+        if let Some(rel) = path.strip_prefix(prefix)
+            && !rel.is_empty()
+        {
+            out.insert(rel.to_string());
         }
     }
     out.into_iter().take(MAX_CHANGED_FILES).collect()
@@ -394,12 +394,12 @@ pub fn neutralise_filters(raw: &[u8]) -> Vec<String> {
     for rec in raw.split(|b| *b == 0) {
         let rec = String::from_utf8_lossy(rec);
         let key = rec.split('\n').next().unwrap_or("");
-        if let Some(rest) = key.strip_prefix("filter.") {
-            if let Some((name, _var)) = rest.rsplit_once('.') {
-                if !name.is_empty() && !name.contains('=') {
-                    names.insert(name.to_string());
-                }
-            }
+        if let Some(rest) = key.strip_prefix("filter.")
+            && let Some((name, _var)) = rest.rsplit_once('.')
+            && !name.is_empty()
+            && !name.contains('=')
+        {
+            names.insert(name.to_string());
         }
     }
     let mut out = Vec::new();

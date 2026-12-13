@@ -28,7 +28,7 @@ export function ModelPicker() {
   const busy = useAppStore(st => st.streams[st.activeTabId ?? '']?.status === 'streaming');
   const cloudModel = parseCloudModel(active);
   const provider = cloudModel ? providers.find(p => p.id === cloudModel.providerId) : undefined;
-  const cloud = providers.filter(p => p.apiKey.trim() && p.models.length > 0);
+  const cloud = providers.filter(p => p.hasKey && p.models.length > 0);
   const label = active
     ? (provider ? `${provider.name} · ${cloudModel!.model}` : cloudModel ? cloudModel.model : active)
     : (loading ? 'Loading models…' : 'No model');

@@ -99,6 +99,8 @@ function abortStream(args: Record<string, unknown>) {
   return null;
 }
 
+const SECRETS = new Map<string, string>();
+
 export const mockHandlers: Record<string, Handler> = {
   health_check: () => true,
   update_settings: () => null,
@@ -109,6 +111,10 @@ export const mockHandlers: Record<string, Handler> = {
   unload_model: () => null,
   stream_chat: streamChat,
   abort_stream: abortStream,
+  // Task 5.3: an in-memory stand-in for the OS keychain (dev only; cleared on reload).
+  secret_set: args => { const v = String(args.secret ?? '').trim(); if (v) SECRETS.set(String(args.provider), v); else SECRETS.delete(String(args.provider)); return null; },
+  secret_status: args => { const v = SECRETS.get(String(args.provider)); return v ? { stored: true, hint: v.slice(-4) } : { stored: false, hint: null }; },
+  secret_delete: args => { SECRETS.delete(String(args.provider)); return null; },
   list_skills: () => SKILLS,
   read_directory: () => TREE,
   conversation_save: () => null,

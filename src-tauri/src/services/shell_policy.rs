@@ -308,10 +308,10 @@ pub fn destructive_reason(inv: &Invocation, root: Option<&Path>) -> Option<Strin
             ';' | '&' | '|' | '\n' | '\r' | '(' | ')' | '{' | '}' | '`'
         )
     }) {
-        if let Some(w) = split_words(seg).filter(|w| !w.is_empty()) {
-            if let Some(r) = segment_reason(&w) {
-                return Some(r);
-            }
+        if let Some(w) = split_words(seg).filter(|w| !w.is_empty())
+            && let Some(r) = segment_reason(&w)
+        {
+            return Some(r);
         }
     }
     None

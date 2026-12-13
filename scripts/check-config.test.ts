@@ -31,11 +31,12 @@ describe('tauri config invariants', () => {
     expect(conf.app.security.assetProtocol?.scope).toEqual(['$APPLOCALDATA/attachments/**']);
   });
 
-  it('CSP connect-src allows the IPC bridge and remote model endpoints', () => {
+  it('CSP connect-src keeps the IPC bridge and refuses remote providers', () => {
     const connect = cspString().split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src'));
     expect(connect).toBeDefined();
     expect(connect).toContain('ipc: http://ipc.localhost');
-    expect(connect).toContain('https:');
+    // Cloud turns are proxied by Rust (Task 5.3); the window must never reach a provider.
+    expect(connect).not.toContain('https:');
     expect(connect).not.toContain('unsafe-');
   });
 

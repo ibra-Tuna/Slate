@@ -155,21 +155,21 @@ impl GuardedChild {
         #[cfg(not(unix))]
         let _ = grace;
         self.kill_tree();
-        if self.exited.is_none() {
-            if let Ok(Ok(st)) = tokio::time::timeout(Duration::from_secs(5), self.wait()).await {
-                self.exited = Some(st);
-            }
+        if self.exited.is_none()
+            && let Ok(Ok(st)) = tokio::time::timeout(Duration::from_secs(5), self.wait()).await
+        {
+            self.exited = Some(st);
         }
         Ok(self.exited)
     }
 
     /// Immediate kill of the whole tree (SIGKILL to the group / terminate the job).
     pub fn kill_tree(&mut self) {
-        if let Some(child) = self.child.as_mut() {
-            if let Err(e) = child.start_kill() {
-                // ESRCH: the group is already gone.
-                tracing::trace!(program = %self.program, error = %e, "kill_tree");
-            }
+        if let Some(child) = self.child.as_mut()
+            && let Err(e) = child.start_kill()
+        {
+            // ESRCH: the group is already gone.
+            tracing::trace!(program = %self.program, error = %e, "kill_tree");
         }
     }
 }

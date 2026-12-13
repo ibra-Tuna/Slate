@@ -18,6 +18,7 @@ use crate::services::attachments::AttachmentStore;
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
 use crate::services::ollama_meta::OllamaMeta;
+use crate::services::secrets::Secrets;
 
 /// Shared state for every command handler.
 pub struct AppState {
@@ -40,6 +41,8 @@ pub struct AppState {
     pub approvals: Arc<Approvals>,
     /// Active agent run id per tab (one run per tab).
     agent_runs: DashMap<String, String>,
+    /// API keys in the OS keychain (Task 5.3). Inert until first use.
+    pub secrets: Secrets,
 }
 
 impl Default for AppState {
@@ -82,7 +85,14 @@ impl AppState {
             keep_alive: Mutex::new(settings.keep_alive.clone()),
             approvals: Arc::default(),
             agent_runs: DashMap::new(),
+            secrets: Secrets::os(),
         }
+    }
+
+    /// Replaces the secret store (tests use an in-memory one; production keeps the OS keychain).
+    pub fn with_secrets(mut self, secrets: Secrets) -> Self {
+        self.secrets = secrets;
+        self
     }
 
     /// Registers a fresh token for `key`, cancelling any previous one with the same key.

@@ -446,6 +446,7 @@ mod tests {
             messages,
             context_length: ctx,
             think,
+            cloud: None,
         }
     }
 

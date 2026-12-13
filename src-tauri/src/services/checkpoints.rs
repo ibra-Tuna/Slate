@@ -202,10 +202,11 @@ impl GitService {
         let mut big = Vec::new();
         for p in out.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
             let rel = String::from_utf8_lossy(p).into_owned();
-            if let Ok(md) = std::fs::symlink_metadata(repo.root.join(&rel)) {
-                if md.is_file() && md.len() > self.max_file_bytes {
-                    big.push(rel);
-                }
+            if let Ok(md) = std::fs::symlink_metadata(repo.root.join(&rel))
+                && md.is_file()
+                && md.len() > self.max_file_bytes
+            {
+                big.push(rel);
             }
         }
         Ok(big)
@@ -260,12 +261,11 @@ impl GitService {
             .stdout_str();
 
         let existing = self.list_inner(repo, tab_id).await?;
-        if !pre_restore {
-            if let Some(last) = existing.first() {
-                if last.tree_sha == tree {
-                    return Ok(last.clone());
-                }
-            }
+        if !pre_restore
+            && let Some(last) = existing.first()
+            && last.tree_sha == tree
+        {
+            return Ok(last.clone());
         }
 
         let mut args: Vec<String> = vec!["commit-tree".into(), tree.clone()];

@@ -115,14 +115,14 @@ impl OllamaDaemon {
         let mut state = self.state.lock().await;
 
         // Drop a child of ours that died since the last call.
-        if let Some(owned) = state.owned.as_mut() {
-            if !matches!(owned.child.try_wait(), Ok(None)) {
-                tracing::warn!(
-                    "owned Ollama daemon exited: {}",
-                    tail_string(&owned.stderr_tail)
-                );
-                state.owned = None;
-            }
+        if let Some(owned) = state.owned.as_mut()
+            && !matches!(owned.child.try_wait(), Ok(None))
+        {
+            tracing::warn!(
+                "owned Ollama daemon exited: {}",
+                tail_string(&owned.stderr_tail)
+            );
+            state.owned = None;
         }
 
         if meta.ping(self.config.ping_timeout).await {

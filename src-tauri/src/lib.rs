@@ -83,7 +83,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::terminal::spawn_terminal,
             commands::terminal::write_terminal,
             commands::terminal::resize_terminal,
-            commands::terminal::kill_terminal
+            commands::terminal::kill_terminal,
+            commands::secrets::secret_set,
+            commands::secrets::secret_status,
+            commands::secrets::secret_delete
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()

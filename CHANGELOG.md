@@ -10,8 +10,11 @@ Notable changes to Slate, newest first. Format follows
 
 - **Cloud models.** Settings → Cloud adds OpenAI, Anthropic, OpenRouter, Groq or any
   OpenAI-compatible endpoint. Cloud models appear next to local ones in the composer picker.
-  Replies stream through a small client in the webview; ids use the `cloud:<provider>:<model>`
-  form so they cannot collide with Ollama tags.
+  Keys go straight into the OS keychain (Windows Credential Manager, macOS Keychain, Secret
+  Service) and are read by the Rust core, never by the window; a saved key shows only its last
+  four characters. Requests are proxied through Rust so every provider reply streams as the
+  same channel Ollama uses, and plain `http` is accepted only on this machine. Ids use the
+  `cloud:<provider>:<model>` form so they cannot collide with Ollama tags.
 - **Custom right-click menu.** Messages, file rows, project tabs, links and selections get
   Slate's own menu (copy message/reply, copy path, copy link, close tab/others, select all,
   command palette, inspector, settings). Text fields and the terminal keep the native menu.

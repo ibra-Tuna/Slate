@@ -38,7 +38,7 @@ export function createAppStore({ state, backend = {} }: CreateAppStoreOptions = 
       ...createStreamSlice(...a),
       ...createComposerSlice(...a),
       ...createModelsSlice(...a),
-      ...createCloudSlice(...a),
+      ...createCloudSlice(backend)(...a),
       ...createApprovalsSlice(...a),
     })),
   ) as AppStore;
