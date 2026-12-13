@@ -19,6 +19,17 @@
 .status[data-tone='warn'] { border-color: var(--status-warn); background: var(--status-warn-soft); color: var(--status-warn); }
 .foot { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--border-subtle); }
 .none { margin: 0; color: var(--text-faint); font-size: var(--fs-sm); }
+.loading {
+  display: grid; place-items: center; min-height: 120px; padding: var(--space-6) var(--space-4);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono);
+}
+.loadError {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+  margin: var(--space-3); padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong); border-radius: var(--r-md);
+  background: var(--surface-inset); color: var(--text-secondary); font-size: var(--fs-sm);
+}
+.stale { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-faint); font-size: var(--fs-xs); }
 
 .diffView { display: flex; flex-direction: column; }
 .hunk + .hunk { border-top: 1px solid var(--border-subtle); }
