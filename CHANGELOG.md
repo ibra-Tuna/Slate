@@ -6,6 +6,68 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+The UI revamp. Each phase carries its acceptance evidence in `docs/UI-REVAMP.md`; this is the
+user-visible summary.
+
+### Added
+
+- **Static boot shell.** The first paint is real HTML and critical CSS, not a React splash:
+  wordmark, progress bar and status line appear before the module graph. Boot is milestone-driven
+  with `boot:start` / `boot:shell` / `boot:ready` marks, a 600 ms warm floor, a 1.5 s first-run
+  intro, 350 ms with reduced motion and a 3 s hard cap. Escape skips the intro; a failed milestone
+  degrades to a banner instead of covering a live shell.
+- **Settings search.** One pill searches every registry row across sections; picking a hit clears
+  the query, switches section and focuses the row. A miss is a sentence, never an empty panel.
+- **Honest capability gates.** Unbacked controls show "Not available yet" with the reason and a
+  natively disabled control instead of a silent no-op: the inspector Run pane, voice rows, startup
+  restore, skills/MCP and the worktree menu.
+- **Windowed file tree.** A wide folder mounts only the rows around the viewport and keeps
+  `aria-posinset` / `aria-setsize` plus Home/End/arrow keys. A 2,000-file folder went from 2,000
+  row nodes with 93 ms + 251 ms main-thread tasks to 46 rows, no long task and a 17 ms frame p95;
+  `e2e/tree-perf.spec.ts` guards it.
+- **Accessibility gate.** `e2e/a11y.spec.ts` scans the booted shell with axe under WCAG A/AA in
+  dark and light; a dedicated CI job runs it and expects zero violations, no disabled rules and no
+  excluded nodes.
+- **Review captures.** Surface e2e specs write screenshots at 1920×1080, 1440×900, 1280×800,
+  1024×700 and 760×800 in both tones to `test-results/shots` (`SLATE_SHOTS_DIR` overrides).
+
+### Changed
+
+- **Motion vocabulary.** Every duration and easing comes from a token; hidden windows pause every
+  animation, and reduced motion ends loops in one 1 ms pass at the rest pose.
+- **Splitters and panels.** Dragging is rAF-throttled and persists on release; double-click or
+  Enter resets; arrows move 16 px. The drawer collapses first when both panels cannot fit, and the
+  1024 layout no longer overflows horizontally.
+- **Chat accessibility.** One polite status region owns announcements; the transcript is a
+  `role=log` with `aria-live=off` and `aria-busy`; the activity tray is a labelled group. Only the
+  last two turns opt out of `content-visibility`.
+- **Inspector naming.** The placeholder "Terminal" pane is now "Run", gated behind the missing
+  dev-server command; the bottom panel owns Terminal and shows real loading, error and retry states.
+- **Settings copy.** The model-folder hint names the model manager and the import script's own
+  root; Show hints now says it controls tooltip shortcut hints.
+- **Text actions carry glyphs** (Use default path, Create, Switch), and icon-only buttons get a
+  `title` when the glyph alone is ambiguous.
+
+### Fixed
+
+- **Tab strip semantics.** Each tab carried a Close button inside the tablist, which axe flagged as
+  `aria-required-children`. The close glyph is now a pointer-only span; Delete on a focused tab and
+  the app context menu remain the keyboard paths.
+- **Stream perf probe** counts only chunk-advancing commits, not unrelated store notifications.
+- **Overlay e2e races** wait for the boot overlay to detach instead of guessing with a sleep.
+- **Cloud key storage copy** now matches the implementation: the OS keychain, never `localStorage`.
+
+### Known gaps
+
+- Voice, the dev-server/proxy, worktrees and skills/MCP stay gated; their backend commands do not
+  exist yet.
+- `read_directory` still returns one folder per call. The tree is windowed in the renderer; true
+  `limit`/`cursor` paging is a contract ask, not shipped here.
+- Installed-build numbers (cold start, first token, idle RSS), the 1600×900 gallery re-shoot and the
+  200% zoom pass are still manual (`docs/PERF.md`, `docs/RELEASE-PLAN.md`).
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
@@ -70,10 +132,10 @@ Notable changes to Slate, newest first. Format follows
 
 ### Security
 
-- Cloud API keys are stored in the app profile's `localStorage`, not the OS keychain, and
-  are sent only to the base URL entered for that provider. The Cloud section states this
-  in the UI. CSP `connect-src` allows `https:` plus loopback HTTP for local-compatible
-  endpoints.
+- Cloud API keys live in the OS keychain (Windows Credential Manager, macOS Keychain, Secret
+  Service), never in the webview or a JSON file. Rust reads the key when a cloud turn starts, so
+  it never crosses IPC; the UI receives only `{ stored, hint }`. CSP `connect-src` allows
+  `https:` plus loopback HTTP for local-compatible endpoints.
 
 ### Known gaps
 

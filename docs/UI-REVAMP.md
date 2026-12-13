@@ -1,6 +1,6 @@
 # Slate UI revamp — Phase 0 audit
 
-Status: **Phases 0–8 implemented on `ui/revamp`; final review and the hardware acceptance pass pending.**
+Status: **Phases 0–8 implemented on `ui/revamp`, merged to `main` (`66f0682`) and shipping as `v0.3.0`; the hardware acceptance pass is pending.**
 Baseline commit: `6b027eb` (main, v0.2.0 release). Work branch: `ui/revamp`.
 Audit date: 2026-12-13, owner's Windows machine.
 
