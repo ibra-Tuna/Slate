@@ -4,7 +4,7 @@ import { Icon } from '../../design/icons/Icon';
 import { Popover } from '../../primitives/Popover';
 import { parseCloudModel } from '../../store/slices/cloud';
 import { ContextMeter, ContextRing } from './ContextRing';
-import { SpillRows } from './SessionPane';
+import { SpillRows } from './SpillRows';
 import { useTelemetryPolling } from './telemetryStore';
 import { useRuntimeInfo } from './useRuntimeInfo';
 import s from './Telemetry.module.css';

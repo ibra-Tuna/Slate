@@ -18,3 +18,7 @@
 .tab:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .pane { flex: 1; min-height: 0; overflow-y: auto; }
 .pane[hidden] { display: none; }
+.loading {
+  display: grid; place-items: center; min-height: 120px; padding: var(--space-6) var(--space-4);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono);
+}
