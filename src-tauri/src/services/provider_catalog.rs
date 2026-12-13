@@ -1,8 +1,8 @@
 //! Provider model discovery (v0.2.0 "bring your own key").
 //!
 //! `GET {base}/models` returns the provider's model ids. The key never leaves Rust: the
-//! command reads it from `Secrets`, allows the endpoint on the shared egress for this call
-//! only, and returns ids to the window. Both OpenAI-compatible and Anthropic use the same
+//! command reads it from `Secrets`, allows the endpoint on a per-call copy of the egress,
+//! and returns ids to the window. Both OpenAI-compatible and Anthropic use the same
 //! `{ "data": [ { "id": "..." } ] }` envelope.
 
 use std::time::Duration;
@@ -57,9 +57,9 @@ fn truncate_id(id: &str) -> String {
     id[..end].to_string()
 }
 
-/// Fetch the provider's model ids with `key`. The caller supplies an egress that has
-/// already allowed (or is about to allow) `base_url`; this function allows it itself so a
-/// call cannot borrow an unrelated provider grant.
+/// Fetch the provider's model ids with `key`. This allows `base_url` on its own copy of
+/// `egress`, so one call cannot borrow another provider's grant and cannot widen the shared
+/// allowlist.
 pub async fn fetch_models(
     egress: &HttpEgress,
     kind: ProviderKind,
