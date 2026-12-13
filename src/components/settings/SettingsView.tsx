@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import pkg from '../../../package.json';
 import { THEMES } from '../../design/themes';
 import { rememberThemeOrigin } from '../../design/applyAppearance';
+import { Icon } from '../../design/icons/Icon';
 import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
 import { cloudModelId, type CloudProvider } from '../../store/slices/cloud';
 import { openExternal } from '../../lib/openExternal';
@@ -15,21 +16,10 @@ import { Toggle } from '../../primitives/Toggle';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { refreshOllamaVersion, useModelsRuntime } from '../models/modelsRuntime';
 import { DEFAULT_MODEL_ROOT } from '../models/ModelsView';
+import { rowDomId, searchSettingRows, SETTINGS_SECTIONS } from './registry';
 import { SettingRow } from './SettingRow';
-import { useMainView, type SettingsSection } from './viewStore';
+import { useMainView } from './viewStore';
 import s from './SettingsView.module.css';
-
-const SECTIONS: { id: SettingsSection; label: string }[] = [
-  { id: 'general', label: 'General' },
-  { id: 'models', label: 'Models' },
-  { id: 'cloud', label: 'Cloud' },
-  { id: 'appearance', label: 'Appearance' },
-  { id: 'agent', label: 'Agent' },
-  { id: 'interface', label: 'Interface' },
-  { id: 'profiles', label: 'Profiles' },
-  { id: 'voice', label: 'Voice' },
-  { id: 'about', label: 'About' },
-];
 const CLOUD_PRESETS = [
   { id: 'openai', name: 'OpenAI', kind: 'openai' as const, baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o'] },
   { id: 'anthropic', name: 'Anthropic', kind: 'anthropic' as const, baseUrl: 'https://api.anthropic.com/v1', models: ['claude-sonnet-4-5', 'claude-haiku-4-5'] },
@@ -66,7 +56,7 @@ function General() {
   const known = new Set([...names, ...cloudModels.map(c => c.id)]);
   return (
     <>
-      <SettingRow label="Default model" hint="Used for new replies. The model picker in the composer changes the same setting." htmlFor="set-default-model">
+      <SettingRow setting="general.defaultModel" htmlFor="set-default-model">
         <select id="set-default-model" className={s.select} value={defaultModel} onChange={e => update({ defaultModel: e.target.value || null })}>
           <option value="">First installed model</option>
           {defaultModel && !known.has(defaultModel) && <option value={defaultModel}>{defaultModel} (not installed)</option>}
@@ -74,7 +64,7 @@ function General() {
           {cloudModels.length > 0 && <optgroup label="Cloud">{cloudModels.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>}
         </select>
       </SettingRow>
-      <SettingRow wide label="Ollama address" hint="Loopback by default. Point Slate at another machine only when you trust that network." htmlFor="set-ollama-url">
+      <SettingRow wide setting="general.ollamaAddress" htmlFor="set-ollama-url">
         <input
           id="set-ollama-url" className={s.input} value={baseUrl} spellCheck={false} autoComplete="off"
           onChange={e => update({ ollamaBaseUrl: e.target.value })}
@@ -82,19 +72,19 @@ function General() {
         <Toggle checked={allowRemote} onChange={v => update({ allowRemoteOllama: v })} label="Allow a remote Ollama address" />
         <span className={s.value}>Allow remote</span>
       </SettingRow>
-      <SettingRow wide label="Model folder" hint="Where your local GGUF backup lives. scripts/import-local-models.ps1 reads it." htmlFor="set-model-root">
+      <SettingRow wide setting="general.modelRoot" htmlFor="set-model-root">
         <input
           id="set-model-root" className={s.input} value={modelRoot} spellCheck={false} autoComplete="off"
           placeholder={DEFAULT_MODEL_ROOT} onChange={e => update({ modelRoot: e.target.value })}
         />
         {!modelRoot && <Button size="sm" onClick={() => update({ modelRoot: DEFAULT_MODEL_ROOT })}>Use default path</Button>}
       </SettingRow>
-      <SettingRow label="Context size" hint="Upper limit in tokens. The model's own maximum and your VRAM can lower it." htmlFor="set-context">
+      <SettingRow setting="general.context" htmlFor="set-context">
         <select id="set-context" className={s.select} value={contextLength} onChange={e => update({ contextLength: Number(e.target.value) })}>
           {ctxOptions.map(n => <option key={n} value={n}>{n.toLocaleString('en-US')} tokens</option>)}
         </select>
       </SettingRow>
-      <SettingRow label="Keep model loaded" hint="How long Ollama keeps a model in memory after the last reply." htmlFor="set-keepalive">
+      <SettingRow setting="general.keepAlive" htmlFor="set-keepalive">
         <select id="set-keepalive" className={s.select} value={keepAlive} onChange={e => update({ keepAlive: e.target.value })}>
           {!KEEP_ALIVE_OPTIONS.some(o => o.value === keepAlive) && <option value={keepAlive}>{keepAlive}</option>}
           {KEEP_ALIVE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -112,16 +102,16 @@ function Models() {
   const active = defaultModel ?? models[0]?.name;
   return (
     <>
-      <SettingRow label="Installed models" hint="The local Ollama models Slate can run.">
+      <SettingRow setting="models.installed">
         <span className={s.value}>{models.length === 0 ? 'None installed' : `${models.length} installed`}</span>
         <Chip font="sans" icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>
           {health === 'ok' ? 'Ollama running' : health === 'down' ? 'Ollama not running' : 'Checking Ollama'}
         </Chip>
       </SettingRow>
-      <SettingRow label="Default model" hint="Used for new replies until you pick another one in the composer.">
+      <SettingRow setting="models.defaultModel">
         <span className={s.value}>{active ?? 'First installed model'}</span>
       </SettingRow>
-      <SettingRow wide label="Model manager" hint="Pull a model by name, unload it from memory, delete it, or re-verify the local model folder.">
+      <SettingRow wide setting="models.manager">
         <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
       </SettingRow>
     </>
@@ -135,7 +125,7 @@ function Cloud() {
   const [guideOpen, setGuideOpen] = useState(false);
   return (
     <>
-      <SettingRow wide label="Add a provider" hint="Cloud models run on the provider's servers. Slate stores the key in your OS keychain and sends it only to the endpoint below, never through this window.">
+      <SettingRow wide setting="cloud.add">
         <div className={s.inline}>
           <select className={s.select} value={presetId} onChange={e => setPresetId(e.target.value)} aria-label="Provider preset">
             {CLOUD_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -150,7 +140,7 @@ function Cloud() {
         </div>
       </SettingRow>
       {providers.length === 0 && (
-        <SettingRow label="No cloud providers" hint="Add OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint. Then pick a cloud model in the composer.">
+        <SettingRow setting="cloud.none">
           <span className={s.value}>Local models only</span>
         </SettingRow>
       )}
@@ -179,7 +169,7 @@ function Cloud() {
           </div>
         )}
       </div>
-      <SettingRow label="Cloud tools" hint="Cloud replies stream as plain text for now; tools, approvals and image attachments stay with local models.">
+      <SettingRow setting="cloud.tools">
         <Chip font="sans" icon="cloud" tone="warn">Text only</Chip>
       </SettingRow>
     </>
@@ -312,7 +302,7 @@ function Appearance() {
   const set = store.getState().setAppearance;
   return (
     <>
-      <SettingRow label="Theme" hint="Twelve themes. Neutral ones are pure grey; the rest carry a tint.">
+      <SettingRow setting="appearance.theme">
         <div className={s.themes} role="radiogroup" aria-label="Theme">
           {THEMES.map(t => (
             <button
@@ -326,23 +316,23 @@ function Appearance() {
           ))}
         </div>
       </SettingRow>
-      <SettingRow label="Follow system" hint="Follow the operating system's light/dark setting, using your last theme of each tone.">
+      <SettingRow setting="appearance.followSystem">
         <span className={s.value}>{a.followSystem ? `Following system · ${resolvedLabel}` : 'Manual'}</span>
         <Toggle checked={a.followSystem} onChange={v => set({ followSystem: v })} label="Follow system appearance" />
       </SettingRow>
-      <SettingRow label="Font size">
+      <SettingRow setting="appearance.fontSize">
         <Segmented label="Font size" value={a.fontSize} options={FONT_SIZES} onChange={v => set({ fontSize: v })} />
       </SettingRow>
-      <SettingRow label="Density" hint="Row height and spacing in lists and menus.">
+      <SettingRow setting="appearance.density">
         <Segmented label="Density" value={a.density as 'compact' | 'comfortable' | 'spacious'} options={DENSITIES} onChange={v => set({ density: v })} />
       </SettingRow>
-      <SettingRow label="Motion" hint="Reduced turns off slides and wipes; fades stay.">
+      <SettingRow setting="appearance.motion">
         <Segmented label="Motion" value={a.reduceMotion as 'system' | 'full' | 'reduce'} options={MOTIONS} onChange={v => set({ reduceMotion: v })} />
       </SettingRow>
-      <SettingRow label="Your messages" hint="Which side of the transcript your own messages sit on.">
+      <SettingRow setting="appearance.align">
         <Segmented label="Message alignment" value={a.userAlign as 'right' | 'left'} options={ALIGNS} onChange={v => set({ userAlign: v })} />
       </SettingRow>
-      <SettingRow label="Code font">
+      <SettingRow setting="appearance.mono">
         <Segmented label="Code font" value={a.monoFont} options={MONOS} onChange={v => set({ monoFont: v })} />
       </SettingRow>
     </>
@@ -359,16 +349,16 @@ function Agent() {
   const [list, setList] = useState(allowlist.join('\n'));
   return (
     <>
-      <SettingRow label="Auto-approve reads" hint="Let the agent read files in the workspace without asking.">
+      <SettingRow setting="agent.reads">
         <Toggle checked={reads} onChange={v => update({ autoApproveReads: v })} label="Auto-approve reads" />
       </SettingRow>
-      <SettingRow label="Auto-approve edits" hint="Applies file edits without a review prompt. Diffs still land in Review.">
+      <SettingRow setting="agent.edits">
         <Toggle checked={edits} onChange={v => update({ autoApproveEdits: v })} label="Auto-approve edits" />
       </SettingRow>
-      <SettingRow label="Auto-approve shell" hint="Run every command without asking. Only for sandboxes you trust.">
+      <SettingRow setting="agent.shell">
         <Toggle checked={shell} onChange={v => update({ autoApproveShell: v })} label="Auto-approve shell commands" />
       </SettingRow>
-      <SettingRow wide label="Shell allowlist" hint="One exact argv prefix per line, e.g. npm test or git status. Matching commands skip the prompt.">
+      <SettingRow wide setting="agent.allowlist">
         <textarea
           className={s.textarea} value={list} spellCheck={false} rows={4}
           onChange={e => setList(e.target.value)}
@@ -376,10 +366,10 @@ function Agent() {
           aria-label="Shell allowlist"
         />
       </SettingRow>
-      <SettingRow label="Allow outside workspace" hint="Let reads, edits and commands reach paths outside the project root.">
+      <SettingRow setting="agent.outside">
         <Toggle checked={outside} onChange={v => update({ allowOutsideWorkspace: v })} label="Allow access outside the workspace" />
       </SettingRow>
-      <SettingRow label="Max tool steps" hint="Upper bound on tool calls in one agent run." htmlFor="set-steps">
+      <SettingRow setting="agent.steps" htmlFor="set-steps">
         <input
           id="set-steps" className={s.input} type="number" min={1} max={200} value={steps}
           onChange={e => update({ maxToolSteps: Math.max(1, Math.min(200, Number(e.target.value) || 1)) })}
@@ -395,28 +385,27 @@ function Interface() {
   const update = store.getState().updateSettings;
   return (
     <>
-      <SettingRow label="Send key" hint="Enter sends and Shift+Enter adds a line, or the other way round.">
+      <SettingRow setting="interface.sendKey">
         <Segmented
           label="Send key" value={ui.sendKey as 'enter' | 'ctrlEnter'}
           options={[{ value: 'enter', label: 'Enter' }, { value: 'ctrlEnter', label: 'Mod+Enter' }] as const}
           onChange={v => update({ ui: { sendKey: v } })}
         />
       </SettingRow>
-      <SettingRow label="On startup" hint="Reopening the last session arrives with workspace restore; until then Slate starts on a fresh tab.">
+      <SettingRow setting="interface.startup">
         <Segmented
           label="Startup" value={ui.startup as 'restoreLast' | 'newSession'}
           options={[{ value: 'restoreLast', label: 'Restore last' }, { value: 'newSession', label: 'New session' }] as const}
           onChange={v => update({ ui: { startup: v } })}
-          disabled
         />
       </SettingRow>
-      <SettingRow label="Confirm destructive actions" hint="Ask before deleting, reverting or overwriting.">
+      <SettingRow setting="interface.confirm">
         <Toggle checked={ui.confirmDestructive} onChange={v => update({ ui: { confirmDestructive: v } })} label="Confirm destructive actions" />
       </SettingRow>
-      <SettingRow label="Show hints" hint="Inline key hints and empty-state guidance.">
+      <SettingRow setting="interface.hints">
         <Toggle checked={ui.showHints} onChange={v => update({ ui: { showHints: v } })} label="Show hints" />
       </SettingRow>
-      <SettingRow label="Language" hint="Sets the document language for screen readers and spell-check." htmlFor="set-language">
+      <SettingRow setting="interface.language" htmlFor="set-language">
         <select id="set-language" className={s.select} value={ui.language} onChange={e => update({ ui: { language: e.target.value } })}>
           <option value="en">English</option>
           <option value="de">Deutsch</option>
@@ -434,7 +423,7 @@ function Profiles() {
   const [name, setName] = useState('');
   return (
     <>
-      <SettingRow wide label="Create a profile" hint="Saves the current theme, density, font size and default model under a name.">
+      <SettingRow wide setting="profiles.create">
         <div className={s.inline}>
           <input className={s.input} value={name} onChange={e => setName(e.target.value)} placeholder="Work, Personal, Research…" maxLength={32} aria-label="New profile name" />
           <Button size="sm" variant="primary" disabled={!name.trim()} onClick={() => { createProfile(name, store); setName(''); }}>Create</Button>
@@ -457,18 +446,16 @@ function Voice() {
   const update = store.getState().updateSettings;
   return (
     <>
-      <SettingRow label="Voice mode" hint="Microphone input and speech are not part of this release. These preferences are kept for when they land.">
-        <Chip font="sans" icon="mic" tone="warn">Not available yet</Chip>
-      </SettingRow>
-      <SettingRow label="Visualizer" hint="Style used by the voice stage.">
+      <SettingRow setting="voice.mode">{null}</SettingRow>
+      <SettingRow setting="voice.visualizer">
         <Segmented
           label="Voice visualizer" value={v.style as 'orb' | 'wave' | 'pillars'}
           options={[{ value: 'orb', label: 'Orb' }, { value: 'wave', label: 'Wave' }, { value: 'pillars', label: 'Pillars' }] as const}
           onChange={style => update({ voice: { style } })}
         />
       </SettingRow>
-      <SettingRow label="Start minimized">
-        <Toggle checked={v.startMinimized} onChange={startMinimized => update({ voice: { startMinimized } })} label="Start voice minimized" disabled />
+      <SettingRow setting="voice.startMinimized">
+        <Toggle checked={v.startMinimized} onChange={startMinimized => update({ voice: { startMinimized } })} label="Start voice minimized" />
       </SettingRow>
     </>
   );
@@ -481,12 +468,12 @@ function About() {
   const status = health === 'ok' ? 'Running' : health === 'down' ? 'Not running' : 'Checking';
   return (
     <>
-      <SettingRow label="Slate"><span className={s.value}>Version {pkg.version}</span></SettingRow>
-      <SettingRow label="Ollama" hint="Slate talks to the local Ollama daemon. Nothing leaves this computer.">
+      <SettingRow setting="about.slate"><span className={s.value}>Version {pkg.version}</span></SettingRow>
+      <SettingRow setting="about.ollama">
         <span className={s.value}>{version ? `Version ${version}` : 'Version unknown'}</span>
         <Chip font="sans" icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>{`Daemon: ${status}`}</Chip>
       </SettingRow>
-      <SettingRow label="License"><span className={s.value}>MIT</span></SettingRow>
+      <SettingRow setting="about.license"><span className={s.value}>MIT</span></SettingRow>
     </>
   );
 }
@@ -494,32 +481,83 @@ function About() {
 /** Settings screen (Task 1.7): sections with a left list (top tabs when narrow); every control persists through updateSettings. */
 export function SettingsView() {
   const { section, setView, closeView } = useMainView(useShallow(v => ({ section: v.section, setView: v.setView, closeView: v.closeView })));
+  const [query, setQuery] = useState('');
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const hits = searchSettingRows(query);
+  const groups = SETTINGS_SECTIONS
+    .map(sec => ({ sec, rows: hits.filter(row => row.section === sec.id) }))
+    .filter(group => group.rows.length > 0);
+  useEffect(() => {
+    if (!focusId) return;
+    const row = document.getElementById(rowDomId(focusId));
+    row?.focus();
+    row?.scrollIntoView({ block: 'nearest' });
+    setFocusId(null);
+  }, [focusId, section]);
+  const openRow = (id: string, target: typeof section) => {
+    setQuery('');
+    setFocusId(id);
+    setView('settings', target);
+  };
+  const title = SETTINGS_SECTIONS.find(x => x.id === section)?.label;
   return (
     <section className={s.view} aria-label="Settings">
       <header className={s.head}>
         <Button size="sm" variant="ghost" icon="arrow-left" onClick={closeView}>Chat</Button>
         <h1 className={s.title}>Settings</h1>
+        <div className={s.searchWrap} role="search">
+          <Icon name="search" size={14} className={s.searchIcon} />
+          <input
+            type="search" className={s.search} value={query} placeholder="Search settings"
+            aria-label="Search settings" onChange={e => setQuery(e.target.value)}
+          />
+        </div>
       </header>
       <div className={s.layout}>
         <nav className={s.nav} aria-label="Settings sections">
-          {SECTIONS.map(x => (
+          {SETTINGS_SECTIONS.map(x => (
             <button
               key={x.id} type="button" className={s.navItem} aria-current={x.id === section ? 'page' : undefined}
-              onClick={() => setView('settings', x.id)}
+              onClick={() => { setQuery(''); setView('settings', x.id); }}
             >{x.label}</button>
           ))}
         </nav>
         <div className={s.panel}>
-          <h2 className={s.sectionTitle}>{SECTIONS.find(x => x.id === section)?.label}</h2>
-          {section === 'general' && <General />}
-          {section === 'models' && <Models />}
-          {section === 'cloud' && <Cloud />}
-          {section === 'appearance' && <Appearance />}
-          {section === 'agent' && <Agent />}
-          {section === 'interface' && <Interface />}
-          {section === 'profiles' && <Profiles />}
-          {section === 'voice' && <Voice />}
-          {section === 'about' && <About />}
+          {query.trim() ? (
+            <>
+              <h2 className={s.sectionTitle}>Settings search</h2>
+              {groups.length === 0 ? (
+                <p className={s.noResults} role="status">No setting matches "{query.trim()}".</p>
+              ) : (
+                <div className={s.results}>
+                  {groups.map(({ sec, rows }) => (
+                    <div key={sec.id}>
+                      <h3 className={s.resultGroupTitle}>{sec.label}</h3>
+                      {rows.map(row => (
+                        <button key={row.id} type="button" className={s.result} onClick={() => openRow(row.id, sec.id)}>
+                          <span className={s.resultLabel}>{row.label}</span>
+                          {row.hint && <span className={s.resultHint}>{row.hint}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <h2 className={s.sectionTitle}>{title}</h2>
+              {section === 'general' && <General />}
+              {section === 'models' && <Models />}
+              {section === 'cloud' && <Cloud />}
+              {section === 'appearance' && <Appearance />}
+              {section === 'agent' && <Agent />}
+              {section === 'interface' && <Interface />}
+              {section === 'profiles' && <Profiles />}
+              {section === 'voice' && <Voice />}
+              {section === 'about' && <About />}
+            </>
+          )}
         </div>
       </div>
     </section>
