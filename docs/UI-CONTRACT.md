@@ -97,8 +97,9 @@ Missing, required by the revamp (UI must gate until they exist):
 3. **Dev server** — start/stop/status + URL for the inspector Run tab (`capabilities.devServer`).
 4. **Voice** — device list, capture start/stop, level stream (`capabilities.voice`).
 5. **Skills** — list/enable/disable (`capabilities.skills`).
-6. **Boot timing** — no backend command; the UI owns `performance.mark`. Core only needs to
-   answer `load_workspace` and `health_check` within their timeouts.
+6. **Boot timing** — no backend command; the UI owns `performance.mark`. Core must answer
+   `load_workspace` within 800 ms (settings gate) and `health_check`/`list_models` within
+   1.5 s (non-gating; a slow daemon degrades to `health='down'`).
 7. **Terminal lifecycle event** — one event (`terminal:exit`) instead of polling the PTY.
 
 Event contract (when added): `{ event: string, payload }` typed in `bindings.ts`; no string
@@ -116,21 +117,23 @@ parsing on the window side.
 | Revert file/hunk | no | confirmation dialog first (`ui.confirmDestructive`) |
 | Cloud key save | no | inline error, key field cleared only on success |
 
-## 7. Boot contract (frontend-owned)
+## 7. Boot contract (frontend-owned) — implemented in `src/boot/boot.ts`
 
-| Milestone | Source | Timeout | Failure |
-|---|---|---|---|
-| `boot:start` | static shell paint | — | — |
-| appearance | `appearance-mirror.js` on `<html>` | 100 ms | default dark, banner |
-| `boot:shell` | shell + chat chunks resolved | 2 s | error panel with retry |
-| fonts | `document.fonts.ready` | 1 s | system fallback, no banner |
-| workspace | `load_workspace` | 2 s | empty workspace + banner |
-| daemon | `health_check` + `list_models` | 1.5 s | `offline` shell, retry button |
-| `boot:ready` | shell interactive | — | — |
+| Milestone | Source | Timeout | Gates? | Failure |
+|---|---|---|---|---|
+| `boot:start` | `startBoot()` in `main.tsx` | — | — | — |
+| appearance | first rAF after the mirror (`<html data-theme>`) | 120 ms | yes | default theme |
+| `boot:shell` | `App` effect (`onShellReady`) | 3 s cap | yes | overlay error + reload |
+| settings | `load_workspace`, fallback `get_settings` | 800 ms | yes | defaults stand, toast |
+| fonts | `document.fonts.ready` | 600 ms | no | system fallback |
+| daemon | `health_check` + `list_models` (`refreshModels`) | 1.5 s | no | `health='down'` → `SetupNotice` banner |
+| `boot:ready` | overlay fading; shell takes input | — | — | — |
 
-Hard cap: 3 s, then "Continue without waiting"; hydration continues in the background.
-Minimum visible: 600 ms to avoid a flash. No milestone may make the shell unclickable once
-`boot:shell` resolves.
+Hard cap: 3 s from `boot:start`, then `boot:ready` with any pending milestone logged; hydration
+continues. Minimum visible: 600 ms warm, 1.5 s on a first run after `INTRO_REVISION`, 350 ms
+with reduced motion (must clear under 500 ms). Escape skips the intro. The overlay is static
+HTML, so it exists before the module graph and cannot be blocked by a React render failure.
+Warm starts never import the intro renderer (lazy chunk).
 
 ## 8. Settings registry contract
 
