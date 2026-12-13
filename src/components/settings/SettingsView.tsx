@@ -32,7 +32,7 @@ const CLOUD_PRESETS = [
   { id: 'openai', name: 'OpenAI', kind: 'openai' as const, baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o'] },
   { id: 'anthropic', name: 'Anthropic', kind: 'anthropic' as const, baseUrl: 'https://api.anthropic.com/v1', models: ['claude-sonnet-4-5', 'claude-haiku-4-5'] },
   { id: 'openrouter', name: 'OpenRouter', kind: 'openai' as const, baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini'] },
-  { id: 'groq', name: 'Groq', kind: 'openai' as const, baseUrl: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile'] },
+  { id: 'groq', name: 'Groq', kind: 'openai' as const, baseUrl: 'https://api.groq.com/openai/v1', models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'] },
   { id: 'custom', name: 'Custom endpoint', kind: 'openai' as const, baseUrl: '', models: [] },
 ];
 const KEEP_ALIVE_OPTIONS = [
@@ -166,7 +166,10 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   const [models, setModels] = useState(p.models.join('\n'));
   const [key, setKey] = useState('');
   const [saving, setSaving] = useState(false);
+  const [fetching, setFetching] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const api = useAppStoreApi();
   const patch = (v: Partial<CloudProvider>) => update(p.id, v);
   const saveKey = async () => {
     if (!key.trim() || saving) return;
@@ -184,6 +187,33 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   const forgetKey = async () => {
     setError(null);
     try { await setCloudKey(p.id, ''); } catch { setError('Could not remove the key from the OS keychain.'); }
+  };
+  const fetchModels = async () => {
+    if (!p.hasKey || fetching) return;
+    const fn = api.backend.providerModels;
+    if (!fn) { setNote({ ok: false, text: 'Model discovery is unavailable in this build.' }); return; }
+    setFetching(true);
+    setNote(null);
+    try {
+      const list = await fn(p.id, p.kind, p.baseUrl);
+      patch({ models: list });
+      setModels(list.join('\n'));
+      setNote({ ok: true, text: list.length === 1 ? '1 model fetched' : `${list.length} models fetched` });
+    } catch (e) {
+      const kind = (e as { kind?: string } | null)?.kind;
+      setNote({
+        ok: false,
+        text: kind === 'Secret'
+          ? 'Key rejected by the provider'
+          : kind === 'Config'
+            ? 'No model list at this endpoint'
+            : kind === 'PermissionDenied'
+              ? 'This endpoint needs https'
+              : 'Could not reach the provider',
+      });
+    } finally {
+      setFetching(false);
+    }
   };
   return (
     <div className={s.cloudCard}>
@@ -223,15 +253,24 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
           onChange={e => patch({ baseUrl: e.target.value })}
         />
       </label>
-      <label className={s.cloudField}>
-        <span className={s.cloudLabel}>Models <span className={s.cloudHint}>one per line</span></span>
+      <div className={s.cloudField}>
+        <div className={s.inline}>
+          <span className={s.cloudLabel}>Models <span className={s.cloudHint}>one per line</span></span>
+          <Button
+            size="sm" variant="ghost" onClick={() => void fetchModels()}
+            disabled={!p.hasKey || fetching}
+            aria-label="Fetch models from provider"
+            title={p.hasKey ? 'Ask the provider for its model ids' : 'Save a key first'}
+          >{fetching ? 'Fetching\u2026' : 'Fetch models'}</Button>
+        </div>
         <textarea
           className={s.textarea} rows={3} value={models} spellCheck={false}
           onChange={e => setModels(e.target.value)}
           onBlur={() => patch({ models: models.split('\n').map(v => v.trim()).filter(Boolean) })}
           aria-label={`${p.name} models`}
         />
-      </label>
+        {note && <p className={s.cloudNote} role={note.ok ? undefined : 'alert'}>{note.text}</p>}
+      </div>
       <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
     </div>
   );
