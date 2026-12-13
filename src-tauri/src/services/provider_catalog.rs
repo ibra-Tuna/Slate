@@ -12,7 +12,7 @@ use serde_json::Value;
 use crate::error::AppError;
 use crate::models::ProviderKind;
 use crate::services::http_egress::HttpEgress;
-use crate::services::secrets::Secrets;
+use crate::state::AppState;
 
 /// Hard caps so a hostile or broken provider cannot freeze the UI.
 pub const MAX_MODELS: usize = 500;
@@ -67,19 +67,77 @@ pub async fn fetch_models(
     base_url: &str,
     key: &str,
 ) -> Result<Vec<String>, AppError> {
-    let _ = (egress, kind, base_url, key);
-    Err(AppError::Internal("not implemented".into()))
+    let mut allowed = egress.clone();
+    allowed.allow_provider(base_url)?;
+    let url = allowed.provider_url(base_url, MODELS_PATH)?;
+    let client = allowed.client_for(&url)?;
+
+    let mut req = client.get(url).timeout(MODELS_TIMEOUT);
+    req = match kind {
+        ProviderKind::Openai => req.header("authorization", format!("Bearer {key}")),
+        ProviderKind::Anthropic => req
+            .header("x-api-key", key)
+            .header("anthropic-version", "2023-06-01"),
+    };
+
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| AppError::Http(format!("could not reach the provider: {}", e.without_url())))?;
+    if resp
+        .content_length()
+        .is_some_and(|len| len > MAX_BODY as u64)
+    {
+        return Err(AppError::Http(
+            "the provider's model list is too large".into(),
+        ));
+    }
+    let status = resp.status();
+    let bytes = resp
+        .bytes()
+        .await
+        .map_err(|e| AppError::Http(format!("could not read the provider reply: {}", e.without_url())))?;
+    if bytes.len() > MAX_BODY {
+        return Err(AppError::Http(
+            "the provider's model list is too large".into(),
+        ));
+    }
+    if !status.is_success() {
+        let body = String::from_utf8_lossy(&bytes);
+        return Err(http_error(status, &body));
+    }
+    parse_models(kind, &bytes)
 }
 
 /// Read the key from the OS keychain and list the provider's models. Missing key fails
 /// before any network call.
 pub async fn models_for(
-    _secrets: Secrets,
-    _provider: &str,
-    _kind: ProviderKind,
-    _base_url: &str,
+    state: &AppState,
+    provider: &str,
+    kind: ProviderKind,
+    base_url: &str,
 ) -> Result<Vec<String>, AppError> {
-    Err(AppError::Internal("not implemented".into()))
+    let secrets = state.secrets.clone();
+    let id = provider.to_string();
+    let key = tokio::task::spawn_blocking(move || secrets.get(&id))
+        .await
+        .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))??;
+    let egress = (*state.ollama.egress()).clone();
+    fetch_models(&egress, kind, base_url, &key).await
+}
+
+fn http_error(status: reqwest::StatusCode, body: &str) -> AppError {
+    let detail = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| v.get("error").map(crate::services::provider::error_message))
+        .unwrap_or_else(|| body.trim().chars().take(300).collect());
+    match status.as_u16() {
+        401 | 403 => AppError::Secret("the provider rejected this API key".into()),
+        404 => AppError::Config("this endpoint has no model list; type model ids instead".into()),
+        429 => AppError::Http("the provider is rate limiting requests; try again shortly".into()),
+        code if detail.is_empty() => AppError::Http(format!("the provider returned HTTP {code}")),
+        code => AppError::Http(format!("HTTP {code}: {detail}")),
+    }
 }
 
 #[cfg(test)]
