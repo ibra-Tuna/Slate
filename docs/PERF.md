@@ -1,6 +1,6 @@
 # Performance notes
 
-Measured on 2026-12-13 on the owner's Windows machine, commit `63036e3` (v0.2.0 work).
+Measured on 2026-12-13 on the owner's Windows machine, commit `7832d4c` (v0.2.0 work).
 Every row names how it was measured; unmeasured rows are listed at the end rather than guessed.
 
 ## Bundle (frontend, production build)
