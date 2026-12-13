@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test';
+import { openView } from './helpers';
 
 // Runs against `vite --mode mock` (src/dev/mockModels.ts): stateful list, pull progress, delete, unload.
 test('models: pull with progress, unload, delete; settings: theme, default model, about', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  await page.getByRole('button', { name: 'Models' }).click();
+  await openView(page, 'Models');
   await expect(page.getByRole('heading', { name: 'Models' })).toBeVisible();
   const chat = page.locator('li[data-model="slate-chat"]');
   await expect(chat).toContainText('Loaded');
