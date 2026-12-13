@@ -483,12 +483,13 @@ impl Sandbox {
 #[cfg(unix)]
 fn refuse_hardlink(abs: &Path) -> Result<(), AppError> {
     use std::os::unix::fs::MetadataExt;
-    if let Ok(m) = std::fs::symlink_metadata(abs) {
-        if m.is_file() && m.nlink() > 1 {
-            return Err(AppError::PermissionDenied(
-                "refusing to write a hard-linked file".into(),
-            ));
-        }
+    if let Ok(m) = std::fs::symlink_metadata(abs)
+        && m.is_file()
+        && m.nlink() > 1
+    {
+        return Err(AppError::PermissionDenied(
+            "refusing to write a hard-linked file".into(),
+        ));
     }
     Ok(())
 }
