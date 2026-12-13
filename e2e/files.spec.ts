@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { setTone } from './helpers';
+import { shotPath } from './shots';
 
 // Runs against `vite --mode mock`: read_directory is lazy, open_workspace_tab returns a rooted tab.
-for (const [w, h] of [[1440, 900], [760, 800]] as const) {
+for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760, 800]] as const) {
   for (const theme of ['dark', 'light'] as const) {
     test(`file tree opens lazily and is keyboard driven ${w} ${theme}`, async ({ page }) => {
       const errors: string[] = [];
@@ -24,7 +25,7 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
       await page.waitForTimeout(600);
       // At 760px the overlay layout scrolls .app sideways (layout bug, reported separately); reset it for the shot.
       await page.evaluate(() => document.querySelectorAll('*').forEach(e => { if (e.scrollLeft > 0) e.scrollLeft = 0; }));
-      await page.screenshot({ path: `/root/work/shots/files-tree-${w}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`files-tree-${w}-${theme}`) });
       expect(errors).toEqual([]);
     });
   }

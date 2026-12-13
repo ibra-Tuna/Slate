@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { setTone } from './helpers';
+import { shotPath } from './shots';
 
 // Mock backend: a rooted tab + tool-capable model runs the simulated agent (read, edit + shell approvals, diff).
-for (const [w, h] of [[1440, 900], [760, 800]] as const) {
+for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760, 800]] as const) {
   for (const theme of ['dark', 'light'] as const) {
     test(`agent run with approvals and session changes ${w} ${theme}`, async ({ page }) => {
       const errors: string[] = [];
@@ -25,7 +26,7 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
       await expect(page.getByTestId('chat-status')).toHaveText('2 approvals waiting');
       await expect(page.getByTestId('approval-target').first()).toContainText('/home/dev/slate-demo/src/App.tsx');
       await expect(page.getByTestId('approval-argv')).toContainText('npm test -- --run src/App.test.tsx');
-      await page.screenshot({ path: `/root/work/shots/agent-approvals-${w}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`agent-approvals-${w}-${theme}`) });
 
       // Ctrl+Shift+A focuses the oldest card; Enter allows it.
       await page.keyboard.press('Control+Shift+A');
@@ -40,14 +41,14 @@ for (const [w, h] of [[1440, 900], [760, 800]] as const) {
       await expect(page.getByTestId('inline-diff')).toContainText('src/App.tsx', { timeout: 10_000 });
       await expect(page.getByTestId('inline-diff')).toContainText('2 hunks');
       await expect(page.locator('[data-role="assistant"]')).toHaveAttribute('data-status', 'complete', { timeout: 15_000 });
-      await page.screenshot({ path: `/root/work/shots/agent-done-${w}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`agent-done-${w}-${theme}`) });
 
       // Changes tab: per-hunk revert, then revert all with confirmation.
       await page.getByRole('button', { name: 'Open in Changes' }).click();
       const pane = page.getByTestId('session-changes');
       await expect(pane).toBeVisible();
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toBeVisible();
-      await page.screenshot({ path: `/root/work/shots/agent-changes-${w}-${theme}.png` });
+      await page.screenshot({ path: shotPath(`agent-changes-${w}-${theme}`) });
       await pane.getByRole('button', { name: 'Revert hunk 2' }).click();
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toHaveCount(0);
       await pane.getByRole('button', { name: 'Reject' }).click();
