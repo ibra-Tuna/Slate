@@ -83,6 +83,7 @@
     "allow-stop-voice-session",
     "allow-secret-set",
     "allow-secret-status",
-    "allow-secret-delete"
+    "allow-secret-delete",
+    "allow-provider-models"
   ]
 }

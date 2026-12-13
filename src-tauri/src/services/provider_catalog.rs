@@ -26,9 +26,8 @@ pub const MODELS_PATH: &str = "models";
 /// changing callers; today both adapters share the same `{data:[{id}]}` shape.
 pub fn parse_models(kind: ProviderKind, body: &[u8]) -> Result<Vec<String>, AppError> {
     let _ = kind;
-    let value: Value = serde_json::from_slice(body).map_err(|e| {
-        AppError::Config(format!("the provider returned no model list ({e})"))
-    })?;
+    let value: Value = serde_json::from_slice(body)
+        .map_err(|e| AppError::Config(format!("the provider returned no model list ({e})")))?;
     let data = value
         .get("data")
         .and_then(Value::as_array)
@@ -80,10 +79,9 @@ pub async fn fetch_models(
             .header("anthropic-version", "2023-06-01"),
     };
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| AppError::Http(format!("could not reach the provider: {}", e.without_url())))?;
+    let resp = req.send().await.map_err(|e| {
+        AppError::Http(format!("could not reach the provider: {}", e.without_url()))
+    })?;
     if resp
         .content_length()
         .is_some_and(|len| len > MAX_BODY as u64)
@@ -93,10 +91,12 @@ pub async fn fetch_models(
         ));
     }
     let status = resp.status();
-    let bytes = resp
-        .bytes()
-        .await
-        .map_err(|e| AppError::Http(format!("could not read the provider reply: {}", e.without_url())))?;
+    let bytes = resp.bytes().await.map_err(|e| {
+        AppError::Http(format!(
+            "could not read the provider reply: {}",
+            e.without_url()
+        ))
+    })?;
     if bytes.len() > MAX_BODY {
         return Err(AppError::Http(
             "the provider's model list is too large".into(),
@@ -189,6 +189,9 @@ mod tests {
         let body = format!("{{\"data\":[{ids},{{\"id\":7}},{{}},{{\"id\":\"\"}}]}}");
         let got = parse_models(ProviderKind::Openai, body.as_bytes()).unwrap();
         assert_eq!(got.len(), MAX_MODELS);
-        assert!(got.iter().all(|id| !id.is_empty() && id.len() <= MAX_MODEL_ID));
+        assert!(
+            got.iter()
+                .all(|id| !id.is_empty() && id.len() <= MAX_MODEL_ID)
+        );
     }
 }

@@ -84,4 +84,6 @@ pub const COMMANDS: &[&str] = &[
     "secret_set",
     "secret_status",
     "secret_delete",
+    // 5.3 provider catalog
+    "provider_models",
 ];

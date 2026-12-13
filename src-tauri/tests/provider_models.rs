@@ -4,12 +4,12 @@ mod common;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use axum::Router;
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::routing::get;
-use axum::Router;
 use common::*;
 use slate_lib::error::AppError;
 use slate_lib::models::{AppSettings, ProviderKind};
@@ -84,10 +84,7 @@ async fn lists_models_and_sends_the_key_as_a_bearer_header() {
     .await
     .unwrap();
     assert_eq!(got, ["a", "b"]);
-    assert_eq!(
-        cfg.auth.lock().unwrap().as_deref(),
-        Some("Bearer sk-test")
-    );
+    assert_eq!(cfg.auth.lock().unwrap().as_deref(), Some("Bearer sk-test"));
 }
 
 #[tokio::test]
