@@ -21,6 +21,7 @@ export async function bootstrap(): Promise<AppStore> {
       secretSet: async (provider, secret) => { await commands.secretSet(provider, secret); },
       secretStatus: provider => commands.secretStatus(provider),
       secretDelete: async provider => { await commands.secretDelete(provider); },
+      providerModels: (provider, kind, baseUrl) => commands.providerModels(provider, kind, baseUrl),
     },
   });
   seedAppearanceFromMirror(store);

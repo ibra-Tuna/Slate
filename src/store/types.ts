@@ -9,7 +9,7 @@ import type { StreamSlice } from './slices/stream';
 import type { ComposerSlice } from './slices/composer';
 import type { ModelsSlice } from './slices/models';
 import type { ApprovalsSlice } from './slices/approvals';
-import type { AppSettings, Conversation, SecretStatus } from '../shared/bindings';
+import type { AppSettings, Conversation, ProviderKind, SecretStatus } from '../shared/bindings';
 
 export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlice & ChatSlice & StreamSlice & ComposerSlice & ModelsSlice & CloudSlice & ApprovalsSlice;
 
@@ -26,6 +26,8 @@ export interface StoreBackend {
   secretStatus?: (provider: string) => Promise<SecretStatus>;
   /** `secret_delete` (Task 5.3). */
   secretDelete?: (provider: string) => void | Promise<void>;
+  /** `provider_models` (v0.2.0): provider model ids; the key stays in Rust. */
+  providerModels?: (provider: string, kind: ProviderKind, baseUrl: string) => Promise<string[]>;
 }
 
 export type SliceCreator<T> = StateCreator<AppState, [['zustand/subscribeWithSelector', never]], [], T>;

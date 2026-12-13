@@ -115,6 +115,12 @@ export const mockHandlers: Record<string, Handler> = {
   secret_set: args => { const v = String(args.secret ?? '').trim(); if (v) SECRETS.set(String(args.provider), v); else SECRETS.delete(String(args.provider)); return null; },
   secret_status: args => { const v = SECRETS.get(String(args.provider)); return v ? { stored: true, hint: v.slice(-4) } : { stored: false, hint: null }; },
   secret_delete: args => { SECRETS.delete(String(args.provider)); return null; },
+  provider_models: args => {
+    const base = String(args.baseUrl ?? '');
+    if (base.includes('bad')) throw { kind: 'Secret', message: 'the provider rejected this API key' };
+    if (base.includes('nolist')) throw { kind: 'Config', message: 'this endpoint has no model list; type model ids instead' };
+    return ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
+  },
   list_skills: () => SKILLS,
   read_directory: () => TREE,
   conversation_save: () => null,
