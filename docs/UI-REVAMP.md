@@ -12,22 +12,24 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 
 | Fact | Value | How |
 |---|---|---|
-| Entry JS, gzip | 199.0 KB | `npm run check:size` (gate 200 KB) after Phase 1 |
+| Entry JS, gzip | 199.4 KB | `npm run check:size` (gate 200 KB) after Phase 2 |
 | CSS modules | 38 | `src/**/*.module.css` count |
 | Static sprite symbols | 137 | `index.html` `<symbol>` count |
 | Animated/pixel glyphs | 117 | `npm run check:icons` |
 | Settings sections | 9 | `SettingsView.tsx:23-31` |
 | Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice) |
 | Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
-| e2e specs | 13 | `e2e/*.spec.ts` |
-| Unit tests | 213 | `npm run test -- --run` |
+| e2e specs | 14 | `e2e/*.spec.ts` |
+| Unit tests | 219 | `npm run test -- --run` |
 | Boot sequence | static shell + milestone loader | `index.html`, `src/boot/boot.ts` (Phase 1) |
 | Boot floors | warm 600 ms, cold intro 1.5 s, reduced 350 ms, cap 3 s | `BOOT` in `src/boot/boot.ts` |
 | Boot readiness marks | `boot:start`, `boot:shell`, `boot:ready` | `performance.getEntriesByName` in `e2e/boot.spec.ts` |
+| Boot, dev cold load (chromium, 1 run) | start 2578 ms, shell +138 ms, ready +1517 ms | `performance.mark` after `page.goto` |
+| Boot, dev warm (chromium, 1 run) | start 141 ms, shell +99 ms, ready +617 ms | same, with `slate.boot.intro` already set |
 
-Not yet measured (blocked on a Playwright browser install on this machine):
-cold/warm boot wall time, time-to-interactive, panel open cost, stream commit rate,
-file-tree expand, idle RSS. They are recorded as **unmeasured**, not as passing.
+Local e2e evidence: the chromium suite is **55 passed** (`npx playwright test --project=chromium`)
+on 2026-12-13. Still unmeasured: time-to-interactive in a packaged build, panel open cost,
+stream commit rate, file-tree expand, idle RSS. They are recorded as **unmeasured**, not passing.
 
 ## 1. Screen and overlay inventory
 
@@ -181,11 +183,12 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P1-A3 | `boot:start`, `boot:shell`, `boot:ready` marks; warm ≤1.2 s | `src/boot/boot.ts` marks + `e2e/boot.spec.ts` (local run blocked: no Playwright browser; CI e2e job lands in P8) |
 | P1-A4 | Intro only on first run/version change or toggle; compact warm loader; non-blocking once shell ready; reduced ≤500 ms | `INTRO_REVISION` in `localStorage`; warm keeps static SVG; reduced floor 350 ms; Escape skips; `e2e/boot.spec.ts` |
 
-### Phase 2 — shell
+### Phase 2 - shell - **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P2-A1 | Splitters: pointer capture, rAF, double-click/Enter reset, arrows 16 px, widths persist | e2e on each splitter |
-| P2-A2 | No reflow while streaming during panel open/close; zero horizontal overflow at 1024 | trace + `no-overflow` spec |
+| P2-A1 | Splitters: pointer capture, rAF, double-click/Enter reset, arrows 16 px, widths persist | `src/primitives/Splitter.tsx`: one update per rAF, commit-on-release, `lostpointercapture` ends the drag, `html[data-resizing]` locks cursor/selection. Persistence: `setDrawerWidth(v, false)` while dragging, persisted on commit. `e2e/shell.spec.ts` drags drawer/inspector/terminal; unit tests cover the frame throttle, clamp and commit |
+| P2-A2 | No reflow while streaming during panel open/close; zero horizontal overflow at 1024 | `dockedMinWidth`/`dockedFitsBoth` (`layout.ts`) add the real chrome (rail 52 + shell padding 8 + four 8px gaps + 420 centre) = 1128px with default panels. `toggleInspector`/`toggleDrawer` collapse the other panel with a toast at 1120, both stay open at 1140, and a narrowing resize drops the drawer. `no-overflow` passes at 1440/1024/760/600/380; `shell.spec.ts` repeats it mid-stream with the inspector opening. Full-width trace measurement stays P7-A1 |
+| P2-A3 | Persisted widths survive a restart | `hydrateLayout()` now runs after `hydrateSettings()` (`bootstrap.ts`); unit test asserts settings → live widths. Boot takes `ui.terminalHeight` (260) as the one terminal default (`DEFAULT_TERMINAL_H`) |
 
 ### Phase 3 — chat
 | Task | Acceptance | Evidence |
