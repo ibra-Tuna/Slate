@@ -32,9 +32,11 @@ Scope: provider model discovery, honest key test, provider guide, free-plan Groq
 - [x] Settings **Fetch models** with four result states; disabled without a key.
 - [x] Provider guide in Settings and `docs/PROVIDERS.md` (verified 2026-12-13).
 - [x] Groq preset ships free-plan ids only (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`).
+- [x] Tagged `v0.2.0`, CI green, release published with `Slate_0.2.0_x64-setup.exe`
+      (2026-12-13, commit `5888be4`). Tagged before the manual smoke by owner decision;
+      any defect found there ships as `v0.2.1`.
 - [ ] Live Groq run on the owner's machine (free-plan model only; rotated key).
 - [ ] Install `Slate_0.2.0_x64-setup.exe`, launch, one turn against real Ollama.
 - [ ] Fill the "not measured yet" rows in `docs/PERF.md` from that build.
-- [ ] Tag `v0.2.0` after the three rows above.
 
 Manual results (date, machine, outcome) go here as they happen.
