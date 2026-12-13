@@ -16,23 +16,26 @@ acceptance test and an evidence column. Unmeasured numbers are labelled, never g
 | CSS modules | 38 | `src/**/*.module.css` count |
 | Static sprite symbols | 137 | `index.html` `<symbol>` count |
 | Animated/pixel glyphs | 117 | `npm run check:icons` |
-| Settings sections | 9 | `SettingsView.tsx:23-31` |
-| Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice) |
+| Settings sections | 9 | `SETTINGS_SECTIONS` in `src/components/settings/registry.ts` |
+| Persisted setting keys | 40 | `src/store/defaults.ts` (16 top, 7 appearance, 12 ui, 5 voice); every one owned by the settings registry |
 | Documentation screenshots | 17 | `docs/screenshots/*.png` (0.1-era, 1440 px only) |
-| e2e specs | 16 | `e2e/*.spec.ts` |
-| Unit tests | 228 | `npm run test -- --run` |
+| e2e specs | 17 | `e2e/*.spec.ts` |
+| Unit tests | 276 | `npm run test -- --run` |
 | Boot sequence | static shell + milestone loader | `index.html`, `src/boot/boot.ts` (Phase 1) |
 | Boot floors | warm 600 ms, cold intro 1.5 s, reduced 350 ms, cap 3 s | `BOOT` in `src/boot/boot.ts` |
 | Boot readiness marks | `boot:start`, `boot:shell`, `boot:ready` | `performance.getEntriesByName` in `e2e/boot.spec.ts` |
 | Boot, dev cold load (chromium, 1 run) | start 2578 ms, shell +138 ms, ready +1517 ms | `performance.mark` after `page.goto` |
 | Boot, dev warm (chromium, 1 run) | start 141 ms, shell +99 ms, ready +617 ms | same, with `slate.boot.intro` already set |
 
-Local e2e evidence: the chromium suite is **59 passed** (`npx playwright test --project=chromium`)
-on 2026-12-13. The stream batch (427 deltas → 115 commits over 115 frames) and the 500-turn
-scroll (107–120 frames / 2.0 s, 0 frames over 50 ms) are measured by `e2e/chat-perf.spec.ts` in a
-dev build; `e2e/panels.spec.ts` measures which pane chunks load and when. Still unmeasured:
-time-to-interactive in a packaged build, panel open cost, stream commit rate with a live model,
-file-tree expand, idle RSS. They are recorded as **unmeasured**, not passing.
+Local e2e evidence: the chromium suite is **61 passed** (`npx playwright test --project=chromium`)
+on 2026-12-13. The stream batch (427 deltas → 112–115 commits over 112–115 frames) and the
+500-turn scroll (121–122 frames / 2.0 s, 0 frames over 50 ms) are measured by
+`e2e/chat-perf.spec.ts` in a dev build; that spec runs in its own `perf` project with one worker
+so six parallel files cannot starve the frame counter, and `--project=chromium` still runs it
+first. `e2e/panels.spec.ts` measures which pane chunks load and when; `e2e/settings.spec.ts`
+measures the gated rows, their disabled controls and search navigation at 1440 and 380 px.
+Still unmeasured: time-to-interactive in a packaged build, panel open cost, stream commit rate
+with a live model, file-tree expand, idle RSS. They are recorded as **unmeasured**, not passing.
 
 ## 1. Screen and overlay inventory
 
@@ -74,18 +77,18 @@ Severity: **S1** blocks the revamp's premise, **S2** user-visible wrongness, **S
 | D-03 | S1 | ~~The code claims a "≤600 ms boot splash" while the splash is 4.2 s~~ **fixed P1** — warm floor is now 600 ms | `src/boot/boot.ts` | P1-A1 |
 | D-04 | S1 | ~~No critical CSS or static shell in `index.html`~~ **fixed P1** — inline critical paint + static wordmark | `index.html` | P1-A1 |
 | D-05 | S2 | ~~Reduced motion still waits 500 ms + 480 ms fade~~ **fixed P1** — reduced path clears at 350 ms, no canvas | `src/boot/boot.ts` | P1-A4 |
-| D-06 | S2 | Settings says the model folder is read by `scripts/import-local-models.ps1`; the script reads `$env:SLATE_MODEL_ROOT` or a Documents default, never `settings.modelRoot` | `SettingsView.tsx:85` vs `scripts/import-local-models.ps1:8,18` | P5-A2 |
-| D-07 | S2 | Voice visualizer Segmented persists `settings.voice.style`; no component reads it (0 readers) | `SettingsView.tsx:464-468` | P5-A2 |
+| D-06 | S2 | ~~Settings says the model folder is read by `scripts/import-local-models.ps1`; the script reads `$env:SLATE_MODEL_ROOT` or a Documents default, never `settings.modelRoot`~~ **fixed P5** — the hint now says the model manager reads it, and that the script takes `-ModelRoot` / `SLATE_MODEL_ROOT` | `registry.ts` (`general.modelRoot`), `settings.spec.ts` | P5-A2 |
+| D-07 | S2 | ~~Voice visualizer Segmented persists `settings.voice.style`; no component reads it (0 readers)~~ **fixed P5** — the row is gated by the `voice` capability with its reason, and its control is natively disabled | `registry.ts` (`voice.visualizer`), `registry.test.ts` | P5-A2 |
 | D-08 | S2 | ~~Inspector tab "Terminal" shows a permanent "No dev server running" empty state; the real terminal is a different panel, so the label lies twice~~ **fixed P4** — the tab is "Run" and a gated pane names the missing command | `RightDrawer.tsx` PANES + `GatedPane`, `src/lib/capabilities.ts` | P4-A1 |
-| D-09 | S2 | Interface → "Show hints" writes `ui.showHints` and `data-hints`, but no CSS or code consumes `[data-hints]` | `applyAppearance.ts:101`, CSS grep 0 | P5-A1 |
-| D-10 | S2 | Interface → "On startup" is disabled with a hint promising workspace restore; no restore path reads `ui.startup` | `SettingsView.tsx:405-411`, grep 3 (defaults + binding + UI) | P5-A2 |
+| D-09 | S2 | ~~Interface → "Show hints" writes `ui.showHints` and `data-hints`, but no CSS or code consumes `[data-hints]`~~ **corrected P5** — `Tooltip.module.css` does consume it (`.keys` is hidden when off), so the control stays live; its copy now names only tooltip shortcut hints | `Tooltip.module.css:20`, `registry.ts` (`interface.hints`) | P5-A2 |
+| D-10 | S2 | ~~Interface → "On startup" is disabled with a hint promising workspace restore; no restore path reads `ui.startup`~~ **fixed P5** — the row is gated with "Workspace restore is not in this build" and a disabled fieldset | `registry.ts` (`interface.startup`), `settings.spec.ts` | P5-A2 |
 | D-11 | S2 | ~~No `performance.mark` for boot~~ **fixed P1** — `boot:start`, `boot:shell`, `boot:ready` + measure | `src/boot/boot.ts`, `e2e/boot.spec.ts` | P1-A3 |
 | D-12 | S2 | ~~Boot canvas has no pause when `document.hidden`~~ **fixed P1** — intro skips drawing while hidden | `src/boot/boot.ts` (`runIntro`) | P6-A1 |
 | D-13 | S2 | Transcript has no `content-visibility` or virtualization; 500-message scroll is untested and unbounded | grep `content-visibility` 0, `virtual` 0 | P3-A3 |
 | D-14 | S2 | 80 of 137 sprite symbols are not referenced by any literal name; some may be reached dynamically, so this is a candidate list, not a verdict | `icon-audit` (see §4) | P6-A2 |
 | D-15 | S3 | Only 3 `useShallow` uses in the UI; the rest are per-key selectors or object selectors — verify with profiler before claiming re-render safety | grep `useShallow` 3 | P7-A1 |
 | D-16 | S3 | `read_directory` returns the whole tree in one payload; no paging | `bindings.ts` command list | P7-A2 |
-| D-17 | S3 | Settings has no search field; the brief's "search finds rows" has nothing to use | `SettingsView.tsx` nav only | P5-A3 |
+| D-17 | S3 | ~~Settings has no search field; the brief's "search finds rows" has nothing to use~~ **fixed P5** — search covers every registry row across sections, and picking a hit clears the query, switches section and focuses the row | `SettingsView.tsx`, `searchSettingRows`, `settings.spec.ts` | P5-A3 |
 | D-18 | S3 | ~~`Run` (inspector) and `Terminal` (bottom) both exist as names; one is a placeholder~~ **fixed P4** — the inspector says "Run" and is gated; "Terminal" belongs to the bottom panel only | `RightDrawer.tsx`, `Shell.module.css:162` | P4-A1 |
 | D-19 | S3 | Boot copy is 4.2 s of animation with no words; a user cannot tell loading from stuck | `BootSplash.tsx:92-99` | P1-A1 |
 | D-20 | S3 | Empty-state and rail affordances rely on hover in some rows; hover-only affordances are untested | audit pending P0-A1 shots | P6-A1 |
@@ -107,7 +110,7 @@ but effect is indirect; **dead** = persists and changes nothing.
 | General | Default model | `defaultModel` | `updateSettings` | composer default | backed |
 | General | Ollama address | `ollamaBaseUrl` | `updateSettings` | all Ollama calls | backed |
 | General | Allow remote | `allowRemoteOllama` | `updateSettings` | egress rule | backed |
-| General | Model folder | `modelRoot` | `updateSettings` | manifest verify only; hint says import script | **partial, hint false (D-06)** |
+| General | Model folder | `modelRoot` | `updateSettings` | manifest verify only; hint fixed P5 to name the manager and the script's own root | **partial, hint truthful (D-06)** |
 | General | Context size | `contextLength` | `updateSettings` | chat request | backed |
 | General | Keep loaded | `keepAlive` | `updateSettings` | chat request | backed |
 | Models | Installed / manager | — | `listModels` | view | backed |
@@ -115,18 +118,19 @@ but effect is indirect; **dead** = persists and changes nothing.
 | Appearance | Theme / follow / size / density / motion / align / mono | `appearance.*` | `setAppearance` | `<html>` attributes | backed |
 | Agent | 3 approvals, allowlist, outside, steps | `autoApprove*`, `shellAllowlist`, `allowOutsideWorkspace`, `maxToolSteps` | `updateSettings` | `agentRun` gating | backed |
 | Interface | Send key | `ui.sendKey` | `updateSettings` | composer Enter/Mod+Enter | backed |
-| Interface | On startup | `ui.startup` | `updateSettings` | none | **dead, control disabled (D-10)** |
+| Interface | On startup | `ui.startup` | `updateSettings` | none | **dead, gated with reason (D-10)** |
 | Interface | Confirm destructive | `ui.confirmDestructive` | `updateSettings` | dialog vs undo | backed |
-| Interface | Show hints | `ui.showHints` | `updateSettings` | `data-hints`, nothing reads it | **dead (D-09)** |
+| Interface | Show hints | `ui.showHints` | `updateSettings` | `data-hints` hides tooltip shortcut keys (`Tooltip.module.css`) | backed (copy narrowed P5) |
 | Interface | Language | `ui.language` | `updateSettings` | `<html lang>` | backed |
 | Profiles | create/switch/delete | localStorage profiles | — | appearance + default model | backed |
-| Voice | Visualizer | `voice.style` | `updateSettings` | none | **dead (D-07)** |
-| Voice | Start minimized | `voice.startMinimized` | `updateSettings` | none | dead, disabled |
+| Voice | Visualizer | `voice.style` | `updateSettings` | none | **dead, gated with reason (D-07)** |
+| Voice | Start minimized | `voice.startMinimized` | `updateSettings` | none | **dead, gated with reason** |
 | About | read-only | — | — | — | fine |
 
-Key-level gaps: `settings.enabledSkills` and `settings.shortcuts` persist but have no UI
-(`enabledSkills` 2 references total). `ui.leftPane`, widths, `terminalOpen/Height` are
-backed by the layout slice.
+Key-level gaps: `settings.thinkingSetting` is read when a turn starts but no control writes it
+(`NON_ROW_KEYS` in the registry). `settings.enabledSkills` and `settings.shortcuts` persist but
+have no UI. `ui.leftPane`, widths, `terminalOpen/Height` are backed by the layout slice and are
+listed in `NON_ROW_KEYS` with that reason, so the registry test keeps the accounting honest.
 
 ## 4. Icon inventory
 
@@ -206,12 +210,12 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P4-A1 | Run tab gated honestly or removed; terminal naming distinct; every pane has loading/empty/error/partial | `src/lib/capabilities.ts` (flags default false with a reason; `devServer` gates the inspector). The inspector tab is **Run**, renders `GatedPane` ("Not available yet" + "No dev-server or preview proxy in this build") instead of the invented "No dev server running". Review has loading/error/Retry and a stale-data note (`SessionChanges.tsx`); Files keeps skeleton/empty/binary/truncated; Session keeps empty/partial/error; the bottom terminal names itself TERMINAL and shows a failed PTY as an alert + Retry (`BottomTerminal.tsx`). RTL: `RightDrawer.test.tsx`, `BottomTerminal.test.tsx`; e2e: `panels.spec.ts` |
 | P4-A2 | Pane state survives tab switches; lazy chunks per pane | A pane mounts on first open and then stays in `<Activity>`; unopened panes render nothing. `SessionPane` is now a lazy chunk (its `SpillRows` split into `SpillRows.tsx` so the runtime chip does not pull it into the entry). `panels.spec.ts` records dev-server module requests: none before the inspector opens, `SessionChanges` only on Review, `PreviewPane` on Files, `SessionPane` on Session; leaving Session keeps its DOM and text. Entry JS stayed under the gate: 199.9 KB gzip |
 
-### Phase 5 — settings
+### Phase 5 - settings - **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P5-A1 | Registry drives rows; round-trip test per key | unit + e2e |
-| P5-A2 | Dead controls gated with tone-warn chip + reason; modelRoot hint truthful | e2e + copy review |
-| P5-A3 | Settings search finds rows | e2e |
+| P5-A1 | Registry drives rows; round-trip test per key | `src/components/settings/registry.ts` holds 36 row specs (label, hint, keys, gate, search keywords). Every static `SettingRow` takes a `setting` id, so copy and availability cannot drift; `registry.test.ts` proves all 40 persisted leaves are owned exactly once (or have a `NON_ROW_KEYS` reason) and runs one write → debounced persist → fresh-store hydrate → read test per key. `SettingsView.test.tsx` renders every registry row and checks its label and hint |
+| P5-A2 | Dead controls gated with tone-warn chip + reason; modelRoot hint truthful | Gated rows: `interface.startup`, `voice.mode`, `voice.visualizer`, `voice.startMinimized`. A gated row renders the "Not available yet" warn chip (lock icon) plus the capability/literal reason and wraps its control in a disabled `<fieldset>`, so every descendant is natively disabled and out of the tab order. `general.modelRoot` now names the model manager as the reader and the script's `-ModelRoot` / `SLATE_MODEL_ROOT`. `showHints` stays live because `Tooltip.module.css` consumes `data-hints`; its copy was narrowed to tooltip shortcut hints. RTL + `e2e/settings.spec.ts` |
+| P5-A3 | Settings search finds rows | A pill search field in the header filters `searchSettingRows` across every section and groups hits by section; picking one clears the query, switches section and focuses the row (`rowDomId`). Empty query shows no results; a miss is a `role=status` sentence. Unit + `e2e/settings.spec.ts`, including the 380 px layout where search takes its own row |
 
 ### Phase 6 — motion and icons
 | Task | Acceptance | Evidence |
