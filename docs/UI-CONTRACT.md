@@ -197,3 +197,17 @@ Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
 - The last two turns render with `content-visibility: visible`; older turns use `auto` so a
   500-turn transcript scrolls at frame rate. A live reply must never be size-contained.
 - Streaming commits are batched to one store update per animation frame (`streamController`).
+
+## 11. Motion and icon vocabulary
+
+- Every duration and easing comes from `tokens.css` (`--dur-*`, `--ease-*`). `scripts/motion-lint.test.ts`
+  fails on a literal time or raw easing in a shipped stylesheet; a new loop gets a loop token.
+- `motion.css` is the only file allowed to turn motion down or off: `html[data-motion="reduce"]`,
+  `prefers-reduced-motion`, the theme-switch freeze and `html[data-anim-paused]`. A hidden window
+  pauses every animation; it resumes on visibility/focus/resize, and the attribute is removed on
+  cleanup.
+- Under reduced motion a loop ends in one 1 ms pass at its base pose; it is never slowed down.
+- Icons come from the vendored sprite (`index.html`), validated by `npm run check:icons` and
+  `scripts/icons-matrix.test.ts`. An icon-only control needs an `aria-label`; add a `title` when the
+  glyph alone is ambiguous. An animated icon that names a `replaces` rest pose must keep it.
+

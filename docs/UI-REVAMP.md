@@ -83,9 +83,9 @@ Severity: **S1** blocks the revamp's premise, **S2** user-visible wrongness, **S
 | D-09 | S2 | ~~Interface → "Show hints" writes `ui.showHints` and `data-hints`, but no CSS or code consumes `[data-hints]`~~ **corrected P5** — `Tooltip.module.css` does consume it (`.keys` is hidden when off), so the control stays live; its copy now names only tooltip shortcut hints | `Tooltip.module.css:20`, `registry.ts` (`interface.hints`) | P5-A2 |
 | D-10 | S2 | ~~Interface → "On startup" is disabled with a hint promising workspace restore; no restore path reads `ui.startup`~~ **fixed P5** — the row is gated with "Workspace restore is not in this build" and a disabled fieldset | `registry.ts` (`interface.startup`), `settings.spec.ts` | P5-A2 |
 | D-11 | S2 | ~~No `performance.mark` for boot~~ **fixed P1** — `boot:start`, `boot:shell`, `boot:ready` + measure | `src/boot/boot.ts`, `e2e/boot.spec.ts` | P1-A3 |
-| D-12 | S2 | ~~Boot canvas has no pause when `document.hidden`~~ **fixed P1** — intro skips drawing while hidden | `src/boot/boot.ts` (`runIntro`) | P6-A1 |
+| D-12 | S2 | ~~Boot canvas has no pause when `document.hidden`~~ **fixed P6** — the intro skipped drawing while hidden (P1) and every CSS animation now pauses through `html[data-anim-paused]`, written by `usePreloadGate` | `src/App.tsx`, `src/design/motion.css`, `App.test.tsx`, `e2e/motion.spec.ts` | P6-A1 |
 | D-13 | S2 | Transcript has no `content-visibility` or virtualization; 500-message scroll is untested and unbounded | grep `content-visibility` 0, `virtual` 0 | P3-A3 |
-| D-14 | S2 | 80 of 137 sprite symbols are not referenced by any literal name; some may be reached dynamically, so this is a candidate list, not a verdict | `icon-audit` (see §4) | P6-A2 |
+| D-14 | S2 | ~~80 of 137 sprite symbols are not referenced by any literal name~~ **triaged P6** — 69 are referenced, 38 name a rest pose, 57 are vendored/reserved (§4). The sprite is generated from `icons/manifest.upstream.json`; `check:icons` requires every manifest id in the sprite and in `ICON_NAMES`, so trimming ids is a generator change, not a hand edit | `scripts/icons-matrix.test.ts`, §4 | P6-A2 |
 | D-15 | S3 | Only 3 `useShallow` uses in the UI; the rest are per-key selectors or object selectors — verify with profiler before claiming re-render safety | grep `useShallow` 3 | P7-A1 |
 | D-16 | S3 | `read_directory` returns the whole tree in one payload; no paging | `bindings.ts` command list | P7-A2 |
 | D-17 | S3 | ~~Settings has no search field; the brief's "search finds rows" has nothing to use~~ **fixed P5** — search covers every registry row across sections, and picking a hit clears the query, switches section and focuses the row | `SettingsView.tsx`, `searchSettingRows`, `settings.spec.ts` | P5-A3 |
@@ -134,33 +134,53 @@ listed in `NON_ROW_KEYS` with that reason, so the registry test keeps the accoun
 
 ## 4. Icon inventory
 
-`node` audit over `index.html` sprite + `src/**/*.{ts,tsx,css}` literal references:
+`node` audit over the `index.html` sprite plus literal references in `src/**/*.{ts,tsx,css}`
+(the icon module itself and `src/dev` excluded):
 
-- 137 sprite symbols, 57 referenced by literal name.
-- 80 unreferenced candidates: `archive arrow-right arrow-up audio-lines bell bookmark bot bug
-  calendar captions-off captions chevron-up clipboard expand external eye-off file-plus flag
-  gauge git-commit git-merge git-pull-request globe hand hash headphones help home image inbox
-  info key keyboard layout lock log-out menu mic-off minimize minus monitor-off monitor moon
-  more-vertical more package palette panel-bottom panel-left panel pause phone-off phone plug
-  redo rotate save scissors send server share sort square star stop-circle sun type undo
-  unlock user users video-off video volume-1 volume-off volume wand wifi-off window-maximize
-  window-restore`.
-- Some are composed dynamically (`icon={` i-${name} `}`) or used by the animated glyph set, so
-  each removal needs a grep for the exact id before deletion. P6-A2 owns this.
+- **137** sprite symbols.
+- **69** referenced by a literal name (`<Icon name>`, `icon=`, `{ icon: }`, `<use href="#i-…">`).
+- **38** animated icons name a static rest pose through `replaces`; 27 of those are also
+  referenced literally, so the union is 80 symbols.
+- **57** are neither referenced nor a rest pose: `archive bot bug calendar captions-off chevron-up
+  eye-off file-plus flag gauge git-commit git-merge git-pull-request globe hand hash headphones
+  help home inbox info key keyboard layout log-out mic-off minus monitor-off moon more
+  more-vertical package panel-bottom pause phone phone-off redo rotate scissors send server share
+  sort square stop-circle sun type unlock users video video-off volume-1 volume-off wand wifi-off
+  window-maximize window-restore`.
 
-Missing coverage seen in code: Settings nav and rail have labels but several rows rely on text
-only for actions that have an obvious icon (`Use default path`, `Create`, `Switch`).
+Those 57 are the vendored set, not dead code: `icons/src` + `icons/manifest.upstream.json` generate
+the sprite through `scripts/build-icons.mjs`, `npm run check:icons` asserts every manifest id exists
+in both the sprite and the generated `ICON_NAMES` union, and the animated set may compose a rest
+glyph by name. Deleting ids by hand would fail that gate, so the set is kept and the app's own
+contract is what `scripts/icons-matrix.test.ts` enforces instead: every literal name resolves,
+every `replaces` target exists, and both sets stay populated.
+
+Actions that were text-only and now carry their obvious glyph: `Use default path` (refresh),
+`Create` (plus), `Switch` (arrow-right). Every icon-only `<button>` carries an `aria-label`; the
+ones whose meaning is not self-evident also get a `title` (send/stop, regenerate, reply rating,
+remove attachment, cancel queued message). `IconButton` cannot be used without a `label` and
+renders the shared tooltip.
 
 ## 5. Motion inventory
 
+Audit over the 46 shipped CSS files (generated icon CSS excluded):
+
 | Metric | Count | Note |
 |---|---|---|
-| `transition:` declarations | 40 | all token-timed in modules sampled |
-| `animation:` declarations | 25 | |
-| `@keyframes` | 23 | |
-| `prefers-reduced-motion` blocks | 4 | `motion.css` + boot + 2 components |
-| `document.hidden` pauses | 0 | live indicators and boot canvas keep running (D-12) |
-| Width/height animations | 0 found | compliant with MOTION-3 |
+| `transition:` declarations | 45 | every one reads `--dur-*` + `--ease-*` |
+| `animation:` declarations | 33 | |
+| `@keyframes` | 24 | generated pixel glyph keyframes live in `animated.css` |
+| literal durations/easings outside `motion.css` | 0 | `scripts/motion-lint.test.ts` fails the build if one returns |
+| infinite loops without a loop token | 0 | `--dur-loop`, `--dur-shimmer`, `--dur-skeleton` |
+| `prefers-reduced-motion` blocks | 4 | `motion.css` + FileTree + ModelsView + FilePreviewer |
+| `document.hidden` pauses | 2 | boot canvas (P1) and every CSS animation via `html[data-anim-paused]` (P6) |
+| Width/height animations | 0 | compliant with MOTION-3 |
+
+The vocabulary added in P6: `--dur-loop` (1.15 s), `--dur-shimmer` (1.6 s), `--dur-skeleton`
+(1.2 s), `--dur-stagger` (14 ms), `--ease-step` (blink/caret) and `--ease-linear` (constant-travel
+indeterminate bars). Hidden windows freeze with `animation-play-state: paused !important` — the
+second and last `!important` rule in `motion.css`; `prefers-reduced-motion` still ends every loop in
+one 1 ms pass at its base pose.
 
 ## 6. Contract gaps → `docs/UI-CONTRACT.md`
 
@@ -217,11 +237,11 @@ Each row: task, acceptance, evidence. IDs match the brief's phase numbering.
 | P5-A2 | Dead controls gated with tone-warn chip + reason; modelRoot hint truthful | Gated rows: `interface.startup`, `voice.mode`, `voice.visualizer`, `voice.startMinimized`. A gated row renders the "Not available yet" warn chip (lock icon) plus the capability/literal reason and wraps its control in a disabled `<fieldset>`, so every descendant is natively disabled and out of the tab order. `general.modelRoot` now names the model manager as the reader and the script's `-ModelRoot` / `SLATE_MODEL_ROOT`. `showHints` stays live because `Tooltip.module.css` consumes `data-hints`; its copy was narrowed to tooltip shortcut hints. RTL + `e2e/settings.spec.ts` |
 | P5-A3 | Settings search finds rows | A pill search field in the header filters `searchSettingRows` across every section and groups hits by section; picking one clears the query, switches section and focuses the row (`rowDomId`). Empty query shows no results; a miss is a `role=status` sentence. Unit + `e2e/settings.spec.ts`, including the 380 px layout where search takes its own row |
 
-### Phase 6 — motion and icons
+### Phase 6 - motion and icons - **implemented (`ui/revamp`)**
 | Task | Acceptance | Evidence |
 |---|---|---|
-| P6-A1 | One vocabulary; pause on `document.hidden`; reduced rest pose | CSS audit + e2e |
-| P6-A2 | Icon matrix complete; unused ids removed or wired; icon-only buttons have aria-label + tooltip | matrix table + `check:icons` |
+| P6-A1 | One vocabulary; pause on `document.hidden`; reduced rest pose | Every duration/easing outside `motion.css` is a token (§5): 45 transitions, 33 animations, 24 keyframes, **0 literal timings or raw easings**, enforced by `scripts/motion-lint.test.ts`. New loop/stagger tokens (`--dur-loop`, `--dur-shimmer`, `--dur-skeleton`, `--dur-stagger`) and `--ease-step`/`--ease-linear` replaced the last raw values in Brand, Message, Markdown, FilePreviewer and ModelsView. Hidden windows set `html[data-anim-paused]` from `usePreloadGate` and stop every animation (`motion.css`), covered by the `App.test.tsx` D-12 case and `e2e/motion.spec.ts` (computed `animation-play-state` paused/running, and `animation-name: none` plus a 1 ms single pass under reduced motion) |
+| P6-A2 | Icon matrix complete; unused ids triaged; icon-only buttons have aria-label + tooltip | `scripts/icons-matrix.test.ts`: every literal icon reference resolves to a static or animated name, every `replaces` rest pose exists, both sets stay populated. Audit in §4: 137 sprite symbols, 69 referenced, 38 rest poses, 57 vendored/reserved with the generator contract explained; `npm run check:icons` ok (137 static, 117 animated/pixel). `Use default path`, `Create` and `Switch` gained their glyphs; icon-only buttons carry `aria-label` plus a `title` where the glyph alone is ambiguous |
 
 ### Phase 7 — performance
 | Task | Acceptance | Evidence |
