@@ -69,7 +69,9 @@ test('a fast stream commits at most once per frame, never once per token', async
   console.log(`stream: ${result.chunks} deltas → ${result.commits} commits over ${result.frames} frames`);
   expect(result.chunks).toBeGreaterThanOrEqual(40);
   // 300 deltas in one frame is one commit (unit-tested); this proves it against the real channel.
-  expect(result.commits).toBeLessThanOrEqual(result.frames);
+  // The probe counts store notifications on its own rAF loop, so the commit stream may cross one
+  // frame boundary (start/settle) ahead of the frame counter; per-token commits would be 427.
+  expect(result.commits).toBeLessThanOrEqual(result.frames + 2);
   expect(result.chunks).toBeGreaterThanOrEqual(result.commits * 2);
 });
 
