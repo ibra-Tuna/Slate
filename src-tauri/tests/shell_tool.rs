@@ -34,7 +34,11 @@ fn alive(pid: i32) -> bool {
             .unwrap_or("")
             .trim_start()
             .starts_with('Z'),
-        Err(_) => false,
+        // An unreadable `stat` is not proof of death (the entry can be mid-teardown).
+        // Ask the kernel whether the pid still exists, the same fallback
+        // `tests/process_guard.rs` uses; treating the read error as death ended the
+        // poll early and left this test flaky on hosted Linux runners.
+        Err(_) => unsafe { libc::kill(pid, 0) == 0 },
     }
 }
 
@@ -99,7 +103,11 @@ async fn timeout_kills_the_whole_tree() {
     while alive(pid) && t0.elapsed() < Duration::from_secs(3) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(!alive(pid), "grandchild {pid} survived the timeout");
+    assert!(
+        !alive(pid),
+        "grandchild {pid} survived the timeout ({:?})",
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()
+    );
 }
 
 #[tokio::test]
