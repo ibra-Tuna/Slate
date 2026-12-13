@@ -17,7 +17,16 @@ export default defineConfig({
     viewport: { width: 1440, height: 900 },
   },
   projects: [
-    { name: 'chromium', use: {
+    // The frame-rate gate measures the renderer, so it must not share the CPU with six other
+    // workers; it runs alone first and `chromium` waits for it (still included by
+    // `--project=chromium`). Thresholds stay at 50 fps + <=2 long frames.
+    { name: 'perf', testMatch: /chat-perf\.spec\.ts/, workers: 1, use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1440, height: 900 },
+        ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}),
+      },
+    },
+    { name: 'chromium', testIgnore: /chat-perf\.spec\.ts/, dependencies: ['perf'], use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 1440, height: 900 },
         ...(chromiumPath ? { launchOptions: { executablePath: chromiumPath } } : {}),
