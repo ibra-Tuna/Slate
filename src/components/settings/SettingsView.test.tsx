@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import pkg from '../../../package.json';
 import { mockBackend } from '../../test/ipc';
 import { createAppStore } from '../../store/createAppStore';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
@@ -68,7 +69,7 @@ describe('settings view', () => {
     const store = createAppStore();
     store.getState().setHealth('ok');
     renderWithStore(<SettingsView />, { store });
-    expect(screen.getByText(/Version 0\.2\.0/)).toBeInTheDocument();
+    expect(screen.getByText(`Version ${pkg.version}`)).toBeInTheDocument();
     expect(await screen.findByText('Version 0.13.2')).toBeInTheDocument();
     expect(screen.getByText('Daemon: Running')).toBeInTheDocument();
   });
