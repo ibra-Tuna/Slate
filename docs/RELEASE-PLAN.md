@@ -1,6 +1,6 @@
-# Slate. v0.1.0 release plan
+# Slate release plan
 
-Status as of 2026-12-12 (after PR #3 and repo cleanup):
+Status as of 2026-12-13 (after v0.2.0 and the UI revamp):
 
 1. Done: app source merged to `main` of ibra-Tuna/Slate (PR #1, merged). Demo repo Slate-UI-Demo was removed by Hadi.
 2. Done: release workflow `.github/workflows/release.yml` builds an NSIS `setup.exe` on Windows and publishes a GitHub release on tags `v*`.
@@ -16,13 +16,11 @@ Repo notes:
 
 Known risks:
 - Windows `drop_kills_job_tree_windows` test was fixed (ping instead of timeout.exe). It is green on hosted runners.
-- Entry JS budget: 200 KB gzip (`scripts/check-size.mjs`). Currently 199.4 KB. Keep new panels lazy-loaded.
+- Entry JS budget: 200 KB gzip (`scripts/check-size.mjs`). Currently 199.9 KB (70 B headroom). Keep new panels lazy-loaded.
 - Local models: PowerShell import scripts and real-Ollama runs are untested (see docs/SETUP.md).
-- Workflow edits were **cut** on 2026-12-13: the local `gh` token lacks the `workflow` scope, so
-  any push touching `.github/workflows/` is rejected. That removed two planned edits: the
-  `checkout@v5` / `setup-node@v5` bump (Node 20 deprecation warnings stay) and the release
-  `--notes` line pointing at `docs/PROVIDERS.md`. Run `gh auth refresh -s workflow`, then apply
-  both in one commit.
+- Workflow edits are unblocked: `gh auth refresh -s workflow` was run on 2026-12-13, and the
+  accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
+  open (the Node 20 deprecation warnings stay until it lands).
 
 ## v0.2.0 - "bring your own key"
 
@@ -40,3 +38,14 @@ Scope: provider model discovery, honest key test, provider guide, free-plan Groq
 - [ ] Fill the "not measured yet" rows in `docs/PERF.md` from that build.
 
 Manual results (date, machine, outcome) go here as they happen.
+
+## v0.3.0 - "UI revamp"
+
+Scope: the eight revamp phases, merged to `main` in `66f0682`. No backend behaviour change.
+
+- [x] Boot rewrite, shell/chat/panels/settings polish, motion and icon vocabulary, windowed tree.
+- [x] Gates: typecheck, 286 unit tests, build, size 199.9 KB gzip, tokens, icons, 96 chromium
+      e2e, axe WCAG A/AA in dark and light; CI green on `66f0682`.
+- [x] Tag `v0.3.0`; the release workflow publishes `Slate_0.3.0_x64-setup.exe`.
+- [ ] Install that installer, launch it, take the 1600×900 gallery and the 200% zoom shots.
+- [ ] One real Ollama turn and one Groq free-plan turn; fill the manual rows in `docs/PERF.md`.

@@ -72,7 +72,7 @@ listed in `docs/UI-CONTRACT.md` §5 and would change `src-tauri`.
 
 ## 5. Not measured yet
 
-These need the installed 0.2.0 build and a real model, so they belong to the release smoke step:
+These need the installed 0.3.0 build and a real model, so they belong to the release smoke step:
 
 - Cold start to first paint (installed app, WebView2).
 - First-token latency, local model (`slate-chat`) and Groq free model.

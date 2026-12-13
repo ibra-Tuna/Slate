@@ -27,7 +27,7 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 ## Not done, in suggested order
 
 1. **Run on real hardware.** `scripts/preflight.ps1`, `scripts/import-local-models.ps1 -DryRun`, then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
-2. **Release build** (4.6). v0.2.0 (bring-your-own-key) is tagged and `release.yml` publishes the installer. Remaining: install that build, run `npm run preflight`, use a real Ollama turn and the Groq path (see 1 and `RELEASE-PLAN.md`).
+2. **Release build** (4.6). v0.3.0 (UI revamp) is tagged and `release.yml` publishes the installer; v0.2.0 remains the last "bring your own key" build. Remaining: install the v0.3.0 setup, run `npm run preflight`, use a real Ollama turn and the Groq path (see 1 and `RELEASE-PLAN.md`).
 3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
 4. **Dev server runner, preview server and reverse proxy** (4.2, 4.3), element picker (4.3b).
 5. **Skills and MCP stdio host** (4.4), shortcuts recorder (4.5). The `/` menu reads skills from a stub.
