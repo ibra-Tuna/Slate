@@ -90,9 +90,10 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           spellCheck={false}
           autoComplete="off"
         />
+        <Kbd combo="Escape" />
       </div>
       <div ref={listRef} id={listId} role="listbox" aria-label="Commands" className={s.list}>
-        {rows.length === 0 && <div className={s.empty}>No matching commands</div>}
+        {rows.length === 0 && <div className={s.empty}>No commands match</div>}
         {rows.map((r, i) => {
           const head = r.group !== lastGroup ? r.group : null;
           lastGroup = r.group;
@@ -109,7 +110,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
                 onMouseMove={() => i !== safeActive && setActive(i)}
                 onClick={() => run(r)}
               >
-                <span className={s.ico} aria-hidden="true"><Icon name="command" size={13} /></span>
+                <span className={s.ico} aria-hidden="true"><Icon name="command" size={16} /></span>
                 <span className={s.label}>{r.cmd.label}</span>
                 {!enabled && r.cmd.pending && <span className={s.note}>{r.cmd.pending}</span>}
                 {r.cmd.shortcut && <Kbd combo={r.cmd.shortcut} />}
