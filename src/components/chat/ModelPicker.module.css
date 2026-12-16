@@ -1,0 +1,34 @@
+/* Model picker chip and popover list. Tokens only; floating UI gets its shadow from Popover. */
+.pickerBtn {
+  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 220px;
+  height: var(--hit-min); padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: none;
+  color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-sm); cursor: pointer;
+}
+.pickerBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+.pickerBtn:disabled { opacity: .6; cursor: default; }
+.pickerBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.pickerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickerPop { min-width: 280px; padding: var(--space-1); }
+.pickerGroup {
+  display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-3); color: var(--text-faint);
+  font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase;
+}
+.pickerGroup + .pickerGroup { margin-top: var(--space-2); }
+.pickerList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.pickerItem {
+  display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left;
+  padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: none;
+  color: var(--text-secondary); font: inherit; font-size: var(--fs-md); cursor: pointer;
+}
+.pickerItem:hover, .pickerItem[data-active] { background: var(--surface-hover); color: var(--text-primary); }
+.pickerItem:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
+.pickerItem:active { background: var(--surface-active); }
+.pickerRow { display: flex; align-items: center; gap: var(--space-2); }
+.pickerCheck { width: 12px; flex: none; display: inline-flex; }
+.pickerModel { font-family: var(--font-mono); }
+.pickerMeta { margin-left: auto; color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
+.pickerBadges { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-left: calc(12px + var(--space-2)); }
+.pickerBadges:empty { display: none; }
+.pickerEmpty { margin: 0; padding: var(--space-3); color: var(--text-muted); font-size: var(--fs-md); }
