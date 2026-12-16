@@ -28,20 +28,46 @@ function toRows(lines: readonly DiffLine[]): { l: DiffLine | null; r: DiffLine |
 
 function Hunk({ h, mode }: { h: DiffHunk; mode: DiffMode }) {
   if (mode === 'split') {
+    let oldLn = h.oldStart;
+    let newLn = h.newStart;
+    const rows = toRows(h.lines).map(row => {
+      const oldNo = row.l && row.l.kind !== 'add' ? oldLn++ : null;
+      const newNo = row.r && row.r.kind !== 'remove' ? newLn++ : null;
+      return { row, oldNo, newNo };
+    });
     return (
       <div className={s.split} role="table" aria-label="Side by side diff">
-        {toRows(h.lines).map((row, i) => (
+        {rows.map(({ row, oldNo, newNo }, i) => (
           <div key={i} className={s.splitRow} role="row">
-            <code className={s.cell} data-kind={row.l?.kind ?? 'empty'} role="cell">{row.l ? `${SIGN[row.l.kind]} ${row.l.text}` : ''}</code>
-            <code className={s.cell} data-kind={row.r?.kind ?? 'empty'} role="cell">{row.r ? `${SIGN[row.r.kind]} ${row.r.text}` : ''}</code>
+            <code className={s.cell} data-kind={row.l?.kind ?? 'empty'} role="cell">
+              <span className={s.ln} aria-hidden="true">{oldNo ?? ''}</span>
+              {row.l ? <><span className={s.sign}>{SIGN[row.l.kind]}</span><span className={s.cellText}>{row.l.text}</span></> : null}
+            </code>
+            <code className={s.cell} data-kind={row.r?.kind ?? 'empty'} role="cell">
+              <span className={s.ln} aria-hidden="true">{newNo ?? ''}</span>
+              {row.r ? <><span className={s.sign}>{SIGN[row.r.kind]}</span><span className={s.cellText}>{row.r.text}</span></> : null}
+            </code>
           </div>
         ))}
       </div>
     );
   }
+  let oldLn = h.oldStart;
+  let newLn = h.newStart;
+  const lines = h.lines.map(l => {
+    const oldNo = l.kind === 'add' ? null : oldLn++;
+    const newNo = l.kind === 'remove' ? null : newLn++;
+    return { l, oldNo, newNo };
+  });
   return (
     <pre className={s.lines}>
-      {h.lines.map((l, i) => <code key={i} className={s.line} data-kind={l.kind}>{SIGN[l.kind]} {l.text}{'\n'}</code>)}
+      {lines.map(({ l, oldNo, newNo }, i) => (
+        <code key={i} className={s.line} data-kind={l.kind}>
+          <span className={s.gutter} aria-hidden="true"><span className={s.ln}>{oldNo ?? ''}</span><span className={s.ln}>{newNo ?? ''}</span></span>
+          <span className={s.sign}>{SIGN[l.kind]}</span>
+          <span className={s.text}>{l.text}</span>
+        </code>
+      ))}
     </pre>
   );
 }

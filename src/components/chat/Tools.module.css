@@ -66,11 +66,6 @@
 .add { color: var(--status-ok); }
 .del { color: var(--status-danger); }
 .diffBody { max-height: 400px; overflow: auto; border-top: 1px solid var(--border-subtle); }
-.diff .diffBody :global(pre) { padding: var(--space-2) 0; }
-.diff .diffBody :global(code[data-kind]) { padding-left: var(--space-4); padding-right: var(--space-4); font-size: var(--fs-code); line-height: var(--lh-code); }
-.diff .diffBody :global([data-kind='add']) { background: var(--diff-add-bg); color: var(--text-primary); }
-.diff .diffBody :global([data-kind='remove']) { background: var(--diff-del-bg); color: var(--text-secondary); }
-.diff .diffBody :global(header) { background: transparent; }
 
 /* tray */
 .tray {
