@@ -2,21 +2,11 @@
   <img src="assets/banner/slate-banner.png" alt="slate. - A local-first AI coding workspace" width="100%">
 </p>
 
-# Slate
-
-**A local-first AI coding workspace for Windows.** Chat with your own models through Ollama, let an agent read, edit and run your project, and review every change before you keep it. Local models keep everything on your machine; cloud endpoints are opt-in.
+Chat with your own models through Ollama, let an agent read, edit and run your project, and review every change before you keep it. Local models keep everything on your machine; cloud endpoints are opt-in.
 
 [![CI](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml/badge.svg)](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ibra-Tuna/Slate?label=release)](https://github.com/ibra-Tuna/Slate/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-
-> **Status:** v0.1.0 is out — a Windows installer (`Slate_0.1.0_x64-setup.exe`) is on the
-> [releases page](https://github.com/ibra-Tuna/Slate/releases/latest). Voice, the dev
-> server/proxy and worktree tabs are still open; see [docs/PLAN.md](docs/PLAN.md).
-
-<p align="center">
-  <img src="docs/screenshots/02-chat.png" alt="Slate chat with a streamed reply and code block" width="100%">
-</p>
 
 ## Features
 
@@ -33,19 +23,6 @@
 ## Screenshots
 
 Captured from the app running against its mock backend at 1600×900.
-
-| | |
-|---|---|
-| ![Empty workspace](docs/screenshots/01-empty-state.png) | ![Chat](docs/screenshots/02-chat.png) |
-| An empty workspace: threads, the stage and the capsule composer | A streamed reply with thinking, markdown and a code block |
-| ![Agent approvals](docs/screenshots/03-agent-approval.png) | ![Review diff](docs/screenshots/05-review-diff.png) |
-| The agent asks before it edits or runs anything | The Review pane: per-file and per-hunk diffs |
-| ![Models](docs/screenshots/06-models.png) | ![Settings](docs/screenshots/07-settings.png) |
-| Local models with capabilities and context size | Settings, including the model root and appearance |
-| ![Cloud providers](docs/screenshots/17-cloud.png) | ![Appearance](docs/screenshots/08-settings-appearance.png) |
-| OpenAI, Anthropic or any compatible endpoint; keys live in the OS keychain | Theme, density, type and motion |
-| ![Light theme](docs/screenshots/13-theme-light.png) | ![Nord theme](docs/screenshots/14-theme-nord.png) |
-| Light | Nord — one of 12 themes |
 
 More in [`docs/screenshots`](docs/screenshots): history, file preview, terminal, command palette, narrow layout.
 
