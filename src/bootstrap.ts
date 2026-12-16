@@ -22,6 +22,7 @@ export async function bootstrap(): Promise<AppStore> {
       secretStatus: provider => commands.secretStatus(provider),
       secretDelete: async provider => { await commands.secretDelete(provider); },
       providerModels: (provider, kind, baseUrl) => commands.providerModels(provider, kind, baseUrl),
+      deleteConversation: async id => { await commands.conversationDelete(id); },
     },
   });
   if (import.meta.env.MODE === 'mock') {

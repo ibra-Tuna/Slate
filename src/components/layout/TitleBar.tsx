@@ -21,7 +21,7 @@ export function TitleBar({ mac = isMac }: { mac?: boolean }) {
   return (
     <header className={[s.bar, mac ? s.mac : ''].filter(Boolean).join(' ')} data-tauri-drag-region data-testid="titlebar">
       <div className={s.left}>
-        <BrandMark asButton aria-haspopup="menu" aria-expanded={menu === 'file'} onClick={() => setMenu(menu === 'file' ? '' : 'file')} />
+        <BrandMark />
         <TitleMenus value={menu} onValueChange={setMenu} />
         <BranchPill />
       </div>

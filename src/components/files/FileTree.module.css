@@ -3,7 +3,10 @@
   padding: 0; outline: none;
   /* The windowing math owns the row stride; keep it in one place. */
   --tree-row-h: 26px;
+  animation: reveal var(--dur-reveal) var(--ease-out);
 }
+.skeleton { padding: var(--space-2); }
+@keyframes reveal { from { opacity: 0; } }
 .sizer { position: relative; }
 .row {
   position: absolute; left: 0; right: 0; top: 0;

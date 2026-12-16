@@ -204,8 +204,22 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
     }
   };
   const forgetKey = async () => {
+    const ok = await api.getState().requestConfirm({
+      title: `Forget ${p.name} key?`,
+      body: 'The API key is removed from the OS keychain. Saved models stay, but requests to this provider fail until you add a key again.',
+      confirmLabel: 'Forget', danger: true,
+    });
+    if (!ok) return;
     setError(null);
     try { await setCloudKey(p.id, ''); } catch { setError('Could not remove the key from the OS keychain.'); }
+  };
+  const removeProvider = async () => {
+    const ok = await api.getState().requestConfirm({
+      title: `Remove ${p.name}?`,
+      body: 'This removes the provider from Slate and deletes its stored API key from the OS keychain. This cannot be undone.',
+      confirmLabel: 'Remove', danger: true,
+    });
+    if (ok) remove(p.id);
   };
   const fetchModels = async () => {
     if (!p.hasKey || fetching) return;
@@ -296,7 +310,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
       <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
       <div className={s.cloudActions}>
         {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
-        <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)}>Remove</Button>
+        <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => void removeProvider()}>Remove</Button>
         <Button size="sm" variant="primary" icon="check" className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
       </div>
     </div>
@@ -436,6 +450,14 @@ function Profiles() {
   const store = useAppStoreApi();
   const { profiles, activeId } = useProfiles();
   const [name, setName] = useState('');
+  const removeProfile = async (id: string, label: string) => {
+    const ok = await store.getState().requestConfirm({
+      title: `Delete profile "${label}"?`,
+      body: 'The saved profile and its look settings are removed from this computer. This cannot be undone.',
+      confirmLabel: 'Delete', danger: true,
+    });
+    if (ok) deleteProfile(id, store);
+  };
   return (
     <>
       <SettingRow wide setting="profiles.create">
@@ -448,7 +470,7 @@ function Profiles() {
         <SettingRow key={p.id} label={p.name} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ?? 'first installed model'}`}>
           <span className={s.value}>{p.id === activeId ? 'Active' : ''}</span>
           {p.id !== activeId && <Button size="sm" icon="arrow-right" onClick={() => applyProfile(p.id, store)}>Switch</Button>}
-          <Button size="sm" variant="ghost" icon="trash" disabled={profiles.length <= 1} aria-label={`Delete profile ${p.name}`} onClick={() => deleteProfile(p.id, store)} />
+          <Button size="sm" variant="ghost" icon="trash" disabled={profiles.length <= 1} aria-label={`Delete profile ${p.name}`} onClick={() => void removeProfile(p.id, p.name)} />
         </SettingRow>
       ))}
     </>

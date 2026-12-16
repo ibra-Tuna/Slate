@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Icon } from '../../design/icons/Icon';
 import { closeFilePreview } from '../../lib/openFile';
 import { IconButton } from '../../primitives/IconButton';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from '../layout/EmptyState';
 import { baseName, previewKind } from './previewKind';
@@ -34,7 +35,7 @@ export function PreviewPane() {
         )}
       </div>
       <div className={s.body}>
-        <Suspense fallback={<div className={s.skeleton} aria-busy="true" aria-label="Loading preview" />}>
+        <Suspense fallback={<SkeletonRows className={s.skeleton} label="Loading preview" count={6} rowHeight={22} gap={4} />}>
           <FilePreviewer key={`${tab.id}:${path}`} tabId={tab.id} path={path} markdownMode={mode} />
         </Suspense>
       </div>

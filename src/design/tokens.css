@@ -42,6 +42,7 @@
   --ease-linear: linear;                          /* constant travel: indeterminate bars */
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --dur-4: 480ms;
   --dur-menu-in: 160ms; --dur-menu-out: 100ms;
+  --dur-reveal: 150ms; /* skeleton handoff: opacity-only content fade */
   --dur-tip-in: 120ms; --dur-tip-out: 80ms;
   --dur-dialog-in: 200ms; --dur-dialog-out: 140ms;
   /* loops: every infinite animation reads one of these (motion.test.ts) */

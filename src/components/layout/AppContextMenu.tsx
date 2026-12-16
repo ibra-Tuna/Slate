@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { allowsNativeContextMenu } from '../../hooks/useNativeContextMenu';
 import { copyText } from '../../lib/clipboard';
 import { isEnabled, type AppCommand } from '../../lib/commands';
+import { openFileInPreview } from '../../lib/openFile';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { dropdownKit } from '../../primitives/Menu';
 import menuCss from '../../primitives/Menu.module.css';
 import { renderEntries, sep, type MenuEntry } from '../../primitives/menuItems';
 import { useAppStoreApi } from '../../store/StoreProvider';
+import { deleteConversationWithConfirm } from '../threads/threadActions';
 import s from './AppContextMenu.module.css';
 
 interface MenuState { x: number; y: number; items: MenuEntry[] }
@@ -18,9 +20,9 @@ const cmdItem = (cmd: AppCommand | undefined, label?: string): MenuEntry[] => {
 };
 
 /**
- * App-wide right-click menu (D-13). The webview menu is suppressed everywhere except text
- * fields and the terminal; here we show Slate's own menu for the thing under the pointer:
- * messages, file rows, project tabs, links, any selection, or the page itself.
+ * App-wide right-click menu (D-13). The WebView menu is suppressed everywhere except text
+ * fields, links, active selections and the terminal; here we show Slate's own menu for the
+ * thing under the pointer: messages, file rows, project tabs, or the page itself.
  */
 export function AppContextMenu({ commands }: { commands: readonly AppCommand[] }) {
   const storeApi = useAppStoreApi();
@@ -37,6 +39,8 @@ export function AppContextMenu({ commands }: { commands: readonly AppCommand[] }
     const onMenu = (e: MouseEvent) => {
       if (allowsNativeContextMenu(e.target)) return;
       e.preventDefault();
+      // Local Radix ContextMenus (threads, checkpoints) own their trigger and already prevented default.
+      if (e.target instanceof Element && e.target.closest('[data-context-menu]')) return;
       if (e.target instanceof Element) open(e.clientX, e.clientY, e.target);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -85,40 +89,48 @@ export function AppContextMenu({ commands }: { commands: readonly AppCommand[] }
 
 function buildMenu(storeApi: ReturnType<typeof useAppStoreApi>, commands: readonly AppCommand[], target: Element): MenuEntry[] {
   const store = storeApi.getState();
-  const selection = window.getSelection()?.toString().trim() ?? '';
   const copyEl = target.closest<HTMLElement>('[data-copy]');
   const fileEl = target.closest<HTMLElement>('[data-path]');
   const tabEl = target.closest<HTMLElement>('[data-tab-id]');
-  const link = target.closest<HTMLAnchorElement>('a[href]');
   const items: MenuEntry[] = [];
 
   if (copyEl) {
     const text = copyEl.dataset.copy ?? '';
     const label = copyEl.dataset.copyLabel ?? 'text';
     items.push({ id: 'ctx.copy', label: `Copy ${label}`, icon: 'copy', onSelect: () => void copyText(text) });
-  } else if (selection) {
-    items.push({ id: 'ctx.copy', label: 'Copy', icon: 'copy', onSelect: () => void copyText(selection) });
+    if (copyEl.dataset.copyLabel === 'reply') {
+      items.push({ id: 'ctx.copyMarkdown', label: 'Copy as Markdown', icon: 'file-code', onSelect: () => void copyText(text) });
+    }
   } else if (fileEl) {
     const path = fileEl.dataset.path ?? '';
     items.push({ id: 'ctx.copyPath', label: 'Copy path', icon: 'copy', onSelect: () => void copyText(path) });
-  }
-  if (link) {
-    const href = link.href;
-    items.push({ id: 'ctx.copyLink', label: 'Copy link', icon: 'link', onSelect: () => void copyText(href) });
+    if (fileEl.hasAttribute('data-file') && store.activeTabId) {
+      const tabId = store.activeTabId;
+      items.push({ id: 'ctx.openFile', label: 'Open preview', icon: 'file-code', onSelect: () => openFileInPreview(storeApi, path, tabId) });
+    }
   }
   if (tabEl) {
     const id = tabEl.dataset.tabId!;
-    items.push({
-      id: 'ctx.closeTab', label: 'Close tab', icon: 'x',
-      onSelect: () => store.closeTab(id),
-    });
     if (store.tabs.length > 1) {
+      items.push({
+        id: 'ctx.closeTab', label: 'Close tab', icon: 'x',
+        onSelect: () => store.closeTab(id),
+      });
       items.push({
         id: 'ctx.closeOthers', label: 'Close other tabs', icon: 'x',
         onSelect: () => {
           store.setActiveTab(id);
           for (const t of store.tabs) if (t.id !== id) store.closeTab(t.id);
         },
+      });
+    }
+    const tab = store.tabs.find(t => t.id === id);
+    const cid = tab?.activeConversationId;
+    const meta = cid ? store.convMeta[cid] : undefined;
+    if (cid && meta && (store.messages[cid]?.length ?? 0) > 0) {
+      items.push({
+        id: 'ctx.deleteSession', label: 'Delete session', icon: 'trash',
+        onSelect: () => void deleteConversationWithConfirm(storeApi, cid, meta.title),
       });
     }
   }

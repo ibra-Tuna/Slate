@@ -5,11 +5,12 @@ import { Icon } from '../../design/icons/Icon';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { changesOf } from '../../store/slices/approvals';
 import { Button } from '../../primitives/Button';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import { Segmented } from '../../primitives/Segmented';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from '../layout/EmptyState';
 import { createCheckpointQuiet } from '../history/historyApi';
-import { refreshChanges, revertAllChanges, revertChangeFile, revertChangeHunk } from './changesApi';
+import { confirmRevertFile, confirmRevertHunk, refreshChanges, revertAllChanges } from './changesApi';
 import { DiffView, diffStats, type DiffMode } from './DiffView';
 import s from './Changes.module.css';
 
@@ -57,7 +58,7 @@ export function SessionChanges() {
   };
   const jumpToFiles = () => { const el = filesRef.current; if (el) { el.scrollTo({ top: 0 }); el.querySelector<HTMLElement>('article')?.focus(); } };
 
-  if (phase === 'loading' && all.length === 0) return <div className={s.loading} role="status" aria-busy="true">Loading changes</div>;
+  if (phase === 'loading' && all.length === 0) return <SkeletonRows className={s.loading} label="Loading changes" count={3} rowHeight={96} />;
   if (phase === 'error' && all.length === 0) {
     return (
       <div className={s.loadError} role="status">
@@ -87,9 +88,9 @@ export function SessionChanges() {
                 <Icon name="file-code" size={14} className={s.fileIcon} />
                 <code className={s.path} title={c.filePath}>{c.filePath}</code>
                 <span className={s.counts}><span className={s.add}>+{d.add}</span> <span className={s.del}>−{d.remove}</span></span>
-                <Button size="sm" variant="ghost" onClick={() => void revertChangeFile(store, c.id)} aria-label={`Revert ${c.filePath}`}>Revert file</Button>
+                <Button size="sm" variant="ghost" onClick={() => void confirmRevertFile(store, c)} aria-label={`Revert ${c.filePath}`}>Revert file</Button>
               </header>
-              <DiffView hunks={c.hunks} mode={mode} onRevertHunk={i => void revertChangeHunk(store, c.id, i)} />
+              <DiffView hunks={c.hunks} mode={mode} onRevertHunk={i => void confirmRevertHunk(store, c, i)} />
             </article>
           );
         })}

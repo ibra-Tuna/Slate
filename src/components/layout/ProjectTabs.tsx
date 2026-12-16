@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { IconButton } from '../../primitives/IconButton';
 import { Menu } from '../../primitives/Menu';
 import { useAppStore } from '../../store/StoreProvider';
@@ -22,6 +23,12 @@ export function ProjectTabs() {
   const [overflow, setOverflow] = useState(false);
   const [leaving, setLeaving] = useState<Record<string, true>>({});
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const activeIndex = Math.max(0, tabs.findIndex(t => t.id === activeTabId));
+  const { containerRef: measureRef, box: activeBox } = useSlidingIndicator<HTMLDivElement>(activeIndex);
+  const setStripRef = useCallback((el: HTMLDivElement | null) => {
+    stripRef.current = el;
+    measureRef.current = el;
+  }, [measureRef]);
 
   useEffect(() => () => { timers.current.forEach(clearTimeout); timers.current.clear(); }, []);
 
@@ -70,11 +77,12 @@ export function ProjectTabs() {
 
   return (
     <div className={s.wrap}>
-      <div ref={stripRef} className={s.strip} role="tablist" aria-label="Project tabs" data-tauri-drag-region data-overflow={overflow ? '' : undefined}>
+      <div ref={setStripRef} className={s.strip} role="tablist" aria-label="Project tabs" data-tauri-drag-region data-overflow={overflow ? '' : undefined}>
+        {activeBox && <span className={s.activePill} aria-hidden="true" style={{ transform: `translate(${activeBox.x}px, -50%)`, width: activeBox.w }} />}
         {tabs.map((t, i) => {
           const active = t.id === activeTabId;
           return (
-            <div key={t.id} role="presentation" className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-tab-id={t.id} data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
+            <div key={t.id} role="presentation" className={[s.tab, active ? s.active : ''].filter(Boolean).join(' ')} data-tab-id={t.id} data-sliding-item="" data-leaving={leaving[t.id] ? '' : undefined} onAuxClick={e => onAux(e, t.id)} onMouseDown={e => { if (e.button === 1) e.preventDefault(); }}>
               <button
                 type="button"
                 role="tab"

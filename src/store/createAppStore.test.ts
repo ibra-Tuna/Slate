@@ -168,4 +168,19 @@ describe('createAppStore', () => {
     await expect(p).resolves.toBe(true);
     expect(store.getState().confirmRequest).toBeNull();
   });
+
+  it('deleteConversation calls conversation_delete and clears the session and its tab', async () => {
+    const remove = vi.fn(() => Promise.resolve());
+    const store = createAppStore({ backend: { deleteConversation: remove } });
+    const tab = store.getState().addTab({ title: 'A' });
+    const id = store.getState().ensureConversation(tab);
+    store.getState().appendMessages(id, { id: 'm1', role: 'user', timestamp: new Date().toISOString(), blocks: [{ type: 'text', text: 'hi' }], attachmentIds: [], status: 'complete', variants: [], activeVariant: 0, source: 'user' } as never);
+    expect(store.getState().conversations.some(c => c.id === id)).toBe(true);
+    await store.getState().deleteConversation(id);
+    expect(remove).toHaveBeenCalledWith(id);
+    expect(store.getState().convMeta[id]).toBeUndefined();
+    expect(store.getState().messages[id]).toBeUndefined();
+    expect(store.getState().conversations.some(c => c.id === id)).toBe(false);
+    expect(store.getState().tabs.find(t => t.id === tab)?.activeConversationId).toBeNull();
+  });
 });

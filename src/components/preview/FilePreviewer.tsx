@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands, type FileRead } from '../../shared/bindings';
 import { attachmentId, previewKind } from './previewKind';
 import s from './FilePreviewer.module.css';
@@ -6,7 +7,7 @@ import s from './FilePreviewer.module.css';
 const CodeView = lazy(() => import('./CodeView'));
 const Markdown = lazy(() => import('../chat/markdown/Markdown'));
 
-const Skeleton = () => <div className={s.skeleton} aria-busy="true" aria-label="Loading preview" />;
+const Skeleton = () => <SkeletonRows className={s.skeleton} label="Loading preview" count={6} rowHeight={22} gap={4} />;
 const Notice = ({ children }: { children: string }) => <div className={s.notice} role="status">{children}</div>;
 const message = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not read that file');
 

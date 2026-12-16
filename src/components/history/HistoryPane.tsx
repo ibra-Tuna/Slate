@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
+import { ContextMenu } from '../../primitives/ContextMenu';
+import type { MenuEntry } from '../../primitives/menuItems';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
 import type { CheckpointRecord, GitStatus } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -66,22 +69,34 @@ export function HistoryPane() {
       )}
       <Button size="sm" variant="secondary" icon="plus" disabled={busy} onClick={() => void save()}>Save checkpoint</Button>
       {error && <p className={s.error} role="alert">{error}</p>}
-      {items && items.length === 0 && !error && (
-        <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files. You can also save one yourself." />
-      )}
-      {items && items.length > 0 && (
-        <ul className={s.list} aria-label="Checkpoints">
-          {items.map(cp => (
-            <li key={cp.id} className={s.item}>
-              <div className={s.meta}>
-                <span className={s.label} title={cp.label}>{cp.label}</span>
-                <span className={s.time}>{when(cp.createdAt)}</span>
-                {cp.isPreRestore && <Chip className={s.badge} tone="neutral" icon="history">Safety copy</Chip>}
-              </div>
-              <Button size="sm" variant="ghost" disabled={busy} aria-label={`Restore ${cp.label}`} onClick={() => void restore(cp)}>Restore</Button>
-            </li>
-          ))}
-        </ul>
+      {items === null && <SkeletonRows label="Loading checkpoints" count={4} rowHeight={48} />}
+      {items !== null && (
+        <div className={s.reveal}>
+          {items.length === 0 && !error && (
+            <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files. You can also save one yourself." />
+          )}
+          {items.length > 0 && (
+            <ul className={s.list} aria-label="Checkpoints">
+              {items.map(cp => {
+                const items: MenuEntry[] = [
+                  { id: 'history.restore', label: 'Restore checkpoint', icon: 'history', onSelect: () => void restore(cp) },
+                ];
+                return (
+                  <ContextMenu key={cp.id} items={items}>
+                    <li className={s.item} data-context-menu="">
+                      <div className={s.meta}>
+                        <span className={s.label} title={cp.label}>{cp.label}</span>
+                        <span className={s.time}>{when(cp.createdAt)}</span>
+                        {cp.isPreRestore && <Chip className={s.badge} tone="neutral" icon="history">Safety copy</Chip>}
+                      </div>
+                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Restore ${cp.label}`} onClick={() => void restore(cp)}>Restore</Button>
+                    </li>
+                  </ContextMenu>
+                );
+              })}
+            </ul>
+          )}
+        </div>
       )}
     </div>
   );

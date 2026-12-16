@@ -34,7 +34,7 @@ export function createAppStore({ state, backend = {} }: CreateAppStoreOptions = 
       ...createSettingsSlice(backend)(...a),
       ...createLayoutSlice(...a),
       ...createToastsSlice(...a),
-      ...createChatSlice(...a),
+      ...createChatSlice(backend)(...a),
       ...createStreamSlice(...a),
       ...createComposerSlice(...a),
       ...createModelsSlice(...a),

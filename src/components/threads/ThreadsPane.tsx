@@ -2,11 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { ContextMenu } from '../../primitives/ContextMenu';
 import { IconButton } from '../../primitives/IconButton';
+import { sep, type MenuEntry } from '../../primitives/menuItems';
 import type { ConversationSummary } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { activeConversationId } from '../../store/slices/chat';
 import { EmptyState } from '../layout/EmptyState';
+import { deleteConversationWithConfirm } from './threadActions';
 import { relativeTime, threadStatusOf, type ThreadStatus } from './threadStatus';
 import s from './ThreadsPane.module.css';
 
@@ -27,26 +30,34 @@ function ThreadCard({ c, active, pinned }: { c: ConversationSummary; active: boo
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const open = () => { store.getState().setActiveTab(c.tabId); store.getState().openConversation(c.tabId, c.id); };
   const label = pinned ? 'Unpin thread' : 'Pin thread';
+  const items: MenuEntry[] = [
+    { id: 'thread.open', label: 'Open', icon: 'chat', onSelect: open },
+    { id: 'thread.pin', label, icon: 'pin', onSelect: () => store.getState().setPinned(c.id, !pinned) },
+    sep('thread.sep'),
+    { id: 'thread.delete', label: 'Delete session', icon: 'trash', onSelect: () => void deleteConversationWithConfirm(store, c.id, c.title) },
+  ];
   return (
-    <li className={s.card} data-active={active ? '' : undefined} data-status={status.kind}>
-      <button type="button" className={s.main} aria-current={active ? 'true' : undefined} onClick={open}>
-        <span className={s.glyph} aria-hidden="true"><StatusGlyph status={status} /></span>
-        <span className={s.body}>
-          <span className={s.title}>{c.title}</span>
-          <span className={s.status}>{status.text}</span>
-        </span>
-        <span className={s.time}>{relativeTime(c.updatedAt, now)}</span>
-      </button>
-      <button
-        type="button"
-        className={s.pin}
-        aria-label={`${label}: ${c.title}`}
-        aria-pressed={pinned}
-        onClick={() => store.getState().setPinned(c.id, !pinned)}
-      >
-        <AnimatedIcon name="pin-toggle" size={14} state={pinned ? 'on' : 'off'} />
-      </button>
-    </li>
+    <ContextMenu items={items}>
+      <li className={s.card} data-active={active ? '' : undefined} data-status={status.kind} data-context-menu="">
+        <button type="button" className={s.main} aria-current={active ? 'true' : undefined} onClick={open}>
+          <span className={s.glyph} aria-hidden="true"><StatusGlyph status={status} /></span>
+          <span className={s.body}>
+            <span className={s.title}>{c.title}</span>
+            <span className={s.status}>{status.text}</span>
+          </span>
+          <span className={s.time}>{relativeTime(c.updatedAt, now)}</span>
+        </button>
+        <button
+          type="button"
+          className={s.pin}
+          aria-label={`${label}: ${c.title}`}
+          aria-pressed={pinned}
+          onClick={() => store.getState().setPinned(c.id, !pinned)}
+        >
+          <AnimatedIcon name="pin-toggle" size={14} state={pinned ? 'on' : 'off'} />
+        </button>
+      </li>
+    </ContextMenu>
   );
 }
 

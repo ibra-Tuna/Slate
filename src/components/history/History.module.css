@@ -1,5 +1,7 @@
 /* History pane. Tokens only. */
 .pane { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
+.reveal { animation: reveal var(--dur-reveal) var(--ease-out); }
+@keyframes reveal { from { opacity: 0; } }
 .note { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--r-md); background: var(--surface-inset); color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-prose); }
 .error { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }

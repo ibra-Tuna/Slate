@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { IMPORT_SCRIPT } from '../chat/blocks/ErrorBlock';
@@ -185,10 +186,12 @@ export function ModelsView() {
         )}
 
         <h2 className={s.sub}>Installed</h2>
-        {models.length === 0 ? (
+        {(loading || (health === 'unknown' && !loadError)) && models.length === 0 ? (
+          <SkeletonRows label="Loading models" count={3} rowHeight={72} />
+        ) : models.length === 0 ? (
           <p className={s.empty}>{health === 'down' ? 'Models appear here once Ollama is running.' : 'No models installed yet. Pull one above, or import your local models below.'}</p>
         ) : (
-          <ul className={s.list} aria-label="Installed models">
+          <ul className={`${s.list} ${s.reveal}`} aria-label="Installed models">
             {models.map(m => (
               <ModelRow
                 key={m.name} model={m} caps={caps[m.name]} running={running.find(r => r.name === m.name)}

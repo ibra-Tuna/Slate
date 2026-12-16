@@ -41,7 +41,8 @@ export function useTitleMenuModel(): { id: TitleMenuId; label: string; items: Me
 
 /**
  * File / View / Session (Radix Menubar): ←/→ move between menus, hover switches once one is
- * open, items have role="menuitem" (A11Y-5). Controlled so the brand mark can open File.
+ * open, items have role="menuitem" (A11Y-5). The brand monogram is static; the File text
+ * trigger is the menu entry point.
  */
 export function TitleMenus({ value, onValueChange }: { value: string; onValueChange: (v: string) => void }) {
   const model = useTitleMenuModel();

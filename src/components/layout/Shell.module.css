@@ -54,11 +54,18 @@
 }
 .panel[hidden] { display: none; }
 .panelInner { width: var(--panel-w); max-width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* docked open: content slides in, the column width snaps once (no width animation, MOTION-3) */
+/* docked open: content slides/fades in (transform/opacity only, so the splitter never moves mid-drag) */
 .docked .panelInner { animation: panelIn var(--dur-2) var(--ease-out); }
 .docked.inspector .panelInner { animation-name: panelInRight; }
+/* docked close: content slides out while the column collapses, then hidden is applied */
+.docked[data-closing] { pointer-events: none; animation: panelWidthOut var(--dur-2) var(--ease-in) forwards; }
+.docked.drawer[data-closing] .panelInner { animation: panelOutLeft var(--dur-2) var(--ease-in) forwards; }
+.docked.inspector[data-closing] .panelInner { animation: panelOutRight var(--dur-2) var(--ease-in) forwards; }
+@keyframes panelWidthOut { to { width: 0; } }
 @keyframes panelIn { from { opacity: 0; transform: translateX(-12px); } }
 @keyframes panelInRight { from { opacity: 0; transform: translateX(12px); } }
+@keyframes panelOutLeft { to { opacity: 0; transform: translateX(-10px); } }
+@keyframes panelOutRight { to { opacity: 0; transform: translateX(10px); } }
 
 .overlay {
   position: absolute; top: 0; bottom: 0; z-index: var(--z-panel-overlay);
