@@ -63,7 +63,7 @@ export function SessionChanges() {
       <div className={s.loadError} role="status">
         <Icon name="alert" size={13} />
         <span>Could not load changes for this tab.</span>
-        <Button size="sm" variant="secondary" onClick={() => setAttempt(n => n + 1)}>Retry</Button>
+        <Button size="sm" variant="ghost" onClick={() => setAttempt(n => n + 1)}>Retry</Button>
       </div>
     );
   }
@@ -103,9 +103,9 @@ export function SessionChanges() {
         )}
       </div>
       <footer className={s.foot}>
-        <Button size="sm" variant="secondary" icon="pencil" onClick={jumpToFiles}>Changes</Button>
-        <Button size="sm" variant="secondary" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Reject</Button>
-        <Button size="sm" variant="primary" icon="check" disabled={list.length === 0 || allApproved} onClick={approve}>Approve</Button>
+        <Button size="sm" variant="ghost" icon="pencil" onClick={jumpToFiles}>Changes</Button>
+        <Button size="sm" variant="ghost" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Reject</Button>
+        <Button size="sm" variant="primary" icon="check" className={s.footPrimary} disabled={list.length === 0 || allApproved} onClick={approve}>Approve</Button>
       </footer>
     </div>
   );
