@@ -5,9 +5,9 @@ import { expect, test } from '@playwright/test';
  * Boot contract (UI-REVAMP P1 / UI-CONTRACT §7). These assertions read the real
  * `performance.mark` entries, not a timer in the test.
  *
- * The first-run intro revision is `2`; bump the literal here when `INTRO_REVISION` changes.
+ * The first-run intro revision is `3`; bump the literal here when `INTRO_REVISION` changes.
  */
-const INTRO_REVISION = '2';
+const INTRO_REVISION = '3';
 
 const marks = (page: import('@playwright/test').Page) =>
   page.evaluate(() => ['boot:start', 'boot:shell', 'boot:ready']

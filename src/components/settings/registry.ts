@@ -125,6 +125,11 @@ export const SETTING_ROWS = [
     keys: ['appearance.monoFont'], keywords: 'mono jetbrains system code',
   },
   {
+    id: 'appearance.intro', section: 'appearance', label: 'Startup intro',
+    hint: 'Replay the Slate startup animation. It also plays once after an update.',
+    keys: [], keywords: 'boot replay animation logo launch',
+  },
+  {
     id: 'agent.reads', section: 'agent', label: 'Auto-approve reads',
     hint: 'Let the agent read files in the workspace without asking.',
     keys: ['autoApproveReads'], keywords: 'approval permission read',

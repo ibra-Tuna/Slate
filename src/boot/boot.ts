@@ -37,15 +37,53 @@ const GATES: Gate[] = ['appearance', 'shell', 'settings'];
 
 const INTRO_KEY = 'slate.boot.intro';
 /** Bump when the intro itself changes: `npm run build` users see it once more. */
-export const INTRO_REVISION = '2';
+export const INTRO_REVISION = '3';
+
+export function introMode(reduced: boolean, stored: string | null): BootIntro {
+  return reduced || stored === INTRO_REVISION ? 'warm' : 'full';
+}
+
+/** Static copy of the boot overlay, captured before the intro mutates it, for Replay intro. */
+let bootTemplate: HTMLElement | null = null;
+let replaying = false;
 
 /**
- * The canvas intro plays on every normal launch; reduced motion keeps the static mark and
- * short floor. `stored` is accepted for callers/tests but no longer suppresses the intro:
- * warm starts that skipped it read as a static logo + bar, not as Slate's boot.
+ * Replays the startup overlay on top of the running app (Settings › Appearance › Replay intro).
+ * Normal motion plays the same canvas intro for the full-intro floor; reduced motion shows the
+ * static mark and short floor. Never clears `slate.boot.intro`, so warm starts stay warm.
  */
-export function introMode(reduced: boolean, _stored: string | null = null): BootIntro {
-  return reduced ? 'warm' : 'full';
+export function replayIntro(): Promise<void> {
+  const root = document.documentElement;
+  const prefersReduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = prefersReduced || root.dataset.motion === 'reduce';
+  if (replaying || !bootTemplate) return Promise.resolve();
+  replaying = true;
+  try { localStorage.setItem(INTRO_KEY, INTRO_REVISION); } catch { /* private mode */ }
+  const el = bootTemplate.cloneNode(true) as HTMLElement;
+  el.removeAttribute('data-phase');
+  el.removeAttribute('data-failed');
+  el.setAttribute('aria-hidden', 'true');
+  el.dataset.replay = '';
+  document.body.appendChild(el);
+  let ended = false;
+  const ms = reduced ? BOOT.reduced : BOOT.intro;
+  if (!reduced) runIntro(el, () => ended);
+  const bar = el.querySelector<HTMLElement>('.sb-bar');
+  if (bar) {
+    bar.style.transition = `transform ${ms}ms linear`;
+    requestAnimationFrame(() => { bar.style.transform = 'scaleX(1)'; });
+  }
+  return new Promise(resolve => {
+    window.setTimeout(() => {
+      ended = true;
+      el.dataset.phase = 'out';
+      window.setTimeout(() => {
+        el.remove();
+        replaying = false;
+        resolve();
+      }, BOOT.fade);
+    }, ms);
+  });
 }
 
 export interface BootController {
@@ -74,6 +112,7 @@ export function startBoot(): BootController {
   mark('boot:start');
   const root = document.documentElement;
   const el = document.getElementById('slate-boot');
+  if (el && !bootTemplate) bootTemplate = el.cloneNode(true) as HTMLElement;
   const reduced = root.dataset.motion === 'reduce';
   let stored: string | null = null;
   try { stored = localStorage.getItem(INTRO_KEY); } catch { /* private mode */ }
