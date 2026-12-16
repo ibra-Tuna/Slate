@@ -27,6 +27,9 @@ export interface DialogProps {
  * Native modal <dialog> (top layer: everything behind is inert). Focus moves in synchronously
  * on open (A11Y-1), Tab is trapped, Esc goes through the LayerStack, and focus returns to
  * the opener on close (A11Y-3).
+ *
+ * Intentional exception (DESIGN.md "Known exceptions"): the modal base stays native <dialog>,
+ * not Radix Dialog. Do not replace it as part of a visual pass.
  */
 export function Dialog(props: DialogProps) {
   if (!props.open) return null;

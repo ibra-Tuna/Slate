@@ -3,19 +3,29 @@
    Colors live in themes.css. Components read tokens only (check-tokens).
    ========================================================================= */
 :root {
-  /* spacing — 4px grid */
-  --space-0: 2px; --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --space-5: 20px; --space-6: 24px; --space-8: 32px; --space-10: 40px; --space-16: 64px;
+  /* spacing — 4px grid, DESIGN.md scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64.
+     The legacy names below (--space-0/5/10) are aliases kept because component CSS still reads
+     them; they resolve onto the scale. */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px; --space-16: 64px;
+  --space-0: var(--space-1);   /* was 2px */
+  --space-5: var(--space-6);   /* was 20px */
+  --space-10: var(--space-8);  /* was 40px */
 
-  /* radii */
-  --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px; --r-pill: 9999px;
+  /* radii — DESIGN.md: inputs/buttons/chips 6, cards/panels 8, composer 12 (+ pill).
+     --r-lg / --r-xl are remapped onto the scale; no 16px or 22px radius remains. */
+  --r-xs: 6px; --r-sm: 8px; --r-md: 12px; --r-pill: 9999px;
+  --r-lg: var(--r-sm);   /* was 16px */
+  --r-xl: var(--r-md);   /* was 22px */
+  --radius-md: var(--r-xs); --radius-lg: var(--r-sm); --radius-xl: var(--r-md);
 
-  /* type (the font-size setting rewrites the four base steps, density.css) */
+  /* type — DESIGN.md scale: 12 / 13 / 14 / 16 / 20 / 24 only.
+     The font-size setting rewrites the four base steps (density.css). */
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-body: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 24px;
-  /* Slate's chrome labels (menus, title) sit half a step between sm and md */
-  --fs-ui: calc(var(--fs-sm) + 0.5px);
+  --fs-sm: 12px; --fs-md: 13px; --fs-body: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 24px;
+  --fs-xs: var(--fs-sm);   /* was 11px */
+  --fs-ui: var(--fs-md);   /* was 12.5px */
   --fs-code: calc(var(--fs-body) - 1px);
   --lh-ui: 1.5; --lh-prose: 1.6; --lh-code: 1.55; --lh-tight: 1.4;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;

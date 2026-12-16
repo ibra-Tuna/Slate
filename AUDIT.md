@@ -179,3 +179,38 @@ likely trip `check:size`; lazy-load per screen or get budget approval before imp
   installed specialist packages are not imported by `src/`, so the built bundle is unchanged.
 - Colours/contrast and 12-theme rendering are enforced by `check-tokens` + `e2e/a11y.spec.ts`
   (dark/light) and were not re-audited pixel-by-pixel here.
+
+## 7. Resolved in the token pass (2026-12-16)
+
+Decisions recorded in `DESIGN.md`:
+- **V1 icons:** keep the custom icon system (254 icons; `check:icons` authoritative). `lucide-react`
+  stays installed but unused; no migration.
+- **V2/V3/V4 hand-rolled components:** Toaster, CommandPalette, LeftDrawer, RightDrawer stay as
+  known exceptions until a screen's visual rating demands a lazy-loaded replacement.
+- **V5 themes:** DESIGN.md now says 12 themes via CSS variables; `--ambient` decorative gradients
+  removed; `--shadow-default` / `--shadow-floating` documented.
+- **Bundle budget:** entry JS ≤200 KB gzip documented; specialists must be lazy-loaded. No runtime
+  import was added in this pass.
+
+Token fixes (`src/design/`):
+- **V6 type scale:** base scale is 12/13/14/16/20/24 only; `--fs-xs` → 12px alias, `--fs-ui` →
+  13px alias. Density font-size setting clamps `--fs-xs` to 12px; the user "15px" setting still
+  produces a 15px body step (md 14px) — exception noted in the report.
+- **V7 spacing:** scale 4/8/12/16/24/32/48/64; `--space-0` → 4px, `--space-5` → 24px, `--space-10`
+  → 32px aliases; density values aligned (comfortable 8/12/24, compact 4/8/16, spacious 12/16/32).
+- **V8 radii:** 6/8/12 (+pill); `--r-lg` → 8px, `--r-xl` → 12px; no 16/22 values remain;
+  `--radius-md/lg/xl` aliases added for DESIGN.md naming.
+- **V9 shadows:** exactly two shadow values `--shadow-default` (popovers/menus) and
+  `--shadow-floating` (modals/sheets/composer); old names are aliases; `--glow-hover` removed
+  (unused); `--highlight-inset/panel` kept.
+- **V10 ambient:** all `radial-gradient` declarations removed from `themes.css`; `--ambient: none`
+  kept only because `Shell.module.css` still reads it; unused `--ambient-voice` removed.
+- **V11 motion:** `ModelsView.module.css` `.fill` no longer transitions `width` (now
+  `transition: transform`, `transform-origin: left`); TSX still sets width so the bar updates
+  without width animation until the Models screen pass.
+- **V13 dialog:** comment added in `Dialog.tsx` marking native `<dialog>` as an intentional
+  exception.
+
+Still open after this pass: V12 motion density, V14 off-grid literals in component CSS, V15 inline
+state rings, V16 functional gradient masks, V17 stale comment, V18 dead vite vendor groups; entry
+headroom is now 66 B (199.9 KB gzip).

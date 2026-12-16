@@ -1,5 +1,6 @@
 /* The one place that turns motion down (roadmap §5.4, §5.9 #7).
-   !important is allowed in this file only (check-tokens). */
+   !important is allowed in this file only (check-tokens).
+   See DESIGN.md — ≤1 standout effect per screen. */
 
 /* MOTION-4: nothing transitions before the first frame after mount. */
 html.preload *, html.preload *::before, html.preload *::after { transition: none !important; animation: none !important; }

@@ -42,7 +42,7 @@
 .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 
 .bar { height: 6px; border-radius: var(--r-pill); background: var(--surface-inset); border: 1px solid var(--border-subtle); overflow: hidden; }
-.fill { display: block; height: 100%; border-radius: var(--r-pill); background: var(--ink); transition: width var(--dur-2) var(--ease-out); }
+.fill { display: block; height: 100%; border-radius: var(--r-pill); background: var(--ink); transform-origin: left; transition: transform var(--dur-2) var(--ease-out); }
 .fill[data-indeterminate] { width: 30%; animation: slide calc(var(--dur-4) * 3) var(--ease-linear) infinite; }
 @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 @media (prefers-reduced-motion: reduce) { .fill[data-indeterminate] { animation: none; width: 100%; opacity: .4; } }

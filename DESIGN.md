@@ -11,19 +11,32 @@ Respect the developer's attention. Never shout.
 
 ## Stack reality (verify in audit; do not assume)
 - React 19 + Vite 8 + TypeScript + Zustand + Radix UI + CSS Modules.
-- 4 themes: light, dark, Nord, Sand via existing CSS variables.
+- 12 themes via CSS variables (dark, oled, nocturne, moss, dusk, espresso,
+  nord, oceanic, light, sand, mist, lavender). Never hardcode colors — use
+  `var(--*)` tokens. New UI renders correctly in all 12 automatically by
+  using tokens. Do not hardcode a 4-theme list.
 - 52 Tauri IPC commands; backend in src-tauri is locked (tag backend-locked).
 - If Tailwind/shadcn is already present, use it; if not, DO NOT migrate.
   Use Radix primitives + CSS Modules + existing theme tokens.
 - Do not introduce Tailwind, shadcn, assistant-ui, CopilotKit, Vercel AI
   Elements, or Deep Chat without explicit approval.
+- Icons: **custom icon system (254 icons, 137 static + 117 animated)**. One
+  stroke width, 16px inline / 20px nav. Do not migrate to lucide. The icon
+  pipeline (`scripts/build-icons.mjs`, `src/design/icons/`) + `check:icons`
+  gate is authoritative.
+
+## Bundle budget
+Entry JS ≤200 KB gzip (`npm run check:size`). No new runtime imports into the
+entry chunk. Specialists (sonner/cmdk/vaul) load lazily via dynamic import
+when used. `lucide-react` and `@number-flow/react` are installed but unused;
+do not import them into the entry chunk.
 
 ## Color
 - Base: existing neutral scale from theme variables. Do not invent new grays.
 - Accent: ONE accent color across the product. Confirm existing token; never add a second.
 - Destructive: one red, only for destructive actions/errors.
 - Semantic success/warning/info: sparingly, not decoratively.
-- All components must work in light, dark, Nord, Sand.
+- All components must work in all 12 themes; use the existing theme tokens.
 - Forbidden: purple/blue gradients, glassmorphism blur everywhere, neon,
   colored shadows, gradient hero clichés.
 
@@ -49,7 +62,10 @@ Respect the developer's attention. Never shout.
 ## Elevation & borders
 - Default: 1px solid border token.
 - Floating UI (popover, dialog, sheet, command palette, composer): 1px border
-  + one soft shadow token (pick one, use everywhere).
+  + one of the two shadow tokens: `--shadow-default` (popovers, menus, toasts,
+  small raised surfaces) or `--shadow-floating` (dialogs, sheets, composer).
+  Use them everywhere; legacy names (`--shadow-pop`, `--shadow-modal`,
+  `--shadow-composer`, …) are aliases onto these two.
 - No shadow on in-flow cards. No colored shadows. No heavy borders.
 - Separate sections with spacing or border, never shadow.
 
@@ -67,8 +83,12 @@ Respect the developer's attention. Never shout.
   - sonner — toasts
   - cmdk — command palette
   - vaul — drawers/sheets
-  - lucide-react — icons (only icon library)
-  - @number-flow/react — animated numbers (only if a screen shows counters)
+  - lucide-react — installed but NOT used; the custom icon system below is authoritative
+  - @number-flow/react — animated numbers (installed; use only if a screen shows counters and the budget allows a lazy import)
+- Icons: custom icon system (254 icons, 137 static + 117 animated). One stroke
+  width, 16px inline / 20px nav. Do not migrate to lucide. The icon pipeline
+  (`scripts/build-icons.mjs`, `src/design/icons/`) + `check:icons` gate is
+  authoritative.
 - AI-native patterns (existing; do not regress):
   - Streaming text states: thinking / streaming / done / error
   - Tool-call rows and agent status states
@@ -78,9 +98,18 @@ Respect the developer's attention. Never shout.
 - Borrow Beautiful UI patterns for approval cards/diff/agent states, but
   implement with existing components. Do not adopt assistant-ui/CopilotKit/
   Vercel AI Elements/Deep Chat wholesale without explicit approval.
-- Do not hand-roll what sonner/cmdk/vaul/Radix already cover.
+- Do not hand-roll what sonner/cmdk/vaul/Radix already cover — except the
+  known exceptions below, which stay until a screen's visual rating demands a
+  lazy-loaded replacement.
 - Existing editor/diff code (Lezer/CodeMirror — verify) is preserved unless
   the audit proves it is broken.
+
+## Known exceptions (out of scope for visual replacement unless a screen's rating demands it)
+- Custom icon system (keep; `check:icons` is authoritative).
+- 12 themes (keep; use tokens, never hardcode colors).
+- Hand-rolled Toaster, CommandPalette, LeftDrawer, RightDrawer.
+- Native `<dialog>` primitive (not Radix dialog) — see `src/primitives/Dialog.tsx`.
+- Custom diff / CodeView / terminal engine (Lezer highlighting, `VtScreen`).
 
 ## Per-screen rules
 1. ONE focal point — name it. Chat: composer. Approval: Approve action.
@@ -90,7 +119,8 @@ Respect the developer's attention. Never shout.
 3. Alignment — icons aligned to text baseline; numbers right-aligned in
    tables; labels above inputs.
 4. Density — chat airy; settings/diffs/logs dense. Match domain.
-5. Icons — lucide only; 16px inline, 20px nav; one stroke width.
+5. Icons — custom icon system only (`Icon` / `AnimatedIcon`, one stroke width);
+   16px inline, 20px nav. Do not add a second icon library.
 
 ## AI slop — AVOID
 - Purple-to-blue gradient hero; glassmorphism everywhere; emoji as UI icons.
@@ -107,5 +137,5 @@ Respect the developer's attention. Never shout.
 - [ ] Inner radius < outer radius.
 - [ ] Shadows only on floating UI.
 - [ ] Motion anchored to trigger; ≤1 standout effect.
-- [ ] Works in light/dark/Nord/Sand.
+- [ ] Works in all 12 themes (tokens only, no hardcoded colors).
 - [ ] Uses named libraries; no hand-rolled covered components.
