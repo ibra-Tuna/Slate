@@ -42,3 +42,17 @@ for (const tone of ['dark', 'light'] as const) {
     expect(violations, report(violations)).toEqual([]);
   });
 }
+
+// Below a 740px capsule the composer chips drop their text labels and keep only the icon, so the
+// accessible name has to come from aria-label. The default 1440 run cannot see that state.
+test('WCAG A/AA: icon-only composer has no violations at 760', async ({ page }) => {
+  await page.setViewportSize({ width: 760, height: 900 });
+  await booted(page);
+  const capsule = page.getByTestId('capsule');
+  // The labels are visually clipped but still name each chip.
+  for (const name of ['file', 'skill', 'Attach files', 'Commands']) {
+    await expect(capsule.getByRole('button', { name, exact: true })).toHaveCount(1);
+  }
+  const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+  expect(violations, report(violations)).toEqual([]);
+});
