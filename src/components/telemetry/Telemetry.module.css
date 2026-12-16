@@ -31,7 +31,7 @@
 
 .meter { display: flex; flex-direction: column; gap: var(--space-2); }
 .meterHead { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--fs-sm); color: var(--text-muted); }
-.bar { position: relative; height: var(--space-2); border-radius: var(--r-pill); background: var(--surface-inset); border: 1px solid var(--border-subtle); overflow: hidden; }
+.bar { position: relative; height: var(--space-2); border-radius: var(--r-pill); background: var(--surface-inset); border: 1px solid var(--border-default); overflow: hidden; }
 .barUsed, .barCached { position: absolute; inset: 0 auto 0 0; }
 .barUsed { background: var(--text-secondary); }
 .barCached { background: var(--text-primary); opacity: .45; }

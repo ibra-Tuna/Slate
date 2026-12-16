@@ -185,7 +185,7 @@ export function PromptCapsule() {
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>file</span></button>
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('/')}><Icon name="slash" size={14} /><span>skill</span></button>
             <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} /><span>Attach</span></button>
-            <button type="button" className={s.chipBtn} aria-label="Open command palette" aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} /><span>Commands</span></button>
+            <button type="button" className={s.chipBtn} aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} /><span>Commands</span></button>
           </div>
           <div className={s.barRight}>
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
