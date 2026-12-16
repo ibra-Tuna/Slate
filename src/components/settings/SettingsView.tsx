@@ -182,6 +182,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   const setCloudKey = useAppStore(st => st.setCloudKey);
   const [models, setModels] = useState(p.models.join('\n'));
   const [key, setKey] = useState('');
+  const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -240,7 +241,6 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
           <option value="openai">OpenAI-compatible</option>
           <option value="anthropic">Anthropic</option>
         </select>
-        <Button size="sm" variant="ghost" icon="trash" aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)} />
       </div>
       <div className={s.cloudField}>
         <span className={s.cloudLabel}>
@@ -251,14 +251,18 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         </span>
         <div className={s.inline}>
           <input
-            className={s.input} type="password" value={key} spellCheck={false} autoComplete="off"
+            className={s.input} type={showKey ? 'text' : 'password'} value={key} spellCheck={false} autoComplete="off"
             placeholder={p.hasKey ? 'Replace key' : p.kind === 'anthropic' ? 'sk-ant-\u2026' : 'sk-\u2026'}
             onChange={e => setKey(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') void saveKey(); }}
             aria-label={`${p.name} API key`}
           />
-          <Button size="sm" variant="primary" icon="check" onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
-          {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
+          <Button
+            size="sm" variant="ghost" icon={showKey ? 'eye-off' : 'eye'}
+            aria-label={showKey ? 'Hide key' : 'Show key'}
+            title={showKey ? 'Hide key' : 'Show key'}
+            onClick={() => setShowKey(v => !v)}
+          />
         </div>
         {error && <p className={s.cloudNote} role="alert">{error}</p>}
       </div>
@@ -289,6 +293,11 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         {note && <p className={s.cloudNote} role={note.ok ? undefined : 'alert'}>{note.text}</p>}
       </div>
       <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
+      <div className={s.cloudActions}>
+        {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
+        <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => remove(p.id)}>Remove</Button>
+        <Button size="sm" variant="primary" icon="check" className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
+      </div>
     </div>
   );
 }
