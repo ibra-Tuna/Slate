@@ -11,7 +11,7 @@
 .btn:active:not(:disabled) { transform: scale(.94); transition-duration: var(--dur-1); }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn[aria-pressed="true"], .btn[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
-.sm { width: var(--hit-min); height: var(--hit-min); }
+.sm { width: var(--icon-btn); height: var(--icon-btn); }
 .lg { width: var(--hit-touch); height: var(--hit-touch); border-radius: var(--r-pill); }
 .outline { background: var(--surface-hover); border-color: var(--border-default); color: var(--text-primary); }
 .outline:hover:not(:disabled) { border-color: var(--border-strong); }

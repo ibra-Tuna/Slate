@@ -60,7 +60,7 @@
   --term-bar-h: 36px; --term-h: 240px; --term-min: 120px; --term-max: 480px;
   --composer-max-input: 200px; --composer-h: 112px; /* runtime-updated by ResizeObserver */
   --hit-min: 28px; --hit-touch: 40px;
-  --control-h-sm: 28px; --icon-btn: 30px; --rail-btn: 36px;
+  --control-h-sm: 28px; --icon-btn: 32px; --rail-btn: 40px;
   --winctl-w: 46px; --mac-inset: 72px;
   --icon-stroke: 1.6;
 

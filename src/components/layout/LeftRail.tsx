@@ -51,7 +51,7 @@ export function LeftRail() {
               data-open={open ? '' : undefined}
               onClick={() => openPane(p.id, { toggle: true })}
             >
-              <Icon name={p.icon} size={16} animate />
+              <Icon name={p.icon} size={20} animate />
             </button>
           </Tooltip>
         ))}
@@ -60,7 +60,7 @@ export function LeftRail() {
       <ProfileMenu />
       <Tooltip label="Settings" shortcut="Mod+," side="right">
         <button type="button" className={s.railBtn} aria-label="Settings" aria-keyshortcuts={ariaKeys('Mod+,')} onClick={() => settings?.run()}>
-          <Icon name="settings" size={16} animate />
+          <Icon name="settings" size={20} animate />
         </button>
       </Tooltip>
     </nav>

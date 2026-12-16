@@ -40,7 +40,7 @@ export function LeftDrawer() {
         {pane !== 'threads' && (
           <div className={s.panelHead}>
             <h2 className={s.panelTitle}>{TITLES[pane]}</h2>
-            <IconButton icon="x" iconSize={12} size="sm" label="Close panel" shortcut="Mod+B" onClick={toggleDrawer} />
+            <IconButton icon="x" iconSize={14} size="sm" label="Close panel" shortcut="Mod+B" onClick={toggleDrawer} />
           </div>
         )}
         {pane === 'threads' && <ThreadsPane />}

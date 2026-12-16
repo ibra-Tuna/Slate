@@ -1,6 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
 import { useEffect, useState } from 'react';
-import { Icon } from '../../design/icons/Icon';
 import { commands } from '../../shared/bindings';
 import type { GitStatus } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
@@ -26,8 +25,7 @@ export function BranchPill() {
   }, [tabId, rooted]);
   if (!git?.isRepo || !git.branch) return null;
   return (
-    <div className={s.pill} role="group" aria-label={`Workspace ${name}, branch ${git.branch}`} data-testid="branch-pill">
-      <Icon name="branch" size={14} />
+    <div className={s.pill} role="group" aria-label={`Workspace ${name}, branch ${git.branch}`} data-testid="branch-pill" title={`${name} / ${git.branch}`}>
       <span className={s.pillName}>{name}</span>
       <span className={s.pillSep} aria-hidden="true">/</span>
       <span className={s.pillBranch}>{git.branch}</span>

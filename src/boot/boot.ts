@@ -39,8 +39,13 @@ const INTRO_KEY = 'slate.boot.intro';
 /** Bump when the intro itself changes: `npm run build` users see it once more. */
 export const INTRO_REVISION = '2';
 
-export function introMode(reduced: boolean, stored: string | null): BootIntro {
-  return reduced || stored === INTRO_REVISION ? 'warm' : 'full';
+/**
+ * The canvas intro plays on every normal launch; reduced motion keeps the static mark and
+ * short floor. `stored` is accepted for callers/tests but no longer suppresses the intro:
+ * warm starts that skipped it read as a static logo + bar, not as Slate's boot.
+ */
+export function introMode(reduced: boolean, _stored: string | null = null): BootIntro {
+  return reduced ? 'warm' : 'full';
 }
 
 export interface BootController {
@@ -117,6 +122,8 @@ export function startBoot(): BootController {
     el.setAttribute('aria-hidden', 'true');
     after(BOOT.fade, () => {
       el.remove();
+      // The static boot title bar hands over to the React TitleBar once the overlay clears.
+      document.getElementById('slate-titlebar')?.remove();
       resolveDone();
     });
   }

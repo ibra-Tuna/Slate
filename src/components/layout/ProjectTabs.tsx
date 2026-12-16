@@ -26,7 +26,7 @@ export function ProjectTabs() {
   useEffect(() => () => { timers.current.forEach(clearTimeout); timers.current.clear(); }, []);
 
   const requestClose = (id: string) => {
-    if (leaving[id]) return;
+    if (tabs.length <= 1 || leaving[id]) return;
     const animate = document.documentElement.dataset.motion === 'full';
     if (!animate) { closeTab(id); return; }
     setLeaving(v => ({ ...v, [id]: true }));
@@ -87,14 +87,17 @@ export function ProjectTabs() {
               >
                 <span className={s.title}>{t.title}</span>
                 {t.isWorktree && (
-                  <span className={s.wt}><Icon name="branch" size={11} />{t.worktreeBranch}</span>
+                  <span className={s.wt}><Icon name="branch" size={12} />{t.worktreeBranch}</span>
                 )}
               </button>
               {/* Pointer affordance only: the tablist may contain tabs, and the keyboard path is
-                  Delete on a focused tab (plus the app context menu's "Close tab"). */}
-              <span className={s.closeBtn} aria-hidden="true" onClick={() => requestClose(t.id)}>
-                <Icon name="x" size={12} />
-              </span>
+                  Delete on a focused tab (plus the app context menu's "Close tab"). Hidden when
+                  it is the last tab: the window always keeps one project tab. */}
+              {tabs.length > 1 && (
+                <span className={s.closeBtn} aria-hidden="true" onClick={() => requestClose(t.id)}>
+                  <Icon name="x" size={14} />
+                </span>
+              )}
             </div>
           );
         })}
@@ -103,7 +106,7 @@ export function ProjectTabs() {
         <Menu
           label="All project tabs"
           align="end"
-          trigger={<IconButton icon="chevron-down" iconSize={14} size="sm" label="All tabs" />}
+          trigger={<IconButton icon="chevron-down" iconSize={16} size="sm" label="All tabs" />}
           items={[{
             type: 'radio', id: 'tabs', value: activeTabId ?? '',
             options: tabs.map(t => ({ value: t.id, label: t.title })),
@@ -111,7 +114,7 @@ export function ProjectTabs() {
           }]}
         />
       )}
-      <IconButton icon="plus" iconSize={14} size="sm" label="New project tab" shortcut="Mod+T" onClick={() => addTab()} />
+      <IconButton icon="plus" iconSize={16} size="sm" label="New project tab" shortcut="Mod+T" onClick={() => addTab()} />
     </div>
   );
 }
