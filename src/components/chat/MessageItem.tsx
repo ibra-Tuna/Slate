@@ -61,7 +61,6 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
   const empty = !text && thinking.length === 0 && !hasTools;
   return (
     <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-live={live ? '' : undefined} data-status={streaming ? 'streaming' : m.status} data-copy={text} data-copy-label="reply">
-      <div className={s.card}>
       <div className={s.who}>
         <Icon name="sparkles" size={14} className={s.whoIcon} />
         <span className={s.whoName}>Slate</span>
@@ -88,7 +87,6 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
         {streaming && empty && <span className={s.status} data-state="waiting">Waiting for the model…</span>}
         {m.status === 'stopped' && <span className={s.status} data-state="stopped">Stopped</span>}
         {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} />}
-      </div>
       </div>
       {(versions || (!streaming && (text || m.status === 'stopped'))) && (
         <div className={`${s.actions} ${s.actionChips}`} role="group" aria-label="Reply actions">

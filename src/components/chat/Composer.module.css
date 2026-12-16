@@ -1,27 +1,30 @@
-/* Composer capsule, model picker, first-run notices. Tokens only. */
+/* Composer capsule, first-run notices and the empty-state intro. Tokens only. */
 .dock {
   position: relative; flex: none; z-index: var(--z-sticky);
-  padding: var(--space-2) var(--gutter) var(--space-4);
+  padding: var(--space-2) var(--gutter) var(--space-6);
   pointer-events: none;
+  /* Functional dock fade: the transcript scrolls under the composer, and this keeps its text
+     from colliding with the capsule. Functional exception to the gradient ban (canvas token
+     only, no decorative colour); see DESIGN.md. */
   background: linear-gradient(to top, var(--surface-canvas) 55%, transparent);
 }
 .dock > * { pointer-events: auto; }
 .dock[data-empty] {
   position: relative; z-index: var(--z-raised);
-  padding: var(--space-6) var(--gutter) 0; background: none;
+  padding: var(--space-6) var(--gutter) var(--space-8); background: none;
 }
-.dock[data-empty] .capsule { box-shadow: var(--shadow-composer); }
 .wrap { display: contents; }
 .capsule {
   max-width: 780px; margin: 0 auto;
-  border: 1px solid var(--border-default); border-radius: var(--r-xl);
-  background: var(--surface-elevated); box-shadow: var(--shadow-composer);
-  transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out), border-radius var(--dur-3) var(--ease-snap);
+  border: 1px solid var(--border-default); border-radius: var(--radius-xl);
+  background: var(--surface-elevated); box-shadow: var(--shadow-floating);
+  transition: border-color var(--dur-2) var(--ease-out);
 }
-.capsule:focus-within { border-color: var(--border-strong); box-shadow: var(--shadow-composer-focus); }
+/* Focus ring appears with focus (anchored to the trigger, not faded in). */
+.capsule:focus-within { border-color: var(--border-strong); outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .input {
-  display: block; width: 100%; min-height: 44px; max-height: 176px;
-  padding: var(--space-4) var(--space-5) var(--space-1);
+  display: block; width: 100%; min-height: 48px; max-height: 176px;
+  padding: var(--space-4) var(--space-4) var(--space-2);
   border: 0; outline: 0; resize: none; background: none;
   color: var(--text-primary); font: inherit; font-size: var(--fs-body); line-height: var(--lh-prose);
 }
@@ -32,15 +35,15 @@
 .barRight { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .modelGroup { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; }
 .chipBtn {
-  display: inline-flex; align-items: center; gap: var(--space-1); height: var(--hit-min); padding: 0 var(--space-3);
-  border: 1px solid var(--border-default); border-radius: var(--r-pill); background: none;
-  color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-1); height: var(--hit-min); padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: none;
+  color: var(--text-muted); font: inherit; font-size: var(--fs-sm); cursor: pointer;
 }
 .chipBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .chipBtn:focus-visible, .voiceBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .voiceBtn {
   flex: none; display: grid; place-items: center; width: var(--hit-min); height: var(--hit-min);
-  border: 0; border-radius: var(--r-pill); background: none; color: var(--text-muted); cursor: pointer;
+  border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted); cursor: pointer;
 }
 .voiceBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn:disabled { opacity: .5; cursor: default; }
@@ -60,59 +63,27 @@
 .capsule { container-type: inline-size; }
 .send {
   flex: none; display: grid; place-items: center; width: var(--hit-touch); height: var(--hit-touch);
-  border: 0; border-radius: var(--r-pill); background: var(--ink); color: var(--text-inverse); cursor: pointer;
-  box-shadow: var(--shadow-ink-pill);
+  border: 0; border-radius: var(--radius-md); background: var(--ink); color: var(--text-inverse); cursor: pointer;
 }
-.send:disabled { background: var(--surface-active); color: var(--text-faint); box-shadow: none; cursor: default; }
+.send:disabled { background: var(--surface-active); color: var(--text-faint); cursor: default; }
 .send:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.send:active:not(:disabled) { transform: scale(.96); }
 .hint + .send { margin-left: 0; }
 
-/* picker */
-.pickerBtn {
-  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 220px;
-  height: var(--hit-min); padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle); border-radius: var(--r-pill); background: none;
-  color: var(--text-secondary); font: inherit; font-family: var(--font-mono); font-size: var(--fs-sm); cursor: pointer;
-}
-.pickerBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
-.pickerBtn:disabled { opacity: .6; cursor: default; }
-.pickerBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.pickerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pickerPop { min-width: 280px; padding: var(--space-1); }
-.pickerGroup {
-  display: flex; align-items: center; gap: var(--space-2); margin: var(--space-1) 0;
-  padding: var(--space-1) var(--space-3); color: var(--text-faint);
-  font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase;
-}
-.pickerGroup + .pickerGroup { margin-top: var(--space-2); }
-.pickerList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-0); }
-.pickerItem {
-  display: flex; flex-direction: column; gap: var(--space-1); width: 100%; text-align: left;
-  padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--r-md); background: none;
-  color: var(--text-primary); font: inherit; font-size: var(--fs-md); cursor: pointer;
-}
-.pickerItem:hover, .pickerItem[data-active] { background: var(--surface-hover); }
-.pickerItem:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.pickerRow { display: flex; align-items: center; gap: var(--space-2); }
-.pickerCheck { width: 12px; flex: none; display: inline-flex; }
-.pickerModel { font-family: var(--font-mono); }
-.pickerMeta { margin-left: auto; color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
-.pickerBadges { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-left: calc(12px + var(--space-2)); }
-.pickerBadges:empty { display: none; }
-.pickerEmpty { margin: 0; padding: var(--space-3); color: var(--text-muted); font-size: var(--fs-md); }
+/* Empty state: one headline + one supporting line; the composer itself is the action. */
+.emptyIntro { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); max-width: 560px; margin: 0 auto; text-align: center; }
+.emptyTitle { margin: 0; color: var(--text-primary); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -.01em; }
+.emptyHint { margin: 0; color: var(--text-muted); font-size: var(--fs-body); line-height: var(--lh-prose); }
 
-/* first-run notice */
+/* First-run notice: small inline card above the composer, one action. */
 .notice {
   max-width: 780px; margin: 0 auto var(--space-2);
   display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-default); border-radius: var(--r-lg); background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-inset);
   font-size: var(--fs-md);
 }
 .noticeHead { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-primary); font-weight: var(--fw-medium); }
-.noticeText { color: var(--text-muted); font-size: var(--fs-sm); }
+.noticeText { color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); }
 .noticeText code { font-family: var(--font-mono); color: var(--text-secondary); }
 .noticeRow { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-.pickerBtn:active:not(:disabled) { background: var(--surface-active); }
-.send:active:not(:disabled) { transform: scale(.94); }
-.pickerItem:active { background: var(--surface-active); }
