@@ -27,10 +27,12 @@ export function TitleBar({ mac = isMac }: { mac?: boolean }) {
       </div>
       <ProjectTabs />
       <div className={s.drag} data-tauri-drag-region data-testid="drag-fill" />
-      <div className={s.voice} data-slot="voice-pill" />
-      <InspectorToggle />
-      <span className={s.divider} aria-hidden="true" />
-      {mac ? <div className={s.noControls} /> : <WindowControls />}
+      <div className={s.right}>
+        <div className={s.voice} data-slot="voice-pill" />
+        <InspectorToggle />
+        <span className={s.divider} aria-hidden="true" />
+        {mac ? <div className={s.noControls} /> : <WindowControls />}
+      </div>
     </header>
   );
 }
@@ -43,7 +45,7 @@ function InspectorToggle() {
     <IconButton
       className={s.themeToggle}
       icon="panel-right"
-      iconNode={<AnimatedIcon name="panel-right-toggle" size={15} state={open ? 'open' : 'closed'} />}
+      iconNode={<AnimatedIcon name="panel-right-toggle" size={18} state={open ? 'open' : 'closed'} />}
       size="sm"
       label="Toggle inspector"
       shortcut="Mod+I"

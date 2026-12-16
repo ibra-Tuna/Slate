@@ -80,20 +80,20 @@ export function BottomTerminal() {
     >
       <div className={s.termBar}>
         <button type="button" className={s.termToggle} aria-expanded={open} aria-controls="terminal-body" aria-keyshortcuts={`${ariaKeys('Mod+J')} Control+\``} onClick={toggle}>
-          <Icon name="terminal" size={12} />
+          <Icon name="terminal" size={14} />
           <span className={s.termLabel}>TERMINAL</span>
           <span className={s.termMeta} data-terminal-state={status.state}>{statusText(status.state, status.code)}</span>
         </button>
         <span className={s.termFill} onClick={toggle} aria-hidden="true" />
         <button type="button" className={s.termBtn} disabled={!controls} onClick={() => controls?.clear()}>Clear</button>
         <button type="button" className={s.termBtn} disabled={!canRestart} onClick={() => controls?.restart()}>Restart</button>
-        <IconButton icon="chevron-down" iconSize={14} size="sm" className={s.termChev} label={open ? 'Collapse terminal' : 'Expand terminal'} shortcut="Mod+J" onClick={toggle} />
+        <IconButton icon="chevron-down" iconSize={16} size="sm" className={s.termChev} label={open ? 'Collapse terminal' : 'Expand terminal'} shortcut="Mod+J" onClick={toggle} />
       </div>
       <div className={s.termBody} id="terminal-body" inert={!open}>
         <Activity mode={open ? 'visible' : 'hidden'}>
           {status.state === 'error' && (
             <div className={s.termError} role="alert">
-              <Icon name="alert" size={12} />
+              <Icon name="alert" size={14} />
               <span className={s.termErrorText}>{status.message ?? 'The terminal could not start.'}</span>
               <button type="button" className={s.termBtn} disabled={!canRestart} onClick={() => controls?.restart()}>Retry</button>
             </div>

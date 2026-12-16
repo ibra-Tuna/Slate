@@ -1,10 +1,10 @@
 import { BOOT, INTRO_REVISION, introMode } from './boot';
 
 describe('boot policy', () => {
-  it('plays the full intro only on a first run after a revision', () => {
+  it('plays the full intro on every launch, not only on a first run after a revision', () => {
     expect(introMode(false, null)).toBe('full');
     expect(introMode(false, 'old-revision')).toBe('full');
-    expect(introMode(false, INTRO_REVISION)).toBe('warm');
+    expect(introMode(false, INTRO_REVISION)).toBe('full');
   });
 
   it('never plays the intro when motion is reduced', () => {

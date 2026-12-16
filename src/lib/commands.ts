@@ -38,7 +38,7 @@ export function buildCommands({ store, openSettings, openModels }: CommandContex
 
     { id: 'session.new', label: 'New session', group: 'Session', shortcut: 'Mod+N', keywords: 'thread chat', ...later('Task 1.1') },
     { id: 'tab.new', label: 'New project tab', group: 'Session', shortcut: 'Mod+T', keywords: 'workspace', run: () => { s().addTab(); } },
-    { id: 'tab.close', label: 'Close project tab', group: 'Session', shortcut: 'Mod+W', run: () => { const id = s().activeTabId; if (id) s().closeTab(id); } },
+    { id: 'tab.close', label: 'Close project tab', group: 'Session', shortcut: 'Mod+W', run: () => { const st = s(); if (st.tabs.length > 1 && st.activeTabId) st.closeTab(st.activeTabId); } },
     { id: 'tab.next', label: 'Next project tab', group: 'Session', shortcut: 'Mod+Tab', run: () => s().cycleTab(1) },
     { id: 'tab.prev', label: 'Previous project tab', group: 'Session', shortcut: 'Mod+Shift+Tab', run: () => s().cycleTab(-1) },
     { id: 'folder.open', label: 'Open folder…', group: 'Actions', keywords: 'workspace project', ...later('Task 2.1') },

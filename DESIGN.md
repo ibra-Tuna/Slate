@@ -21,9 +21,11 @@ Respect the developer's attention. Never shout.
 - Do not introduce Tailwind, shadcn, assistant-ui, CopilotKit, Vercel AI
   Elements, or Deep Chat without explicit approval.
 - Icons: **custom icon system (254 icons, 137 static + 117 animated)**. One
-  stroke width, 16px inline / 20px nav. Do not migrate to lucide. The icon
-  pipeline (`scripts/build-icons.mjs`, `src/design/icons/`) + `check:icons`
-  gate is authoritative.
+  stroke width, 16px inline (up to 18px in chrome controls) / 20px nav. Do not
+  migrate to lucide. The icon pipeline (`scripts/build-icons.mjs`,
+  `src/design/icons/`) + `check:icons` gate is authoritative.
+- Chrome controls: icon buttons have a hit area of at least 32px; rail
+  buttons are 40px with 20px icons.
 
 ## Bundle budget
 Entry JS ≤200 KB gzip (`npm run check:size`). No new runtime imports into the
@@ -86,9 +88,10 @@ do not import them into the entry chunk.
   - lucide-react — installed but NOT used; the custom icon system below is authoritative
   - @number-flow/react — animated numbers (installed; use only if a screen shows counters and the budget allows a lazy import)
 - Icons: custom icon system (254 icons, 137 static + 117 animated). One stroke
-  width, 16px inline / 20px nav. Do not migrate to lucide. The icon pipeline
-  (`scripts/build-icons.mjs`, `src/design/icons/`) + `check:icons` gate is
-  authoritative.
+  width, 16px inline (up to 18px in chrome controls) / 20px nav. Do not migrate
+  to lucide. The icon pipeline (`scripts/build-icons.mjs`, `src/design/icons/`)
+  + `check:icons` gate is authoritative. Icon buttons have a hit area of at
+  least 32px; rail buttons are 40px with 20px icons.
 - AI-native patterns (existing; do not regress):
   - Streaming text states: thinking / streaming / done / error
   - Tool-call rows and agent status states
@@ -120,7 +123,8 @@ do not import them into the entry chunk.
    tables; labels above inputs.
 4. Density — chat airy; settings/diffs/logs dense. Match domain.
 5. Icons — custom icon system only (`Icon` / `AnimatedIcon`, one stroke width);
-   16px inline, 20px nav. Do not add a second icon library.
+   16px inline (18px in chrome controls), 20px nav; icon buttons ≥32px hit area,
+   rail buttons 40px. Do not add a second icon library.
 
 ## AI slop — AVOID
 - Purple-to-blue gradient hero; glassmorphism everywhere; emoji as UI icons.

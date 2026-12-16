@@ -1,5 +1,6 @@
 import { forwardRef, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BRAND } from '../../design/brand';
+import { Wordmark } from '../brand/Wordmark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule } from '../chat/PromptCapsule';
@@ -98,6 +99,7 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
       {!hasMessages && heroMounted && (
         <div className={[s.stage, hasMessages ? s.stageLeave : ''].filter(Boolean).join(' ')} aria-hidden={hasMessages ? 'true' : undefined}>
           <div className={dock.emptyIntro}>
+            <Wordmark height={32} className={dock.emptyMark} label={BRAND.wordmark} blinkDot />
             <h1 className={dock.emptyTitle}>What are you building?</h1>
             <p className={dock.emptyHint}>Ask Slate to explain, edit or test your project.</p>
           </div>

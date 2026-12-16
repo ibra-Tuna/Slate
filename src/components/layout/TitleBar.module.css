@@ -21,16 +21,20 @@
 .chev { width: 11px; height: 11px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease-snap); }
 .trigger[data-state="open"] .chev { transform: rotate(180deg); }
 .drag { flex: 1 1 24px; align-self: stretch; min-width: 24px; }
-.voice { display: flex; align-items: center; flex: none; }
-.pill {
-  display: inline-flex; align-items: center; gap: var(--space-2); height: 30px; padding: 0 var(--space-3); min-width: 0;
-  border: 1px solid var(--border-subtle); border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--surface-elevated) 60%, transparent); color: var(--text-secondary);
-  font-size: var(--fs-ui); font-weight: var(--fw-medium);
+/* Right chrome group: a 1px divider separates the tabs/drag strip from inspector + window controls. */
+.right {
+  display: flex; align-items: center; gap: var(--space-1); flex: none; align-self: stretch;
+  margin-left: var(--space-1); padding-left: var(--space-3); border-left: 1px solid var(--border-subtle);
 }
-.pillName { font-family: var(--font-mono); color: var(--text-primary); white-space: nowrap; }
+.voice { display: flex; align-items: center; flex: none; }
+/* Workspace / branch is read-only metadata: plain mono text, no pill chrome, no icon to click. */
+.pill {
+  display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0;
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs);
+}
+.pillName { color: var(--text-muted); white-space: nowrap; }
 .pillSep { color: var(--text-faint); }
-.pillBranch { font-family: var(--font-mono); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16ch; }
+.pillBranch { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 16ch; }
 .divider { flex: none; width: 1px; height: 18px; background: var(--border-default); margin: 0 var(--space-1); }
 @media (max-width: 1180px) { .pillBranch { max-width: 8ch; } }
 @media (max-width: 900px) { .pill { display: none; } }

@@ -53,7 +53,7 @@ export function TitleMenus({ value, onValueChange }: { value: string; onValueCha
         <RM.Menu key={m.id} value={m.id}>
           <RM.Trigger className={s.trigger}>
             {m.label}
-            <Icon name="chevron-down" size={11} className={s.chev} />
+            <Icon name="chevron-down" size={12} className={s.chev} />
           </RM.Trigger>
           <RM.Portal>
             <RM.Content

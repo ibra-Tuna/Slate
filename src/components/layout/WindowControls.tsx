@@ -20,7 +20,7 @@ export function WindowControls() {
   return (
     <div className={s.controls} role="group" aria-label="Window">
       <button type="button" className={s.winBtn} aria-label="Minimize" onClick={() => void windowControls.minimize()}>
-        <Icon name="window-minimize" size={14} />
+        <Icon name="window-minimize" size={16} />
       </button>
       <button
         type="button"
@@ -28,10 +28,10 @@ export function WindowControls() {
         aria-label={maximized ? 'Restore' : 'Maximize'}
         onClick={() => void windowControls.toggleMaximize().then(() => windowControls.isMaximized()).then(setMaximized)}
       >
-        <AnimatedIcon name="window-toggle" size={14} state={maximized ? 'restore' : 'maximize'} />
+        <AnimatedIcon name="window-toggle" size={16} state={maximized ? 'restore' : 'maximize'} />
       </button>
       <button type="button" className={`${s.winBtn} ${s.close}`} aria-label="Close" onClick={() => void windowControls.close()}>
-        <Icon name="window-close" size={14} />
+        <Icon name="window-close" size={16} />
       </button>
     </div>
   );

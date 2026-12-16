@@ -70,8 +70,9 @@
 .send:active:not(:disabled) { transform: scale(.96); }
 .hint + .send { margin-left: 0; }
 
-/* Empty state: one headline + one supporting line; the composer itself is the action. */
+/* Empty state: quiet brand mark, one headline + one supporting line; the composer is the action. */
 .emptyIntro { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); max-width: 560px; margin: 0 auto; text-align: center; }
+.emptyIntro .emptyMark { display: block; height: 32px; width: auto; color: var(--ink); margin-bottom: var(--space-2); }
 .emptyTitle { margin: 0; color: var(--text-primary); font-size: var(--fs-2xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -.01em; }
 .emptyHint { margin: 0; color: var(--text-muted); font-size: var(--fs-body); line-height: var(--lh-prose); }
 
