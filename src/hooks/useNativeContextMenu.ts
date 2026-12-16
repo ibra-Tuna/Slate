@@ -1,10 +1,15 @@
 import { useEffect } from 'react';
 import { isTextField } from './useGlobalShortcuts';
 
-/** True where the WebView's own context menu stays available (D-13). */
+/**
+ * True where the WebView's own context menu stays available (D-13): text fields, the terminal,
+ * an active text selection (native copy), and links (native copy link).
+ */
 export function allowsNativeContextMenu(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (isTextField(target)) return true;
+  if (target.closest('a[href]')) return true;
+  if (typeof window !== 'undefined' && (window.getSelection()?.toString().trim().length ?? 0) > 0) return true;
   return !!target.closest('.xterm, [data-native-context-menu]');
 }
 

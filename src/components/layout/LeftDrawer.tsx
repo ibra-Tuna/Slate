@@ -3,10 +3,12 @@ import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayer } from '../../primitives/LayerStackProvider';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import type { LeftPane } from '../../shared/uiTypes';
 import { drawerVisible, leftPaneOf, panelMode, resolvedDrawerWidth } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
 import { ThreadsPane } from '../threads/ThreadsPane';
+import { usePanelClosing } from './usePanelClosing';
 import s from './Shell.module.css';
 
 const FilesPane = lazy(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
@@ -25,15 +27,17 @@ export function LeftDrawer() {
     toggleDrawer: st.toggleDrawer, closeOverlay: st.closeOverlayPanel,
   })));
   const overlay = mode === 'overlay';
+  const closing = usePanelClosing(open, !overlay);
   useLayer(overlay && open, { kind: 'panel', onEscape: closeOverlay });
   const cls = [s.panel, s.drawer, overlay ? s.overlay : s.docked].join(' ');
   return (
     <aside
       className={cls}
       aria-label={TITLES[pane]}
-      hidden={!overlay && !open}
-      inert={overlay && !open}
+      hidden={!overlay && !open && !closing}
+      inert={!open}
       data-open={open ? '' : undefined}
+      data-closing={closing ? '' : undefined}
       style={{ '--panel-w': `${width}px` } as CSSProperties}
     >
       <div className={s.panelInner}>
@@ -46,12 +50,12 @@ export function LeftDrawer() {
         {pane === 'threads' && <ThreadsPane />}
         {pane === 'history' && (
           <div className={s.paneScroll}>
-            <Suspense fallback={null}><HistoryPane /></Suspense>
+            <Suspense fallback={<SkeletonRows label="Loading history" count={4} rowHeight={48} />}><HistoryPane /></Suspense>
           </div>
         )}
         {pane === 'files' && (
           <div className={s.paneScroll}>
-            <Suspense fallback={null}><FilesPane /></Suspense>
+            <Suspense fallback={<SkeletonRows label="Loading files" count={8} rowHeight={22} gap={4} />}><FilesPane /></Suspense>
           </div>
         )}
       </div>

@@ -11,11 +11,13 @@ interface TelemetryState {
   spills: SpillEvent[];
   /** True once a poll failed (daemon down): shown as "unavailable", not as an empty GPU. */
   unavailable: boolean;
+  /** True after the first poll settles (success or failure), so the pane can hand off from skeleton. */
+  loaded: boolean;
   patch: (p: Partial<TelemetryState>) => void;
 }
 
 export const useTelemetry = create<TelemetryState>(set => ({
-  running: [], gpu: null, spills: [], unavailable: false,
+  running: [], gpu: null, spills: [], unavailable: false, loaded: false,
   patch: p => set(p),
 }));
 
@@ -32,6 +34,7 @@ export async function pollTelemetry(): Promise<void> {
     running: running.status === 'fulfilled' ? running.value : [],
     gpu: gpu.status === 'fulfilled' ? gpu.value : st.gpu,
     unavailable: running.status === 'rejected',
+    loaded: true,
   });
   if (gpu.status === 'fulfilled' && gpu.value.lastSpill) addSpill(gpu.value.lastSpill);
 }

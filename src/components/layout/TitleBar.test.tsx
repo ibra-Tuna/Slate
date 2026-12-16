@@ -31,12 +31,15 @@ describe('TitleBar', () => {
       ...screen.getAllByRole('menuitem'),
       ...within(screen.getByRole('group', { name: 'Window' })).getAllByRole('button'),
       bar.querySelector('[data-slot="voice-pill"]')!,
-      screen.getByRole('button', { name: 'Slate menu' }),
+      screen.getByRole('img', { name: 'Slate' }),
     ];
     for (const el of interactive) {
       expect(el.hasAttribute('data-tauri-drag-region'), el.outerHTML.slice(0, 80)).toBe(false);
       for (const child of el.querySelectorAll('*')) expect(child.hasAttribute('data-tauri-drag-region')).toBe(false);
     }
+    // The monogram is static brand metadata; File stays reachable through its text menu.
+    expect(screen.queryByRole('button', { name: 'Slate menu' })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: 'File' })).toBeInTheDocument();
   });
 
   it('three window controls on Windows/Linux, none on macOS', () => {

@@ -3,7 +3,8 @@
   width: 32px; height: 18px; padding: 2px;
   border: 1px solid var(--border-strong); border-radius: var(--r-pill);
   background: var(--surface-inset);
-  transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out);
+  transition: background-color var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out),
+    transform var(--dur-1) var(--ease-out);
 }
 /* 24px target without growing the visual (WCAG 2.5.8) */
 .toggle::before { content: ""; position: absolute; inset: -4px -2px; }
@@ -16,6 +17,15 @@
 .toggle[aria-checked="true"] .knob { transform: translateX(14px); background: var(--text-inverse); }
 .toggle:disabled { opacity: .5; cursor: default; }
 .toggle:hover:not(:disabled) { border-color: var(--text-muted); }
+.toggle:active:not(:disabled) { transform: scale(.97); }
 .toggle:active:not(:disabled) .knob { transform: scale(.9); }
 .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(14px) scale(.9); }
 .toggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: reduce) {
+  .toggle:active:not(:disabled) { transform: none; }
+  .toggle:active:not(:disabled) .knob { transform: none; }
+  .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(14px); }
+}
+:global(html[data-motion="reduce"]) .toggle:active:not(:disabled) { transform: none; }
+:global(html[data-motion="reduce"]) .toggle:active:not(:disabled) .knob { transform: none; }
+:global(html[data-motion="reduce"]) .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(14px); }

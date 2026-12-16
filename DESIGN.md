@@ -78,6 +78,9 @@ do not import them into the entry chunk.
 - Respect prefers-reduced-motion.
 - ONE standout effect per screen maximum. If everything animates, nothing does.
 - Never animate width/height/top/left. Only opacity/transform/color.
+- Panel layout transitions (sidebar/inspector/terminal collapse) may animate width/height —
+  documented functional exception. Respect prefers-reduced-motion.
+- Skeleton handoff uses a 150ms opacity fade only (no shimmer loop).
 
 ## Component library policy
 - Foundation: existing Radix UI primitives + existing CSS Modules/tokens.

@@ -1,6 +1,6 @@
 import type { ChatMessage, Conversation, ConversationSummary } from '../../shared/bindings';
 import { messageText, newId, nowIso } from '../../chat/messages';
-import type { AppState, SliceCreator } from '../types';
+import type { AppState, SliceCreator, StoreBackend } from '../types';
 
 export interface ConversationMeta {
   id: string;
@@ -32,6 +32,8 @@ export interface ChatSlice {
   renameConversation: (conversationId: string, title: string) => void;
   /** Pins or unpins a conversation in the threads list. */
   setPinned: (conversationId: string, pinned: boolean) => void;
+  /** Deletes a conversation through `conversation_delete` and drops it from memory. */
+  deleteConversation: (conversationId: string) => Promise<void>;
   /** Serializable conversation for `conversation_save`. */
   conversationOf: (conversationId: string) => Conversation | null;
   /** The user message open for inline editing (one at a time). */
@@ -53,7 +55,7 @@ function summaryOf(meta: ConversationMeta, messages: ChatMessage[]): Conversatio
   return { id: meta.id, tabId: meta.tabId, title: meta.title, updatedAt: meta.updatedAt, pinned: meta.pinned, preview, status: null };
 }
 
-export const createChatSlice: SliceCreator<ChatSlice> = (set, get) => {
+export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> => (set, get) => {
   /** Updates messages + meta + the workspace summary in one commit. */
   const writeConv = (conversationId: string, messages: ChatMessage[], metaPatch: Partial<ConversationMeta> = {}) => {
     const prev = get().convMeta[conversationId];
@@ -130,6 +132,23 @@ export const createChatSlice: SliceCreator<ChatSlice> = (set, get) => {
     },
     renameConversation: (conversationId, title) => writeConv(conversationId, messagesOf(get(), conversationId), { title }),
     setPinned: (conversationId, pinned) => writeConv(conversationId, messagesOf(get(), conversationId), { pinned }),
+    deleteConversation: async conversationId => {
+      if (!get().convMeta[conversationId]) return;
+      if (backend.deleteConversation) await backend.deleteConversation(conversationId);
+      set(s => {
+        const messages = { ...s.messages };
+        delete messages[conversationId];
+        const convMeta = { ...s.convMeta };
+        delete convMeta[conversationId];
+        return {
+          messages,
+          convMeta,
+          conversations: s.conversations.filter(c => c.id !== conversationId),
+          // Deleting the active session leaves the tab ready for a fresh one.
+          tabs: s.tabs.map(t => (t.activeConversationId === conversationId ? { ...t, activeConversationId: null } : t)),
+        };
+      });
+    },
     editingMessageId: null,
     setEditing: editingMessageId => set({ editingMessageId }),
     conversationOf: conversationId => {

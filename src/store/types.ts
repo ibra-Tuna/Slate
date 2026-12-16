@@ -20,6 +20,8 @@ export interface StoreBackend {
   persistDelayMs?: number;
   /** `conversation_save` (Task 1.1). Called after each turn settles. */
   saveConversation?: (conversation: Conversation) => void | Promise<void>;
+  /** `conversation_delete`: removes the conversation file from app data. */
+  deleteConversation?: (id: string) => void | Promise<void>;
   /** `secret_set` (Task 5.3): the key goes straight to the OS keychain. */
   secretSet?: (provider: string, secret: string) => void | Promise<void>;
   /** `secret_status` (Task 5.3): `{ stored, hint }`, never the key. */

@@ -1,13 +1,16 @@
 import { Activity, useEffect, useState, type CSSProperties, lazy, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { isAvailable, unavailableReason } from '../../lib/capabilities';
 import { openFileInPreview, registerFileOpener } from '../../lib/openFile';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import * as RTabs from '@radix-ui/react-tabs';
 import type { RightDrawerTab } from '../../shared/bindings';
 import { inspectorVisible, panelMode, resolvedInspectorWidth } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from './EmptyState';
+import { usePanelClosing } from './usePanelClosing';
 import s from './Shell.module.css';
 import r from './RightDrawer.module.css';
 
@@ -28,8 +31,8 @@ const PANES: { id: RightDrawerTab; label: string }[] = [
   { id: 'session', label: 'Session' },
 ];
 
-const Loading = ({ label }: { label: string }) => (
-  <div className={r.loading} role="status" aria-busy="true">{label}</div>
+const Loading = ({ label, rows = 4, rowHeight = 48 }: { label: string; rows?: number; rowHeight?: number }) => (
+  <div className={r.loading}><SkeletonRows label={label} count={rows} rowHeight={rowHeight} /></div>
 );
 
 /**
@@ -53,21 +56,26 @@ export function RightDrawer() {
     return () => registerFileOpener(null);
   }, [store]);
   const overlay = mode === 'overlay';
+  const closing = usePanelClosing(open, !overlay);
   useLayer(overlay && open, { kind: 'panel', onEscape: closeOverlay });
+  const activePane = Math.max(0, PANES.findIndex(p => p.id === pane));
+  const { containerRef: tabsRef, box: tabBox } = useSlidingIndicator<HTMLDivElement>(activePane);
   return (
     <aside
       className={[s.panel, s.inspector, overlay ? s.overlay : s.docked].join(' ')}
       aria-label="Inspector"
-      hidden={!overlay && !open}
-      inert={overlay && !open}
+      hidden={!overlay && !open && !closing}
+      inert={!open}
       data-open={open ? '' : undefined}
+      data-closing={closing ? '' : undefined}
       style={{ '--panel-w': `${width}px` } as CSSProperties}
     >
       <div className={`${s.panelInner} ${r.card}`}>
         <RTabs.Root value={pane} onValueChange={v => setPane(v as RightDrawerTab)} activationMode="automatic" className={r.tabsRoot}>
           <div className={r.head}>
-            <RTabs.List aria-label="Inspector views" className={r.seg}>
-              {PANES.map(p => <RTabs.Trigger key={p.id} value={p.id} className={r.tab}>{p.label}</RTabs.Trigger>)}
+            <RTabs.List ref={tabsRef} aria-label="Inspector views" className={r.seg}>
+              {tabBox && <span className={r.indicator} aria-hidden="true" style={{ transform: `translateX(${tabBox.x}px)`, width: tabBox.w }} />}
+              {PANES.map(p => <RTabs.Trigger key={p.id} value={p.id} className={r.tab} data-sliding-item="">{p.label}</RTabs.Trigger>)}
             </RTabs.List>
           </div>
         </RTabs.Root>
@@ -75,17 +83,17 @@ export function RightDrawer() {
           <Activity key={p.id} mode={p.id === pane ? 'visible' : 'hidden'}>
             <div className={r.pane} role="tabpanel" aria-label={p.label}>
               {seen.has(p.id) && (p.id === 'changes' ? (
-                <Suspense fallback={<Loading label="Loading changes" />}><SessionChanges /></Suspense>
+                <Suspense fallback={<Loading label="Loading changes" rows={3} rowHeight={96} />}><SessionChanges /></Suspense>
               ) : p.id === 'preview' ? (
-                <Suspense fallback={<Loading label="Loading files" />}><PreviewPane /></Suspense>
+                <Suspense fallback={<Loading label="Loading files" rows={5} rowHeight={36} />}><PreviewPane /></Suspense>
               ) : p.id === 'run' ? (
-                <Suspense fallback={<Loading label="Loading Run" />}>
+                <Suspense fallback={<Loading label="Loading Run" rows={2} rowHeight={48} />}>
                   {isAvailable('devServer')
                     ? <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />
                     : <GatedPane glyph="terminal-empty" title="Run is not available yet" reason={unavailableReason('devServer')} />}
                 </Suspense>
               ) : (
-                <Suspense fallback={<Loading label="Loading session" />}><SessionPane visible={p.id === pane && open} /></Suspense>
+                <Suspense fallback={<Loading label="Loading session" rows={6} rowHeight={36} />}><SessionPane visible={p.id === pane && open} /></Suspense>
               ))}
             </div>
           </Activity>

@@ -1,6 +1,7 @@
 import { contextLevel, formatMib, formatPercent, formatTokens, formatTps } from '../../chat/telemetry';
 import { Icon } from '../../design/icons/Icon';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import type { SpillEvent } from '../../shared/bindings';
 import { ContextRing } from './ContextRing';
 import { LoadedRow } from './RuntimeChip';
@@ -20,14 +21,23 @@ export function SessionPane({ visible }: { visible: boolean }) {
   const info = useRuntimeInfo();
   const gpu = useTelemetry(t => t.gpu);
   const unavailable = useTelemetry(t => t.unavailable);
+  const loaded = useTelemetry(t => t.loaded);
   const u = info.usage;
   if (!info.model) {
     return <div className={s.pane}><p className={s.empty}>No model selected. Pick one in the composer to see runtime stats.</p></div>;
   }
+  if (!loaded) {
+    return (
+      <div className={s.pane} role="status" aria-busy="true" aria-label="Loading session">
+        <div className={s.skRing} aria-hidden="true" />
+        <SkeletonRows count={6} rowHeight={36} />
+      </div>
+    );
+  }
   const f = info.meter.limit > 0 ? Math.min(1, info.meter.used / info.meter.limit) : 0;
   const level = contextLevel(f);
   return (
-    <div className={s.pane} data-testid="session-pane">
+    <div className={`${s.pane} ${s.reveal}`} data-testid="session-pane">
       <h3 className={s.paneTitle}><span className={s.mono}>{info.model}</span></h3>
       <div
         className={s.contextHero}

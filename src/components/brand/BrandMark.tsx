@@ -1,4 +1,3 @@
-import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import { BRAND } from '../../design/brand';
 import { buildWordPixels } from './glyphs';
 import s from './Brand.module.css';
@@ -15,17 +14,10 @@ function Monogram() {
   );
 }
 
-/** Title-bar mark: the "s." monogram in ink. As a button it opens the File menu (§5.6). */
-export const BrandMark = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { asButton?: boolean }>(
-  function BrandMark({ asButton, className, ...rest }, ref) {
-    if (!asButton) return <span className={[s.mark, className].filter(Boolean).join(' ')} role="img" aria-label={BRAND.name}><Monogram /></span>;
-    return (
-      <button ref={ref} type="button" className={[s.mark, className].filter(Boolean).join(' ')} aria-label={`${BRAND.name} menu`} {...rest}>
-        <Monogram />
-      </button>
-    );
-  },
-);
+/** Title-bar mark: the "s." monogram in ink, static brand metadata (not a control). */
+export function BrandMark({ className }: { className?: string }) {
+  return <span className={[s.mark, className].filter(Boolean).join(' ')} role="img" aria-label={BRAND.name}><Monogram /></span>;
+}
 
 function squirclePath(size: number, inset: number, exponent = 5, steps = 120) {
   const half = size / 2 - inset;
