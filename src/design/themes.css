@@ -47,18 +47,22 @@
 
   --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, .09);
   --highlight-panel: inset 0 1px 0 rgba(255, 255, 255, .04);
-  --shadow-raise: 0 1px 2px rgba(0, 0, 0, .3);
-  --shadow-pop: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
-  --shadow-modal: 0 40px 120px rgba(0, 0, 0, .7), 0 0 32px rgba(255, 255, 255, .05), inset 0 1px 0 rgba(255, 255, 255, .10);
-  --shadow-composer: 0 10px 30px rgba(0, 0, 0, .24), 0 0 24px rgba(255, 255, 255, .02), inset 0 1px 0 rgba(255, 255, 255, .08);
-  --shadow-composer-focus: 0 12px 36px rgba(0, 0, 0, .32), 0 0 0 1px rgba(255, 255, 255, .10), 0 0 28px rgba(255, 255, 255, .055), inset 0 1px 0 rgba(255, 255, 255, .14);
-  --shadow-ink-pill: 0 2px 14px rgba(255, 255, 255, .16), inset 0 1px 0 rgba(255, 255, 255, .38);
-  --glow-hover: inset 0 0 14px rgba(250, 250, 250, .05);
 
-  --ambient:
-    radial-gradient(ellipse 110% 66% at 52% -6%, rgba(255, 255, 255, .072) 0%, rgba(255, 255, 255, .027) 45%, transparent 88%),
-    radial-gradient(ellipse 76% 50% at 86% 106%, rgba(255, 255, 255, .03) 0%, rgba(255, 255, 255, .009) 50%, transparent 82%);
-  --ambient-voice: radial-gradient(ellipse 95% 58% at 50% -4%, rgba(255, 255, 255, .042) 0%, rgba(255, 255, 255, .014) 50%, transparent 88%);
+  /* Two shadow tokens only (DESIGN.md): --shadow-default for popovers/menus,
+     --shadow-floating for modals/sheets/composer. Old names are aliases kept because
+     component CSS still reads them. */
+  --shadow-default: 0 2px 8px rgba(0, 0, 0, .4);
+  --shadow-floating: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
+  --shadow-raise: var(--shadow-default);
+  --shadow-pop: var(--shadow-default);
+  --shadow-modal: var(--shadow-floating);
+  --shadow-composer: var(--shadow-floating);
+  --shadow-composer-focus: var(--shadow-floating);
+  --shadow-ink-pill: var(--shadow-default);
+
+  /* Decorative ambient gradients removed (DESIGN.md). Kept defined as none because
+     Shell.module.css still reads var(--ambient). */
+  --ambient: none;
 }
 
 /* soft status fills follow whatever the theme's status hues are */
@@ -76,11 +80,8 @@ html[data-tone="light"] {
   --scrim: rgba(9, 9, 11, .28);
   --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, .6);
   --highlight-panel: inset 0 1px 0 rgba(255, 255, 255, .5);
-  --shadow-raise: 0 1px 2px rgba(9, 9, 11, .08);
-  --shadow-composer: 0 10px 28px rgba(9, 9, 11, .085), 0 0 26px rgba(9, 9, 11, .045), inset 0 1px 0 rgba(255, 255, 255, .95);
-  --shadow-composer-focus: 0 14px 36px rgba(9, 9, 11, .13), 0 0 0 1px rgba(9, 9, 11, .12), 0 0 32px rgba(9, 9, 11, .075);
-  --shadow-ink-pill: 0 2px 12px rgba(9, 9, 11, .16);
-  --glow-hover: inset 0 0 14px rgba(9, 9, 11, .03);
+  --shadow-default: 0 2px 8px rgba(9, 9, 11, .08);
+  --shadow-floating: 0 18px 50px rgba(9, 9, 11, .16), 0 2px 8px rgba(9, 9, 11, .06);
 }
 
 /* ---- Light ------------------------------------------------------------ */
@@ -111,12 +112,6 @@ html[data-theme="light"] {
   --scrollbar-thumb-hover: rgba(9, 9, 11, .28);
   --diff-add-bg: rgba(9, 9, 11, .04);
   --diff-del-bg: rgba(9, 9, 11, .015);
-  --shadow-pop: 0 18px 50px rgba(9, 9, 11, .16), 0 2px 8px rgba(9, 9, 11, .06);
-  --shadow-modal: 0 40px 120px rgba(9, 9, 11, .22), 0 0 24px rgba(9, 9, 11, .06);
-  --ambient:
-    radial-gradient(ellipse 110% 66% at 52% -6%, rgba(24, 24, 27, .145) 0%, rgba(24, 24, 27, .055) 45%, transparent 88%),
-    radial-gradient(ellipse 76% 50% at 86% 106%, rgba(24, 24, 27, .07) 0%, rgba(24, 24, 27, .02) 50%, transparent 82%);
-  --ambient-voice: radial-gradient(ellipse 95% 58% at 50% -4%, rgba(24, 24, 27, .105) 0%, rgba(24, 24, 27, .035) 50%, transparent 88%);
 }
 
 /* ---- OLED (pure black, neutral) --------------------------------------- */
@@ -133,13 +128,6 @@ html[data-theme="oled"] {
   --border-default: rgba(255, 255, 255, .17);
   --border-strong: rgba(255, 255, 255, .28);
   --text-inverse: #000000;
-  --shadow-composer: 0 10px 30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .08);
-  --shadow-composer-focus: 0 12px 36px rgba(0, 0, 0, .95), 0 0 28px rgba(255, 255, 255, .055), inset 0 1px 0 rgba(255, 255, 255, .12);
-  /* OLED keeps a static glow only (no ambient animation anywhere). */
-  --ambient:
-    radial-gradient(ellipse 110% 66% at 52% -6%, rgba(255, 255, 255, .145) 0%, rgba(255, 255, 255, .055) 45%, transparent 88%),
-    radial-gradient(ellipse 76% 50% at 86% 106%, rgba(255, 255, 255, .06) 0%, rgba(255, 255, 255, .018) 50%, transparent 82%);
-  --ambient-voice: radial-gradient(ellipse 95% 58% at 50% -4%, rgba(255, 255, 255, .105) 0%, rgba(255, 255, 255, .035) 50%, transparent 88%);
 }
 
 /* ---- Nocturne (blue-slate, dark) -------------------------------------- */
@@ -164,8 +152,6 @@ html[data-theme="nocturne"] {
   --ink-rgb: 224, 242, 254;
   --scrollbar-thumb: rgba(148, 163, 184, .22);
   --scrollbar-thumb-hover: rgba(186, 230, 253, .34);
-  --ambient: radial-gradient(ellipse 100% 62% at 52% -6%, rgba(56, 189, 248, .16) 0%, rgba(56, 189, 248, .055) 48%, transparent 88%);
-  --ambient-voice: var(--ambient);
 }
 
 /* ---- Moss (green-grey, dark) ------------------------------------------ */
@@ -190,8 +176,6 @@ html[data-theme="moss"] {
   --ink-rgb: 216, 232, 224;
   --scrollbar-thumb: rgba(167, 200, 184, .20);
   --scrollbar-thumb-hover: rgba(196, 224, 210, .30);
-  --ambient: radial-gradient(ellipse 100% 62% at 52% -6%, rgba(167, 215, 192, .145) 0%, rgba(167, 215, 192, .048) 48%, transparent 88%);
-  --ambient-voice: var(--ambient);
 }
 
 /* ---- Dusk (violet-grey, dark) ----------------------------------------- */
@@ -216,8 +200,6 @@ html[data-theme="dusk"] {
   --ink-rgb: 230, 224, 248;
   --scrollbar-thumb: rgba(196, 181, 253, .20);
   --scrollbar-thumb-hover: rgba(221, 214, 254, .30);
-  --ambient: radial-gradient(ellipse 100% 62% at 52% -6%, rgba(196, 181, 253, .145) 0%, rgba(196, 181, 253, .048) 48%, transparent 88%);
-  --ambient-voice: var(--ambient);
 }
 
 /* ---- Espresso (warm brown, dark) -------------------------------------- */
@@ -242,8 +224,6 @@ html[data-theme="espresso"] {
   --ink-rgb: 221, 212, 200;
   --scrollbar-thumb: rgba(221, 212, 200, .18);
   --scrollbar-thumb-hover: rgba(221, 212, 200, .28);
-  --ambient: radial-gradient(ellipse 100% 62% at 52% -6%, rgba(214, 180, 145, .125) 0%, rgba(214, 180, 145, .04) 48%, transparent 88%);
-  --ambient-voice: var(--ambient);
 }
 
 /* ---- Nord (dark) ------------------------------------------------------ */
@@ -268,8 +248,6 @@ html[data-theme="nord"] {
   --ink-rgb: 208, 216, 228;
   --scrollbar-thumb: rgba(208, 216, 228, .18);
   --scrollbar-thumb-hover: rgba(208, 216, 228, .28);
-  --ambient: radial-gradient(ellipse 100% 62% at 52% -6%, rgba(147, 178, 207, .125) 0%, rgba(147, 178, 207, .04) 48%, transparent 88%);
-  --ambient-voice: var(--ambient);
 }
 
 /* ---- Oceanic (teal-grey, dark) ---------------------------------------- */
@@ -294,8 +272,6 @@ html[data-theme="oceanic"] {
   --ink-rgb: 203, 224, 224;
   --scrollbar-thumb: rgba(203, 224, 224, .18);
   --scrollbar-thumb-hover: rgba(203, 224, 224, .28);
-  --ambient: radial-gradient(ellipse 100% 62% at 52% -6%, rgba(130, 185, 185, .125) 0%, rgba(130, 185, 185, .04) 48%, transparent 88%);
-  --ambient-voice: var(--ambient);
 }
 
 /* ---- Sand (warm, light) ----------------------------------------------- */
@@ -326,12 +302,6 @@ html[data-theme="sand"] {
   --scrollbar-thumb-hover: rgba(39, 37, 34, .28);
   --diff-add-bg: rgba(39, 37, 34, .045);
   --diff-del-bg: rgba(39, 37, 34, .015);
-  --shadow-pop: 0 18px 50px rgba(39, 37, 34, .14), 0 2px 8px rgba(39, 37, 34, .06);
-  --shadow-modal: 0 40px 120px rgba(39, 37, 34, .18), 0 0 24px rgba(39, 37, 34, .06);
-  --ambient:
-    radial-gradient(ellipse 110% 66% at 52% -6%, rgba(161, 132, 96, .11) 0%, rgba(161, 132, 96, .038) 45%, transparent 88%),
-    radial-gradient(ellipse 76% 50% at 86% 106%, rgba(120, 113, 108, .07) 0%, rgba(120, 113, 108, .02) 50%, transparent 82%);
-  --ambient-voice: radial-gradient(ellipse 95% 58% at 50% -4%, rgba(161, 132, 96, .085) 0%, rgba(161, 132, 96, .028) 50%, transparent 88%);
 }
 
 /* ---- Mist (cool, light) ----------------------------------------------- */
@@ -362,12 +332,6 @@ html[data-theme="mist"] {
   --scrollbar-thumb-hover: rgba(30, 41, 59, .28);
   --diff-add-bg: rgba(30, 41, 59, .045);
   --diff-del-bg: rgba(30, 41, 59, .015);
-  --shadow-pop: 0 18px 50px rgba(30, 41, 59, .13), 0 2px 8px rgba(30, 41, 59, .06);
-  --shadow-modal: 0 40px 120px rgba(30, 41, 59, .18), 0 0 24px rgba(30, 41, 59, .06);
-  --ambient:
-    radial-gradient(ellipse 110% 66% at 52% -6%, rgba(100, 116, 139, .115) 0%, rgba(100, 116, 139, .04) 45%, transparent 88%),
-    radial-gradient(ellipse 76% 50% at 86% 106%, rgba(71, 85, 105, .07) 0%, rgba(71, 85, 105, .02) 50%, transparent 82%);
-  --ambient-voice: radial-gradient(ellipse 95% 58% at 50% -4%, rgba(100, 116, 139, .09) 0%, rgba(100, 116, 139, .03) 50%, transparent 88%);
 }
 
 /* ---- Lavender (violet, light) ----------------------------------------- */
@@ -398,10 +362,4 @@ html[data-theme="lavender"] {
   --scrollbar-thumb-hover: rgba(34, 31, 45, .28);
   --diff-add-bg: rgba(34, 31, 45, .045);
   --diff-del-bg: rgba(34, 31, 45, .015);
-  --shadow-pop: 0 18px 50px rgba(34, 31, 45, .14), 0 2px 8px rgba(34, 31, 45, .06);
-  --shadow-modal: 0 40px 120px rgba(34, 31, 45, .18), 0 0 24px rgba(34, 31, 45, .06);
-  --ambient:
-    radial-gradient(ellipse 110% 66% at 52% -6%, rgba(139, 92, 246, .095) 0%, rgba(139, 92, 246, .032) 45%, transparent 88%),
-    radial-gradient(ellipse 76% 50% at 86% 106%, rgba(100, 92, 130, .07) 0%, rgba(100, 92, 130, .02) 50%, transparent 82%);
-  --ambient-voice: radial-gradient(ellipse 95% 58% at 50% -4%, rgba(139, 92, 246, .08) 0%, rgba(139, 92, 246, .025) 50%, transparent 88%);
 }
