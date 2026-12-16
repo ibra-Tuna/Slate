@@ -1,8 +1,8 @@
-import { formatMib, formatTokens, formatTps } from '../../chat/telemetry';
+import { contextLevel, formatMib, formatPercent, formatTokens, formatTps } from '../../chat/telemetry';
 import { Icon } from '../../design/icons/Icon';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import type { SpillEvent } from '../../shared/bindings';
-import { ContextMeter } from './ContextRing';
+import { ContextRing } from './ContextRing';
 import { LoadedRow } from './RuntimeChip';
 import { addSpill, useTelemetry, useTelemetryPolling } from './telemetryStore';
 import { useRuntimeInfo } from './useRuntimeInfo';
@@ -24,10 +24,30 @@ export function SessionPane({ visible }: { visible: boolean }) {
   if (!info.model) {
     return <div className={s.pane}><p className={s.empty}>No model selected. Pick one in the composer to see runtime stats.</p></div>;
   }
+  const f = info.meter.limit > 0 ? Math.min(1, info.meter.used / info.meter.limit) : 0;
+  const level = contextLevel(f);
   return (
     <div className={s.pane} data-testid="session-pane">
       <h3 className={s.paneTitle}><span className={s.mono}>{info.model}</span></h3>
-      <ContextMeter meter={info.meter} />
+      <div
+        className={s.contextHero}
+        role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={info.meter.limit || 1}
+        aria-valuenow={Math.min(info.meter.used, info.meter.limit || 1)}
+        aria-valuetext={`${formatPercent(f)} of context used`}
+      >
+        <div className={s.ringWrap}>
+          <ContextRing meter={info.meter} size={72} />
+          <span className={s.ringLabel}>{info.meter.limit > 0 ? formatPercent(f) : '—'}</span>
+        </div>
+        <span className={s.ringCaption}>Context used</span>
+        <span className={s.ringTokens}>
+          {info.meter.limit > 0 ? `${formatTokens(info.meter.used)} / ${formatTokens(info.meter.limit)} tokens` : 'No reply yet'}
+        </span>
+        {info.meter.cached > 0 && <span className={s.ringNote}>{formatTokens(info.meter.cached)} tokens cached</span>}
+        {level !== 'ok' && (
+          <div className={s.meterWarn} role="status">{level === 'danger' ? 'Context almost full. Compact or start a new thread.' : 'Context filling up.'}</div>
+        )}
+      </div>
       <LoadedRow info={info} />
       {unavailable && <div className={s.row} role="status"><Icon name="alert" size={13} /><span>Could not reach Ollama. Stats may be out of date.</span></div>}
       <dl className={s.stats}>

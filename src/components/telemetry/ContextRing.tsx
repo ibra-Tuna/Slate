@@ -9,11 +9,13 @@ const C = 2 * Math.PI * R;
 export function ContextRing({ meter, size = 18 }: { meter: ContextMeterState; size?: number }) {
   const f = meter.limit > 0 ? Math.min(1, meter.used / meter.limit) : 0;
   const c = meter.limit > 0 ? Math.min(f, meter.cached / meter.limit) : 0;
+  // Keep a 2px stroke at any diameter (viewBox is 18 units).
+  const sw = 36 / size;
   return (
     <svg className={s.ring} data-level={contextLevel(f)} width={size} height={size} viewBox="0 0 18 18" aria-hidden="true">
-      <circle data-static-dim className={s.ringTrack} cx="9" cy="9" r={R} />
-      <circle className={s.ringUsed} cx="9" cy="9" r={R} strokeDasharray={`${f * C} ${C}`} />
-      <circle data-static-dim className={s.ringCached} cx="9" cy="9" r={R} strokeDasharray={`${c * C} ${C}`} />
+      <circle data-static-dim className={s.ringTrack} cx="9" cy="9" r={R} strokeWidth={sw} />
+      <circle className={s.ringUsed} cx="9" cy="9" r={R} strokeWidth={sw} strokeDasharray={`${f * C} ${C}`} />
+      <circle data-static-dim className={s.ringCached} cx="9" cy="9" r={R} strokeWidth={sw} strokeDasharray={`${c * C} ${C}`} />
     </svg>
   );
 }
