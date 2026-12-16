@@ -12,7 +12,8 @@ export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; fi
   const store = useAppStoreApi();
   const tabId = useAppStore(st => st.activeTabId);
   const open = useAppStore(st => (tabId && st.changes[tabId] ? st.changes[tabId]!.some(c => c.id === changeId) : true));
-  const [show, setShow] = useState(true);
+  const totalLines = hunks.reduce((n, h) => n + h.lines.length, 0);
+  const [show, setShow] = useState(totalLines <= 15);
   const { add, remove } = diffStats(hunks);
   const openInChanges = () => {
     const st = store.getState();
@@ -23,16 +24,16 @@ export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; fi
     <div className={s.diff} data-testid="inline-diff" data-reverted={open ? undefined : ''}>
       <div className={s.diffHead}>
         <button type="button" className={s.diffToggle} aria-expanded={show} onClick={() => setShow(v => !v)} aria-label={`${filePath}, ${show ? 'collapse' : 'expand'} diff`}>
-          <Icon name="diff" size={14} />
+          <Icon name="chevron-right" size={12} className={s.chev} />
           <code className={s.diffPath}>{filePath}</code>
         </button>
         <span className={s.counts}><span className={s.add}>+{add}</span> <span className={s.del}>−{remove}</span> · {hunks.length} {hunks.length === 1 ? 'hunk' : 'hunks'}</span>
         <span className={s.diffActions}>
-          <Button size="sm" variant="ghost" onClick={openInChanges}>Open in Changes</Button>
-          <Button size="sm" variant="ghost" disabled={!open} onClick={() => void revertChangeFile(store, changeId)}>{open ? 'Revert' : 'Reverted'}</Button>
+          <Button size="sm" variant="ghost" className={s.diffBtn} onClick={openInChanges}>Open in Changes</Button>
+          <Button size="sm" variant="ghost" className={s.diffBtn} disabled={!open} onClick={() => void revertChangeFile(store, changeId)}>{open ? 'Revert' : 'Reverted'}</Button>
         </span>
       </div>
-      {show && <DiffView hunks={hunks} mode="unified" />}
+      {show && <div className={s.diffBody}><DiffView hunks={hunks} mode="unified" /></div>}
     </div>
   );
 }
