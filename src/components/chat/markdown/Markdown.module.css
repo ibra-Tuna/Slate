@@ -1,4 +1,4 @@
-/* Assistant prose (§5.6 Text). Neutral by default: hierarchy from text tiers and weight. */
+/* Assistant prose (roadmap §5.6 Text). Neutral by default: hierarchy from text tiers and weight. */
 .md {
   min-width: 0;
   color: var(--text-secondary);
@@ -7,14 +7,16 @@
 }
 .md > * > :first-child { margin-top: 0; }
 .md :is(p, ul, ol, blockquote, .tableWrap, .code, h1, h2, h3, h4, hr) { margin: 0 0 var(--space-3); }
+/* Prose lines cap at 70ch; code blocks and tables keep the full column width. */
+.md :is(p, ul, ol, blockquote, h1, h2, h3, h4) { max-width: 70ch; }
 .md > :last-child > :last-child { margin-bottom: 0; }
 .md strong { color: var(--text-primary); font-weight: var(--fw-semibold); }
 .md em { font-style: italic; }
-.md :is(h1, h2, h3, h4) { color: var(--text-primary); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -.01em; margin-top: var(--space-5); }
+.md :is(h1, h2, h3, h4) { color: var(--text-primary); font-weight: var(--fw-semibold); line-height: var(--lh-tight); letter-spacing: -.01em; margin-top: var(--space-6); }
 .md h1 { font-size: var(--fs-xl); }
 .md h2 { font-size: var(--fs-lg); }
 .md :is(h3, h4) { font-size: var(--fs-body); }
-.md :is(ul, ol) { padding-left: var(--space-5); display: flex; flex-direction: column; gap: var(--space-1); }
+.md :is(ul, ol) { padding-left: var(--space-6); display: flex; flex-direction: column; gap: var(--space-1); }
 .md ul { list-style: disc; }
 .md ol { list-style: decimal; }
 .md li > :is(ul, ol) { margin: var(--space-1) 0 0; }
@@ -23,49 +25,47 @@
 .md blockquote { padding-left: var(--space-3); border-left: 2px solid var(--border-strong); color: var(--text-muted); }
 .md hr { border: 0; height: 1px; background: var(--border-subtle); }
 .md :not(pre) > code {
-  padding: 1px var(--space-1); border-radius: var(--r-xs);
-  border: 1px solid var(--border-default); background: var(--surface-elevated);
+  padding: 0 var(--space-2); border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle); background: var(--surface-inset);
   color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code);
   overflow-wrap: anywhere;
 }
-.link { color: var(--text-primary); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
+.link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
 .link:hover { text-decoration-color: currentColor; }
 .imgAlt { color: var(--text-faint); font-style: italic; }
 
-.tableWrap { overflow-x: auto; border: 1px solid var(--border-default); border-radius: var(--r-md); }
+.tableWrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .tableWrap table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
 .tableWrap :is(th, td) { padding: var(--space-2) var(--space-3); text-align: left; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
-.tableWrap th { color: var(--text-primary); font-weight: var(--fw-medium); background: var(--surface-elevated); }
+.tableWrap th { color: var(--text-primary); font-weight: var(--fw-medium); background: var(--surface-inset); }
 .tableWrap tr:last-child td { border-bottom: 0; }
 
-/* streaming caret: at the end of the very last text block only (decorative, aria-hidden by CSS) */
+/* Streaming indicator: a static dot at the end of the very last block (no blink, no bounce). */
 .md[data-live] > :last-child > :last-child:is(p, h1, h2, h3, h4, blockquote)::after,
 .md[data-live] > :last-child > :last-child:is(ul, ol) > li:last-child::after {
-  content: ""; display: inline-block; width: .5em; height: 1.05em; margin-left: 2px;
-  vertical-align: -.17em; background: var(--text-primary); border-radius: 1px;
-  animation: caretBlink var(--dur-loop) var(--ease-step) infinite;
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-left: var(--space-2);
+  vertical-align: middle; background: var(--text-muted); border-radius: var(--r-pill); opacity: .7;
 }
-@keyframes caretBlink { 50% { opacity: 0; } }
 
 /* ---- code block ---- */
 .code {
   position: relative; min-width: 0;
-  border: 1px solid var(--border-default); border-radius: var(--r-md);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   background: var(--surface-inset);
   overflow: clip;
 }
 .codeHead {
   position: sticky; top: 0; z-index: var(--z-raised);
   display: flex; align-items: center; gap: var(--space-2);
-  height: 36px; padding: 0 var(--space-1) 0 var(--space-3);
-  background: var(--surface-elevated); border-bottom: 1px solid var(--border-subtle);
+  height: 32px; padding: 0 var(--space-1) 0 var(--space-3);
+  background: var(--surface-inset); border-bottom: 1px solid var(--border-subtle);
   font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-muted);
 }
 .codeLang { color: var(--text-secondary); letter-spacing: var(--ls-mono); }
 .codeLines { color: var(--text-faint); }
 .codeCopy { margin-left: auto; }
 .codeBody {
-  margin: 0; padding: var(--space-3) var(--space-4);
+  margin: 0; padding: var(--space-4);
   overflow-x: auto; tab-size: 2;
   font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
   color: var(--text-secondary); white-space: pre;
@@ -74,7 +74,7 @@
 .code[data-collapsed] .codeBody { -webkit-mask-image: linear-gradient(to bottom, currentColor 70%, transparent); mask-image: linear-gradient(to bottom, currentColor 70%, transparent); }
 .codeMore {
   display: block; width: 100%; height: var(--hit-min);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-subtle); background: none;
   color: var(--text-muted); font-size: var(--fs-xs); font-family: var(--font-mono);
   transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }

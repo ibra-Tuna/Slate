@@ -65,7 +65,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
       <div className={s.who}>
         <Icon name="sparkles" size={14} className={s.whoIcon} />
         <span className={s.whoName}>Slate</span>
-        {m.model && <><span aria-hidden="true">·</span><span className={s.whoModel}>{shownModel}</span></>}
+        {m.model && <><span aria-hidden="true" className={s.whoDot}>·</span><span className={s.whoModel}>{shownModel}</span></>}
       </div>
       <div className={s.body}>
         {m.blocks.map(b => b.type === 'thinking'
@@ -85,8 +85,8 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
             <Markdown content={text} streaming={streaming} />
           </Suspense>
         )}
-        {streaming && empty && <span className={s.status}>Waiting for the model…</span>}
-        {m.status === 'stopped' && <span className={s.status}>Stopped</span>}
+        {streaming && empty && <span className={s.status} data-state="waiting">Waiting for the model…</span>}
+        {m.status === 'stopped' && <span className={s.status} data-state="stopped">Stopped</span>}
         {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} />}
       </div>
       </div>

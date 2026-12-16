@@ -5,7 +5,7 @@ import { Popover } from '../../primitives/Popover';
 import { activeModelOf } from '../../store/slices/models';
 import { cloudModelId, parseCloudModel } from '../../store/slices/cloud';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import s from './Composer.module.css';
+import s from './ModelPicker.module.css';
 
 const CAP_LABEL: Record<string, string> = { thinking: 'Thinking', vision: 'Vision', tools: 'Tools' };
 const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
