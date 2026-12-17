@@ -1,18 +1,12 @@
 /**
- * The prototype's boot wordmark renderer, trimmed to the two presets the splash uses:
- * `glitch` (cipher decode) for the intro and `ripple` (ambient wave) for the loading loop.
- * Grid geometry matches the brand wordmark so the canvas reads as the same logo.
+ * Boot wordmark renderer. One canvas, one progress value: the six letters of "Slate."
+ * complete in order as real boot progress goes 0 → 1. No timers or looping animation.
  */
 
 interface Pixel {
   x: number;
   y: number;
-  ch: string;
   letterIdx: number;
-  localX: number;
-  localY: number;
-  seed: number;
-  seed2: number;
   isDot: boolean;
 }
 
@@ -38,10 +32,7 @@ function buildWordPixels(chars: string[]) {
     for (let row = 0; row < mat.length; row++) {
       for (let col = 0; col < w; col++) {
         if (mat[row]![col] !== 1) continue;
-        const gx = cursorX + col;
-        const seed = Math.abs(Math.sin((gx + 1) * 12.9898 + (row + 1) * 78.233) * 43758.5453) % 1;
-        const seed2 = Math.abs(Math.sin((gx + 3) * 39.346 + (row + 2) * 11.135) * 24634.6345) % 1;
-        pixels.push({ x: gx, y: row, ch, letterIdx, localX: col, localY: row, seed, seed2, isDot: ch === '.' });
+        pixels.push({ x: cursorX + col, y: row, letterIdx, isDot: ch === '.' });
       }
     }
     cursorX += w + 1;
@@ -52,7 +43,6 @@ function buildWordPixels(chars: string[]) {
 export const BOOT_WORDMARK = buildWordPixels(['s', 'l', 'a', 't', 'e', '.']);
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-
 type RGB = [number, number, number];
 
 function parseColor(value: string): RGB | null {
@@ -65,78 +55,36 @@ function parseColor(value: string): RGB | null {
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
 }
 
-/** Ink and a quiet muted tone derived from the live theme, so the logo matches every palette. */
-export function bootPalette(): { isDark: boolean; ink: RGB; muted: RGB } {
+/** Ink from the live theme, with fallbacks for the first frame before themes.css loads. */
+export function bootPalette(): { isDark: boolean; ink: RGB } {
   const style = getComputedStyle(document.documentElement);
   const isDark = document.documentElement.dataset.tone !== 'light';
-  // Themes.css may not be applied yet on the very first frame; the fallbacks follow the
-  // mirror's data-tone so a light theme never flashes dark ink.
   const ink = parseColor(style.getPropertyValue('--ink')) ?? (isDark ? [250, 250, 250] : [24, 24, 27]);
-  const bg = parseColor(style.getPropertyValue('--bg-page')) ?? (isDark ? [9, 9, 11] : [244, 244, 245]);
-  const muted: RGB = [0, 1, 2].map(i => Math.round(bg[i]! + (ink[i]! - bg[i]!) * 0.2)) as RGB;
-  return { isDark, ink, muted };
+  return { isDark, ink };
 }
 
-/** Draws one boot frame. `t` is seconds since the splash appeared. */
-export function drawBootFrame(
+/**
+ * Draws the six-letter wordmark for `progress` (0..1). Each letter owns a 1/6 slice:
+ * S completes at 1/6, l at 2/6, … and the full stop at 6/6. At 0 nothing is drawn.
+ */
+export function drawBootProgress(
   ctx: CanvasRenderingContext2D,
   cw: number,
   ch: number,
-  t: number,
-  palette: { isDark: boolean; ink: RGB; muted: RGB },
-  preset: 'glitch' | 'ripple',
+  progress: number,
+  palette: { ink: RGB },
 ) {
-  const { ink, muted } = palette;
-  // The canvas fills the viewport; cap the logo so it reads as a mark, not a billboard.
-  const maxW = Math.min(cw * 0.78, 560);
-  const maxH = Math.min(ch * 0.52, 190);
-  const u = Math.max(4, Math.floor(Math.min(maxW / BOOT_WORDMARK.width, maxH / BOOT_WORDMARK.height)));
+  const p = clamp01(progress);
+  const u = Math.max(1, Math.floor(Math.min(cw / BOOT_WORDMARK.width, ch / BOOT_WORDMARK.height)));
   const logoW = BOOT_WORDMARK.width * u;
   const logoH = BOOT_WORDMARK.height * u;
   const ox = Math.floor((cw - logoW) / 2);
   const oy = Math.floor((ch - logoH) / 2);
-  const fillPixel = (x: number, y: number, sizeX: number, sizeY: number, alpha = 1, lum = 1) => {
-    if (alpha <= 0.01) return;
-    const [r, g, b] = [0, 1, 2].map(i => Math.round(muted[i]! + (ink[i]! - muted[i]!) * lum)) as RGB;
-    ctx.fillStyle = `rgba(${r},${g},${b},${clamp01(alpha).toFixed(3)})`;
-    ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(sizeX), Math.ceil(sizeY));
-  };
-
-  if (preset === 'glitch') {
-    const frameTick = Math.floor(t * 24);
-    BOOT_WORDMARK.letterBounds.forEach(lb => {
-      const lockTime = 0.45 + lb.letterIdx * 0.22;
-      if (t < lockTime && t > 0.08) {
-        for (let r = 0; r < 5; r++) {
-          for (let c = 0; c < lb.width; c++) {
-            const hash = Math.abs(Math.sin((lb.x0 + c + 1) * 19.1 + (r + 1) * 41.7 + frameTick * 3.7)) % 1;
-            if (hash > 0.52) fillPixel(ox + (lb.x0 + c) * u, oy + r * u, u, u, 0.32 + hash * 0.45, 0.25 + hash * 0.5);
-          }
-        }
-      }
-    });
-    BOOT_WORDMARK.pixels.forEach(p => {
-      const lockTime = 0.45 + p.letterIdx * 0.22;
-      if (t >= lockTime) {
-        const flash = t - lockTime < 0.07;
-        fillPixel(ox + p.x * u + (flash ? (p.seed > 0.5 ? 2 : -2) : 0), oy + p.y * u, u, u, 1, 1);
-      }
-    });
-    return;
+  const [r, g, b] = palette.ink;
+  for (const pixel of BOOT_WORDMARK.pixels) {
+    const local = clamp01(p * 6 - pixel.letterIdx);
+    if (local <= 0.001) continue;
+    ctx.fillStyle = `rgba(${r},${g},${b},${local.toFixed(3)})`;
+    ctx.fillRect(Math.round(ox + pixel.x * u), Math.round(oy + pixel.y * u), Math.ceil(u), Math.ceil(u));
   }
-
-  const wavePos = ((t * 11) % (BOOT_WORDMARK.width + 14)) - 7;
-  BOOT_WORDMARK.pixels.forEach(p => {
-    const dist = Math.abs(p.x - wavePos);
-    const influence = Math.exp(-(dist * dist) / 9);
-    const lift = -influence * u * 0.55;
-    const lum = 0.55 + 0.45 * influence;
-    const dotPulse = p.isDot ? 0.65 + 0.35 * Math.sin(t * 4.5) : 1;
-    fillPixel(ox + p.x * u, oy + p.y * u + lift, u, u, 0.72 + 0.28 * influence * dotPulse, lum);
-  });
-}
-
-/** Static end-state used when motion is reduced. */
-export function drawBootStill(ctx: CanvasRenderingContext2D, cw: number, ch: number, palette: { isDark: boolean; ink: RGB; muted: RGB }) {
-  drawBootFrame(ctx, cw, ch, 4, palette, 'ripple');
 }

@@ -1,6 +1,7 @@
-import { Activity, useEffect, useState, type CSSProperties, lazy, Suspense } from 'react';
+import { Activity, useEffect, useState, type CSSProperties, Suspense } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { isAvailable, unavailableReason } from '../../lib/capabilities';
 import { openFileInPreview, registerFileOpener } from '../../lib/openFile';
 import { SkeletonRows } from '../../primitives/Skeleton';
@@ -14,10 +15,18 @@ import { usePanelClosing } from './usePanelClosing';
 import s from './Shell.module.css';
 import r from './RightDrawer.module.css';
 
-const SessionChanges = lazy(() => import('../changes/SessionChanges').then(m => ({ default: m.SessionChanges })));
-const PreviewPane = lazy(() => import('../preview/PreviewPane').then(m => ({ default: m.PreviewPane })));
-const SessionPane = lazy(() => import('../telemetry/SessionPane').then(m => ({ default: m.SessionPane })));
-const GatedPane = lazy(() => import('./GatedPane').then(m => ({ default: m.GatedPane })));
+const SessionChangesLazy = lazyPreload(() => import('../changes/SessionChanges').then(m => ({ default: m.SessionChanges })));
+const PreviewPaneLazy = lazyPreload(() => import('../preview/PreviewPane').then(m => ({ default: m.PreviewPane })));
+const SessionPaneLazy = lazyPreload(() => import('../telemetry/SessionPane').then(m => ({ default: m.SessionPane })));
+const GatedPaneLazy = lazyPreload(() => import('./GatedPane').then(m => ({ default: m.GatedPane })));
+const SessionChanges = SessionChangesLazy.Component;
+const PreviewPane = PreviewPaneLazy.Component;
+const SessionPane = SessionPaneLazy.Component;
+const GatedPane = GatedPaneLazy.Component;
+export const preloadSessionChanges = SessionChangesLazy.preload;
+export const preloadPreviewPane = PreviewPaneLazy.preload;
+export const preloadSessionPane = SessionPaneLazy.preload;
+export const preloadGatedPane = GatedPaneLazy.preload;
 
 /**
  * Segmented labels map the four panes: Review = Changes, Files = Preview, Run = dev-server

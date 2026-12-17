@@ -1,5 +1,6 @@
-import { lazy, memo, Suspense, useState } from 'react';
+import { memo, Suspense, useState } from 'react';
 import { Icon } from '../../design/icons/Icon';
+import { lazyPreload } from '../../lib/lazyPreload';
 import type { ChatMessage, MessageBlock } from '../../shared/bindings';
 
 type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
@@ -14,7 +15,9 @@ import { InlineDiff } from './InlineDiff';
 import { MessageEditor } from './composer/MessageEditor';
 import s from './Message.module.css';
 
-const Markdown = lazy(() => import('./markdown/Markdown'));
+const MarkdownLazy = lazyPreload(() => import('./markdown/Markdown'));
+const Markdown = MarkdownLazy.Component;
+export const preloadMessageMarkdown = MarkdownLazy.preload;
 
 export interface MessageItemProps {
   message: ChatMessage;

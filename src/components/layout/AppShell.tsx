@@ -23,7 +23,7 @@ import { TitleBar } from './TitleBar';
 import s from './Shell.module.css';
 
 /** Frameless workspace shell (§5.1): title bar, rail, drawer, center, inspector, terminal, overlays. */
-export function AppShell({ mac }: { mac?: boolean }) {
+export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boolean }) {
   const store = useAppStoreApi();
   const commands = useMemo(() => buildCommands({ store, openSettings: () => useMainView.getState().setView('settings'), openModels: () => useMainView.getState().setView('models') }), [store]);
   useGlobalShortcuts(commands);
@@ -48,7 +48,7 @@ export function AppShell({ mac }: { mac?: boolean }) {
     <CommandsProvider commands={commands}>
       <div className={[s.app, docked ? '' : s.overlayMode].filter(Boolean).join(' ')} data-panel-mode={mode}>
         <a className="skip-link" href="#chat-main">Skip to prompt</a>
-        <TitleBar mac={mac} />
+        {booted && <TitleBar mac={mac} />}
         <div className={s.shell}>
           <LeftRail />
           <div className={s.workspace}>

@@ -1,6 +1,7 @@
-import { Activity, type CSSProperties, Suspense, lazy, useEffect, useState } from 'react';
+import { Activity, type CSSProperties, Suspense, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { ariaKeys } from '../../lib/shortcuts';
 import { IconButton } from '../../primitives/IconButton';
 import { commands } from '../../shared/bindings';
@@ -8,8 +9,10 @@ import { useAppStore } from '../../store/StoreProvider';
 import { forgetTab, getControls, useTerminalStatus } from '../terminal/sessions';
 import s from './Shell.module.css';
 
-// xterm-style renderer chunk: only fetched the first time the terminal opens.
-const TerminalView = lazy(() => import('../terminal/TerminalView'));
+// xterm-style renderer chunk: preloaded during boot, lazy fallback for isolated tests.
+const TerminalViewLazy = lazyPreload(() => import('../terminal/TerminalView'));
+const TerminalView = TerminalViewLazy.Component;
+export const preloadTerminalView = TerminalViewLazy.preload;
 
 function statusText(state: string, code?: number | null): string {
   switch (state) {

@@ -1,35 +1,63 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { BOOT, startBoot } from './boot/boot';
+import { startBoot } from './boot/boot';
+import { prefetchPanelData, preloadChunks } from './boot/preload';
 import { bootstrap, hydrate } from './bootstrap';
 import './design/index.css';
 
-const root = document.getElementById('root');
-if (!root) throw new Error('#root missing from index.html');
+const rootEl = document.getElementById('root');
+if (!rootEl) throw new Error('#root missing from index.html');
+
+/** Static icon sprite is inline in index.html; resolve once its symbols exist. */
+function iconsReady(): Promise<void> {
+  return new Promise(resolve => {
+    if (document.querySelector('.sprite symbol')) { resolve(); return; }
+    let frames = 0;
+    const tick = () => {
+      if (document.querySelector('.sprite symbol') || frames++ > 60) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
 
 // Starts the static boot overlay from index.html before the module graph resolves.
 const boot = startBoot();
 
 if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
   // Dev-only icon contact sheet; never part of a production build.
-  boot.skip();
-  void import('./dev/IconGallery').then(({ IconGallery }) => createRoot(root).render(<IconGallery />));
+  document.getElementById('slate-boot')?.remove();
+  document.getElementById('slate-titlebar')?.remove();
+  document.documentElement.dataset.boot = 'ready';
+  rootEl.removeAttribute('inert');
+  void import('./dev/IconGallery').then(({ IconGallery }) => createRoot(rootEl).render(<IconGallery />));
 } else {
-  // A render crash must not leave the static overlay up forever.
+  // The React shell mounts hidden/inert until boot reaches 100%, then TitleBar swaps in.
+  rootEl.setAttribute('inert', '');
   window.addEventListener('error', e => { if (e.error) boot.fail(e.error); });
   window.addEventListener('unhandledrejection', e => boot.fail(e.reason));
 
-  void bootstrap().then(store => {
-    createRoot(root).render(
-      <StrictMode>
-        <App store={store} onShellReady={boot.shellReady} />
-      </StrictMode>,
-    );
-    const hydration = hydrate(store);
-    // Settings gate the shell; fonts and the daemon only advance the bar and may time out.
-    boot.track('settings', hydration.settings, BOOT.settingsTimeout);
-    boot.track('daemon', hydration.daemon, BOOT.daemonTimeout);
-    boot.track('fonts', document.fonts?.ready ?? Promise.resolve(), BOOT.fontsTimeout);
-  });
+  boot.track('fonts', document.fonts?.ready ?? Promise.resolve());
+  boot.track('icons', iconsReady());
+  boot.track('chunks', preloadChunks());
+
+  const storePromise = bootstrap();
+  const hydrationPromise = storePromise.then(store => hydrate(store));
+  boot.track('bootstrap', hydrationPromise.then(h => h.settings));
+
+  void (async () => {
+    try {
+      const store = await storePromise;
+      const hydration = await hydrationPromise;
+      createRoot(rootEl).render(
+        <StrictMode>
+          <App store={store} onShellReady={boot.shellReady} />
+        </StrictMode>,
+      );
+      boot.track('prefetch', prefetchPanelData(store, hydration));
+    } catch (err) {
+      boot.fail(err);
+    }
+  })();
 }

@@ -49,14 +49,24 @@ export default function App({ store: given, onShellReady, mac }: AppProps) {
     if (st.getState().tabs.length === 0) st.getState().addTab({ title: 'New project' });
     return st;
   });
+  const [booted, setBooted] = useState(() => document.documentElement.dataset.boot !== 'loading');
   useAppearance(store);
   usePreloadGate();
+  useEffect(() => {
+    const onReady = () => setBooted(true);
+    window.addEventListener('slate:boot-ready', onReady);
+    if (document.documentElement.dataset.boot === 'ready') setBooted(true);
+    return () => window.removeEventListener('slate:boot-ready', onReady);
+  }, []);
+  useEffect(() => {
+    document.getElementById('root')?.toggleAttribute('inert', !booted);
+  }, [booted]);
   useEffect(() => { onShellReady?.(); }, [onShellReady]);
   return (
     <StoreProvider store={store}>
       <LayerStackProvider>
         <TooltipProvider>
-          <AppShell mac={mac} />
+          <AppShell mac={mac} booted={booted} />
         </TooltipProvider>
       </LayerStackProvider>
     </StoreProvider>

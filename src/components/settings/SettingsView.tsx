@@ -9,7 +9,6 @@ import { cloudModelId, type CloudProvider } from '../../store/slices/cloud';
 import { openExternal } from '../../lib/openExternal';
 import { PROVIDER_GUIDE, PROVIDER_GUIDE_VERIFIED } from './providerGuide';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
-import { replayIntro } from '../../boot/boot';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
 import { Segmented } from '../../primitives/Segmented';
@@ -358,11 +357,6 @@ function Appearance() {
       </SettingRow>
       <SettingRow setting="appearance.mono">
         <Segmented label="Code font" value={a.monoFont} options={MONOS} onChange={v => set({ monoFont: v })} />
-      </SettingRow>
-      <SettingRow setting="appearance.intro">
-        <Button size="sm" variant="ghost" icon="play" aria-label="Replay startup intro" onClick={() => void replayIntro()}>
-          Replay intro
-        </Button>
       </SettingRow>
     </>
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { isMac } from '../../lib/platform';
 import { IconButton } from '../../primitives/IconButton';
@@ -18,6 +18,8 @@ import s from './TitleBar.module.css';
  */
 export function TitleBar({ mac = isMac }: { mac?: boolean }) {
   const [menu, setMenu] = useState('');
+  // Hand over from the static boot title bar in the same frame the React shell appears.
+  useLayoutEffect(() => { document.getElementById('slate-titlebar')?.remove(); }, []);
   return (
     <header className={[s.bar, mac ? s.mac : ''].filter(Boolean).join(' ')} data-tauri-drag-region data-testid="titlebar">
       <div className={s.left}>

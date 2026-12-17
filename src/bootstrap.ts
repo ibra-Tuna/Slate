@@ -36,11 +36,13 @@ export async function bootstrap(): Promise<AppStore> {
 export interface Hydration {
   /** Settles when settings (and any stored workspace) are applied. Boot gates on this. */
   settings: Promise<void>;
-  /** Settles when the Ollama probe answers or fails; never blocks the shell. */
+  /** Settles when the Ollama probe answers or fails; boot prefetches it before clearing. */
   daemon: Promise<void>;
+  /** Settles when cloud key statuses are refreshed; boot prefetches it before clearing. */
+  cloud: Promise<void>;
 }
 
-/** Fire-and-forget backend hydration after first render. */
+/** Backend hydration started alongside the hidden React shell; boot awaits the tracked parts. */
 export function hydrate(store: AppStore): Hydration {
   const settings = (async () => {
     try {
@@ -62,8 +64,10 @@ export function hydrate(store: AppStore): Hydration {
     }
   })();
 
-  void store.getState().migrateLegacyCloudKeys().catch(() => undefined);
-  void store.getState().refreshCloudKeys().catch(() => undefined);
+  const cloud = Promise.allSettled([
+    store.getState().migrateLegacyCloudKeys(),
+    store.getState().refreshCloudKeys(),
+  ]).then(() => undefined);
   const daemon = refreshModels(store);
-  return { settings, daemon };
+  return { settings, daemon, cloud };
 }

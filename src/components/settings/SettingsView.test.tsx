@@ -1,6 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import pkg from '../../../package.json';
-import { replayIntro } from '../../boot/boot';
 import { mockBackend } from '../../test/ipc';
 import { createAppStore } from '../../store/createAppStore';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
@@ -8,8 +7,6 @@ import { useModelsRuntime } from '../models/modelsRuntime';
 import { rowDomId, SETTING_ROWS, type SettingRowSpec } from './registry';
 import { SettingsView } from './SettingsView';
 import { useMainView } from './viewStore';
-
-vi.mock('../../boot/boot', () => ({ replayIntro: vi.fn(() => Promise.resolve()) }));
 
 beforeEach(() => {
   useMainView.setState({ view: 'settings', section: 'general' });
@@ -65,15 +62,6 @@ describe('settings view', () => {
     const a = store.getState().settings.appearance;
     expect([a.fontSize, a.density]).toEqual([16, 'compact']);
     expect(screen.getByRole('radio', { name: 'Sand' })).toHaveAttribute('aria-checked', 'true');
-  });
-
-  it('appearance: Replay intro triggers the startup overlay from a quiet ghost button', async () => {
-    useMainView.setState({ section: 'appearance' });
-    const { user } = renderWithStore(<SettingsView />);
-    const button = screen.getByRole('button', { name: 'Replay startup intro' });
-    expect(button).toHaveTextContent('Replay intro');
-    await user.click(button);
-    expect(vi.mocked(replayIntro)).toHaveBeenCalledTimes(1);
   });
 
   it('about: Slate version, Ollama version and daemon status', async () => {
