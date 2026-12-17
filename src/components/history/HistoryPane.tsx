@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
-import { Chip } from '../../primitives/Chip';
 import { ContextMenu } from '../../primitives/ContextMenu';
 import type { MenuEntry } from '../../primitives/menuItems';
 import { SkeletonRows } from '../../primitives/Skeleton';
@@ -16,6 +16,8 @@ function when(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
+
+const shortSha = (cp: CheckpointRecord) => (cp.commitSha || cp.id).slice(0, 7);
 
 /** History pane of the left drawer: checkpoints of the open folder, save, and restore with Undo. */
 export function HistoryPane() {
@@ -49,6 +51,12 @@ export function HistoryPane() {
     setBusy(false);
   };
 
+  const retry = () => {
+    setItems(null);
+    setError(null);
+    void reload();
+  };
+
   const restore = async (cp: CheckpointRecord) => {
     const ok = await store.getState().requestConfirm({
       title: `Restore "${cp.label}"?`,
@@ -64,30 +72,46 @@ export function HistoryPane() {
 
   return (
     <div className={s.pane} data-testid="history-pane">
+      <div className={s.toolbar}>
+        <p className={s.subtitle}>Restore points</p>
+        <Button size="sm" variant="ghost" icon="plus" disabled={busy} onClick={() => void save()}>Save checkpoint</Button>
+      </div>
       {git && !git.isRepo && (
         <p className={s.note} role="note">This folder is not a Git repository. Checkpoints are kept in Slate&apos;s own history, so your project folder gets no .git directory.</p>
       )}
-      <Button size="sm" variant="secondary" icon="plus" disabled={busy} onClick={() => void save()}>Save checkpoint</Button>
-      {error && <p className={s.error} role="alert">{error}</p>}
+      {error && (
+        <div className={s.error} role="alert">
+          <Icon name="alert-circle" size={14} />
+          <span className={s.errorText}>{error}</span>
+          <Button size="sm" variant="ghost" icon="refresh" onClick={retry}>Retry</Button>
+        </div>
+      )}
       {items === null && <SkeletonRows label="Loading checkpoints" count={4} rowHeight={48} />}
       {items !== null && (
         <div className={s.reveal}>
           {items.length === 0 && !error && (
-            <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files. You can also save one yourself." />
+            <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files." />
           )}
           {items.length > 0 && (
             <ul className={s.list} aria-label="Checkpoints">
-              {items.map(cp => {
-                const items: MenuEntry[] = [
+              {items.map((cp, i) => {
+                const menuItems: MenuEntry[] = [
                   { id: 'history.restore', label: 'Restore checkpoint', icon: 'history', onSelect: () => void restore(cp) },
                 ];
                 return (
-                  <ContextMenu key={cp.id} items={items}>
-                    <li className={s.item} data-context-menu="">
+                  <ContextMenu key={cp.id} items={menuItems}>
+                    <li className={s.item} data-context-menu="" data-pre-restore={cp.isPreRestore ? '' : undefined}>
                       <div className={s.meta}>
-                        <span className={s.label} title={cp.label}>{cp.label}</span>
-                        <span className={s.time}>{when(cp.createdAt)}</span>
-                        {cp.isPreRestore && <Chip className={s.badge} tone="neutral" icon="history">Safety copy</Chip>}
+                        <span className={s.rowTitle}>
+                          <span className={s.label} title={cp.label}>{cp.label}</span>
+                          {i === 0 && <span className={s.current}>current</span>}
+                          {cp.isPreRestore && <span className={s.safety}>Safety copy</span>}
+                        </span>
+                        <span className={s.metaLine}>
+                          <span>{when(cp.createdAt)}</span>
+                          <span className={s.sep} aria-hidden="true">·</span>
+                          <span className={s.sha}>{shortSha(cp)}</span>
+                        </span>
                       </div>
                       <Button size="sm" variant="ghost" disabled={busy} aria-label={`Restore ${cp.label}`} onClick={() => void restore(cp)}>Restore</Button>
                     </li>
