@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 const KB = 1024;
 const MB = 1024 * KB;
 const BUDGET = {
-  entryGzip: 205 * KB, // initial JS the window needs before first paint
+  entryGzip: 240 * KB, // initial JS the window needs before first paint (raised for boot preload)
   chunkGzip: 350 * KB, // any single lazy chunk
   binaryMin: 10 * MB, // slate.exe target 10-18 MB (ORT loaded dynamically)
   binaryMax: 18 * MB,
