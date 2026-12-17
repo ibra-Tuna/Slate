@@ -12,6 +12,9 @@
       html { background: var(--bg-page, #09090b); }
       html[data-tone="light"] { background: var(--bg-page, #f4f4f5); }
       body { margin: 0; }
+      /* The React shell stays hidden and inert until boot reaches 100%. */
+      #root { visibility: hidden; opacity: 0; pointer-events: none; }
+      html[data-boot="ready"] #root { visibility: visible; opacity: 1; pointer-events: auto; }
       /* Static chrome before React: the window's title bar is visible from the first frame. */
       #slate-titlebar {
         position: fixed; top: 0; left: 0; right: 0; height: var(--title-h, 44px); z-index: 1001;
@@ -30,30 +33,31 @@
         position: fixed; inset: var(--title-h, 44px) 0 0 0; z-index: var(--z-boot, 1000);
         display: grid; place-items: center; overflow: hidden;
         background: var(--bg-page, #09090b); color: var(--ink, #fafafa);
-        transition: opacity 200ms cubic-bezier(.25, 1, .5, 1), visibility 0s linear 200ms;
+        transition: opacity 150ms cubic-bezier(.25, 1, .5, 1), visibility 0s linear 150ms;
       }
       html[data-tone="light"] #slate-boot { background: var(--bg-page, #f4f4f5); color: var(--ink, #18181b); }
       #slate-boot[data-phase="out"] { opacity: 0; visibility: hidden; pointer-events: none; }
-      #slate-boot .sb-inner { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px; }
-      #slate-boot .sb-mark { width: min(52vw, 260px); }
-      #slate-boot .sb-mark svg { display: block; width: 100%; height: auto; fill: currentColor; }
+      #slate-boot .sb-inner { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; width: 100%; }
+      #slate-boot .sb-mark { position: relative; width: min(78vw, 520px); aspect-ratio: 22 / 5; }
+      #slate-boot .sb-mark svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+      #slate-boot .sb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+      #slate-boot .sb-progress { display: flex; flex-direction: column; align-items: center; gap: 12px; }
       #slate-boot .sb-track {
-        width: min(52vw, 260px); height: 2px; border-radius: 9999px; overflow: hidden;
+        width: min(60vw, 320px); height: 2px; border-radius: 9999px; overflow: hidden;
         background: color-mix(in oklab, currentColor 14%, transparent);
       }
       #slate-boot .sb-bar {
         display: block; width: 100%; height: 100%; background: currentColor;
-        transform: scaleX(.04); transform-origin: left center;
-        transition: transform 200ms cubic-bezier(.25, 1, .5, 1);
+        transform: scaleX(0); transform-origin: left center;
       }
       #slate-boot .sb-status { margin: 0; font: 12px/1.5 ui-sans-serif, system-ui, sans-serif; letter-spacing: .04em; opacity: .62; }
       #slate-boot .sb-error { display: none; margin: 0; font: 12px/1.5 ui-sans-serif, system-ui, sans-serif; }
       #slate-boot[data-failed] .sb-error { display: block; }
       #slate-boot[data-failed] .sb-track { display: none; }
-      #slate-boot .sb-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
       @media (prefers-reduced-motion: reduce) {
-        #slate-boot, #slate-boot .sb-bar { transition: none; }
+        #slate-boot { transition: none; }
       }
+      html[data-motion="reduce"] #slate-boot { transition: none; }
     </style>
     <script src="/appearance-mirror.js"></script>
   </head>
@@ -73,16 +77,19 @@
         <span><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></span>
       </span>
     </div>
-    <!-- First paint, before any module JS. src/boot/boot.ts drives the progress bar and
+    <!-- First paint, before any module JS. src/boot/boot.ts drives the letter progress and
          removes this node once the shell is ready; it is never part of the React tree. -->
     <div id="slate-boot" role="status" aria-live="polite" aria-label="Slate is starting">
       <div class="sb-inner">
         <div class="sb-mark" aria-hidden="true">
           <svg viewBox="0 0 22 5" fill="currentColor" shape-rendering="geometricPrecision"><rect x="0.965" y="-0.035" width="1.07" height="1.07"/><rect x="1.965" y="-0.035" width="1.07" height="1.07"/><rect x="2.965" y="-0.035" width="1.07" height="1.07"/><rect x="-0.035" y="0.965" width="1.07" height="1.07"/><rect x="-0.035" y="1.965" width="1.07" height="1.07"/><rect x="0.965" y="1.965" width="1.07" height="1.07"/><rect x="1.965" y="1.965" width="1.07" height="1.07"/><rect x="2.965" y="1.965" width="1.07" height="1.07"/><rect x="2.965" y="2.965" width="1.07" height="1.07"/><rect x="-0.035" y="3.965" width="1.07" height="1.07"/><rect x="0.965" y="3.965" width="1.07" height="1.07"/><rect x="1.965" y="3.965" width="1.07" height="1.07"/><rect x="2.965" y="3.965" width="1.07" height="1.07"/><rect x="4.965" y="-0.035" width="1.07" height="1.07"/><rect x="4.965" y="0.965" width="1.07" height="1.07"/><rect x="4.965" y="1.965" width="1.07" height="1.07"/><rect x="4.965" y="2.965" width="1.07" height="1.07"/><rect x="4.965" y="3.965" width="1.07" height="1.07"/><rect x="6.965" y="-0.035" width="1.07" height="1.07"/><rect x="7.965" y="-0.035" width="1.07" height="1.07"/><rect x="8.965" y="-0.035" width="1.07" height="1.07"/><rect x="9.965" y="0.965" width="1.07" height="1.07"/><rect x="6.965" y="1.965" width="1.07" height="1.07"/><rect x="7.965" y="1.965" width="1.07" height="1.07"/><rect x="8.965" y="1.965" width="1.07" height="1.07"/><rect x="9.965" y="1.965" width="1.07" height="1.07"/><rect x="6.965" y="2.965" width="1.07" height="1.07"/><rect x="9.965" y="2.965" width="1.07" height="1.07"/><rect x="6.965" y="3.965" width="1.07" height="1.07"/><rect x="7.965" y="3.965" width="1.07" height="1.07"/><rect x="8.965" y="3.965" width="1.07" height="1.07"/><rect x="11.965" y="-0.035" width="1.07" height="1.07"/><rect x="11.965" y="0.965" width="1.07" height="1.07"/><rect x="11.965" y="1.965" width="1.07" height="1.07"/><rect x="12.965" y="1.965" width="1.07" height="1.07"/><rect x="13.965" y="1.965" width="1.07" height="1.07"/><rect x="11.965" y="2.965" width="1.07" height="1.07"/><rect x="12.965" y="3.965" width="1.07" height="1.07"/><rect x="13.965" y="3.965" width="1.07" height="1.07"/><rect x="15.965" y="-0.035" width="1.07" height="1.07"/><rect x="16.965" y="-0.035" width="1.07" height="1.07"/><rect x="17.965" y="-0.035" width="1.07" height="1.07"/><rect x="15.965" y="0.965" width="1.07" height="1.07"/><rect x="18.965" y="0.965" width="1.07" height="1.07"/><rect x="15.965" y="1.965" width="1.07" height="1.07"/><rect x="16.965" y="1.965" width="1.07" height="1.07"/><rect x="17.965" y="1.965" width="1.07" height="1.07"/><rect x="18.965" y="1.965" width="1.07" height="1.07"/><rect x="15.965" y="2.965" width="1.07" height="1.07"/><rect x="16.965" y="3.965" width="1.07" height="1.07"/><rect x="17.965" y="3.965" width="1.07" height="1.07"/><rect x="18.965" y="3.965" width="1.07" height="1.07"/><rect x="20.965" y="3.965" width="1.07" height="1.07"/></svg>
+          <canvas class="sb-canvas" aria-hidden="true"></canvas>
         </div>
-        <div class="sb-track" aria-hidden="true"><i class="sb-bar"></i></div>
-        <p class="sb-status">Starting Slate…</p>
-        <p class="sb-error">Slate could not start. <a href="/">Reload</a></p>
+        <div class="sb-progress">
+          <div class="sb-track" aria-hidden="true"><i class="sb-bar"></i></div>
+          <p class="sb-status">Starting Slate…</p>
+          <p class="sb-error">Slate could not start. <a href="/">Reload</a></p>
+        </div>
       </div>
     </div>
     <div id="root"></div>

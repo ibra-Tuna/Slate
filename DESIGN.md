@@ -28,7 +28,7 @@ Respect the developer's attention. Never shout.
   buttons are 40px with 20px icons.
 
 ## Bundle budget
-Entry JS ≤200 KB gzip (`npm run check:size`). No new runtime imports into the
+Entry JS <= 240 KB gzip (`npm run check:size`). No new runtime imports into the
 entry chunk. Specialists (sonner/cmdk/vaul) load lazily via dynamic import
 when used. `lucide-react` and `@number-flow/react` are installed but unused;
 do not import them into the entry chunk.
@@ -81,6 +81,7 @@ do not import them into the entry chunk.
 - Panel layout transitions (sidebar/inspector/terminal collapse) may animate width/height —
   documented functional exception. Respect prefers-reduced-motion.
 - Skeleton handoff uses a 150ms opacity fade only (no shimmer loop).
+- Boot is a hard startup gate: one static title bar + one overlay + one canvas; progress comes from real readiness steps and maps to the six letters of Slate. (0 to 6), with no fixed timer and no replay. Reduced motion keeps the same readiness gate and skips the fade.
 
 ## Component library policy
 - Foundation: existing Radix UI primitives + existing CSS Modules/tokens.

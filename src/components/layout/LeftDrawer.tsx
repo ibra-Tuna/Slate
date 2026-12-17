@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react';
+import { Suspense } from 'react';
 import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { SkeletonRows } from '../../primitives/Skeleton';
@@ -11,8 +12,12 @@ import { ThreadsPane } from '../threads/ThreadsPane';
 import { usePanelClosing } from './usePanelClosing';
 import s from './Shell.module.css';
 
-const FilesPane = lazy(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
-const HistoryPane = lazy(() => import('../history/HistoryPane').then(m => ({ default: m.HistoryPane })));
+const FilesPaneLazy = lazyPreload(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
+const HistoryPaneLazy = lazyPreload(() => import('../history/HistoryPane').then(m => ({ default: m.HistoryPane })));
+const FilesPane = FilesPaneLazy.Component;
+const HistoryPane = HistoryPaneLazy.Component;
+export const preloadFilesPane = FilesPaneLazy.preload;
+export const preloadHistoryPane = HistoryPaneLazy.preload;
 
 const TITLES: Record<LeftPane, string> = { threads: 'Threads', history: 'History', files: 'Files' };
 

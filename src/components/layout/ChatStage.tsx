@@ -1,5 +1,6 @@
-import { forwardRef, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BRAND } from '../../design/brand';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { Wordmark } from '../brand/Wordmark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
@@ -12,8 +13,12 @@ import { useAppStore } from '../../store/StoreProvider';
 import s from './Shell.module.css';
 import dock from '../chat/Composer.module.css';
 
-const ModelsView = lazy(() => import('../models/ModelsView').then(m => ({ default: m.ModelsView })));
-const SettingsView = lazy(() => import('../settings/SettingsView').then(m => ({ default: m.SettingsView })));
+const ModelsViewLazy = lazyPreload(() => import('../models/ModelsView').then(m => ({ default: m.ModelsView })));
+const SettingsViewLazy = lazyPreload(() => import('../settings/SettingsView').then(m => ({ default: m.SettingsView })));
+const ModelsView = ModelsViewLazy.Component;
+const SettingsView = SettingsViewLazy.Component;
+export const preloadModelsView = ModelsViewLazy.preload;
+export const preloadSettingsView = SettingsViewLazy.preload;
 
 /** Center stage: chat header, transcript (or the empty hero), first-run notice and composer. */
 export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {

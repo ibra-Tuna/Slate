@@ -1,11 +1,16 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands, type FileRead } from '../../shared/bindings';
 import { attachmentId, previewKind } from './previewKind';
 import s from './FilePreviewer.module.css';
 
-const CodeView = lazy(() => import('./CodeView'));
-const Markdown = lazy(() => import('../chat/markdown/Markdown'));
+const CodeViewLazy = lazyPreload(() => import('./CodeView'));
+const MarkdownLazy = lazyPreload(() => import('../chat/markdown/Markdown'));
+const CodeView = CodeViewLazy.Component;
+const Markdown = MarkdownLazy.Component;
+export const preloadCodeView = CodeViewLazy.preload;
+export const preloadFilePreviewerMarkdown = MarkdownLazy.preload;
 
 const Skeleton = () => <SkeletonRows className={s.skeleton} label="Loading preview" count={6} rowHeight={22} gap={4} />;
 const Notice = ({ children }: { children: string }) => <div className={s.notice} role="status">{children}</div>;

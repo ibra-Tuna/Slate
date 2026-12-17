@@ -1,55 +1,133 @@
-import { BOOT, INTRO_REVISION, introMode, replayIntro, startBoot } from './boot';
+import * as bootModule from './boot';
+import { BOOT_LETTERS, BOOT_STEPS, letterProgress, lettersComplete, startBoot, type BootStep } from './boot';
 
-describe('boot policy', () => {
-  it('plays the full intro once per intro revision, then warm starts', () => {
-    expect(introMode(false, null)).toBe('full');
-    expect(introMode(false, 'old-revision')).toBe('full');
-    expect(introMode(false, '2')).toBe('full');
-    expect(introMode(false, INTRO_REVISION)).toBe('warm');
-    expect(INTRO_REVISION).toBe('3');
+const STEPS = Object.keys(BOOT_STEPS) as BootStep[];
+
+function makeOverlay() {
+  document.body.innerHTML = `
+    <div id="slate-boot" role="status">
+      <div class="sb-inner">
+        <div class="sb-mark"><svg></svg><canvas class="sb-canvas"></canvas></div>
+        <div class="sb-progress">
+          <div class="sb-track"><i class="sb-bar"></i></div>
+          <p class="sb-status">Starting Slate…</p>
+        </div>
+      </div>
+    </div>
+    <div id="root"></div>`;
+}
+
+function deferred() {
+  let resolve!: (v?: unknown) => void;
+  let reject!: (e?: unknown) => void;
+  const promise = new Promise<unknown>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+const flush = async () => { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null as unknown as CanvasRenderingContext2D);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.body.innerHTML = '';
+  delete document.documentElement.dataset.motion;
+  delete document.documentElement.dataset.boot;
+  delete document.documentElement.dataset.bootProgress;
+  delete document.documentElement.dataset.bootLetters;
+  delete document.documentElement.dataset.bootIntro;
+  localStorage.clear();
+});
+
+describe('boot progress mapping', () => {
+  it('maps 0..1 across the six letters of "Slate."', () => {
+    expect(BOOT_LETTERS).toEqual(['S', 'l', 'a', 't', 'e', '.']);
+    expect(lettersComplete(0)).toBe(0);
+    expect(lettersComplete(1 / 6)).toBe(1);
+    expect(lettersComplete(0.5)).toBe(3);
+    expect(lettersComplete(1)).toBe(6);
+    expect(letterProgress(0, 0)).toBe(0);
+    expect(letterProgress(0.5, 2)).toBe(1);
+    expect(letterProgress(0.5, 3)).toBe(0);
+    expect(letterProgress(1, 5)).toBe(1);
+    expect(Object.values(BOOT_STEPS).reduce((sum, w) => sum + w, 0)).toBeCloseTo(1, 10);
   });
 
-  it('never plays the intro when motion is reduced', () => {
-    expect(introMode(true, null)).toBe('warm');
-    expect(introMode(true, INTRO_REVISION)).toBe('warm');
-  });
-
-  it('keeps the timing contract: reduced clears under 500 ms, warm floor is 600 ms, cap is last', () => {
-    expect(BOOT.reduced).toBeLessThan(500);
-    expect(BOOT.min).toBeGreaterThanOrEqual(600);
-    expect(BOOT.intro).toBeGreaterThan(BOOT.min);
-    expect(BOOT.cap).toBeGreaterThan(BOOT.intro);
-    expect(BOOT.settingsTimeout).toBeLessThan(BOOT.cap);
+  it('has no replay intro or revision-gated intro API', () => {
+    expect('replayIntro' in bootModule).toBe(false);
+    expect('introMode' in bootModule).toBe(false);
   });
 });
 
-describe('replay intro', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    document.body.innerHTML = '';
-    delete document.documentElement.dataset.motion;
-    localStorage.clear();
-  });
-
-  it('replays the overlay with reduced motion and keeps warm starts warm', async () => {
+describe('boot readiness gate', () => {
+  it('waits for every real readiness promise and completes all six letters at 100%', async () => {
     vi.useFakeTimers();
     document.documentElement.dataset.motion = 'reduce';
-    document.body.innerHTML = '<div id="slate-boot" role="status"><div class="sb-inner"><div class="sb-mark"></div><div class="sb-track"><i class="sb-bar"></i></div><p class="sb-status">Starting</p></div></div>';
+    makeOverlay();
     const boot = startBoot();
-    boot.skip();
-    await vi.advanceTimersByTimeAsync(BOOT.fade + 10);
-    await boot.done;
-    expect(document.getElementById('slate-boot')).toBeNull();
-    expect(localStorage.getItem('slate.boot.intro')).toBe(INTRO_REVISION);
+    const gates = new Map<BootStep, ReturnType<typeof deferred>>();
+    for (const step of STEPS) {
+      const d = deferred();
+      gates.set(step, d);
+      boot.track(step, d.promise);
+    }
+    // No fixed timer may finish boot while real work is pending.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(document.documentElement.dataset.boot).toBe('loading');
+    expect(document.getElementById('slate-boot')).not.toBeNull();
+    expect(document.documentElement.dataset.bootLetters).toBe('0');
 
-    const done = replayIntro();
+    // fonts(0.10) + icons(0.05) + bootstrap(0.15) + chunks(0.30) = 0.60 → 3 complete letters.
+    for (const step of ['fonts', 'icons', 'bootstrap', 'chunks'] as BootStep[]) gates.get(step)!.resolve();
+    await flush();
+    expect(document.documentElement.dataset.boot).toBe('loading');
+    expect(document.documentElement.dataset.bootProgress).toBe('0.600');
+    expect(document.documentElement.dataset.bootLetters).toBe('3');
     expect(document.getElementById('slate-boot')).not.toBeNull();
-    expect(document.querySelector('#slate-boot .sb-canvas')).toBeNull();
-    await vi.advanceTimersByTimeAsync(BOOT.reduced - 10);
-    expect(document.getElementById('slate-boot')).not.toBeNull();
-    await vi.advanceTimersByTimeAsync(10 + BOOT.fade + 10);
-    await done;
+
+    gates.get('shell')!.resolve();
+    await flush();
+    expect(document.documentElement.dataset.boot).toBe('loading');
+    expect(document.documentElement.dataset.bootLetters).toBe('4');
+
+    gates.get('prefetch')!.resolve();
+    await boot.done;
+    expect(document.documentElement.dataset.boot).toBe('ready');
+    expect(document.documentElement.dataset.bootProgress).toBe('1.000');
+    expect(document.documentElement.dataset.bootLetters).toBe('6');
     expect(document.getElementById('slate-boot')).toBeNull();
-    expect(localStorage.getItem('slate.boot.intro')).toBe(INTRO_REVISION);
+  });
+
+  it('creates one overlay and one canvas on repeated startBoot calls', async () => {
+    document.documentElement.dataset.motion = 'reduce';
+    makeOverlay();
+    const first = startBoot();
+    const second = startBoot();
+    expect(second).toBe(first);
+    expect(document.querySelectorAll('#slate-boot')).toHaveLength(1);
+    expect(document.querySelectorAll('#slate-boot .sb-canvas')).toHaveLength(1);
+    for (const step of STEPS) first.track(step, Promise.resolve());
+    await first.done;
+    expect(document.getElementById('slate-boot')).toBeNull();
+  });
+
+  it('reduced motion still waits for readiness before clearing', async () => {
+    document.documentElement.dataset.motion = 'reduce';
+    makeOverlay();
+    const boot = startBoot();
+    for (const step of STEPS) {
+      if (step === 'shell') continue;
+      boot.track(step, Promise.resolve());
+    }
+    await flush();
+    expect(document.documentElement.dataset.boot).toBe('loading');
+    expect(document.getElementById('slate-boot')).not.toBeNull();
+    boot.shellReady();
+    await boot.done;
+    expect(document.documentElement.dataset.boot).toBe('ready');
+    expect(document.documentElement.dataset.bootLetters).toBe('6');
+    expect(document.getElementById('slate-boot')).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Icon } from '../../design/icons/Icon';
 import { closeFilePreview } from '../../lib/openFile';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { IconButton } from '../../primitives/IconButton';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -8,7 +9,9 @@ import { EmptyState } from '../layout/EmptyState';
 import { baseName, previewKind } from './previewKind';
 import s from './FilePreviewer.module.css';
 
-const FilePreviewer = lazy(() => import('./FilePreviewer'));
+const FilePreviewerLazy = lazyPreload(() => import('./FilePreviewer'));
+const FilePreviewer = FilePreviewerLazy.Component;
+export const preloadFilePreviewer = FilePreviewerLazy.preload;
 
 /** Preview pane of the inspector: one file tab with close, Markdown rendered/source toggle, lazy body. */
 export function PreviewPane() {
