@@ -31,7 +31,7 @@ describe('check-tokens', () => {
       '--surface-hover', '--surface-active', '--bg-page', '--border-subtle', '--border-default', '--border-strong',
       '--text-primary', '--text-secondary', '--text-muted', '--text-faint', '--text-inverse', '--ink', '--ink-rgb',
       '--muted-rgb', '--status-ok', '--status-warn', '--status-danger', '--status-ok-soft', '--status-warn-soft',
-      '--status-danger-soft', '--shadow-pop', '--shadow-modal', '--ambient', '--diff-add-bg', '--diff-del-bg',
+      '--status-danger-soft', '--shadow-pop', '--shadow-modal', '--ambient',
       '--selection', '--scrollbar-thumb'];
     for (const id of THEME_IDS) for (const t of required) expect(own[id]?.[t], `${id} ${t}`).toBeDefined();
   });

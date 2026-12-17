@@ -20,6 +20,7 @@ src-tauri/gen/schemas/
 !.vscode/extensions.json
 *.swp
 *.log
+.opencode/
 
 # secrets
 .env

@@ -29,8 +29,8 @@ export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; fi
         </button>
         <span className={s.counts}><span className={s.add}>+{add}</span> <span className={s.del}>−{remove}</span> · {hunks.length} {hunks.length === 1 ? 'hunk' : 'hunks'}</span>
         <span className={s.diffActions}>
-          <Button size="sm" variant="ghost" className={s.diffBtn} onClick={openInChanges}>Open in Changes</Button>
-          <Button size="sm" variant="ghost" className={s.diffBtn} disabled={!open} onClick={() => void confirmRevertFile(store, { id: changeId, filePath, hunks })}>{open ? 'Revert' : 'Reverted'}</Button>
+          <Button size="sm" variant="ghost" onClick={openInChanges}>Open in Changes</Button>
+          <Button size="sm" variant="ghost" disabled={!open} onClick={() => void confirmRevertFile(store, { id: changeId, filePath, hunks })}>{open ? 'Revert' : 'Reverted'}</Button>
         </span>
       </div>
       {show && <div className={s.diffBody}><DiffView hunks={hunks} mode="unified" /></div>}

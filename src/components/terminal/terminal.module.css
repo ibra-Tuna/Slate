@@ -31,7 +31,3 @@
 .strike { text-decoration: line-through; }
 .inverse { background: var(--text-secondary); color: var(--surface-inset); }
 .root ::selection { background: var(--selection); }
-.note {
-  position: absolute; inset: 0; display: grid; place-items: center; text-align: center;
-  color: var(--text-faint); font-size: var(--fs-xs); padding: var(--space-4);
-}

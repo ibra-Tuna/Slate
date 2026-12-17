@@ -32,7 +32,6 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 
 /* Assistant: plain on the page — no bubble, no border, no shadow. */
 .assistant { align-items: stretch; }
-.card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .who { display: flex; align-items: center; gap: var(--space-2); color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
 .whoIcon { color: var(--text-muted); flex: none; }
 .whoName { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
