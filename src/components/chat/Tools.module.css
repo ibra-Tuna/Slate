@@ -46,8 +46,8 @@
   overflow-wrap: anywhere; white-space: pre-wrap;
 }
 .approvalActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.approvalActions .secondaryBtn { height: 32px; padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--text-muted); }
-.approvalActions .approveBtn { margin-left: auto; height: 32px; padding: 0 var(--space-4); border-radius: var(--radius-md); }
+.approvalActions .secondaryBtn { height: 32px; padding: 0 var(--space-3); color: var(--text-muted); }
+.approvalActions .approveBtn { margin-left: auto; height: 32px; padding: 0 var(--space-4); }
 
 /* inline diff: same code-block container treatment, dense lines */
 .diff { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-inset); overflow: clip; }
@@ -61,7 +61,6 @@
 .diffToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .diffPath { font-family: var(--font-mono); font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diffActions { margin-left: auto; display: inline-flex; gap: var(--space-1); }
-.diffActions .diffBtn { border-radius: var(--radius-md); }
 .counts { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); }
 .add { color: var(--status-ok); }
 .del { color: var(--status-danger); }

@@ -51,12 +51,6 @@
 }
 
 .capsuleRel { position: relative; }
-.attachBtn {
-  flex: none; display: grid; place-items: center; width: var(--hit-min); height: var(--hit-min);
-  border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted); cursor: pointer;
-}
-.attachBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
-.attachBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .note { margin: 0; padding: var(--space-1) var(--space-4) 0; color: var(--text-muted); font-size: var(--fs-sm); }
 
 /* edit & resend */

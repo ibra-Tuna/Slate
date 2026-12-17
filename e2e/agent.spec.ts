@@ -50,6 +50,9 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760,
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toBeVisible();
       await page.screenshot({ path: shotPath(`agent-changes-${w}-${theme}`) });
       await pane.getByRole('button', { name: 'Revert hunk 2' }).click();
+      const confirm = page.getByRole('dialog');
+      await expect(confirm).toContainText('discard the 2 changed lines in hunk 2');
+      await confirm.getByRole('button', { name: 'Revert hunk' }).click();
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toHaveCount(0);
       await pane.getByRole('button', { name: 'Reject' }).click();
       await page.getByRole('button', { name: 'Revert all' }).last().click();

@@ -42,8 +42,6 @@
   --scrollbar-thumb: rgba(255, 255, 255, .18);
   --scrollbar-thumb-hover: rgba(255, 255, 255, .28);
   --scrim: rgba(9, 9, 11, .54);
-  --diff-add-bg: rgba(255, 255, 255, .055);
-  --diff-del-bg: rgba(255, 255, 255, .02);
 
   --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, .09);
   --highlight-panel: inset 0 1px 0 rgba(255, 255, 255, .04);
@@ -110,8 +108,6 @@ html[data-theme="light"] {
   --status-danger: #DC2626;
   --scrollbar-thumb: rgba(9, 9, 11, .16);
   --scrollbar-thumb-hover: rgba(9, 9, 11, .28);
-  --diff-add-bg: rgba(9, 9, 11, .04);
-  --diff-del-bg: rgba(9, 9, 11, .015);
 }
 
 /* ---- OLED (pure black, neutral) --------------------------------------- */
@@ -300,8 +296,6 @@ html[data-theme="sand"] {
   --status-danger: #B91C1C;
   --scrollbar-thumb: rgba(39, 37, 34, .16);
   --scrollbar-thumb-hover: rgba(39, 37, 34, .28);
-  --diff-add-bg: rgba(39, 37, 34, .045);
-  --diff-del-bg: rgba(39, 37, 34, .015);
 }
 
 /* ---- Mist (cool, light) ----------------------------------------------- */
@@ -330,8 +324,6 @@ html[data-theme="mist"] {
   --status-danger: #DC2626;
   --scrollbar-thumb: rgba(30, 41, 59, .16);
   --scrollbar-thumb-hover: rgba(30, 41, 59, .28);
-  --diff-add-bg: rgba(30, 41, 59, .045);
-  --diff-del-bg: rgba(30, 41, 59, .015);
 }
 
 /* ---- Lavender (violet, light) ----------------------------------------- */
@@ -360,6 +352,4 @@ html[data-theme="lavender"] {
   --status-danger: #DC2626;
   --scrollbar-thumb: rgba(34, 31, 45, .16);
   --scrollbar-thumb-hover: rgba(34, 31, 45, .28);
-  --diff-add-bg: rgba(34, 31, 45, .045);
-  --diff-del-bg: rgba(34, 31, 45, .015);
 }
