@@ -21,6 +21,7 @@ src-tauri/gen/schemas/
 *.swp
 *.log
 .opencode/
+ref/
 
 # secrets
 .env
