@@ -1,0 +1,49 @@
+/* Bottom terminal: in-flow docked panel, 36px chrome bar + collapsible body. Tokens only. */
+.terminal {
+  position: relative; flex: none; z-index: var(--z-sticky);
+  display: grid; grid-template-rows: var(--term-bar-h) 0fr;
+  background: var(--surface-inset);
+  margin-top: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  transition: grid-template-rows var(--dur-2) var(--ease-out);
+}
+.terminal[data-open] { grid-template-rows: var(--term-bar-h) 1fr; height: calc(var(--term-bar-h) + var(--term-open-h)); }
+.termBar {
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-3); min-width: 0;
+}
+.terminal[data-open] .termBar { border-bottom: 1px solid var(--border-subtle); }
+.termToggle {
+  display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: var(--hit-min);
+  padding: 0 var(--space-1); border-radius: var(--radius-md);
+  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-sm);
+}
+.termToggle:hover { color: var(--text-primary); }
+.termLabel { letter-spacing: var(--ls-label); font-weight: var(--fw-medium); }
+.termMeta { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
+.termMeta[data-terminal-state="running"] { color: var(--text-muted); }
+.termMeta[data-terminal-state="error"] { color: var(--status-danger); }
+.termFill { flex: 1; align-self: stretch; cursor: pointer; }
+.termActions { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.termChev svg { transition: transform var(--dur-2) var(--ease-snap); }
+.terminal:not([data-open]) .termChev svg { transform: rotate(180deg); }
+.termBody { min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.termError {
+  flex: none; display: flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--status-danger); font-family: var(--font-mono); font-size: var(--fs-sm);
+}
+.termError > svg { flex: none; }
+.termErrorText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.termBodyInner {
+  height: 100%; padding: var(--space-4);
+  display: grid; place-items: center;
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-sm);
+}
+.termViews { position: relative; flex: 1; min-height: 0; padding: var(--space-3) 0; }
+.termSkeleton { padding: 0 var(--space-4); }
+.termToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+@media (prefers-reduced-motion: reduce) { .terminal { transition: none; } .termChev svg { transition: none; } }
