@@ -3,14 +3,22 @@
    Colors live in themes.css. Components read tokens only (check-tokens).
    ========================================================================= */
 :root {
-  /* spacing — 4px grid, DESIGN.md scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64.
-     The legacy names below (--space-0/5/10) are aliases kept because component CSS still reads
-     them; they resolve onto the scale. */
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
-  --space-6: 24px; --space-8: 32px; --space-12: 48px; --space-16: 64px;
-  --space-0: var(--space-1);   /* was 2px */
-  --space-5: var(--space-6);   /* was 20px */
-  --space-10: var(--space-8);  /* was 40px */
+  /* spacing — derived: --space-N = calc(var(--u) * N * var(--density)).
+     Change --u to scale globally; data-density switches modes. The legacy names below
+     (--space-0/5/10) are aliases kept because component CSS still reads them. */
+  --u: 4px;
+  --density: 1;
+  --space-1: calc(var(--u) * 1 * var(--density));
+  --space-2: calc(var(--u) * 2 * var(--density));
+  --space-3: calc(var(--u) * 3 * var(--density));
+  --space-4: calc(var(--u) * 4 * var(--density));
+  --space-6: calc(var(--u) * 6 * var(--density));
+  --space-8: calc(var(--u) * 8 * var(--density));
+  --space-12: calc(var(--u) * 12 * var(--density));
+  --space-16: calc(var(--u) * 16 * var(--density));
+  --space-0: var(--space-1);   /* alias kept: was 2px */
+  --space-5: var(--space-6);   /* alias kept: was 20px */
+  --space-10: var(--space-8);  /* alias kept: was 40px */
 
   /* radii — DESIGN.md: inputs/buttons/chips 6, cards/panels 8, composer 12 (+ pill).
      --r-lg / --r-xl are remapped onto the scale; no 16px or 22px radius remains. */
