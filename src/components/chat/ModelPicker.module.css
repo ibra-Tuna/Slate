@@ -1,9 +1,9 @@
 /* Model picker chip and popover list. Tokens only; floating UI gets its shadow from Popover. */
 .pickerBtn {
-  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 220px;
-  height: var(--hit-min); padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: none;
-  color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-sm); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-1-5); max-width: 220px;
+  height: 24px; padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-pill); background: var(--surface-inset);
+  color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-micro); cursor: pointer;
 }
 .pickerBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .pickerBtn:disabled { opacity: .6; cursor: default; }

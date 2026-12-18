@@ -192,11 +192,13 @@ export function PromptCapsule() {
             <button type="button" className={s.voiceBtn} aria-label="Voice input (not available yet)" disabled><Icon name="mic" size={16} /></button>
             {busy ? (
               <button type="button" className={s.send} data-mode="stop" aria-label="Stop" title="Stop" onClick={() => ctl.stop(tabId)}>
-                <AnimatedIcon name="send-stop" size={16} state="stop" />
+                <AnimatedIcon name="send-stop" size={14} state="stop" />
+                <span className={s.sendLabel}>Stop</span>
               </button>
             ) : (
               <button type="button" className={s.send} aria-label="Send" title="Send" disabled={!canSend} onClick={submit}>
-                <AnimatedIcon name="send-stop" size={16} state="send" />
+                <span className={s.sendLabel}>Send</span>
+                <Icon name="arrow-up" size={14} />
               </button>
             )}
           </div>
