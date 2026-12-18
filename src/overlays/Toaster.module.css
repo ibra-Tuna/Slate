@@ -1,4 +1,4 @@
-/* Toasts: floating bottom-right, one static tone dot, quiet ghost actions. Tokens only. */
+/* Toasts: Penpot 7C compact bottom-right rows — status icon, message, quiet ghost actions. */
 .region {
   position: fixed; right: var(--space-4); bottom: calc(var(--term-bar-h) + var(--space-4));
   z-index: var(--z-toast);
@@ -10,24 +10,25 @@
   display: flex; align-items: center; gap: var(--space-2);
   min-width: min(280px, calc(100vw - var(--space-8)));
   max-width: min(400px, calc(100vw - var(--space-8)));
-  padding: var(--space-3) var(--space-4);
+  min-height: 44px;
+  padding: var(--space-2-5) var(--space-3);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   background: var(--surface-elevated); color: var(--text-primary);
   box-shadow: var(--shadow-default);
   animation: toastIn var(--dur-2) var(--ease-out);
 }
-.dot { width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--text-muted); }
-.toast[data-tone="success"] .dot { background: var(--status-ok); }
-.toast[data-tone="danger"] .dot { background: var(--status-danger); }
+.ico { flex: none; color: var(--text-muted); }
+.toast[data-tone="success"] .ico { color: var(--text-primary); }
+.toast[data-tone="danger"] .ico { color: var(--status-danger); }
 .msg {
   flex: 1; min-width: 0;
-  color: var(--text-primary); font-size: var(--fs-body); font-weight: var(--fw-regular);
-  line-height: var(--lh-ui); overflow-wrap: anywhere;
+  color: var(--text-primary); font-size: var(--fs-label); font-weight: var(--fw-regular);
+  line-height: var(--lh-tight); overflow-wrap: anywhere;
 }
 .actions { display: flex; align-items: center; gap: var(--space-1); flex: none; }
 .action {
-  height: var(--icon-btn); padding: 0 var(--space-3);
-  font-size: var(--fs-md); font-weight: var(--fw-medium);
+  height: var(--icon-btn); padding: 0 var(--space-2);
+  font-size: var(--fs-meta); font-weight: var(--fw-medium);
 }
 @keyframes toastIn { from { opacity: 0; transform: translateY(var(--space-2)); } }
 :global(html[data-motion="reduce"]) .toast { animation: none; }

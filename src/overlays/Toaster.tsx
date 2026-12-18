@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Toast } from '../shared/uiTypes';
+import { AnimatedIcon } from '../design/icons/AnimatedIcon';
+import { Icon } from '../design/icons/Icon';
 import { Button } from '../primitives/Button';
 import { IconButton } from '../primitives/IconButton';
 import { useAppStore } from '../store/StoreProvider';
@@ -41,7 +43,9 @@ function ToastItem({ toast, dismiss }: { toast: Toast; dismiss: (id: string) => 
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <span className={s.dot} aria-hidden="true" />
+      {toast.tone === 'success' && <AnimatedIcon name="check-draw" size={14} className={s.ico} play={1} />}
+      {toast.tone === 'danger' && <AnimatedIcon name="error" size={14} className={s.ico} play={1} />}
+      {toast.tone === 'neutral' && <Icon name="info" size={14} className={s.ico} />}
       <span className={s.msg}>{toast.message}</span>
       <div className={s.actions}>
         {toast.action && (
