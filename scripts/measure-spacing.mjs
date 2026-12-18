@@ -179,12 +179,12 @@ async function run() {
       check('project tabs → new tab button', 'gap', newGap, space(1));
     } else fail('project tabs strip', 'all', space(1), 'selector not found');
 
-    /* 3. Composer dock (empty) + tray gap */
+    /* 3. Composer dock (empty) + tray gap — Penpot 2F/4D spacing */
     const dockSel = '#chat-main > div:last-child';
     const dockEmpty = page.locator(dockSel);
     if (await dockEmpty.count()) {
-      check('composer dock (empty)', 'padding-top', await styleNum(dockEmpty, 'paddingTop'), space(6));
-      check('composer dock (empty)', 'padding-bottom', await styleNum(dockEmpty, 'paddingBottom'), space(8));
+      check('composer dock (empty)', 'padding-top', await styleNum(dockEmpty, 'paddingTop'), space(4));
+      check('composer dock (empty)', 'padding-bottom', await styleNum(dockEmpty, 'paddingBottom'), space(6));
       check('composer dock (empty)', 'padding-left', await styleNum(dockEmpty, 'paddingLeft'), layout.gutter);
       check('composer dock (empty)', 'padding-right', await styleNum(dockEmpty, 'paddingRight'), layout.gutter);
       // Add a pending approval through the mock store so the ActivityTray renders above the capsule.
@@ -221,14 +221,14 @@ async function run() {
     const inner = page.locator('[data-testid="message-list"] > div').first();
     check('message list inner', 'gap', await styleNum(inner, 'gap'), space(6));
     const bubble = page.locator('[data-role="user"] > div').first();
-    check('user bubble', 'padding-top', await styleNum(bubble, 'paddingTop'), space(2));
-    check('user bubble', 'padding-bottom', await styleNum(bubble, 'paddingBottom'), space(2));
-    check('user bubble', 'padding-left', await styleNum(bubble, 'paddingLeft'), space(4));
-    check('user bubble', 'padding-right', await styleNum(bubble, 'paddingRight'), space(4));
+    check('user bubble', 'padding-top', await styleNum(bubble, 'paddingTop'), space(3));
+    check('user bubble', 'padding-bottom', await styleNum(bubble, 'paddingBottom'), space(3));
+    check('user bubble', 'padding-left', await styleNum(bubble, 'paddingLeft'), space(3));
+    check('user bubble', 'padding-right', await styleNum(bubble, 'paddingRight'), space(3));
     const dockFull = page.locator(dockSel);
-    check('composer dock (transcript)', 'padding-top', await styleNum(dockFull, 'paddingTop'), space(2));
-    check('composer dock (transcript)', 'padding-bottom', await styleNum(dockFull, 'paddingBottom'), space(6));
-    check('composer dock (transcript)', 'padding-left', await styleNum(dockFull, 'paddingLeft'), layout.gutter);
+    check('composer dock (transcript)', 'padding-top', await styleNum(dockFull, 'paddingTop'), space(3));
+    check('composer dock (transcript)', 'padding-bottom', await styleNum(dockFull, 'paddingBottom'), space(4));
+    check('composer dock (transcript)', 'padding-left', await styleNum(dockFull, 'paddingLeft'), space(4));
 
     /* 5. Settings row */
     await page.keyboard.press('Control+k');
@@ -251,7 +251,7 @@ async function run() {
     await page.waitForTimeout(600);
     const mrow = page.locator('[data-model]').first();
     if (await mrow.count()) {
-      check('models row', 'min-height', await styleNum(mrow, 'minHeight'), 56);
+      check('models row', 'min-height', await styleNum(mrow, 'minHeight'), 48);
       check('models row', 'padding-top', await styleNum(mrow, 'paddingTop'), space(2));
       check('models row', 'padding-bottom', await styleNum(mrow, 'paddingBottom'), space(2));
       check('models row', 'padding-left', await styleNum(mrow, 'paddingLeft'), space(3));
@@ -271,7 +271,7 @@ async function run() {
     check('file tree row', 'height', await styleNum(frow, 'height'), 22);
     check('file tree row', 'padding-left', await styleNum(frow, 'paddingLeft'), space(2));
     check('file tree row', 'padding-right', await styleNum(frow, 'paddingRight'), space(2));
-    check('file tree row', 'gap', await styleNum(frow, 'gap'), space(2));
+    check('file tree row', 'gap', await styleNum(frow, 'gap'), tokens.val('--space-1-5'));
     const stride = await tree.evaluate(el => Number.parseFloat(getComputedStyle(el).getPropertyValue('--tree-row-h')));
     check('file tree', 'row stride', stride, 26);
     const srcRow = tree.getByRole('treeitem', { name: 'src', exact: true });
@@ -287,13 +287,13 @@ async function run() {
     await page.waitForTimeout(250);
     const hrow = page.locator('li[data-context-menu]').first();
     if (await hrow.count()) {
-      check('history row', 'min-height', await styleNum(hrow, 'minHeight'), space(12));
+      check('history row', 'min-height', await styleNum(hrow, 'minHeight'), 40);
       check('history row', 'padding-top', await styleNum(hrow, 'paddingTop'), space(1));
       check('history row', 'padding-bottom', await styleNum(hrow, 'paddingBottom'), space(1));
       check('history row', 'padding-left', await styleNum(hrow, 'paddingLeft'), space(3));
       check('history row', 'padding-right', await styleNum(hrow, 'paddingRight'), space(3));
       check('history row', 'gap', await styleNum(hrow, 'gap'), space(2));
-    } else fail('history row', 'all', space(12), 'selector not found');
+    } else fail('history row', 'all', 40, 'selector not found');
 
     /* 8. Toaster */
     await page.evaluate(() => {
@@ -308,10 +308,10 @@ async function run() {
     const stackGap = await toasts.evaluateAll(els => els.length > 1 ? els[1].getBoundingClientRect().top - els[0].getBoundingClientRect().bottom : null);
     check('toaster', 'measured stack gap', stackGap, space(2));
     const toast = toasts.first();
-    check('toast', 'padding-top', await styleNum(toast, 'paddingTop'), space(3));
-    check('toast', 'padding-bottom', await styleNum(toast, 'paddingBottom'), space(3));
-    check('toast', 'padding-left', await styleNum(toast, 'paddingLeft'), space(4));
-    check('toast', 'padding-right', await styleNum(toast, 'paddingRight'), space(4));
+    check('toast', 'padding-top', await styleNum(toast, 'paddingTop'), tokens.val('--space-2-5'));
+    check('toast', 'padding-bottom', await styleNum(toast, 'paddingBottom'), tokens.val('--space-2-5'));
+    check('toast', 'padding-left', await styleNum(toast, 'paddingLeft'), space(3));
+    check('toast', 'padding-right', await styleNum(toast, 'paddingRight'), space(3));
     check('toast', 'gap', await styleNum(toast, 'gap'), space(2));
 
     await browser.close();
