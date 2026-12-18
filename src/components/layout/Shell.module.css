@@ -17,15 +17,14 @@
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "rail workspace";
   min-height: 0; min-width: 0;
-  padding: 0 var(--space-2) var(--space-2) 0;
+  padding: 0;
 }
 .workspace { grid-area: workspace; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-/* Main row is a grid with named areas. Panel widths stay live via the `auto` tracks (the
-   docked panels own --panel-w and the resize handles update it); the 0-width splitter tracks
-   carry the 5px handles centered in the 8px gaps. */
+/* Main row is a grid with named areas. Panels are flush edge-to-edge (Penpot 3A): no gap,
+   no shadows; the 0-width splitter tracks carry the 5px handles centered on the hairline. */
 .main {
   position: relative; flex: 1; min-height: 0; min-width: 0;
-  display: grid; gap: var(--space-2);
+  display: grid; gap: 0;
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "center";
 }
 .main:has(> .docked.drawer:not([hidden])) {
@@ -58,12 +57,12 @@
   position: relative; z-index: var(--z-sticky);
   width: var(--rail-w); padding: var(--space-2) 0;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-0);
-  background: transparent;
+  background: var(--surface-rail); border-inline-end: 1px solid var(--border-subtle);
 }
 .railGroup { position: relative; display: flex; flex-direction: column; gap: var(--space-0); }
 .railPill {
-  position: absolute; inset-inline-start: 0; inset-block-start: 0; width: var(--rail-btn); height: var(--rail-btn);
-  border-radius: var(--radius-xl); background: var(--surface-active); border: 1px solid var(--border-default);
+  position: absolute; inset-inline-start: 4px; inset-block-start: 0; width: var(--rail-btn); height: var(--rail-btn);
+  border-radius: var(--radius-md); background: var(--surface-hover);
   transform: translateY(calc(var(--pill-i, 0) * (var(--rail-btn) + var(--space-0))));
   transition: transform var(--dur-3) var(--ease-snap), opacity var(--dur-2) var(--ease-out);
   pointer-events: none;
@@ -71,12 +70,17 @@
 .railPill[data-hidden] { opacity: 0; }
 .railBtn {
   position: relative; display: grid; place-items: center;
-  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-xl);
+  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-md);
   border: 1px solid transparent;
   color: var(--text-muted);
   transition: color var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
 .railBtn:hover { color: var(--text-primary); background: var(--surface-hover); }
+.railBtn[aria-current="page"] { color: var(--text-primary); }
+.railBtn[aria-current="page"]::after {
+  content: ""; position: absolute; inset-inline-start: -5px; inset-block-start: 50%; transform: translateY(-50%);
+  width: 2px; height: 20px; border-radius: 0 var(--radius-xs) var(--radius-xs) 0; background: var(--ink);
+}
 .railBtn[aria-current="page"][data-open] { color: var(--text-primary); background: transparent; }
 /* Closed panel: no highlight on its rail button (the ink pill is the only open-state cue). */
 .railSpacer { flex: 1; }
@@ -87,8 +91,8 @@
   width: var(--panel-w); min-height: 0;
   display: flex; flex-direction: column;
   background: var(--surface-sidebar);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-default);
+  border: 0; border-radius: 0;
+  box-shadow: none;
   overflow: hidden;
 }
 .panel[hidden] { display: none; }
@@ -106,12 +110,12 @@
 @keyframes panelOutLeft { to { opacity: 0; transform: translateX(-10px); } }
 @keyframes panelOutRight { to { opacity: 0; transform: translateX(10px); } }
 
-.drawer { grid-area: drawer; }
-.inspector { grid-area: inspector; }
+.drawer { grid-area: drawer; border-inline-end: 1px solid var(--border-subtle); }
+.inspector { grid-area: inspector; border-inline-start: 1px solid var(--border-subtle); }
 .overlay {
   position: absolute; inset-block: 0; z-index: var(--z-panel-overlay);
   width: min(var(--panel-w), calc(100% - var(--space-10))); max-width: calc(100% - var(--space-10));
-  background: var(--surface-sidebar); border-radius: var(--radius-lg); box-shadow: var(--shadow-floating);
+  background: var(--surface-sidebar); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); box-shadow: var(--shadow-floating);
   transition: transform var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
 }
 /* Ultra-narrow: overlays take the workspace minus a 12px scrim gutter. */
@@ -129,9 +133,9 @@
 }
 .scrim[data-open] { opacity: 1; visibility: visible; transition: opacity var(--dur-2) var(--ease-out), visibility 0s; }
 
-.panelHead { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-4) var(--space-2); padding-inline: var(--space-3); flex: none; }
-.panelTitle { margin-inline-end: auto; font-size: var(--fs-md); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--space-3); }
+.panelHead { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-3) var(--space-2); padding-inline: var(--space-3) var(--space-2); flex: none; }
+.panelTitle { margin-inline-end: auto; font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--space-2); }
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
   padding: var(--space-8) var(--space-4); text-align: center;
@@ -148,15 +152,16 @@
 .center {
   grid-area: center;
   position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); display: flex; flex-direction: column;
-  background: var(--surface-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-default); overflow: clip;
+  background: var(--surface-canvas); border: 0; border-radius: 0;
+  box-shadow: none; overflow: clip;
 }
 .overlayMode .center { min-width: 0; }
 .overlayMode .panelInner { width: 100%; }
 .chatHead {
   position: absolute; inset-block-start: 0; inset-inline: 0; z-index: var(--z-sticky);
-  height: var(--head-h); padding-block: 0; padding-inline: var(--space-4) 56px;
+  height: var(--head-h); padding-block: 0; padding-inline: var(--space-4);
   display: flex; align-items: center; gap: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .stage {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

@@ -3,7 +3,7 @@ import type { AppState, SliceCreator } from '../types';
 
 /** §5.1: ≤1060px the drawer and inspector become overlays above a scrim. */
 export const OVERLAY_BREAKPOINT = 1060;
-export const RAIL_W = 52;
+export const RAIL_W = 48;
 export const SPLITTER_W = 5;
 export const CENTER_MIN = 420;
 /** Mirrors --space-2: `.main` has four gaps and `.shell` pads its right edge by one. */
