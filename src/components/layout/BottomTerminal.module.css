@@ -1,6 +1,6 @@
 /* Bottom terminal: in-flow docked panel, 36px chrome bar + collapsible body. Tokens only. */
 .terminal {
-  position: relative; flex: none; z-index: var(--z-sticky);
+  position: relative; flex: none; z-index: var(--z-base);
   display: grid; grid-template-rows: var(--term-bar-h) 0fr;
   background: var(--surface-rail);
   margin-top: 0;
