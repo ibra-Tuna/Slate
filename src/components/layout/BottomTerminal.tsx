@@ -3,11 +3,13 @@ import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { ariaKeys } from '../../lib/shortcuts';
+import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
+import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
 import { forgetTab, getControls, useTerminalStatus } from '../terminal/sessions';
-import s from './Shell.module.css';
+import s from './BottomTerminal.module.css';
 
 // xterm-style renderer chunk: preloaded during boot, lazy fallback for isolated tests.
 const TerminalViewLazy = lazyPreload(() => import('../terminal/TerminalView'));
@@ -88,9 +90,11 @@ export function BottomTerminal() {
           <span className={s.termMeta} data-terminal-state={status.state}>{statusText(status.state, status.code)}</span>
         </button>
         <span className={s.termFill} onClick={toggle} aria-hidden="true" />
-        <button type="button" className={s.termBtn} disabled={!controls} onClick={() => controls?.clear()}>Clear</button>
-        <button type="button" className={s.termBtn} disabled={!canRestart} onClick={() => controls?.restart()}>Restart</button>
-        <IconButton icon="chevron-down" iconSize={16} size="sm" className={s.termChev} label={open ? 'Collapse terminal' : 'Expand terminal'} shortcut="Mod+J" onClick={toggle} />
+        <div className={s.termActions}>
+          <Button size="sm" variant="ghost" disabled={!controls} onClick={() => controls?.clear()}>Clear</Button>
+          <Button size="sm" variant="ghost" disabled={!canRestart} onClick={() => controls?.restart()}>Restart</Button>
+          <IconButton icon="chevron-down" iconSize={16} size="sm" className={s.termChev} label={open ? 'Collapse terminal' : 'Expand terminal'} shortcut="Mod+J" onClick={toggle} />
+        </div>
       </div>
       <div className={s.termBody} id="terminal-body" inert={!open}>
         <Activity mode={open ? 'visible' : 'hidden'}>
@@ -98,12 +102,16 @@ export function BottomTerminal() {
             <div className={s.termError} role="alert">
               <Icon name="alert" size={14} />
               <span className={s.termErrorText}>{status.message ?? 'The terminal could not start.'}</span>
-              <button type="button" className={s.termBtn} disabled={!canRestart} onClick={() => controls?.restart()}>Retry</button>
+              <Button size="sm" variant="ghost" icon="refresh" disabled={!canRestart} onClick={() => controls?.restart()}>Retry</Button>
             </div>
           )}
           <div className={s.termViews}>
-            {visited.length === 0 && <div className={s.termBodyInner}>{hasRoot ? 'Starting…' : 'Open a folder to start a terminal'}</div>}
-            <Suspense fallback={<div className={s.termBodyInner}>Starting…</div>}>
+            {visited.length === 0 && (
+              hasRoot
+                ? <SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />
+                : <div className={s.termBodyInner}>Open a folder to start a terminal</div>
+            )}
+            <Suspense fallback={<SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />}>
               {visited.filter(id => tabs.some(t => t.id === id)).map(id => (
                 <TerminalView key={id} tabId={id} visible={id === activeTabId} />
               ))}
