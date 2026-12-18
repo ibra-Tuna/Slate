@@ -54,6 +54,11 @@ do not import them into the entry chunk.
 - Scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 px (4px base, 8px grid).
 - Never 10, 20, 40 px. Tight 4–8 related items; loose 16–32 sections.
 - Card padding 16 or 24; inputs/buttons 8–12 vertical, 12–16 horizontal.
+- Spacing is derived: `--space-N = calc(var(--u) * N * var(--density))`.
+  Change `--u` to scale globally. Change `data-density` attribute on `<html>`
+  to switch modes (compact 0.75, normal 1, spacious 1.25). Never hardcode a
+  spacing value outside this system. (The app's default density attribute is
+  `comfortable`, equivalent to normal 1.)
 
 ## Radii
 - Inner < outer always.
