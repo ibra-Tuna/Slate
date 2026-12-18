@@ -37,6 +37,18 @@ const KEEP_ALIVE_OPTIONS = [
 const CONTEXT_SIZES = [4096, 8192, 16384, 32768, 65536, 131072];
 const FONT_SIZES = [13, 14, 15, 16].map(n => ({ value: n, label: `${n}px` }));
 const DENSITIES = [{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }] as const;
+const SECTION_HINTS: Record<string, string> = {
+  general: 'Workspace appearance, shell and quiet defaults. Changes apply immediately and are stored per user.',
+  models: 'Local models, context and sampling. Everything stays on this machine.',
+  cloud: 'Provider keys and models. Keys are stored in the OS keychain and never returned to the window.',
+  appearance: 'Theme, density, type size, motion and alignment for this profile.',
+  agent: 'Permission and safety policy for tool calls made during agent runs.',
+  interface: 'Send key, startup behaviour, confirmations and language.',
+  profiles: 'Saved looks and default models. Switch or manage profiles here.',
+  voice: 'Voice mode visualizer and startup behaviour.',
+  about: 'Version and runtime details for this build.',
+};
+
 const MOTIONS = [{ value: 'system', label: 'System' }, { value: 'full', label: 'Full' }, { value: 'reduce', label: 'Reduced' }] as const;
 const ALIGNS = [{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }] as const;
 const MONOS = [{ value: 'JetBrains Mono', label: 'JetBrains Mono' }, { value: 'System', label: 'System mono' }] as const;
@@ -531,11 +543,13 @@ export function SettingsView() {
     setView('settings', target);
   };
   const title = SETTINGS_SECTIONS.find(x => x.id === section)?.label;
+  const hint = SECTION_HINTS[section];
   return (
     <section className={s.view} aria-label="Settings">
       <header className={s.head}>
         <Button size="sm" variant="ghost" icon="arrow-left" onClick={closeView}>Chat</Button>
         <h1 className={s.title}>Settings</h1>
+        <span className={s.version}>v{pkg.version}</span>
         <div className={s.searchWrap} role="search">
           <Icon name="search" size={14} className={s.searchIcon} />
           <input
@@ -546,6 +560,7 @@ export function SettingsView() {
       </header>
       <div className={s.layout}>
         <nav className={s.nav} aria-label="Settings sections">
+          <span className={s.navLabel}>Preferences</span>
           {SETTINGS_SECTIONS.map(x => (
             <button
               key={x.id} type="button" className={s.navItem} aria-current={x.id === section ? 'page' : undefined}
@@ -554,41 +569,53 @@ export function SettingsView() {
           ))}
         </nav>
         <div className={s.panel}>
-          {query.trim() ? (
-            <>
-              <h2 className={s.sectionTitle}>Settings search</h2>
-              {groups.length === 0 ? (
-                <p className={s.noResults} role="status">No setting matches "{query.trim()}".</p>
-              ) : (
-                <div className={s.results}>
-                  {groups.map(({ sec, rows }) => (
-                    <div key={sec.id}>
-                      <h3 className={s.resultGroupTitle}>{sec.label}</h3>
-                      {rows.map(row => (
-                        <button key={row.id} type="button" className={s.result} onClick={() => openRow(row.id, sec.id)}>
-                          <span className={s.resultLabel}>{row.label}</span>
-                          {row.hint && <span className={s.resultHint}>{row.hint}</span>}
-                        </button>
+          <div className={s.cards}>
+            {query.trim() ? (
+              <section className={s.card}>
+                <header className={s.cardHead}>
+                  <h2 className={s.cardTitle}>Settings search</h2>
+                  <p className={s.cardHint}>Matches across every preferences section.</p>
+                </header>
+                <div className={s.cardBody}>
+                  {groups.length === 0 ? (
+                    <p className={s.noResults} role="status">No setting matches "{query.trim()}".</p>
+                  ) : (
+                    <div className={s.results}>
+                      {groups.map(({ sec, rows }) => (
+                        <div key={sec.id}>
+                          <h3 className={s.resultGroupTitle}>{sec.label}</h3>
+                          {rows.map(row => (
+                            <button key={row.id} type="button" className={s.result} onClick={() => openRow(row.id, sec.id)}>
+                              <span className={s.resultLabel}>{row.label}</span>
+                              {row.hint && <span className={s.resultHint}>{row.hint}</span>}
+                            </button>
+                          ))}
+                        </div>
                       ))}
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              <h2 className={s.sectionTitle}>{title}</h2>
-              {section === 'general' && <General />}
-              {section === 'models' && <Models />}
-              {section === 'cloud' && <Cloud />}
-              {section === 'appearance' && <Appearance />}
-              {section === 'agent' && <Agent />}
-              {section === 'interface' && <Interface />}
-              {section === 'profiles' && <Profiles />}
-              {section === 'voice' && <Voice />}
-              {section === 'about' && <About />}
-            </>
-          )}
+              </section>
+            ) : (
+              <section className={s.card} aria-label={title}>
+                <header className={s.cardHead}>
+                  <h2 className={s.cardTitle}>{title}</h2>
+                  {hint && <p className={s.cardHint}>{hint}</p>}
+                </header>
+                <div className={s.cardBody}>
+                  {section === 'general' && <General />}
+                  {section === 'models' && <Models />}
+                  {section === 'cloud' && <Cloud />}
+                  {section === 'appearance' && <Appearance />}
+                  {section === 'agent' && <Agent />}
+                  {section === 'interface' && <Interface />}
+                  {section === 'profiles' && <Profiles />}
+                  {section === 'voice' && <Voice />}
+                  {section === 'about' && <About />}
+                </div>
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </section>
