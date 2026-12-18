@@ -5,8 +5,8 @@
   content: ""; position: absolute; background: var(--border-strong); opacity: 0;
   transition: opacity var(--dur-1) var(--ease-out);
 }
-.vertical::after { top: 0; bottom: 0; left: calc(50% - 1px); width: 2px; }
-.horizontal::after { left: 0; right: 0; top: calc(50% - 1px); height: 2px; }
+.vertical::after { top: 0; bottom: 0; left: calc(50% - .5px); width: 1px; }
+.horizontal::after { left: 0; right: 0; top: calc(50% - .5px); height: 1px; }
 .splitter:hover::after, .splitter[data-dragging]::after, .splitter:focus-visible::after { opacity: 1; }
 .splitter:focus-visible { outline: none; }
 

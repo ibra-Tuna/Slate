@@ -8,9 +8,9 @@
 .strip:not([data-overflow]) { mask-image: none; }
 .strip::-webkit-scrollbar { display: none; }
 .activePill {
-  position: absolute; inset-inline-start: 0; inset-block-start: 50%; height: var(--icon-btn);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  background: var(--surface-canvas); box-shadow: var(--highlight-panel);
+  position: absolute; inset-inline-start: 0; inset-block-start: calc(100% - 1px); height: 2px;
+  border: 0; border-radius: 1px;
+  background: var(--ink); box-shadow: none;
   pointer-events: none;
   transition: transform var(--dur-2) var(--ease-out);
 }
@@ -21,8 +21,8 @@
   display: flex; align-items: center;
   height: var(--icon-btn); max-width: 200px; min-width: 96px;
   overflow: hidden;
-  border: 1px solid transparent; border-radius: var(--radius-lg);
-  color: var(--text-muted);
+  border: 0; border-radius: var(--radius-md);
+  color: var(--text-secondary);
   animation: tabIn var(--dur-2) var(--ease-snap) both;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
 }
@@ -38,7 +38,7 @@
   flex: 1; min-width: 0; height: 100%;
   display: flex; align-items: center; gap: var(--space-2);
   padding-block: 0; padding-inline: var(--space-3) var(--space-8);
-  font-size: var(--fs-ui); font-weight: var(--fw-regular); text-align: left; color: inherit;
+  font-size: var(--fs-sm); font-weight: var(--fw-regular); text-align: left; color: inherit;
   border-radius: inherit;
 }
 .active .tabBtn { font-weight: var(--fw-medium); }
