@@ -9,48 +9,50 @@
 /* ---- Dark (default) + dark-tone shared values ------------------------- */
 :root, html[data-theme="dark"] {
   color-scheme: dark;
-  --surface-rail: #070709;
-  --surface-inset: #0B0B0E;
-  --surface-sidebar: #0D0D10;
+  /* Penpot tonal ramp (Karen Project 1A/8A): five ordered surfaces, hairline borders,
+     a four-step text tier, one white accent and error reserved for hard failures. */
+  --surface-rail: #09090B;
+  --surface-inset: #0C0C0E;
+  --surface-sidebar: #0E0E11;
   --surface-canvas: #101013;
-  --surface-elevated: #1A1A1E;
-  --surface-hover: #212126; /* Slate #212128, chroma clamped < .01 (D-1) */
-  --surface-active: #2A2A2F; /* Slate #2A2A32 (D-1) */
-  --bg-page: #070709;
+  --surface-elevated: #18181B;
+  --surface-hover: rgba(255, 255, 255, .055);
+  --surface-active: rgba(255, 255, 255, .09);
+  --bg-page: #09090B;
 
-  --border-subtle: rgba(255, 255, 255, .12);
-  --border-default: rgba(255, 255, 255, .18);
-  --border-strong: rgba(255, 255, 255, .28);
+  --border-subtle: rgba(255, 255, 255, .06);
+  --border-default: rgba(255, 255, 255, .10);
+  --border-strong: rgba(255, 255, 255, .18);
 
   --text-primary: #FAFAFA;
-  --text-secondary: #D4D4D8;
-  --text-muted: #A1A1A7; /* Slate #A1A1AA (D-1) */
-  --text-faint: #929398; /* Slate #92929D (D-1) */
-  --text-inverse: #070709;
+  --text-secondary: #A1A1A7;
+  --text-muted: #9A9A9F;
+  --text-faint: #929398;
+  --text-inverse: #09090B;
 
   --ink: #FAFAFA;
   --ink-rgb: 250, 250, 250;
-  --muted-rgb: 63, 63, 68;
+  --muted-rgb: 63, 63, 70;
   --focus-ring: var(--text-primary);
 
   --status-ok: #4ADE80;
   --status-warn: #FBBF24;
   --status-danger: #F87171;
-  --status-on-danger: #0B0B0E;
+  --status-on-danger: #09090B;
 
-  --selection: rgba(250, 250, 250, .22);
-  --scrollbar-thumb: rgba(255, 255, 255, .18);
-  --scrollbar-thumb-hover: rgba(255, 255, 255, .28);
-  --scrim: rgba(9, 9, 11, .54);
+  --selection: rgba(250, 250, 250, .20);
+  --scrollbar-thumb: rgba(255, 255, 255, .14);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, .24);
+  --scrim: rgba(0, 0, 0, .65);
 
-  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, .09);
-  --highlight-panel: inset 0 1px 0 rgba(255, 255, 255, .04);
+  --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, .06);
+  --highlight-panel: inset 0 1px 0 rgba(255, 255, 255, .03);
 
   /* Two shadow tokens only (DESIGN.md): --shadow-default for popovers/menus,
      --shadow-floating for modals/sheets/composer. Old names are aliases kept because
      component CSS still reads them. */
-  --shadow-default: 0 2px 8px rgba(0, 0, 0, .4);
-  --shadow-floating: 0 18px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
+  --shadow-default: 0 8px 24px rgba(0, 0, 0, .35);
+  --shadow-floating: 0 16px 48px rgba(0, 0, 0, .50), 0 2px 8px rgba(0, 0, 0, .35);
   --shadow-raise: var(--shadow-default);
   --shadow-pop: var(--shadow-default);
   --shadow-modal: var(--shadow-floating);
@@ -91,10 +93,10 @@ html[data-theme="light"] {
   --surface-elevated: #FFFFFF;
   --surface-hover: #EDEDF0;
   --surface-active: #E4E4E7;
-  --bg-page: #FFFFFF;
-  --border-subtle: rgba(9, 9, 11, .10);
-  --border-default: rgba(9, 9, 11, .16);
-  --border-strong: rgba(9, 9, 11, .28);
+  --bg-page: #F4F4F5;
+  --border-subtle: rgba(9, 9, 11, .08);
+  --border-default: rgba(9, 9, 11, .12);
+  --border-strong: rgba(9, 9, 11, .20);
   --text-primary: #09090B;
   --text-secondary: #3F3F44; /* Slate #3F3F46 (D-1) */
   --text-muted: #525258; /* Slate #52525B (D-1) */

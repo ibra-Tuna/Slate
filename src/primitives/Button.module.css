@@ -1,8 +1,8 @@
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1-5);
   height: var(--control-h); padding: 0 var(--space-3);
   border: 1px solid transparent; border-radius: var(--radius-md);
-  font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: 1; white-space: nowrap;
+  font-size: var(--fs-label); font-weight: var(--fw-medium); line-height: 1; white-space: nowrap;
   transition: background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out),
     color var(--dur-1) var(--ease-out), opacity var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
 }
@@ -12,12 +12,13 @@
 :global(html[data-motion="reduce"]) .btn:active:not(:disabled) { transform: none; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .sm { height: var(--control-h-sm); padding: 0 var(--space-2); }
-.secondary { background: var(--surface-elevated); border-color: var(--border-default); color: var(--text-primary); }
+.secondary { background: transparent; border-color: var(--border-default); color: var(--text-primary); }
 .secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
-.primary { background: var(--ink); color: var(--text-inverse); box-shadow: var(--highlight-inset); }
-.primary:hover:not(:disabled) { opacity: .88; }
+.primary { background: var(--ink); color: var(--text-inverse); }
+.primary:hover:not(:disabled) { opacity: .9; }
 .ghost { color: var(--text-secondary); }
 .ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
-.danger { background: var(--status-danger); color: var(--status-on-danger); }
-.danger:hover:not(:disabled) { opacity: .9; }
+.danger { background: transparent; border-color: var(--status-danger); color: var(--status-danger); }
+.danger:hover:not(:disabled) { background: var(--status-danger-soft); }
+.danger:focus-visible { outline: var(--focus-w) solid var(--status-danger); outline-offset: var(--focus-offset); }
 .icon { width: 14px; height: 14px; }
