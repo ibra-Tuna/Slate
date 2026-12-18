@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../design/icons/Icon';
 import type { IconName } from '../../design/icons/names';
+import { Button } from '../../primitives/Button';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { EmptyState } from '../layout/EmptyState';
 import s from './FileTree.module.css';
@@ -118,9 +119,10 @@ export function FileTree({ tabId, onOpenFile }: Props) {
 
   if (error) {
     return (
-      <div className={s.status} role="alert">
-        <span>{error}</span>
-        <button type="button" className={s.retry} onClick={() => void reload()}>Try again</button>
+      <div className={s.error} role="alert">
+        <Icon name="alert-circle" size={14} />
+        <span className={s.errorText}>{error}</span>
+        <Button size="sm" variant="ghost" icon="refresh" onClick={() => void reload()}>Retry</Button>
       </div>
     );
   }
@@ -157,6 +159,7 @@ export function FileTree({ tabId, onOpenFile }: Props) {
               style={{ '--level': level, top: PAD + i * ROW_H } as React.CSSProperties}
               data-path={node.path}
               data-file={!node.isDir ? '' : undefined}
+              data-dir={node.isDir ? '' : undefined}
               onFocus={() => setActive(node.path)}
               onClick={() => activate(node.path)}
             >

@@ -1,5 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
+import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
+import { Button } from '../../primitives/Button';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands, type FileRead } from '../../shared/bindings';
 import { attachmentId, previewKind } from './previewKind';
@@ -37,21 +39,31 @@ export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: st
   const kind = previewKind(path);
   const needsRead = kind === 'text' || kind === 'markdown';
   const [state, setState] = useState<{ key: string; file?: FileRead; error?: string }>({ key: '' });
+  const [attempt, setAttempt] = useState(0);
   const key = `${tabId}\0${path}`;
   useEffect(() => {
     if (!needsRead) return;
     let live = true;
+    setState(prev => (prev.key === key ? { key: '' } : prev));
     commands.readFile(tabId, path, null, null).then(
       file => { if (live) setState({ key, file }); },
       e => { if (live) setState({ key, error: message(e) }); },
     );
     return () => { live = false; };
-  }, [tabId, path, key, needsRead]);
+  }, [tabId, path, key, needsRead, attempt]);
 
   if (kind === 'image') return <ImageView path={path} />;
   if (kind === 'media' || kind === 'pdf') return <Notice>Preview available after Task 4.3.</Notice>;
   if (state.key !== key) return <Skeleton />;
-  if (state.error) return <Notice>{state.error}</Notice>;
+  if (state.error) {
+    return (
+      <div className={s.error} role="alert">
+        <Icon name="alert-circle" size={14} />
+        <span className={s.errorText}>{state.error}</span>
+        <Button size="sm" variant="ghost" icon="refresh" onClick={() => setAttempt(a => a + 1)}>Retry</Button>
+      </div>
+    );
+  }
   const file = state.file!;
   if (file.binary) return <Notice>Binary file, not shown.</Notice>;
   return (

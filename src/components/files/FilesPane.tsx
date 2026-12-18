@@ -31,7 +31,7 @@ export function FilesPane() {
   if (tab?.workspaceRoot) return <FileTree key={tab.id} tabId={tab.id} onOpenFile={path => openFileInPreview(useStore, path, tab.id)} />;
   return (
     <EmptyState glyph="files-empty" title="No folder open" hint={error ?? 'Open a folder to browse its files.'}>
-      <Button variant="secondary" icon="folder" onClick={() => void openFolder()}>Open folder</Button>
+      <Button variant="ghost" icon="folder" onClick={() => void openFolder()}>Open folder</Button>
     </EmptyState>
   );
 }
