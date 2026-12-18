@@ -1,19 +1,18 @@
-/* Telemetry: runtime chip, popover and the inspector Session pane. Tokens only.
-   Dense, muted utility panel: labels muted sans, values primary mono tabular. */
+/* Telemetry: runtime chip, popover and the inspector Session pane — Penpot data-table density. */
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .ring { flex: none; display: block; }
 .ringTrack { fill: none; stroke: var(--border-subtle); }
 .ringUsed, .ringCached { fill: none; stroke-linecap: butt; transform: rotate(-90deg); transform-origin: 50% 50%; }
-.ringUsed { stroke: var(--status-ok); }
-.ringCached { stroke: var(--text-primary); opacity: .35; }
+.ringUsed { stroke: var(--ink); }
+.ringCached { stroke: var(--text-muted); opacity: .35; }
 .ring[data-level="warn"] .ringUsed { stroke: var(--status-warn); }
 .ring[data-level="danger"] .ringUsed { stroke: var(--status-danger); }
 
 .chip {
-  display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; max-width: 240px; flex: 0 1 auto;
-  height: var(--hit-min); padding: 0 var(--space-2);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: none;
-  color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-sm); cursor: pointer;
+  display: inline-flex; align-items: center; gap: var(--space-1-5); min-width: 0; max-width: 240px; flex: 0 1 auto;
+  height: 24px; padding: 0 var(--space-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--r-pill); background: var(--surface-inset);
+  color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-micro); cursor: pointer;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .chip:hover { background: var(--surface-hover); color: var(--text-primary); }
@@ -27,38 +26,38 @@
 
 .pop { width: 320px; max-width: calc(100vw - var(--space-4)); padding: var(--space-4); }
 .popBody { display: flex; flex-direction: column; gap: var(--space-3); }
-.popTitle { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--fs-md); color: var(--text-primary); }
-.row { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-secondary); line-height: var(--lh-prose); }
-.row > svg { flex: none; margin-top: var(--space-1); }
+.popTitle { display: flex; justify-content: space-between; gap: var(--space-3); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-primary); }
+.row { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--fs-meta); color: var(--text-secondary); line-height: var(--lh-body); }
+.row > svg { flex: none; margin-block-start: var(--space-1); }
 .spills { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 
 /* Horizontal context meter (popover). */
 .meter { display: flex; flex-direction: column; gap: var(--space-2); }
-.meterHead { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--fs-sm); color: var(--text-muted); }
-.bar { position: relative; height: var(--space-2); border-radius: var(--r-pill); background: var(--surface-inset); border: 1px solid var(--border-default); overflow: hidden; }
+.meterHead { display: flex; justify-content: space-between; gap: var(--space-3); font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
+.bar { position: relative; height: var(--space-1); border-radius: var(--r-pill); background: var(--surface-inset); border: 0; overflow: hidden; }
 .barUsed, .barCached { position: absolute; inset: 0 auto 0 0; }
-.barUsed { background: var(--status-ok); }
-.barCached { background: var(--text-primary); opacity: .35; }
+.barUsed { background: var(--ink); }
+.barCached { background: var(--text-muted); opacity: .35; }
 .meter[data-level="warn"] .barUsed { background: var(--status-warn); }
 .meter[data-level="danger"] .barUsed { background: var(--status-danger); }
-.meterNote { font-size: var(--fs-xs); color: var(--text-muted); }
-.meterWarn { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-primary); }
+.meterNote { font-size: var(--fs-micro); color: var(--text-muted); font-family: var(--font-mono); }
+.meterWarn { font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); }
 
-/* Inspector Session pane. */
+/* Inspector Session pane: mono data table with hairline rows. */
 .pane { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); overflow: auto; height: 100%; }
 .reveal { animation: reveal var(--dur-reveal) var(--ease-out); }
 @keyframes reveal { from { opacity: 0; } }
 .skRing { width: 72px; height: 72px; align-self: center; margin: var(--space-4) 0; border-radius: var(--r-pill); background: var(--surface-hover); opacity: .55; }
-.paneTitle { margin: 0; font-family: var(--font-mono); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text-primary); overflow-wrap: anywhere; }
-.empty { margin: 0; padding: var(--space-4) 0; text-align: center; font-size: var(--fs-body); color: var(--text-muted); }
+.paneTitle { margin: 0; font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); overflow-wrap: anywhere; }
+.empty { margin: 0; padding: var(--space-4) 0; text-align: center; font-size: var(--fs-sm); color: var(--text-muted); }
 .contextHero { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding: var(--space-2) 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); }
-.ringWrap { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-bottom: var(--space-1); }
+.ringWrap { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-block-end: var(--space-1); }
 .ringLabel { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text-primary); }
-.ringCaption { font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
-.ringTokens { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-sm); color: var(--text-muted); }
-.ringNote { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-xs); color: var(--text-faint); }
+.ringCaption { font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.ringTokens { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-meta); color: var(--text-muted); }
+.ringNote { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); color: var(--text-faint); }
 .stats { margin: 0; display: flex; flex-direction: column; }
-.stat { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 36px; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); font-size: var(--fs-sm); }
+.stat { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 32px; padding: var(--space-2) 0; border-top: 1px solid var(--border-subtle); font-size: var(--fs-meta); }
 .stat:first-child { border-top: 0; }
 .stat dt { color: var(--text-muted); }
 .stat dd { margin: 0; color: var(--text-primary); text-align: right; }
