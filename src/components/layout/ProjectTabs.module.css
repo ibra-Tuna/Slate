@@ -8,7 +8,7 @@
 .strip:not([data-overflow]) { mask-image: none; }
 .strip::-webkit-scrollbar { display: none; }
 .activePill {
-  position: absolute; left: 0; top: 50%; height: var(--icon-btn);
+  position: absolute; inset-inline-start: 0; inset-block-start: 50%; height: var(--icon-btn);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   background: var(--surface-canvas); box-shadow: var(--highlight-panel);
   pointer-events: none;
@@ -37,7 +37,7 @@
 .tabBtn {
   flex: 1; min-width: 0; height: 100%;
   display: flex; align-items: center; gap: var(--space-2);
-  padding: 0 var(--space-8) 0 var(--space-3);
+  padding-block: 0; padding-inline: var(--space-3) var(--space-8);
   font-size: var(--fs-ui); font-weight: var(--fw-regular); text-align: left; color: inherit;
   border-radius: inherit;
 }
@@ -46,7 +46,7 @@
 .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt { display: inline-flex; align-items: center; gap: var(--space-0); color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); flex: none; }
 .closeBtn {
-  position: absolute; right: var(--space-0); top: 50%; transform: translateY(-50%);
+  position: absolute; inset-inline-end: var(--space-0); inset-block-start: 50%; transform: translateY(-50%);
   width: var(--space-6); height: var(--space-6); display: grid; place-items: center; border-radius: var(--radius-md);
   color: var(--text-muted); opacity: 0; cursor: pointer;
   transition: opacity var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
