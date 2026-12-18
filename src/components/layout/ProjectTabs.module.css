@@ -8,8 +8,8 @@
 .strip:not([data-overflow]) { mask-image: none; }
 .strip::-webkit-scrollbar { display: none; }
 .activePill {
-  position: absolute; left: 0; top: 50%; height: 30px;
-  border: 1px solid var(--border-subtle); border-radius: var(--r-sm);
+  position: absolute; left: 0; top: 50%; height: var(--icon-btn);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   background: var(--surface-canvas); box-shadow: var(--highlight-panel);
   pointer-events: none;
   transition: transform var(--dur-2) var(--ease-out);
@@ -19,9 +19,9 @@
 .tab {
   position: relative; flex: 0 0 auto;
   display: flex; align-items: center;
-  height: 30px; max-width: 200px; min-width: 96px;
+  height: var(--icon-btn); max-width: 200px; min-width: 96px;
   overflow: hidden;
-  border: 1px solid transparent; border-radius: var(--r-sm);
+  border: 1px solid transparent; border-radius: var(--radius-lg);
   color: var(--text-muted);
   animation: tabIn var(--dur-2) var(--ease-snap) both;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
@@ -37,22 +37,23 @@
 .tabBtn {
   flex: 1; min-width: 0; height: 100%;
   display: flex; align-items: center; gap: var(--space-2);
-  padding: 0 var(--space-6) 0 var(--space-3);
-  font-size: var(--fs-ui); font-weight: var(--fw-medium); text-align: left; color: inherit;
+  padding: 0 var(--space-8) 0 var(--space-3);
+  font-size: var(--fs-ui); font-weight: var(--fw-regular); text-align: left; color: inherit;
   border-radius: inherit;
 }
+.active .tabBtn { font-weight: var(--fw-medium); }
 .tabBtn:focus-visible { outline-offset: -2px; }
 .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt { display: inline-flex; align-items: center; gap: var(--space-0); color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); flex: none; }
 .closeBtn {
-  position: absolute; right: var(--space-1); top: 50%; transform: translateY(-50%);
-  width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-xs);
+  position: absolute; right: var(--space-0); top: 50%; transform: translateY(-50%);
+  width: var(--space-6); height: var(--space-6); display: grid; place-items: center; border-radius: var(--radius-md);
   color: var(--text-muted); opacity: 0; cursor: pointer;
   transition: opacity var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
 .tab:hover .closeBtn, .tab:focus-within .closeBtn, .active .closeBtn { opacity: 1; }
 .closeBtn:hover { background: var(--surface-active); color: var(--text-primary); }
-.closeBtn::before { content: ""; position: absolute; inset: -2px; }
+.closeBtn::before { content: ""; position: absolute; inset: calc(var(--space-1) * -1); }
 
 @media (max-width: 680px) {
   .tab { min-width: 64px; }
