@@ -1,6 +1,5 @@
-/* Command palette: floating palette near the top of the viewport. Tokens only.
-   Container radius/border/shadow and the open scale+fade animation come from Dialog.module.css. */
-.palette { width: min(600px, calc(100vw - 32px)); margin: 16vh auto auto; }
+/* Command palette: Penpot 7A — 640px floating panel, 48px search, mono sections, 2px active bar. */
+.palette { width: min(640px, calc(100vw - 32px)); margin: 12vh auto auto; }
 .search {
   display: flex; align-items: center; gap: var(--space-3);
   height: 48px; padding: 0 var(--space-4);
@@ -8,33 +7,36 @@
 }
 .input {
   flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text-primary);
-  font: inherit; font-size: var(--fs-body); font-weight: var(--fw-regular);
+  font: inherit; font-size: var(--fs-body-lg); font-weight: var(--fw-regular);
 }
 .input:focus-visible { outline: none; }
 .input::placeholder { color: var(--text-faint); }
-.list { max-height: min(440px, 60vh); overflow-y: auto; padding: var(--space-2); }
+.list { max-height: min(440px, 60vh); overflow-y: auto; padding: var(--space-1) var(--space-2); }
 .group {
-  padding: var(--space-3) var(--space-3) var(--space-2);
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs);
+  padding: var(--space-3) var(--space-2-5) var(--space-1);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro);
   letter-spacing: var(--ls-label); text-transform: uppercase;
 }
-/* 16px separation between groups: 4px margin + 12px padding-top. */
 .list > div:not(:first-child) .group { margin-top: var(--space-1); }
 .item {
-  display: flex; align-items: center; gap: var(--space-3);
-  min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-md);
-  color: var(--text-secondary); font-size: var(--fs-body); cursor: default;
+  position: relative;
+  display: flex; align-items: center; gap: var(--space-2-5);
+  min-height: 36px; padding: 0 var(--space-2-5); border-radius: var(--radius-md);
+  color: var(--text-secondary); font-size: var(--fs-label); cursor: default;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
 .item[aria-selected="true"] { background: var(--surface-hover); color: var(--text-primary); font-weight: var(--fw-medium); }
+.item[aria-selected="true"]::before {
+  content: ""; position: absolute; inset-inline-start: 0; inset-block: 7px; width: 2px; border-radius: 1px; background: var(--ink);
+}
 .item[aria-disabled="true"] { color: var(--text-faint); }
 .ico { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
 .item[aria-selected="true"] .ico { color: var(--text-primary); }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note { color: var(--text-faint); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
-.empty { padding: var(--space-8) var(--space-4); text-align: center; color: var(--text-muted); font-size: var(--fs-body); }
+.note { color: var(--text-faint); font-size: var(--fs-meta); font-weight: var(--fw-regular); font-family: var(--font-mono); }
+.empty { padding: var(--space-8) var(--space-4); text-align: center; color: var(--text-muted); font-size: var(--fs-md); }
 .foot {
   display: flex; gap: var(--space-4); padding: var(--space-2) var(--space-4);
   border-top: 1px solid var(--border-subtle);
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-mono);
 }

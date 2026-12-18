@@ -1,20 +1,20 @@
-/* Keyboard shortcuts sheet (floating dialog). Tokens only; radius/border/shadow/animation from Dialog. */
+/* Keyboard shortcuts sheet (floating dialog): Penpot 6D density. Tokens only. */
 .sheet { width: min(640px, calc(100vw - 32px)); }
 .filter {
-  width: 100%; height: var(--control-h); padding: 0 var(--space-3);
-  border: 1px solid var(--border-default); border-radius: var(--radius-md);
-  background: var(--surface-inset); color: var(--text-primary); font: inherit; font-size: var(--fs-md);
+  width: 100%; height: var(--control-h); padding: 0 var(--space-2-5);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+  background: var(--surface-inset); color: var(--text-primary); font: inherit; font-size: var(--fs-sm);
 }
 .filter::placeholder { color: var(--text-faint); }
 .filter:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); border-color: var(--border-strong); }
-.groups { margin-top: var(--space-4); display: grid; gap: var(--space-4); max-height: min(60vh, 480px); overflow-y: auto; }
+.groups { margin-block-start: var(--space-4); display: grid; gap: var(--space-4); max-height: min(60vh, 480px); overflow-y: auto; }
 .groupTitle {
   margin: 0 0 var(--space-1); padding: 0 var(--space-2);
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs);
+  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro);
   letter-spacing: var(--ls-label); text-transform: uppercase;
 }
-.row { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; padding: 0 var(--space-2); border-bottom: 1px solid var(--border-subtle); }
+.row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-2); border-bottom: 1px solid var(--border-subtle); }
 .row:last-child { border-bottom: 0; }
-.label { flex: 1; color: var(--text-secondary); font-size: var(--fs-md); }
-.scope { color: var(--text-faint); font-size: var(--fs-xs); }
-.empty { padding: var(--space-8) 0; text-align: center; color: var(--text-muted); font-size: var(--fs-body); }
+.label { flex: 1; color: var(--text-secondary); font-size: var(--fs-sm); }
+.scope { color: var(--text-faint); font-size: var(--fs-micro); font-family: var(--font-mono); }
+.empty { padding: var(--space-8) 0; text-align: center; color: var(--text-muted); font-size: var(--fs-md); }
