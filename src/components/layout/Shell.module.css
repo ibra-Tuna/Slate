@@ -10,20 +10,59 @@
   content: ""; position: absolute; inset: 0; z-index: var(--z-base);
   background: var(--ambient); pointer-events: none;
 }
-.shell { grid-area: shell; position: relative; display: flex; min-height: 0; min-width: 0; padding: 0 var(--space-2) var(--space-2) 0; }
-.workspace { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.main { position: relative; flex: 1; min-height: 0; min-width: 0; display: flex; gap: var(--space-2); }
+.shell {
+  grid-area: shell; position: relative;
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "rail workspace";
+  min-height: 0; min-width: 0;
+  padding: 0 var(--space-2) var(--space-2) 0;
+}
+.workspace { grid-area: workspace; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* Main row is a grid with named areas. Panel widths stay live via the `auto` tracks (the
+   docked panels own --panel-w and the resize handles update it); the 0-width splitter tracks
+   carry the 5px handles centered in the 8px gaps. */
+.main {
+  position: relative; flex: 1; min-height: 0; min-width: 0;
+  display: grid; gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr); grid-template-areas: "center";
+}
+.main:has(> .docked.drawer:not([hidden])) {
+  grid-template-columns: auto 0 minmax(0, 1fr);
+  grid-template-areas: "drawer splitterL center";
+}
+.main:has(> .docked.inspector:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) 0 auto;
+  grid-template-areas: "center splitterR inspector";
+}
+.main:has(> .docked.drawer:not([hidden])):has(> .docked.inspector:not([hidden])) {
+  grid-template-columns: auto 0 minmax(0, 1fr) 0 auto;
+  grid-template-areas: "drawer splitterL center splitterR inspector";
+}
+/* Closing docked panels keep animating in their own track after the splitter unmounts. */
+.main:has(> .docked.drawer:not([hidden])):not(:has(> [aria-label="Resize threads panel"])):not(:has(> .docked.inspector:not([hidden]))) {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "drawer center";
+}
+.main:has(> .docked.inspector:not([hidden])):not(:has(> [aria-label="Resize inspector"])):not(:has(> .docked.drawer:not([hidden]))) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "center inspector";
+}
+.main > [aria-label="Resize threads panel"] { grid-area: splitterL; }
+.main > [aria-label="Resize inspector"] { grid-area: splitterR; }
 
 /* ---- rail ---- */
 .rail {
-  position: relative; flex: none; z-index: var(--z-sticky);
+  grid-area: rail;
+  position: relative; z-index: var(--z-sticky);
   width: var(--rail-w); padding: var(--space-2) 0;
   display: flex; flex-direction: column; align-items: center; gap: var(--space-0);
   background: transparent;
 }
 .railGroup { position: relative; display: flex; flex-direction: column; gap: var(--space-0); }
 .railPill {
-  position: absolute; left: 0; top: 0; width: var(--rail-btn); height: var(--rail-btn);
+  position: absolute; inset-inline-start: 0; inset-block-start: 0; width: var(--rail-btn); height: var(--rail-btn);
   border-radius: var(--radius-xl); background: var(--surface-active); border: 1px solid var(--border-default);
   transform: translateY(calc(var(--pill-i, 0) * (var(--rail-btn) + var(--space-0))));
   transition: transform var(--dur-3) var(--ease-snap), opacity var(--dur-2) var(--ease-out);
@@ -67,8 +106,10 @@
 @keyframes panelOutLeft { to { opacity: 0; transform: translateX(-10px); } }
 @keyframes panelOutRight { to { opacity: 0; transform: translateX(10px); } }
 
+.drawer { grid-area: drawer; }
+.inspector { grid-area: inspector; }
 .overlay {
-  position: absolute; top: 0; bottom: 0; z-index: var(--z-panel-overlay);
+  position: absolute; inset-block: 0; z-index: var(--z-panel-overlay);
   width: min(var(--panel-w), calc(100% - var(--space-10))); max-width: calc(100% - var(--space-10));
   background: var(--surface-sidebar); border-radius: var(--radius-lg); box-shadow: var(--shadow-floating);
   transition: transform var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
@@ -77,8 +118,8 @@
 @media (max-width: 480px) {
   .overlay { width: calc(100% - var(--space-3)); max-width: calc(100% - var(--space-3)); }
 }
-.overlay.drawer { left: 0; transform: translateX(-100%); }
-.overlay.inspector { right: 0; transform: translateX(100%); }
+.overlay.drawer { inset-inline-start: 0; transform: translateX(-100%); }
+.overlay.inspector { inset-inline-end: 0; transform: translateX(100%); }
 .overlay[data-open] { transform: none; transition: transform var(--dur-2) var(--ease-out), visibility 0s; }
 .overlay:not([data-open]) { visibility: hidden; }
 .scrim {
@@ -88,16 +129,16 @@
 }
 .scrim[data-open] { opacity: 1; visibility: visible; transition: opacity var(--dur-2) var(--ease-out), visibility 0s; }
 
-.panelHead { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-4) var(--space-3) var(--space-2); flex: none; }
-.panelTitle { margin-right: auto; font-size: var(--fs-md); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-3) var(--space-3); }
+.panelHead { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-4) var(--space-2); padding-inline: var(--space-3); flex: none; }
+.panelTitle { margin-inline-end: auto; font-size: var(--fs-md); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--space-3); }
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
   padding: var(--space-8) var(--space-4); text-align: center;
   color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose);
 }
 .emptyIcon {
-  display: grid; place-items: center; margin-bottom: var(--space-2);
+  display: grid; place-items: center; margin-block-end: var(--space-2);
   color: var(--text-faint);
 }
 .emptyTitle { color: var(--text-secondary); font-weight: var(--fw-medium); }
@@ -105,6 +146,7 @@
 
 /* ---- center ---- */
 .center {
+  grid-area: center;
   position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); display: flex; flex-direction: column;
   background: var(--surface-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-default); overflow: clip;
@@ -112,8 +154,8 @@
 .overlayMode .center { min-width: 0; }
 .overlayMode .panelInner { width: 100%; }
 .chatHead {
-  position: absolute; top: 0; left: 0; right: 0; z-index: var(--z-sticky);
-  height: var(--head-h); padding: 0 56px 0 var(--space-4);
+  position: absolute; inset-block-start: 0; inset-inline: 0; z-index: var(--z-sticky);
+  height: var(--head-h); padding-block: 0; padding-inline: var(--space-4) 56px;
   display: flex; align-items: center; gap: var(--space-2);
 }
 .stage {

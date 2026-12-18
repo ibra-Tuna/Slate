@@ -28,7 +28,7 @@
 .pickerRow { display: flex; align-items: center; gap: var(--space-2); }
 .pickerCheck { width: 12px; flex: none; display: inline-flex; }
 .pickerModel { font-family: var(--font-mono); }
-.pickerMeta { margin-left: auto; color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
-.pickerBadges { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-left: calc(12px + var(--space-2)); }
+.pickerMeta { margin-inline-start: auto; color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
+.pickerBadges { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-inline-start: calc(var(--space-3) + var(--space-2)); }
 .pickerBadges:empty { display: none; }
 .pickerEmpty { margin: 0; padding: var(--space-3); color: var(--text-muted); font-size: var(--fs-md); }

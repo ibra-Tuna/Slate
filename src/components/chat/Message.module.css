@@ -68,7 +68,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 }
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.thinkTime { margin-left: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); }
+.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); }
 .thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--space-2); }
 .thinkLive .thinkLabel::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .thinkBody {
@@ -99,7 +99,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 
 /* latest pill — floating UI, the one place a shadow belongs */
 .latest {
-  position: absolute; left: 50%; bottom: var(--space-4); transform: translateX(-50%); z-index: var(--z-raised);
+  position: absolute; inset-inline-start: 50%; inset-block-end: var(--space-4); transform: translateX(-50%); z-index: var(--z-raised);
   display: inline-flex; align-items: center; gap: var(--space-1);
   height: var(--hit-min); padding: 0 var(--space-3);
   border: 1px solid var(--border-default); border-radius: var(--r-pill);
@@ -109,7 +109,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .latest:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* version switcher */
-.vers { display: inline-flex; align-items: center; margin-right: var(--space-1); }
+.vers { display: inline-flex; align-items: center; margin-inline-end: var(--space-1); }
 .verBtn {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--hit-min); height: var(--hit-min); padding: 0;
