@@ -24,7 +24,7 @@
 .railGroup { position: relative; display: flex; flex-direction: column; gap: var(--space-0); }
 .railPill {
   position: absolute; left: 0; top: 0; width: var(--rail-btn); height: var(--rail-btn);
-  border-radius: var(--r-md); background: var(--surface-active); border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl); background: var(--surface-active); border: 1px solid var(--border-default);
   transform: translateY(calc(var(--pill-i, 0) * (var(--rail-btn) + var(--space-0))));
   transition: transform var(--dur-3) var(--ease-snap), opacity var(--dur-2) var(--ease-out);
   pointer-events: none;
@@ -32,7 +32,7 @@
 .railPill[data-hidden] { opacity: 0; }
 .railBtn {
   position: relative; display: grid; place-items: center;
-  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--r-md);
+  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-xl);
   border: 1px solid transparent;
   color: var(--text-muted);
   transition: color var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
@@ -48,8 +48,8 @@
   width: var(--panel-w); min-height: 0;
   display: flex; flex-direction: column;
   background: var(--surface-sidebar);
-  border: 1px solid var(--border-subtle); border-radius: var(--r-xl);
-  box-shadow: var(--shadow-raise);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-default);
   overflow: hidden;
 }
 .panel[hidden] { display: none; }
@@ -106,8 +106,8 @@
 /* ---- center ---- */
 .center {
   position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); display: flex; flex-direction: column;
-  background: var(--surface-canvas); border: 1px solid var(--border-subtle); border-radius: var(--r-xl);
-  box-shadow: var(--shadow-raise); overflow: clip;
+  background: var(--surface-canvas); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-default); overflow: clip;
 }
 .overlayMode .center { min-width: 0; }
 .overlayMode .panelInner { width: 100%; }

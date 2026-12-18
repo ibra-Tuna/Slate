@@ -4,13 +4,14 @@
   display: flex; align-items: center; gap: var(--space-3);
   height: var(--title-h); padding-left: var(--space-3);
   background: transparent; padding-right: var(--space-2);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .mac { padding-left: var(--mac-inset); }
 .left { display: flex; align-items: center; gap: var(--space-2); flex: none; }
 .menubar { display: flex; align-items: center; gap: var(--space-2); }
 .trigger {
   display: inline-flex; align-items: center; gap: var(--space-1);
-  height: 30px; padding: 0 var(--space-3); border-radius: var(--r-pill);
+  height: var(--icon-btn); padding: 0 var(--space-3); border-radius: var(--r-pill);
   border: 1px solid var(--border-subtle); background: color-mix(in srgb, var(--surface-elevated) 60%, transparent);
   color: var(--text-secondary); font-size: var(--fs-ui); font-weight: var(--fw-medium);
   outline: none;
@@ -18,7 +19,7 @@
 }
 .trigger:hover, .trigger[data-state="open"], .trigger[data-highlighted] { background: var(--surface-hover); color: var(--text-primary); }
 .trigger:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: -2px; }
-.chev { width: 11px; height: 11px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease-snap); }
+.chev { width: 12px; height: 12px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease-snap); }
 .trigger[data-state="open"] .chev { transform: rotate(180deg); }
 .drag { flex: 1 1 24px; align-self: stretch; min-width: 24px; }
 /* Right chrome group: a 1px divider separates the tabs/drag strip from inspector + window controls. */
@@ -41,7 +42,7 @@
 .controls { display: flex; align-items: center; align-self: stretch; flex: none; }
 .winBtn {
   display: grid; place-items: center;
-  width: 34px; height: 30px; border-radius: var(--r-pill);
+  width: var(--winctl-w); height: var(--icon-btn); border-radius: var(--r-pill);
   color: var(--text-secondary);
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
