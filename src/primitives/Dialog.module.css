@@ -1,26 +1,26 @@
 .dialog {
-  width: min(430px, calc(100vw - 40px));
+  width: min(520px, calc(100vw - 40px));
   max-height: calc(100vh - 80px);
   margin: auto; padding: 0;
   display: flex; flex-direction: column;
-  border: 1px solid var(--border-default); border-radius: var(--r-lg);
+  border: 1px solid var(--border-default); border-radius: var(--radius-card);
   background: var(--surface-elevated); color: var(--text-primary);
-  box-shadow: var(--shadow-modal);
+  box-shadow: var(--shadow-floating);
   overflow: hidden;
   animation: dialogIn var(--dur-dialog-in) var(--ease-snap);
 }
 .dialog:not([open]) { display: none; }
 .dialog::backdrop { background: var(--scrim); animation: fadeIn var(--dur-dialog-in) var(--ease-out); }
-.wide { width: min(620px, calc(100vw - 40px)); }
+.wide { width: min(640px, calc(100vw - 40px)); }
 .head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-4) 0; }
 .headText { flex: 1; min-width: 0; }
-.title { font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
-.desc { margin-top: var(--space-1); color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); }
-.body { padding: var(--space-2) var(--space-4) var(--space-4); color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); overflow: auto; }
+.title { font-size: var(--fs-body-lg); font-weight: var(--fw-semibold); line-height: var(--lh-heading); }
+.desc { margin-block-start: var(--space-1); color: var(--text-muted); font-size: var(--fs-md); line-height: var(--lh-body); }
+.body { padding: var(--space-2) var(--space-4) var(--space-4); color: var(--text-muted); font-size: var(--fs-md); line-height: var(--lh-body); overflow: auto; }
 .foot {
   display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--border-subtle); background: var(--surface-sidebar);
+  border-top: 1px solid var(--border-subtle); background: transparent;
 }
 .close { margin: calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0 0; }
 @keyframes dialogIn { from { opacity: 0; transform: scale(.97); } }

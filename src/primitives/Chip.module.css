@@ -1,9 +1,9 @@
 .chip {
   display: inline-flex; align-items: center; gap: var(--space-1);
   height: 20px; padding: 0 var(--space-2);
-  border: 1px solid var(--border-default); border-radius: var(--r-xs);
+  border: 1px solid var(--border-default); border-radius: var(--radius-xs);
   background: var(--surface-inset); color: var(--text-muted);
-  font-family: var(--font-mono); font-size: var(--fs-xs); letter-spacing: var(--ls-mono); line-height: 1;
+  font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-mono); line-height: 1;
   white-space: nowrap; max-width: 100%;
 }
 .label { overflow: hidden; text-overflow: ellipsis; }

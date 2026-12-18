@@ -44,15 +44,20 @@ do not import them into the entry chunk.
 
 ## Typography
 - UI: Inter. Code/paths/technical: JetBrains Mono.
-- Scale: 12 / 13 / 14 / 16 / 20 / 24 px. No other sizes.
+- Scale: 10 / 11 / 12 / 12.5 / 13 / 14 / 14.5 / 15 / 16 / 18 / 20 / 24 / 32 px
+  (`--fs-micro/meta/sm/label/md/body/body-lg/title/lg/h2/xl/2xl/h1/display`).
+  Penpot's editorial scale is adopted: mono metadata at 10–11px, body 13.5–14.5px, h2 18,
+  h1 24, display 32. No other sizes.
 - Weights: 400 body, 500 labels/UI, 600 headings, 700 only major section titles.
 - Hierarchy: size + weight + text opacity. Never color alone.
 - Secondary text: existing muted-foreground token.
-- Line height: 1.5 body, 1.2 headings. Chat prose max-width 70ch.
+- Line height: 1.55 body, 1.2 headings, 1.6 code. Chat prose max-width 70ch.
 
 ## Spacing
-- Scale: 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 px (4px base, 8px grid).
-- Never 10, 20, 40 px. Tight 4–8 related items; loose 16–32 sections.
+- Scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 px (4px base, 8px grid; Penpot's 20px step is
+  adopted). Micro steps 2 / 6 / 10 px exist as derived off-scale tokens (`--space-0-5/1-5/2-5`)
+  for dense chrome only.
+- Never 10, 20, 40 px outside the approved scale; tight 4–8 related items; loose 16–32 sections.
 - Card padding 16 or 24; inputs/buttons 8–12 vertical, 12–16 horizontal.
 - Spacing is derived: `--space-N = calc(var(--u) * N * var(--density))`.
   Change `--u` to scale globally. Change `data-density` attribute on `<html>`
@@ -62,19 +67,26 @@ do not import them into the entry chunk.
 
 ## Radii
 - Inner < outer always.
-- Cards/panels: rounded-lg (8px). Inputs/buttons/chips: rounded-md (6px).
-- Composer: rounded-xl (12px). Avatars/status dots: rounded-full.
+- Cards/panels/composer/dialogs: 10px (`--radius-card`), docked shell panels flush (0) with
+  hairlines; inputs/buttons/chips: rounded-md (6px); keycaps/badges: 4px (`--radius-xs`).
+- Pills: avatars/status dots/segmented tracks.
 - No rounded-2xl+ unless full-screen overlay.
 
 ## Elevation & borders
-- Default: 1px solid border token.
-- Floating UI (popover, dialog, sheet, command palette, composer): 1px border
+- Default: 1px solid border token (Penpot hairline scale: subtle 6%, default 10%, strong 18%).
+- Docked shell is flush edge-to-edge: no gaps, no shadows, 1px hairline separators between rail,
+  drawer, center, inspector and terminal. Surfaces carry hierarchy through Penpot's five-step
+  tonal ramp (rail #09090B, sidebar #0E0E11, canvas #121215, elevated #18181B, inset #0C0C0E in
+  dark; light inverts to #F4F4F5 / #FAFAFA / #FFFFFF / #FFFFFF / #F4F4F5 with borders only).
+- Floating UI (popover, dialog, sheet, command palette, composer, overlay drawer): 1px border
   + one of the two shadow tokens: `--shadow-default` (popovers, menus, toasts,
-  small raised surfaces) or `--shadow-floating` (dialogs, sheets, composer).
-  Use them everywhere; legacy names (`--shadow-pop`, `--shadow-modal`,
-  `--shadow-composer`, …) are aliases onto these two.
+  small raised surfaces) or `--shadow-floating` (dialogs, sheets, overlay drawer, composer).
+  Use them everywhere; legacy names (`--shadow-pop`, `--shadow-modal`, `--shadow-composer`, …)
+  are aliases onto these two.
 - No shadow on in-flow cards. No colored shadows. No heavy borders.
 - Separate sections with spacing or border, never shadow.
+- One accent per view: white/ink is the only accent (primary buttons, active tab indicator,
+  active rail bar, approval 2px bar); error red is reserved for hard failures/destructive/offline.
 
 ## Motion
 - Durations: 150ms hover/press, 200ms open, 250ms close.
