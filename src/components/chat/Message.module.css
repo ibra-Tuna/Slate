@@ -1,4 +1,5 @@
-/* Chat transcript: messages, thinking block, errors. Tokens only. */
+/* Chat transcript: Penpot stream rhythm — 12px inside a turn, 24px between turns, 36px rows.
+   Tokens only; hierarchy from tonal steps, weight and mono metadata. */
 .listWrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .list {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
@@ -9,7 +10,7 @@
 
 /* One subtle fade on mount — the only standout motion on the chat screen. */
 .msg {
-  display: flex; flex-direction: column; gap: var(--space-2); min-width: 0;
+  display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
   content-visibility: auto; contain-intrinsic-size: auto 120px;
   animation: msgIn var(--dur-2) var(--ease-out);
 }
@@ -18,30 +19,31 @@
    size-contained) and keep their real height for the "follow the stream" scroll. */
 .msg[data-live] { content-visibility: visible; contain-intrinsic-size: none; }
 
-/* User: one neutral surface, right-aligned, max 80%, 8px radius. */
+/* User: right-aligned elevated bubble on L3, 10px radius, 12px padding. */
 .user { align-items: flex-end; }
 html[data-user-align="left"] .user { align-items: flex-start; }
 .userBubble {
-  max-width: min(80%, 620px);
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
-  background: var(--surface-hover); color: var(--text-primary);
-  font-size: var(--fs-body); line-height: var(--lh-prose);
+  max-width: min(80%, 520px);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-card);
+  background: var(--surface-elevated); color: var(--text-primary);
+  font-size: var(--fs-body); line-height: var(--lh-body);
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
-/* Assistant: plain on the page — no bubble, no border, no shadow. */
+/* Assistant: plain prose on canvas — no bubble, no border, no shadow. */
 .assistant { align-items: stretch; }
-.who { display: flex; align-items: center; gap: var(--space-2); color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
-.whoIcon { color: var(--text-muted); flex: none; }
-.whoName { color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.who { display: flex; align-items: center; gap: var(--space-1-5); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-mono); }
+.who::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--ink); }
+.whoIcon { display: none; }
+.whoName { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); }
 .whoDot { color: var(--text-faint); }
-.whoModel { font-family: var(--font-mono); }
-.body { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.plain { white-space: pre-wrap; color: var(--text-secondary); font-size: var(--fs-body); line-height: var(--lh-prose); }
+.whoModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
+.body { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.plain { white-space: pre-wrap; color: var(--text-secondary); font-size: var(--fs-body-lg); line-height: var(--lh-body); }
 
 /* Streaming state: a static dot + word, no looping motion. */
-.status { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-sm); }
+.status { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .status[data-state="stopped"] { color: var(--text-faint); }
 
@@ -52,35 +54,37 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   display: inline-flex; align-items: center; gap: var(--space-1);
   height: var(--hit-min); padding: 0 var(--space-2);
   border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted);
-  font: inherit; font-size: var(--fs-sm); cursor: pointer;
+  font: inherit; font-size: var(--fs-meta); cursor: pointer;
 }
 .act:hover { background: var(--surface-hover); color: var(--text-primary); }
 .act:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .actCompact { height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-md); }
 .actLabel { line-height: 1; }
 
-/* thinking */
-.think { border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--surface-inset); overflow: clip; }
+/* thinking: 36px collapsed wash row; expanded becomes an inset card */
+.think { border-radius: var(--radius-md); background: var(--surface-hover); overflow: clip; }
+.think:has(.thinkHead[aria-expanded="true"]) { background: var(--surface-elevated); border: 1px solid var(--border-subtle); }
 .thinkHead {
   display: flex; align-items: center; gap: var(--space-2); width: 100%;
-  min-height: var(--hit-min); padding: var(--space-1) var(--space-3);
-  border: 0; background: none; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+  min-height: 36px; padding: 0 var(--space-2-5);
+  border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); text-align: left; cursor: pointer;
 }
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); }
+.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-regular); }
 .thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--space-2); }
 .thinkLive .thinkLabel::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .thinkBody {
-  max-height: 240px; overflow-y: auto; padding: 0 var(--space-3) var(--space-3);
-  color: var(--text-muted); font-size: var(--fs-md); line-height: var(--lh-prose); white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 240px; overflow-y: auto; padding: var(--space-2) var(--space-2-5) var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-meta); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
-/* errors */
+/* errors: red hairline inset card, never a red fill */
 .error {
   display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  border: 1px solid var(--status-danger); border-radius: var(--radius-card);
   background: var(--surface-inset); color: var(--text-secondary); font-size: var(--fs-md);
 }
 .errorHead { display: flex; align-items: center; gap: var(--space-2); color: var(--text-primary); font-weight: var(--fw-medium); }
@@ -118,7 +122,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .verBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .verBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .verBtn:disabled { opacity: .35; cursor: default; }
-.verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-sm); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .act:active:not(:disabled) { background: var(--surface-active); }
 /* action row under the assistant: plain ghost buttons, no pill chrome */
 .actionChips { align-self: flex-start; gap: var(--space-1); padding: 0; border: 0; background: none; }
@@ -128,14 +132,14 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .act:disabled { opacity: .5; cursor: default; }
 .verBtn:active:not(:disabled) { background: var(--surface-active); }
 
-/* chat header pill (out of scope for this pass; kept as-is) */
+/* chat header: flat 48px title row (Penpot 4A), no pill */
 .headPill {
   display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-width: 0;
-  height: var(--hit-min); padding: 0 var(--space-3);
-  border: 1px solid var(--border-default); border-radius: var(--r-pill); background: var(--surface-elevated);
-  font-size: var(--fs-ui); color: var(--text-primary);
+  height: var(--hit-min); padding: 0;
+  border: 0; border-radius: 0; background: none;
+  font-size: var(--fs-label); color: var(--text-primary);
 }
-.headGlyph { display: inline-flex; color: var(--text-secondary); flex: none; }
+.headGlyph { display: inline-flex; color: var(--text-muted); flex: none; }
 .headTitle { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .headDot { color: var(--text-faint); }
-.headModel { font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; }
+.headModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); white-space: nowrap; }

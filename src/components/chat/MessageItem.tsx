@@ -65,7 +65,6 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
   return (
     <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-live={live ? '' : undefined} data-status={streaming ? 'streaming' : m.status} data-copy={text} data-copy-label="reply">
       <div className={s.who}>
-        <Icon name="sparkles" size={14} className={s.whoIcon} />
         <span className={s.whoName}>Slate</span>
         {m.model && <><span aria-hidden="true" className={s.whoDot}>·</span><span className={s.whoModel}>{shownModel}</span></>}
       </div>
