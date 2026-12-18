@@ -24,7 +24,7 @@
    no shadows; the 0-width splitter tracks carry the 5px handles centered on the hairline. */
 .main {
   position: relative; flex: 1; min-height: 0; min-width: 0;
-  display: grid; gap: 0;
+  display: grid; gap: 0; grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "center";
 }
 .main:has(> .docked.drawer:not([hidden])) {
@@ -151,7 +151,7 @@
 /* ---- center ---- */
 .center {
   grid-area: center;
-  position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); display: flex; flex-direction: column;
+  position: relative; z-index: var(--z-base); flex: 1; min-width: min(var(--center-min), 100%); min-height: 0; display: flex; flex-direction: column;
   background: var(--surface-canvas); border: 0; border-radius: 0;
   box-shadow: none; overflow: clip;
 }
