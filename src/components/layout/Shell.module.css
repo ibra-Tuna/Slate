@@ -113,8 +113,8 @@
 .drawer { grid-area: drawer; border-inline-end: 1px solid var(--border-subtle); }
 .inspector { grid-area: inspector; border-inline-start: 1px solid var(--border-subtle); }
 .overlay {
-  position: absolute; inset-block: 0; z-index: var(--z-panel-overlay);
-  width: min(var(--panel-w), calc(100% - var(--space-10))); max-width: calc(100% - var(--space-10));
+  position: absolute; inset-block: var(--space-2); z-index: var(--z-panel-overlay);
+  width: min(var(--panel-w), calc(100% - var(--space-4))); max-width: calc(100% - var(--space-4));
   background: var(--surface-sidebar); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); box-shadow: var(--shadow-floating);
   transition: transform var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
 }
