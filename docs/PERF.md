@@ -1,6 +1,6 @@
 # Performance notes
 
-Measured on 2026-12-13 on the owner's Windows machine, `ui/revamp` after Phase 7 (v0.2.0 work).
+Measured on 2026-12-20 on the owner's Windows machine, Phase 1 baseline (overlays lazy-loaded).
 Every row names how it was measured; unmeasured rows are listed at the end rather than guessed.
 Re-measure after any build that touches the entry chunk, the boot path, chat, or the file tree.
 
@@ -10,15 +10,22 @@ Re-measure after any build that touches the entry chunk, the boot path, chat, or
 
 | Metric | Value | Method |
 |---|---|---|
-| Entry JS, gzip | 199.9 KB (70 B under the 200 KB gate) | `check-size` (index + vendor-react + uid) |
-| All JS, raw | 1,273 KB across 28 files | summed `dist/**/*.js` |
-| Largest lazy chunk | `vendor-codemirror` 277 KB raw / 105.5 KB gzip | sorted `dist/assets` |
-| Largest app chunk | `SettingsView` 44 KB raw / 14.8 KB gzip | same listing |
-| All CSS, raw | 237.5 KB across 9 files | summed `dist/**/*.css` |
-| `dist/` total | 1.80 MB across 50 files | summed `dist/**` |
+| Entry JS, gzip | 230.7 KB (9.3 KB under the 240 KB gate; was 239.9 KB before Phase 1) | `check-size` (index + vendor-react + uid) |
+| All JS, raw | 1,519.8 KB across 75 files | summed `dist/assets/**/*.js` |
+| Largest lazy chunk | `vendor-highlight` 277 KB raw / 105.5 KB gzip | sorted `dist/assets` |
+| Largest app chunk | `SettingsView` 50.4 KB raw / 17.1 KB gzip | same listing |
+| All CSS, raw | 262.7 KB across 21 files | summed `dist/assets/**/*.css` |
+| `dist/` total | 2.07 MB across 110 files | summed `dist/**` |
+
+Phase 1 moved CommandPalette (cmdk), ConfirmDialog, ShortcutsSheet, ImageViewer and Toaster
+out of the entry chunk via `lazyPreload` + `Suspense`; all five still prefetch during boot, so
+opening them stays synchronous. Entry chunks (gzip): `vendor-react` 65.9 KB, `index` 64.4 KB,
+`dist-lP` (Radix popover/focus) 13.9 KB, `AnimatedIcon` 12.0 KB, `uid` (animated icon bodies)
+10.4 KB, `ContextMenu` 6.4 KB, `Combination` 5.4 KB, `ErrorBlock` 4.9 KB, `dist-D62` 4.4 KB,
+`IconButton` 4.4 KB, plus shared shell chunks. The entry budget now has 9.3 KB of slack.
 
 The file tree's windowing added 1.2 KB raw (3.3 KB → lazy `FilesPane` chunk) and nothing to the
-entry. The entry budget has almost no room left: Phase 8 must not add entry code without trimming.
+entry. Phase 8 should keep new runtime code out of the entry and inside budget.
 
 ## 2. Boot (`e2e/boot.spec.ts`, mock dev build)
 

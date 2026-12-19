@@ -91,7 +91,7 @@ export function HistoryPane() {
       )}
       {items === null && <SkeletonRows label="Loading checkpoints" count={4} rowHeight={48} />}
       {items !== null && (
-        <m.div className={s.reveal} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           {items.length === 0 && !error && (
             <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files." />
           )}

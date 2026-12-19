@@ -58,7 +58,6 @@
 .cardTitle { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-primary); line-height: var(--lh-tight); }
 .cardHint { margin: var(--size-1) 0 0; font-size: var(--fs-sm); color: var(--text-muted); line-height: var(--lh-body); }
 .cardBody { padding: 0 var(--size-3); }
-.sectionTitle { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-primary); }
 
 /* Settings search results */
 .results { display: flex; flex-direction: column; padding: var(--size-2) 0; }

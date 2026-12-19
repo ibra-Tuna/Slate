@@ -33,7 +33,6 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .assistant { align-items: stretch; }
 .who { display: flex; align-items: center; gap: var(--size-2); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-mono); }
 .who::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--ink); }
-.whoIcon { display: none; }
 .whoName { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); }
 .whoDot { color: var(--text-faint); }
 .whoModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
