@@ -1,6 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { m } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
+import { Odometer } from '../../primitives/Odometer';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -44,6 +47,7 @@ function ReverifyPanel({ root }: { root: string }) {
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<ManifestFileStatus[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [verifyRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   const run = () => {
     setBusy(true); setError(null);
     modelsApi.verifyManifest(root)
@@ -58,10 +62,10 @@ function ReverifyPanel({ root }: { root: string }) {
       {error && <p className={s.error} role="alert"><Icon name="alert-circle" size={14} />{error}</p>}
       {rows && (
         <>
-          <p className={s.verifyNote} role="status">
+          <p className={`${s.verifyNote} pulse-confirm`} role="status" data-anim>
             {rows.length === 0 ? 'The manifest lists no files.' : bad === 0 ? `All ${good} listed files match.` : `${bad} file${bad === 1 ? '' : 's'} failed verification.`}
           </p>
-          <ul className={s.verifyList} aria-label="Verification results">
+          <ul ref={verifyRef} className={s.verifyList} aria-label="Verification results">
             {rows.map(r => (
               <li key={r.path} className={s.verifyRow} data-state={r.state} title={r.state === 'mismatch' ? `expected ${r.expected ?? ''}\nactual ${r.actual ?? ''}` : undefined}>
                 <code className={s.path}>{r.path}</code>
@@ -84,7 +88,7 @@ function PullRow({ model, pull }: { model: string; pull: PullState }) {
         <span className={s.name}>{model}</span>
         <span className={s.status} data-state={failed ? 'error' : 'pulling'}>
           <span className={s.statusDot} data-state={failed ? 'error' : 'pulling'} aria-hidden="true" />
-          {failed ? 'Failed' : pct != null ? `${pull.status} · ${pct}%` : pull.status}
+          {failed ? 'Failed' : pct != null ? <>{pull.status} · <Odometer value={pct} suffix="%" /></> : pull.status}
         </span>
         <Button size="sm" variant="ghost" className={s.pullCancel} onClick={() => void cancelPull(model)} aria-label={failed ? `Dismiss ${model}` : `Cancel pull of ${model}`}>
           {failed ? 'Dismiss' : 'Cancel'}
@@ -159,6 +163,8 @@ export function ModelsView() {
   const { running, busy, pulls, error } = useModelsRuntime();
   const closeView = useMainView(v => v.closeView);
   const [name, setName] = useState('');
+  const [installedRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
+  const [downloadsRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   useEffect(() => { void refreshAll(store); }, [store]);
 
   const valid = validModelName(name);
@@ -214,9 +220,9 @@ export function ModelsView() {
         {pullEntries.length > 0 && (
           <section className={s.section} aria-label="Downloads">
             <div className={s.sectionHead}><h2 className={s.sub}>Downloads</h2><span className={s.count}>{pullEntries.length}</span></div>
-            <ul className={`${s.list} ${s.reveal}`} aria-label="Downloads">
+            <m.ul ref={downloadsRef} className={s.list} aria-label="Downloads" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               {pullEntries.map(([model, p]) => <PullRow key={model} model={model} pull={p} />)}
-            </ul>
+            </m.ul>
           </section>
         )}
 
@@ -233,7 +239,7 @@ export function ModelsView() {
               <span className={s.emptyHint}>{health === 'down' ? 'Start the daemon to see installed models.' : 'Pull one above or import your local models below.'}</span>
             </div>
           ) : (
-            <ul className={`${s.list} ${s.reveal}`} aria-label="Installed models">
+            <m.ul ref={installedRef} className={s.list} aria-label="Installed models" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
               {models.map(m => (
                 <ModelRow
                   key={m.name} model={m} caps={caps[m.name]} running={running.find(r => r.name === m.name)}
@@ -243,7 +249,7 @@ export function ModelsView() {
                   onDelete={() => void deleteModel(store, m.name)}
                 />
               ))}
-            </ul>
+            </m.ul>
           )}
         </section>
 

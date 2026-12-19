@@ -1,11 +1,14 @@
+const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 /**
- * Small subsequence matcher for the palette: every query char must appear in order.
- * Higher score = better (prefix and word-start hits weigh more, gaps cost).
+ * Forgiving subsequence matcher: case/diacritic-insensitive, every query char must appear in
+ * order (spaces are ignored so "tgl insp" finds "Toggle inspector"). Higher score = better;
+ * substring, prefix and word-start hits weigh more, gaps cost.
  */
 export function fuzzyScore(query: string, text: string): number | null {
-  const q = query.trim().toLowerCase();
+  const q = normalize(query).trim();
   if (!q) return 0;
-  const t = text.toLowerCase();
+  const t = normalize(text);
   if (t.includes(q)) return 1000 - t.indexOf(q) * 2 + (t.startsWith(q) ? 200 : 0);
   let score = 0, ti = 0, last = -1;
   for (const ch of q) {

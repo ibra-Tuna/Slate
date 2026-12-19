@@ -1,4 +1,5 @@
 import { memo, Suspense, useState } from 'react';
+import { m as M } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import type { ChatMessage, MessageBlock } from '../../shared/bindings';
@@ -45,7 +46,16 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
     : null;
   if (m.role === 'user') {
     return (
-      <article className={`${s.msg} ${s.user}`} aria-label="You" data-role="user" data-live={live ? '' : undefined} data-copy={text} data-copy-label="message">
+      <M.article
+        className={`${s.msg} ${s.user}`}
+        aria-label="You"
+        data-role="user"
+        data-live={live ? '' : undefined}
+        data-copy={text}
+        data-copy-label="message"
+        initial={{ opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+      >
         {editing && onSaveEdit && onCancelEdit
           ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
           : <div className={s.userBubble}>{text}</div>}
@@ -56,14 +66,24 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
             {canEdit && onEdit && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Edit message" onClick={() => onEdit(m.id)}><Icon name="pencil" size={13} /><span className={s.actLabel} aria-hidden="true">Edit</span></button>}
           </div>
         )}
-      </article>
+      </M.article>
     );
   }
   const thinking = m.blocks.filter(b => b.type === 'thinking');
   const hasTools = m.blocks.some(b => b.type === 'toolCall' || b.type === 'fileDiff');
   const empty = !text && thinking.length === 0 && !hasTools;
   return (
-    <article className={`${s.msg} ${s.assistant}`} aria-label="Slate" data-role="assistant" data-live={live ? '' : undefined} data-status={streaming ? 'streaming' : m.status} data-copy={text} data-copy-label="reply">
+    <M.article
+      className={`${s.msg} ${s.assistant}`}
+      aria-label="Slate"
+      data-role="assistant"
+      data-live={live ? '' : undefined}
+      data-status={streaming ? 'streaming' : m.status}
+      data-copy={text}
+      data-copy-label="reply"
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+    >
       <div className={s.who}>
         <span className={s.whoName}>Slate</span>
         {m.model && <><span aria-hidden="true" className={s.whoDot}>·</span><span className={s.whoModel}>{shownModel}</span></>}
@@ -99,7 +119,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
           {!streaming && text && <Rating />}
         </div>
       )}
-    </article>
+    </M.article>
   );
 });
 

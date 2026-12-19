@@ -1,0 +1,2 @@
+.hold { display: inline-flex; align-items: center; gap: var(--size-2); }
+.hint { color: var(--text-muted); font-size: var(--fs-meta); }

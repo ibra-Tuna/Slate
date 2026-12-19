@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { m, useAnimationControls } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import pkg from '../../../package.json';
 import { THEMES } from '../../design/themes';
@@ -11,6 +13,8 @@ import { PROVIDER_GUIDE, PROVIDER_GUIDE_VERIFIED } from './providerGuide';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
+import { CrossfadeIcon } from '../../primitives/CrossfadeIcon';
+import { Foldout } from '../../primitives/Foldout';
 import { Segmented } from '../../primitives/Segmented';
 import { Toggle } from '../../primitives/Toggle';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -135,6 +139,14 @@ function Cloud() {
   const addProvider = useAppStore(st => st.addCloudProvider);
   const [presetId, setPresetId] = useState('openai');
   const [guideOpen, setGuideOpen] = useState(false);
+  const count = useRef(providers.length);
+  useEffect(() => {
+    if (providers.length > count.current) {
+      const inputs = document.querySelectorAll<HTMLInputElement>('[data-provider-name]');
+      inputs[inputs.length - 1]?.focus();
+    }
+    count.current = providers.length;
+  }, [providers.length]);
   return (
     <>
       <SettingRow wide setting="cloud.add">
@@ -143,7 +155,7 @@ function Cloud() {
             {CLOUD_PRESETS.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
           <Button
-            size="sm" variant="primary" icon="plus"
+            size="sm" variant={providers.length === 0 ? 'primary' : 'secondary'} icon="plus"
             onClick={() => {
               const p = CLOUD_PRESETS.find(x => x.id === presetId)!;
               addProvider({ name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models });
@@ -165,21 +177,19 @@ function Cloud() {
           >Provider guide</Button>
           <span className={s.cloudHint}>Where each key comes from. Verified {PROVIDER_GUIDE_VERIFIED}.</span>
         </div>
-        {guideOpen && (
-          <div id="provider-guide" className={s.cloudGuide}>
-            {PROVIDER_GUIDE.map(g => (
-              <div key={g.name} className={s.cloudGuideRow}>
-                <strong>{g.name}</strong>
-                <span className={s.cloudHint}>{g.baseUrl}</span>
-                <span>{`Key ${g.keyHint} \u00b7 ${g.auth}`}</span>
-                <span className={s.cloudHint}>{g.free}</span>
-                {g.keyUrl && (
-                  <Button size="sm" variant="ghost" onClick={() => void openExternal(g.keyUrl)}>Create key</Button>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
+        <Foldout open={guideOpen} id="provider-guide" className={s.guideFold} contentClassName={s.cloudGuide}>
+          {PROVIDER_GUIDE.map(g => (
+            <div key={g.name} className={s.cloudGuideRow}>
+              <strong>{g.name}</strong>
+              <span className={s.cloudHint}>{g.baseUrl}</span>
+              <span>{`Key ${g.keyHint} \u00b7 ${g.auth}`}</span>
+              <span className={s.cloudHint}>{g.free}</span>
+              {g.keyUrl && (
+                <Button size="sm" variant="ghost" onClick={() => void openExternal(g.keyUrl)}>Create key</Button>
+              )}
+            </div>
+          ))}
+        </Foldout>
       </div>
       <SettingRow setting="cloud.tools">
         <Chip font="sans" icon="cloud" tone="warn">Text only</Chip>
@@ -218,7 +228,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
     const ok = await api.getState().requestConfirm({
       title: `Forget ${p.name} key?`,
       body: 'The API key is removed from the OS keychain. Saved models stay, but requests to this provider fail until you add a key again.',
-      confirmLabel: 'Forget', danger: true,
+      confirmLabel: 'Forget', danger: true, hold: true,
     });
     if (!ok) return;
     setError(null);
@@ -228,7 +238,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
     const ok = await api.getState().requestConfirm({
       title: `Remove ${p.name}?`,
       body: 'This removes the provider from Slate and deletes its stored API key from the OS keychain. This cannot be undone.',
-      confirmLabel: 'Remove', danger: true,
+      confirmLabel: 'Remove', danger: true, hold: true,
     });
     if (ok) remove(p.id);
   };
@@ -262,7 +272,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   return (
     <div className={s.cloudCard}>
       <div className={s.cloudHead}>
-        <input className={s.input} value={p.name} aria-label="Provider name" onChange={e => patch({ name: e.target.value })} />
+        <input data-provider-name className={s.input} value={p.name} aria-label="Provider name" onChange={e => patch({ name: e.target.value })} />
         <select className={s.select} value={p.kind} aria-label="Provider API" onChange={e => patch({ kind: e.target.value === 'anthropic' ? 'anthropic' : 'openai' })}>
           <option value="openai">OpenAI-compatible</option>
           <option value="anthropic">Anthropic</option>
@@ -284,11 +294,11 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
             aria-label={`${p.name} API key`}
           />
           <Button
-            size="sm" variant="ghost" icon={showKey ? 'eye-off' : 'eye'}
+            size="sm" variant="ghost"
             aria-label={showKey ? 'Hide key' : 'Show key'}
             title={showKey ? 'Hide key' : 'Show key'}
             onClick={() => setShowKey(v => !v)}
-          />
+          ><CrossfadeIcon name={showKey ? 'eye-off' : 'eye'} size={14} /></Button>
         </div>
         {error && <p className={s.cloudNote} role="alert">{error}</p>}
       </div>
@@ -322,7 +332,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
       <div className={s.cloudActions}>
         {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
         <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => void removeProvider()}>Remove</Button>
-        <Button size="sm" variant="primary" icon="check" className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
+        <Button size="sm" variant={key.trim() ? 'primary' : 'secondary'} icon="check" className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
       </div>
     </div>
   );
@@ -460,7 +470,7 @@ function Profiles() {
     const ok = await store.getState().requestConfirm({
       title: `Delete profile "${label}"?`,
       body: 'The saved profile and its look settings are removed from this computer. This cannot be undone.',
-      confirmLabel: 'Delete', danger: true,
+      confirmLabel: 'Delete', danger: true, hold: true,
     });
     if (ok) deleteProfile(id, store);
   };
@@ -526,10 +536,16 @@ export function SettingsView() {
   const { section, setView, closeView } = useMainView(useShallow(v => ({ section: v.section, setView: v.setView, closeView: v.closeView })));
   const [query, setQuery] = useState('');
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [resultsRef] = useAutoAnimate<HTMLDivElement>({ duration: 150, easing: 'ease-out' });
+  const cardsControls = useAnimationControls();
   const hits = searchSettingRows(query);
   const groups = SETTINGS_SECTIONS
     .map(sec => ({ sec, rows: hits.filter(row => row.section === sec.id) }))
     .filter(group => group.rows.length > 0);
+  useEffect(() => {
+    if (document.documentElement.dataset.motion !== 'full') return;
+    void cardsControls.start({ opacity: [0.4, 1], y: [4, 0] }, { duration: 0.16, ease: 'easeOut' });
+  }, [section, cardsControls]);
   useEffect(() => {
     if (!focusId) return;
     const row = document.getElementById(rowDomId(focusId));
@@ -565,11 +581,14 @@ export function SettingsView() {
             <button
               key={x.id} type="button" className={s.navItem} aria-current={x.id === section ? 'page' : undefined}
               onClick={() => { setQuery(''); setView('settings', x.id); }}
-            >{x.label}</button>
+            >
+              {x.id === section && <m.span layoutId="settings-nav-pill" className={s.navPill} aria-hidden="true" />}
+              <span className={s.navItemLabel}>{x.label}</span>
+            </button>
           ))}
         </nav>
         <div className={s.panel}>
-          <div className={s.cards}>
+          <m.div className={s.cards} animate={cardsControls}>
             {query.trim() ? (
               <section className={s.card}>
                 <header className={s.cardHead}>
@@ -580,7 +599,7 @@ export function SettingsView() {
                   {groups.length === 0 ? (
                     <p className={s.noResults} role="status">No setting matches "{query.trim()}".</p>
                   ) : (
-                    <div className={s.results}>
+                    <div className={s.results} ref={resultsRef}>
                       {groups.map(({ sec, rows }) => (
                         <div key={sec.id}>
                           <h3 className={s.resultGroupTitle}>{sec.label}</h3>
@@ -615,7 +634,7 @@ export function SettingsView() {
                 </div>
               </section>
             )}
-          </div>
+          </m.div>
         </div>
       </div>
     </section>

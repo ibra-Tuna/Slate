@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { FileNode, SkillInfo } from '../shared/bindings';
 import type { MentionCandidate } from '../shared/uiTypes';
+import { fuzzyScore } from '../lib/fuzzy';
 
 /**
  * Data sources for the composer menus. `list_skills` (Task 4.4) and `read_directory`
@@ -60,6 +61,10 @@ export function filterMentions(all: MentionCandidate[], query: string, limit = 8
     else if (p.startsWith(q)) s = 2.5;
     else if (p.split('/').some(seg => seg.startsWith(q))) s = 2;
     else if (p.includes(q)) s = 1;
+    else {
+      const fuzzy = Math.max(fuzzyScore(q, c.name) ?? -1, fuzzyScore(q, c.path) ?? -1);
+      if (fuzzy >= 0) s = 0.5 + fuzzy / 1000;
+    }
     if (s >= 0) scored.push({ c, s: s - p.length / 1000 });
   }
   return scored.sort((a, b) => b.s - a.s).slice(0, limit).map(x => x.c);
@@ -67,5 +72,6 @@ export function filterMentions(all: MentionCandidate[], query: string, limit = 8
 
 export function filterSkills(all: SkillInfo[], query: string): SkillInfo[] {
   const q = query.toLowerCase();
-  return all.filter(s => s.name.toLowerCase().startsWith(q) || (q.length > 1 && s.name.toLowerCase().includes(q)));
+  return all.filter(s => s.name.toLowerCase().startsWith(q) || (q.length > 1 && s.name.toLowerCase().includes(q))
+    || (!/\s/.test(q) && q.length > 1 && fuzzyScore(q, s.name) !== null));
 }

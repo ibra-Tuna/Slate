@@ -31,7 +31,7 @@ function ImageView({ path }: { path: string }) {
   if (!id) return <Notice>Images outside attachments are not previewable yet. Asset access is limited to the attachments folder.</Notice>;
   if (err) return <Notice>Could not load this image.</Notice>;
   if (!url) return <Skeleton />;
-  return <div className={s.imageWrap}><img className={s.image} src={url} alt={path.split('/').pop() ?? path} /></div>;
+  return <div className={`${s.imageWrap} mask-reveal`}><img className={s.image} src={url} alt={path.split('/').pop() ?? path} /></div>;
 }
 
 /** Lazy read-only preview (code, Markdown, attachment images). Binary and truncated files get a notice. */

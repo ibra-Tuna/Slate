@@ -62,6 +62,8 @@ export function TitleMenus({ value, onValueChange }: { value: string; onValueCha
               align="start"
               sideOffset={4}
               collisionPadding={8}
+              // Keep the menu open while the pointer/focus travels to the next menubar trigger.
+              onFocusOutside={e => e.preventDefault()}
               onCloseAutoFocus={e => { if (stack.size > 0) e.preventDefault(); }}
             >
               {renderEntries(kit, m.items)}

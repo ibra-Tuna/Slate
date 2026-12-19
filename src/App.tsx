@@ -1,10 +1,41 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { LazyMotion, MotionConfig } from 'motion/react';
 import { AppShell } from './components/layout/AppShell';
 import { useAppearance } from './hooks/useAppearance';
+import { useInputModality } from './hooks/useInputModality';
 import { LayerStackProvider } from './primitives/LayerStackProvider';
 import { TooltipProvider } from './primitives/Tooltip';
 import { createAppStore, type AppStore } from './store/createAppStore';
 import { StoreProvider } from './store/StoreProvider';
+
+/** Motion features load as a separate chunk so entry JS stays inside its gzip budget. */
+const loadMotionFeatures = () => import('./design/motionFeatures').then(m => m.default);
+
+/**
+ * Keeps Motion aligned with Slate's resolved motion preference (`html[data-motion]`), which
+ * also folds in the OS preference. Default system mode uses MotionConfig's `user` setting.
+ */
+function MotionPreferences({ children }: { children: ReactNode }) {
+  const [pref, setPref] = useState<'reduce' | 'full' | undefined>(() => {
+    const v = typeof document === 'undefined' ? undefined : document.documentElement.dataset.motion;
+    return v === 'reduce' || v === 'full' ? v : undefined;
+  });
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => {
+      const v = root.dataset.motion;
+      setPref(v === 'reduce' || v === 'full' ? v : undefined);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-motion'] });
+    return () => observer.disconnect();
+  }, []);
+  const transition = { duration: pref === 'reduce' ? 0 : 0.16, ease: 'easeOut' as const };
+  if (pref === 'reduce') return <MotionConfig reducedMotion="always" transition={transition}>{children}</MotionConfig>;
+  if (pref === 'full') return <MotionConfig reducedMotion="never" transition={transition}>{children}</MotionConfig>;
+  return <MotionConfig reducedMotion="user" transition={transition}>{children}</MotionConfig>;
+}
 
 export interface AppProps {
   /** Injected in tests; main.tsx passes the bootstrapped store. */
@@ -51,6 +82,7 @@ export default function App({ store: given, onShellReady, mac }: AppProps) {
   });
   const [booted, setBooted] = useState(() => document.documentElement.dataset.boot !== 'loading');
   useAppearance(store);
+  useInputModality();
   usePreloadGate();
   useEffect(() => {
     const onReady = () => setBooted(true);
@@ -63,12 +95,16 @@ export default function App({ store: given, onShellReady, mac }: AppProps) {
   }, [booted]);
   useEffect(() => { onShellReady?.(); }, [onShellReady]);
   return (
-    <StoreProvider store={store}>
-      <LayerStackProvider>
-        <TooltipProvider>
-          <AppShell mac={mac} booted={booted} />
-        </TooltipProvider>
-      </LayerStackProvider>
-    </StoreProvider>
+    <LazyMotion features={loadMotionFeatures}>
+      <MotionPreferences>
+        <StoreProvider store={store}>
+          <LayerStackProvider>
+            <TooltipProvider>
+              <AppShell mac={mac} booted={booted} />
+            </TooltipProvider>
+          </LayerStackProvider>
+        </StoreProvider>
+      </MotionPreferences>
+    </LazyMotion>
   );
 }

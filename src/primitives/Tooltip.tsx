@@ -6,7 +6,7 @@ import s from './Tooltip.module.css';
 /** One provider at the root: 600 ms delay, 0 ms within 300 ms of the last tooltip (§5.4). */
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return (
-    <RT.Provider delayDuration={600} skipDelayDuration={300}>
+    <RT.Provider delayDuration={600} skipDelayDuration={300} disableHoverableContent>
       {children}
     </RT.Provider>
   );

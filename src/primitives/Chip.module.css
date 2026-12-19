@@ -1,7 +1,7 @@
 .chip {
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  height: 20px; padding: 0 var(--space-2);
-  border: 1px solid var(--border-default); border-radius: var(--radius-xs);
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  height: 20px; padding: 0 var(--size-2);
+  border: 1px solid var(--border-default); border-radius: var(--radius-1);
   background: var(--surface-inset); color: var(--text-muted);
   font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-mono); line-height: 1;
   white-space: nowrap; max-width: 100%;
@@ -9,9 +9,9 @@
 .label { overflow: hidden; text-overflow: ellipsis; }
 .sans { font-family: var(--font-sans); letter-spacing: 0; }
 .pill { border-radius: var(--r-pill); }
-button.chip { cursor: pointer; transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out); }
+button.chip { cursor: pointer; transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3); }
 button.chip:hover { background: var(--surface-hover); color: var(--text-primary); }
-/* status: icon + word + border treatment, never hue alone (§5.7) */
+/* status: icon + word + border treatment, never hue alone (A5.7) */
 .ok { border-color: var(--status-ok); background: var(--status-ok-soft); color: var(--text-primary); }
 .ok .ico { color: var(--status-ok); }
 .warn { border-style: dashed; border-color: var(--border-strong); color: var(--text-primary); }

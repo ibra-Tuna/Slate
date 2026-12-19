@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { Kbd } from '../../primitives/Kbd';
@@ -26,13 +27,25 @@ export function ActivityTray() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [first]);
-  if (list.length === 0) return null;
   return (
-    <div className={s.tray} role="group" aria-label="Pending approvals" data-testid="activity-tray">
-      <Icon name="shield" size={14} />
-      <span>{list.length} {list.length === 1 ? 'approval' : 'approvals'}</span>
-      <span aria-hidden="true">·</span>
-      <Button size="sm" variant="ghost" onClick={() => focusOldest(first)}>Review <Kbd combo="Ctrl+Shift+A" /></Button>
-    </div>
+    <AnimatePresence initial={false}>
+      {list.length > 0 && (
+        <m.div
+          key="activity-tray"
+          className={s.tray}
+          role="group"
+          aria-label="Pending approvals"
+          data-testid="activity-tray"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+        >
+          <Icon name="shield" size={14} />
+          <span>{list.length} {list.length === 1 ? 'approval' : 'approvals'}</span>
+          <span aria-hidden="true">·</span>
+          <Button size="sm" variant="ghost" onClick={() => focusOldest(first)}>Review <Kbd combo="Ctrl+Shift+A" /></Button>
+        </m.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,8 +1,8 @@
-.kbd { display: inline-flex; gap: var(--space-1); align-items: center; }
+.kbd { display: inline-flex; gap: var(--size-1); align-items: center; }
 .key {
   display: inline-grid; place-items: center;
-  min-width: 18px; height: 18px; padding: 0 var(--space-1);
-  border: 1px solid var(--border-subtle); border-radius: var(--r-xs);
+  min-width: 18px; height: 18px; padding: 0 var(--size-1);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
   background: var(--surface-inset); color: var(--text-muted);
   font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1; letter-spacing: 0;
 }

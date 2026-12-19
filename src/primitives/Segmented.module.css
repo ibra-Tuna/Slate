@@ -1,22 +1,23 @@
 .seg {
   position: relative;
-  display: inline-flex; gap: 2px; padding: var(--space-1);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+  display: inline-flex; gap: var(--size-1); padding: var(--size-1);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
   background: var(--surface-inset);
 }
 .indicator {
-  position: absolute; left: 0; top: var(--space-1); bottom: var(--space-1);
-  border: 1px solid var(--border-default); border-radius: var(--radius-xs);
+  position: absolute; inset: 0;
+  border: 1px solid var(--border-default); border-radius: var(--radius-1);
   background: var(--surface-elevated);
   pointer-events: none;
-  transition: transform var(--dur-2) var(--ease-snap);
 }
 .opt {
   position: relative;
-  height: 24px; padding: 0 var(--space-3); border-radius: var(--radius-xs);
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--hit-min); padding: var(--size-1) var(--size-2); border-radius: var(--radius-1);
   color: var(--text-muted); font-size: var(--fs-meta); font-weight: var(--fw-medium); white-space: nowrap;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
+.optLabel { position: relative; z-index: var(--z-raised); }
 .opt:hover { color: var(--text-primary); }
 .opt[aria-checked="true"] { background: transparent; color: var(--text-primary); }
 .opt:active { background: var(--surface-active); }

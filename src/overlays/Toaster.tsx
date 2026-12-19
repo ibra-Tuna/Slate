@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { m } from 'motion/react';
 import type { Toast } from '../shared/uiTypes';
 import { AnimatedIcon } from '../design/icons/AnimatedIcon';
 import { Icon } from '../design/icons/Icon';
@@ -34,10 +35,12 @@ function ToastItem({ toast, dismiss }: { toast: Toast; dismiss: (id: string) => 
   }, [paused, id, dismiss]);
   const isError = toast.tone === 'danger';
   return (
-    <div
+    <m.div
       className={s.toast}
       data-tone={toast.tone}
       role={isError ? 'alert' : 'status'}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
@@ -60,6 +63,6 @@ function ToastItem({ toast, dismiss }: { toast: Toast; dismiss: (id: string) => 
         )}
         <IconButton icon="x" iconSize={14} size="sm" label="Dismiss notification" tooltip={false} onClick={() => dismiss(id)} />
       </div>
-    </div>
+    </m.div>
   );
 }

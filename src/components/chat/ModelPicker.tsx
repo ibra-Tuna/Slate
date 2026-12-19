@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { Icon } from '../../design/icons/Icon';
 import { Chip } from '../../primitives/Chip';
 import { Popover } from '../../primitives/Popover';
@@ -9,6 +10,11 @@ import s from './ModelPicker.module.css';
 
 const CAP_LABEL: Record<string, string> = { thinking: 'Thinking', vision: 'Vision', tools: 'Tools' };
 const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
+
+function PickerList({ label, children }: { label: string; children: ReactNode }) {
+  const [listRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
+  return <ul ref={listRef} role="listbox" aria-label={label} className={s.pickerList}>{children}</ul>;
+}
 
 /** Capability badges: text + icon, never color alone. */
 export function CapBadges({ caps }: { caps: string[] | undefined }) {
@@ -52,7 +58,7 @@ export function ModelPicker() {
           {models.length > 0 && (
             <>
               {cloud.length > 0 && <p className={s.pickerGroup}>On this machine</p>}
-              <ul role="listbox" aria-label="Installed models" className={s.pickerList}>
+              <PickerList label="Installed models">
                 {models.map(m => (
                   <li key={m.name} role="option" aria-selected={m.name === active}>
                     <button
@@ -68,13 +74,13 @@ export function ModelPicker() {
                     </button>
                   </li>
                 ))}
-              </ul>
+              </PickerList>
             </>
           )}
           {cloud.map(p => (
             <div key={p.id}>
               <p className={s.pickerGroup}><Icon name="cloud" size={11} />{p.name}</p>
-              <ul role="listbox" aria-label={`${p.name} models`} className={s.pickerList}>
+              <PickerList label={`${p.name} models`}>
                 {p.models.map(name => {
                   const id = cloudModelId(p.id, name);
                   return (
@@ -89,7 +95,7 @@ export function ModelPicker() {
                     </li>
                   );
                 })}
-              </ul>
+              </PickerList>
             </div>
           ))}
         </>

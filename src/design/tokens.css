@@ -3,26 +3,48 @@
    Colors live in themes.css. Components read tokens only (check-tokens).
    ========================================================================= */
 :root {
-  /* spacing — derived: --space-N = calc(var(--u) * N * var(--density)).
-     Change --u to scale globally; data-density switches modes. The legacy names below
-     (--space-0/5/10) are aliases kept because component CSS still reads them. */
+  /* spacing — strict 4px base / 8px grid, derived from --u and --density:
+     --space-N = calc(var(--u) * N * var(--density)).
+     Scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 px. No 2 / 6 / 10px steps. */
   --u: 4px;
   --density: 1;
+  /* Open Props harmonic bridge (open-props 1.7.23): keeps density scaling and token lint aware
+     of the consumed Open Props names. --radius-1/2/3 follow the requested 4/8/16px geometry
+     (installed Open Props ships 2/5/16px). */
+  --size-1: calc(0.25rem * var(--density));
+  --size-2: calc(0.5rem * var(--density));
+  --size-3: calc(1rem * var(--density));
+  --size-4: calc(1.25rem * var(--density));
+  --size-5: calc(1.5rem * var(--density));
+  --radius-1: 4px;
+  --radius-2: 8px;
+  --radius-3: 16px;
+  --ease-out-3: cubic-bezier(0, 0, 0.3, 1);
+  --ease-spring-2: cubic-bezier(0.34, 1.56, 0.64, 1);
   --space-1: calc(var(--u) * 1 * var(--density));
   --space-2: calc(var(--u) * 2 * var(--density));
   --space-3: calc(var(--u) * 3 * var(--density));
   --space-4: calc(var(--u) * 4 * var(--density));
-  --space-5: calc(var(--u) * 5 * var(--density)); /* 20px — Penpot dense scale */
+  --space-5: calc(var(--u) * 5 * var(--density));
   --space-6: calc(var(--u) * 6 * var(--density));
   --space-8: calc(var(--u) * 8 * var(--density));
   --space-12: calc(var(--u) * 12 * var(--density));
   --space-16: calc(var(--u) * 16 * var(--density));
-  /* Off-scale micro steps for dense chrome (Penpot 2/6/10px), still derived. */
-  --space-0-5: calc(var(--u) * 0.5 * var(--density));
-  --space-1-5: calc(var(--u) * 1.5 * var(--density));
-  --space-2-5: calc(var(--u) * 2.5 * var(--density));
-  --space-0: var(--space-1);   /* alias kept: was 2px */
-  --space-10: var(--space-8);  /* alias kept: was 40px */
+  /* Legacy dense-chrome names now resolve to the nearest 4px grid step. */
+  --space-0-5: var(--space-1);  /* was 2px -> 4px */
+  --space-1-5: var(--space-2);  /* was 6px -> 8px */
+  --space-2-5: var(--space-3);  /* was 10px -> 12px */
+  --space-0: var(--space-1);    /* legacy alias: 4px */
+  --space-10: var(--space-8);   /* legacy alias: 32px */
+
+  /* Semantic spacing: 16px inside cards, 24px between major panels,
+     32px for loose page sections, 8px between tightly coupled controls. */
+  --card-pad: var(--space-4);
+  --panel-gap: var(--space-6);
+  --panel-gap-lg: var(--space-8);
+  --section-gap: var(--space-4);
+  --control-gap: var(--space-2);
+  --formula-pad-y: var(--space-6);
 
   /* radii — DESIGN.md: inputs/buttons/chips 6, cards/panels 8, composer 12 (+ pill).
      --r-lg / --r-xl are remapped onto the scale; no 16px or 22px radius remains. */
@@ -55,7 +77,6 @@
   --ease-io: cubic-bezier(.65, 0, .35, 1);       /* loops */
   --ease-spring: cubic-bezier(.34, 1.56, .64, 1); /* toggles/knobs only */
   --ease-step: steps(1, end);                     /* blink/caret: on-off, no in-between */
-  --ease-linear: linear;                          /* constant travel: indeterminate bars */
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --dur-4: 480ms;
   --dur-menu-in: 160ms; --dur-menu-out: 100ms;
   --dur-reveal: 150ms; /* skeleton handoff: opacity-only content fade */
@@ -67,7 +88,7 @@
   --tip-delay: 600ms;
 
   /* layout */
-  --title-h: 44px; --rail-w: 48px;
+  --title-h: 44px; --rail-w: 44px; /* rail width matches titlebar height so the corner is square */
   --drawer-w: clamp(272px, 21vw, 320px); --drawer-min: 240px; --drawer-max: 420px;
   --insp-w: clamp(344px, 26vw, 396px);   --insp-min: 300px;   --insp-max: 480px;
   --center-min: 420px; --read-w: 780px; --settings-w: 720px;

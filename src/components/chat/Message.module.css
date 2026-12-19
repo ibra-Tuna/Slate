@@ -3,29 +3,27 @@
 .listWrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .list {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  padding: calc(var(--head-h) + var(--space-4)) var(--gutter) var(--space-6);
+  padding: calc(var(--head-h) + var(--size-3)) var(--gutter) var(--size-5);
   scroll-padding-bottom: var(--space-8);
 }
-.inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-6); }
+.inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--size-5); }
 
 /* One subtle fade on mount — the only standout motion on the chat screen. */
 .msg {
-  display: flex; flex-direction: column; gap: var(--space-3); min-width: 0;
+  display: flex; flex-direction: column; gap: var(--size-2); min-width: 0;
   content-visibility: auto; contain-intrinsic-size: auto 120px;
-  animation: msgIn var(--dur-2) var(--ease-out);
 }
-@keyframes msgIn { from { opacity: 0; transform: translateY(4px); } }
 /* The last two turns are on screen: they must lay out fully (a growing streamed reply is not
    size-contained) and keep their real height for the "follow the stream" scroll. */
 .msg[data-live] { content-visibility: visible; contain-intrinsic-size: none; }
 
-/* User: right-aligned elevated bubble on L3, 10px radius, 12px padding. */
+/* User: right-aligned elevated bubble on L3, 8px radius, 12px padding. */
 .user { align-items: flex-end; }
 html[data-user-align="left"] .user { align-items: flex-start; }
 .userBubble {
   max-width: min(80%, 520px);
   padding: var(--space-3);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-card);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
   background: var(--surface-elevated); color: var(--text-primary);
   font-size: var(--fs-body); line-height: var(--lh-body);
   white-space: pre-wrap; overflow-wrap: anywhere;
@@ -33,79 +31,79 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 
 /* Assistant: plain prose on canvas — no bubble, no border, no shadow. */
 .assistant { align-items: stretch; }
-.who { display: flex; align-items: center; gap: var(--space-1-5); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-mono); }
+.who { display: flex; align-items: center; gap: var(--size-2); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-mono); }
 .who::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--ink); }
 .whoIcon { display: none; }
 .whoName { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); }
 .whoDot { color: var(--text-faint); }
 .whoModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
-.body { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.body { min-width: 0; display: flex; flex-direction: column; gap: var(--size-2); }
 .plain { white-space: pre-wrap; color: var(--text-secondary); font-size: var(--fs-body-lg); line-height: var(--lh-body); }
 
 /* Streaming state: a static dot + word, no looping motion. */
-.status { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); }
+.status { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .status[data-state="stopped"] { color: var(--text-faint); }
 
 /* Actions: secondary, demoted, revealed on hover or keyboard focus. */
-.actions { display: flex; align-items: center; gap: var(--space-1); opacity: .35; transition: opacity var(--dur-1) var(--ease-out); }
+.actions { display: flex; align-items: center; gap: var(--size-1); opacity: .35; transition: opacity var(--dur-1) var(--ease-out-3); }
 .msg:hover .actions, .actions:focus-within { opacity: 1; }
 .act {
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  height: var(--hit-min); padding: 0 var(--space-2);
-  border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted);
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  height: var(--hit-min); padding: 0 var(--size-2);
+  border: 0; border-radius: var(--radius-1); background: none; color: var(--text-muted);
   font: inherit; font-size: var(--fs-meta); cursor: pointer;
 }
 .act:hover { background: var(--surface-hover); color: var(--text-primary); }
 .act:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.actCompact { height: 24px; padding: 0 var(--space-2); border-radius: var(--radius-md); }
+.actCompact { height: var(--hit-min); padding: 0 var(--size-2); border-radius: var(--radius-1); }
 .actLabel { line-height: 1; }
 
 /* thinking: 36px collapsed wash row; expanded becomes an inset card */
-.think { border-radius: var(--radius-md); background: var(--surface-hover); overflow: clip; transition: none; }
+.think { border-radius: var(--radius-1); background: var(--surface-hover); overflow: clip; transition: none; }
 .think:has(.thinkHead[aria-expanded="true"]) { background: var(--surface-elevated); border: 1px solid var(--border-subtle); }
 .thinkHead {
-  display: flex; align-items: center; gap: var(--space-2); width: 100%;
-  min-height: 36px; padding: 0 var(--space-2-5);
+  display: flex; align-items: center; gap: var(--size-2); width: 100%;
+  min-height: 36px; padding: var(--size-1) var(--size-2);
   border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); text-align: left; cursor: pointer;
 }
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-regular); }
-.thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--space-2); }
+.thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--size-2); }
 .thinkLive .thinkLabel::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .thinkBody {
-  max-height: 240px; overflow-y: auto; padding: var(--space-2) var(--space-2-5) var(--space-3);
+  max-height: 240px; overflow-y: auto; padding: var(--size-2) var(--size-3) var(--size-3);
   border-top: 1px solid var(--border-subtle);
   color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-meta); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
 /* errors: red hairline inset card, never a red fill */
 .error {
-  display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--status-danger); border-radius: var(--radius-card);
+  display: flex; flex-direction: column; gap: var(--size-2); align-items: flex-start;
+  padding: var(--size-3) var(--size-4);
+  border: 1px solid var(--status-danger); border-radius: var(--radius-2);
   background: var(--surface-inset); color: var(--text-secondary); font-size: var(--fs-md);
 }
-.errorHead { display: flex; align-items: center; gap: var(--space-2); color: var(--text-primary); font-weight: var(--fw-medium); }
+.errorHead { display: flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-weight: var(--fw-medium); }
 .errorIcon { color: var(--status-danger); flex: none; }
 .errorMsg { color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
-.errorRow { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.errorRow { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }
 
 /* command snippet with copy */
 .cmd {
-  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%;
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-inset);
+  display: inline-flex; align-items: center; gap: var(--size-2); max-width: 100%;
+  padding: var(--size-1) var(--size-1) var(--size-1) var(--size-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset);
   font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary);
 }
 .cmd code { overflow-wrap: anywhere; }
 
 /* latest pill — floating UI, the one place a shadow belongs */
 .latest {
-  position: absolute; inset-inline-start: 50%; inset-block-end: var(--space-4); transform: translateX(-50%); z-index: var(--z-raised);
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  height: var(--hit-min); padding: 0 var(--space-3);
+  position: absolute; inset-inline-start: 50%; inset-block-end: var(--size-3); translate: -50% 0; z-index: var(--z-raised);
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  height: var(--hit-min); padding: 0 var(--size-3);
   border: 1px solid var(--border-default); border-radius: var(--r-pill);
   background: var(--surface-elevated); color: var(--text-primary); font: inherit; font-size: var(--fs-sm);
   box-shadow: var(--shadow-default); cursor: pointer;
@@ -113,11 +111,11 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .latest:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* version switcher */
-.vers { display: inline-flex; align-items: center; margin-inline-end: var(--space-1); }
+.vers { display: inline-flex; align-items: center; margin-inline-end: var(--size-1); }
 .verBtn {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--hit-min); height: var(--hit-min); padding: 0;
-  border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted); cursor: pointer;
+  border: 0; border-radius: var(--radius-1); background: none; color: var(--text-muted); cursor: pointer;
 }
 .verBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .verBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
@@ -125,8 +123,8 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
 .act:active:not(:disabled) { background: var(--surface-active); }
 /* action row under the assistant: plain ghost buttons, no pill chrome */
-.actionChips { align-self: flex-start; gap: var(--space-1); padding: 0; border: 0; background: none; }
-.actionChips .act { border-radius: var(--radius-md); min-width: var(--hit-min); justify-content: center; }
+.actionChips { align-self: flex-start; gap: var(--size-1); padding: 0; border: 0; background: none; }
+.actionChips .act { border-radius: var(--radius-1); min-width: var(--hit-min); justify-content: center; }
 .act[data-on] { color: var(--text-primary); background: var(--surface-active); }
 .actionsUser { opacity: .35; }
 .act:disabled { opacity: .5; cursor: default; }
@@ -134,7 +132,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 
 /* chat header: flat 48px title row (Penpot 4A), no pill */
 .headPill {
-  display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; min-width: 0;
+  display: inline-flex; align-items: center; gap: var(--size-2); max-width: 100%; min-width: 0;
   height: var(--hit-min); padding: 0;
   border: 0; border-radius: 0; background: none;
   font-size: var(--fs-label); color: var(--text-primary);

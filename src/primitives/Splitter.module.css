@@ -1,13 +1,18 @@
 .splitter { position: relative; flex: none; z-index: var(--z-sticky); touch-action: none; }
 .vertical { width: var(--splitter-w); margin: 0 calc(var(--splitter-w) / -2); cursor: col-resize; }
 .horizontal { height: var(--splitter-w); margin: calc(var(--splitter-w) / -2) 0; cursor: row-resize; }
+/* Wider invisible hit area than the 5px track (Fitts). */
+.splitter::before { content: ""; position: absolute; }
+.vertical::before { inset-block: 0; inset-inline: calc(var(--size-1) * -1); }
+.horizontal::before { inset-inline: 0; inset-block: calc(var(--size-1) * -1); }
 .splitter::after {
   content: ""; position: absolute; background: var(--border-strong); opacity: 0;
-  transition: opacity var(--dur-1) var(--ease-out);
+  transition: opacity var(--dur-1) var(--ease-out-3);
 }
 .vertical::after { top: 0; bottom: 0; left: calc(50% - .5px); width: 1px; }
 .horizontal::after { left: 0; right: 0; top: calc(50% - .5px); height: 1px; }
 .splitter:hover::after, .splitter[data-dragging]::after, .splitter:focus-visible::after { opacity: 1; }
+.splitter[data-dragging]::after { background: var(--ink); }
 .splitter:focus-visible { outline: none; }
 
 /* One drag owns the pointer: keep the resize cursor and stop text selection everywhere.
