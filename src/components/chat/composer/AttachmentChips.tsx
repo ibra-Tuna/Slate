@@ -1,4 +1,5 @@
 import type { PendingAttachment } from '../../../shared/uiTypes';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { formatBytes } from '../../../chat/composerAttachments';
 import { Icon } from '../../../design/icons/Icon';
 import s from './composer.module.css';
@@ -11,9 +12,10 @@ export interface AttachmentChipsProps {
 
 /** Row of attachment chips: image thumbnail or file icon, size, remove; error chips carry their message. */
 export function AttachmentChips({ items, onRemove, onShowInField }: AttachmentChipsProps) {
+  const [chipsRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   if (items.length === 0) return null;
   return (
-    <ul className={s.chips} aria-label="Attachments">
+    <ul ref={chipsRef} className={s.chips} aria-label="Attachments">
       {items.map(a => (
         <li key={a.localId} className={s.chip} data-status={a.status} data-kind={a.kind}>
           {a.previewUrl

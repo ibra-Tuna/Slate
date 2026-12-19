@@ -1,6 +1,6 @@
 import { Activity, useEffect, useState, type CSSProperties, Suspense } from 'react';
+import { m } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
-import { useSlidingIndicator } from '../../hooks/useSlidingIndicator';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { isAvailable, unavailableReason } from '../../lib/capabilities';
 import { openFileInPreview, registerFileOpener } from '../../lib/openFile';
@@ -67,8 +67,6 @@ export function RightDrawer() {
   const overlay = mode === 'overlay';
   const closing = usePanelClosing(open, !overlay);
   useLayer(overlay && open, { kind: 'panel', onEscape: closeOverlay });
-  const activePane = Math.max(0, PANES.findIndex(p => p.id === pane));
-  const { containerRef: tabsRef, box: tabBox } = useSlidingIndicator<HTMLDivElement>(activePane);
   return (
     <aside
       className={[s.panel, s.inspector, overlay ? s.overlay : s.docked].join(' ')}
@@ -82,9 +80,13 @@ export function RightDrawer() {
       <div className={`${s.panelInner} ${r.card}`}>
         <RTabs.Root value={pane} onValueChange={v => setPane(v as RightDrawerTab)} activationMode="automatic" className={r.tabsRoot}>
           <div className={r.head}>
-            <RTabs.List ref={tabsRef} aria-label="Inspector views" className={r.seg}>
-              {tabBox && <span className={r.indicator} aria-hidden="true" style={{ transform: `translateX(${tabBox.x}px)`, width: tabBox.w }} />}
-              {PANES.map(p => <RTabs.Trigger key={p.id} value={p.id} className={r.tab} data-sliding-item="">{p.label}</RTabs.Trigger>)}
+            <RTabs.List aria-label="Inspector views" className={r.seg}>
+              {PANES.map(p => (
+                <RTabs.Trigger key={p.id} value={p.id} className={r.tab}>
+                  {p.id === pane && <m.span layoutId="inspector-tab-indicator" className={r.indicator} aria-hidden="true" />}
+                  {p.label}
+                </RTabs.Trigger>
+              ))}
             </RTabs.List>
           </div>
         </RTabs.Root>

@@ -55,34 +55,32 @@
 .rail {
   grid-area: rail;
   position: relative; z-index: var(--z-sticky);
-  width: var(--rail-w); padding: var(--space-2) 0;
-  display: flex; flex-direction: column; align-items: center; gap: var(--space-0);
+  width: var(--rail-w); padding: var(--size-2) 0;
+  display: flex; flex-direction: column; align-items: center; gap: var(--size-1);
   background: var(--surface-rail); border-inline-end: 1px solid var(--border-subtle);
 }
-.railGroup { position: relative; display: flex; flex-direction: column; gap: var(--space-0); }
+.railGroup { position: relative; display: flex; flex-direction: column; gap: var(--size-1); }
 .railPill {
-  position: absolute; inset-inline-start: 4px; inset-block-start: 0; width: var(--rail-btn); height: var(--rail-btn);
-  border-radius: var(--radius-md); background: var(--surface-hover);
-  transform: translateY(calc(var(--pill-i, 0) * (var(--rail-btn) + var(--space-0))));
-  transition: transform var(--dur-3) var(--ease-snap), opacity var(--dur-2) var(--ease-out);
+  position: absolute; inset: 0;
+  border-radius: var(--radius-1); background: var(--surface-hover);
   pointer-events: none;
 }
-.railPill[data-hidden] { opacity: 0; }
 .railBtn {
-  position: relative; display: grid; place-items: center;
-  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-md);
+  position: relative; display: grid; place-items: center; isolation: isolate;
+  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-1);
   border: 1px solid transparent;
   color: var(--text-muted);
-  transition: color var(--dur-2) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out);
+  transition: color var(--dur-2) var(--ease-out-3), background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3);
 }
+.railBtn > svg { position: relative; z-index: var(--z-raised); }
 .railBtn:hover { color: var(--text-primary); background: var(--surface-hover); }
 .railBtn[aria-current="page"] { color: var(--text-primary); }
 .railBtn[aria-current="page"]::after {
-  content: ""; position: absolute; inset-inline-start: -5px; inset-block-start: 50%; transform: translateY(-50%);
-  width: 2px; height: 20px; border-radius: 0 var(--radius-xs) var(--radius-xs) 0; background: var(--ink);
+  content: ""; position: absolute; inset-inline-start: 0; inset-block-start: 50%; transform: translateY(-50%);
+  z-index: var(--z-sticky);
+  width: 2px; height: 20px; border-radius: 0 var(--radius-1) var(--radius-1) 0; background: var(--ink);
 }
 .railBtn[aria-current="page"][data-open] { color: var(--text-primary); background: transparent; }
-/* Closed panel: no highlight on its rail button (the ink pill is the only open-state cue). */
 .railSpacer { flex: 1; }
 
 /* ---- side panels ---- */
@@ -94,29 +92,23 @@
   border: 0; border-radius: 0;
   box-shadow: none;
   overflow: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-2) var(--ease-out-3);
 }
+.panel[data-open] { opacity: 1; }
 .panel[hidden] { display: none; }
 .panelInner { width: var(--panel-w); max-width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* docked open: content slides/fades in (transform/opacity only, so the splitter never moves mid-drag) */
-.docked .panelInner { animation: panelIn var(--dur-2) var(--ease-out); }
-.docked.inspector .panelInner { animation-name: panelInRight; }
-/* docked close: content slides out while the column collapses, then hidden is applied */
-.docked[data-closing] { pointer-events: none; animation: panelWidthOut var(--dur-2) var(--ease-in) forwards; }
-.docked.drawer[data-closing] .panelInner { animation: panelOutLeft var(--dur-2) var(--ease-in) forwards; }
-.docked.inspector[data-closing] .panelInner { animation: panelOutRight var(--dur-2) var(--ease-in) forwards; }
+/* docked close: the column collapses, then hidden is applied. Open/close opacity is CSS. */
+.docked[data-closing] { pointer-events: none; opacity: 0; transition: opacity var(--dur-2) var(--ease-in); animation: panelWidthOut var(--dur-2) var(--ease-in) forwards; }
 @keyframes panelWidthOut { to { width: 0; } }
-@keyframes panelIn { from { opacity: 0; transform: translateX(-12px); } }
-@keyframes panelInRight { from { opacity: 0; transform: translateX(12px); } }
-@keyframes panelOutLeft { to { opacity: 0; transform: translateX(-10px); } }
-@keyframes panelOutRight { to { opacity: 0; transform: translateX(10px); } }
 
 .drawer { grid-area: drawer; border-inline-end: 1px solid var(--border-subtle); }
 .inspector { grid-area: inspector; border-inline-start: 1px solid var(--border-subtle); }
 .overlay {
-  position: absolute; inset-block: var(--space-2); z-index: var(--z-panel-overlay);
-  width: min(var(--panel-w), calc(100% - var(--space-4))); max-width: calc(100% - var(--space-4));
-  background: var(--surface-sidebar); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); box-shadow: var(--shadow-floating);
-  transition: transform var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
+  position: absolute; inset-block: var(--size-2); z-index: var(--z-panel-overlay);
+  width: min(var(--panel-w), calc(100% - var(--size-3))); max-width: calc(100% - var(--size-3));
+  background: var(--surface-sidebar); border: 1px solid var(--border-subtle); border-radius: var(--radius-2); box-shadow: var(--shadow-floating);
+  transition: transform var(--dur-2) var(--ease-out-3), visibility 0s var(--ease-out-3) var(--dur-2);
 }
 /* Ultra-narrow: overlays take the workspace minus a 12px scrim gutter. */
 @media (max-width: 480px) {
@@ -124,25 +116,25 @@
 }
 .overlay.drawer { inset-inline-start: 0; transform: translateX(-100%); }
 .overlay.inspector { inset-inline-end: 0; transform: translateX(100%); }
-.overlay[data-open] { transform: none; transition: transform var(--dur-2) var(--ease-out), visibility 0s; }
+.overlay[data-open] { transform: none; transition: transform var(--dur-2) var(--ease-out-3), visibility 0s; }
 .overlay:not([data-open]) { visibility: hidden; }
 .scrim {
   position: absolute; inset: 0; z-index: var(--z-panel-scrim);
   background: var(--scrim); opacity: 0; visibility: hidden;
-  transition: opacity var(--dur-2) var(--ease-out), visibility 0s linear var(--dur-2);
+  transition: opacity var(--dur-2) var(--ease-out-3), visibility 0s var(--ease-out-3) var(--dur-2);
 }
-.scrim[data-open] { opacity: 1; visibility: visible; transition: opacity var(--dur-2) var(--ease-out), visibility 0s; }
+.scrim[data-open] { opacity: 1; visibility: visible; transition: opacity var(--dur-2) var(--ease-out-3), visibility 0s; }
 
-.panelHead { display: flex; align-items: center; gap: var(--space-2); padding-block: var(--space-3) var(--space-2); padding-inline: var(--space-3) var(--space-2); flex: none; }
+.panelHead { display: flex; align-items: center; gap: var(--size-2); padding-block: var(--size-3) var(--space-3); padding-inline: var(--size-3); flex: none; }
 .panelTitle { margin-inline-end: auto; font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--space-2); }
+.paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--size-2); }
 .empty {
-  display: flex; flex-direction: column; align-items: center; gap: var(--space-2);
-  padding: var(--space-8) var(--space-4); text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: var(--size-2);
+  padding: var(--size-5) var(--size-3); text-align: center;
   color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose);
 }
 .emptyIcon {
-  display: grid; place-items: center; margin-block-end: var(--space-2);
+  display: grid; place-items: center; margin-block-end: var(--size-2);
   color: var(--text-faint);
 }
 .emptyTitle { color: var(--text-secondary); font-weight: var(--fw-medium); }
@@ -159,13 +151,13 @@
 .overlayMode .panelInner { width: 100%; }
 .chatHead {
   position: absolute; inset-block-start: 0; inset-inline: 0; z-index: var(--z-sticky);
-  height: var(--head-h); padding-block: 0; padding-inline: var(--space-4);
-  display: flex; align-items: center; gap: var(--space-2);
+  height: var(--head-h); padding-block: 0; padding-inline: var(--size-3);
+  display: flex; align-items: center; gap: var(--size-2);
   border-bottom: 1px solid var(--border-subtle);
 }
 .stage {
   flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: var(--space-4); padding: var(--head-h) var(--gutter) calc(var(--space-10) + var(--composer-h));
+  gap: var(--size-3); padding: var(--head-h) var(--gutter) calc(var(--space-10) + var(--composer-h));
   outline: none;
   animation: stageIn var(--dur-3) var(--ease-snap) both;
 }
@@ -180,7 +172,7 @@
 @keyframes stageOut { to { opacity: 0; transform: translateY(-18px) scale(.97); } }
 .transcript {
   flex: 1; min-height: 0; display: flex; flex-direction: column;
-  animation: transcriptIn var(--dur-2) var(--ease-out) both;
+  animation: transcriptIn var(--dur-2) var(--ease-out-3) both;
 }
 @keyframes transcriptIn { from { opacity: 0; transform: translateY(6px); } }
 

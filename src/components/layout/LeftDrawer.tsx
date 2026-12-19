@@ -2,7 +2,6 @@ import { Suspense } from 'react';
 import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { lazyPreload } from '../../lib/lazyPreload';
-import { IconButton } from '../../primitives/IconButton';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import type { LeftPane } from '../../shared/uiTypes';
@@ -27,9 +26,9 @@ const TITLES: Record<LeftPane, string> = { threads: 'Threads', history: 'History
  * (Esc and the scrim close it). Hidden panels are `hidden`/`inert`, never just transparent.
  */
 export function LeftDrawer() {
-  const { open, mode, pane, width, toggleDrawer, closeOverlay } = useAppStore(useShallow(st => ({
+  const { open, mode, pane, width, closeOverlay } = useAppStore(useShallow(st => ({
     open: drawerVisible(st), mode: panelMode(st), pane: leftPaneOf(st), width: resolvedDrawerWidth(st),
-    toggleDrawer: st.toggleDrawer, closeOverlay: st.closeOverlayPanel,
+    closeOverlay: st.closeOverlayPanel,
   })));
   const overlay = mode === 'overlay';
   const closing = usePanelClosing(open, !overlay);
@@ -49,7 +48,6 @@ export function LeftDrawer() {
         {pane !== 'threads' && (
           <div className={s.panelHead}>
             <h2 className={s.panelTitle}>{TITLES[pane]}</h2>
-            <IconButton icon="x" iconSize={14} size="sm" label="Close panel" shortcut="Mod+B" onClick={toggleDrawer} />
           </div>
         )}
         {pane === 'threads' && <ThreadsPane />}

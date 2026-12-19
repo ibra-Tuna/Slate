@@ -1,21 +1,21 @@
 /* Local profile switcher. Tokens only. */
 .avatar {
   display: grid; place-items: center; flex: none;
-  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--r-pill);
-  border: 1px solid var(--border-default); background: var(--surface-elevated);
-  color: var(--text-primary); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-1);
+  border: 1px solid transparent; background: transparent;
+  color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
   cursor: pointer;
-  transition: border-color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+  transition: color var(--dur-2) var(--ease-out-3), background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3), transform var(--dur-1) var(--ease-out-3);
 }
-.avatar:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+.avatar:hover { border-color: transparent; background: var(--surface-hover); color: var(--text-primary); }
 .avatar:active { transform: scale(.94); }
 .avatar:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
-.field { display: flex; flex-direction: column; gap: var(--space-2); }
+.field { display: flex; flex-direction: column; gap: var(--size-2); }
 .fieldLabel { color: var(--text-muted); font-size: var(--fs-sm); }
 .input {
-  height: var(--hit-touch); padding: 0 var(--space-3);
-  border: 1px solid var(--border-default); border-radius: var(--r-md); background: var(--surface-inset);
+  height: var(--hit-touch); padding: 0 var(--size-2);
+  border: 1px solid var(--border-default); border-radius: var(--radius-1); background: var(--surface-inset);
   color: var(--text-primary); font: inherit; font-size: var(--fs-body);
 }
 .input:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); border-color: var(--border-strong); }

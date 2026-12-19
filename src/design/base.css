@@ -42,6 +42,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   outline: var(--focus-w) solid var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
+/* Mouse clicks should not leave accessibility focus boxes behind. Keyboard navigation sets
+   data-input-modality="keyboard" again and restores the rings. */
+html[data-input-modality="pointer"] :focus-visible {
+  outline: none;
+}
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

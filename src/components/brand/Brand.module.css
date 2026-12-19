@@ -8,9 +8,9 @@
 
 .mark {
   display: grid; place-items: center; flex: none;
-  width: 30px; height: 30px; border-radius: var(--r-sm);
+  width: 30px; height: 30px; border-radius: var(--radius-2);
   color: var(--ink);
-  transition: background-color var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out-3);
 }
 button.mark:hover, button.mark[aria-expanded="true"] { background: var(--surface-hover); }
 .monogram { width: 24px; height: 20px; fill: currentColor; display: block; }

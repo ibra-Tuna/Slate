@@ -1,4 +1,5 @@
 import { unavailableReason, type CapabilityName } from '../../lib/capabilities';
+import { fuzzyScore } from '../../lib/fuzzy';
 import type { SettingsSection } from './viewStore';
 
 /**
@@ -235,11 +236,16 @@ export function gateReason(gate: RowGate): string {
 
 /** Registry-order matches across every section. Empty query matches nothing, on purpose. */
 export function searchSettingRows(query: string): SettingRowSpec[] {
-  const q = query.trim().toLowerCase();
+  const q = query.trim();
   if (!q) return [];
-  return ALL_ROWS.filter(row =>
-    [row.label, row.hint ?? '', row.keywords ?? '', ...row.keys].join(' ').toLowerCase().includes(q),
-  );
+  const needle = q.toLowerCase();
+  return ALL_ROWS.filter(row => {
+    const fields = [row.label, row.hint ?? '', row.keywords ?? '', ...row.keys];
+    if (fields.join(' ').toLowerCase().includes(needle)) return true;
+    // Identifiers with punctuation stay literal; plain words fall back to forgiving subsequences.
+    if (/[.:/_-]/.test(q)) return false;
+    return fields.some(field => fuzzyScore(q, field) !== null);
+  });
 }
 
 /**

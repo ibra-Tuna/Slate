@@ -16,6 +16,8 @@ export interface ConfirmRequest {
   /** Never "OK" (§5.6): "Delete", "Clear", "Restore"… */
   confirmLabel: string;
   danger?: boolean;
+  /** Irreversible actions require press-and-hold on the confirm button. */
+  hold?: boolean;
   resolve: (ok: boolean) => void;
 }
 

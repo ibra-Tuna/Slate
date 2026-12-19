@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { fuzzyScore } from '../../lib/fuzzy';
 import { ContextMenu } from '../../primitives/ContextMenu';
 import { IconButton } from '../../primitives/IconButton';
 import { sep, type MenuEntry } from '../../primitives/menuItems';
@@ -68,12 +71,17 @@ export function ThreadsPane() {
   const newSession = () => { const st = store.getState(); if (st.activeTabId) st.newConversation(st.activeTabId); };
   const [filtering, setFiltering] = useState(false);
   const [q, setQ] = useState('');
+  const [recentRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
+  const [pinnedRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   const { recent, pinned } = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = q.trim();
+    const score = (c: ConversationSummary) => needle
+      ? Math.max(fuzzyScore(needle, c.title) ?? -1, fuzzyScore(needle, c.preview) ?? -1)
+      : 0;
     const list = conversations
-      .filter(c => !needle || c.title.toLowerCase().includes(needle) || c.preview.toLowerCase().includes(needle))
+      .filter(c => !needle || score(c) >= 0)
       .slice()
-      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+      .sort((a, b) => (needle ? score(b) - score(a) : 0) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     return { recent: list.filter(c => !c.pinned), pinned: list.filter(c => c.pinned) };
   }, [conversations, q]);
   return (
@@ -85,12 +93,19 @@ export function ThreadsPane() {
         <IconButton icon="plus" iconSize={14} size="sm" variant="outline" label="New session" className={s.headBtn}
           onClick={newSession} />
       </div>
-      {filtering && (
-        <label className={s.filter}>
-          <Icon name="search" size={13} />
-          <input className={s.filterInput} value={q} onChange={e => setQ(e.target.value)} placeholder="Filter threads…" aria-label="Search threads" autoFocus />
-        </label>
-      )}
+      <AnimatePresence initial={false}>
+        {filtering && (
+          <m.label
+            className={s.filter}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+          >
+            <Icon name="search" size={13} />
+            <input className={s.filterInput} value={q} onChange={e => setQ(e.target.value)} placeholder="Filter threads…" aria-label="Search threads" autoFocus />
+          </m.label>
+        )}
+      </AnimatePresence>
       <div className={s.scroll}>
         {conversations.length === 0 ? (
           <>
@@ -101,11 +116,11 @@ export function ThreadsPane() {
           <EmptyState glyph="no-results" title="No matching threads" hint="Try a different filter." />
         ) : (
           <>
-            {recent.length > 0 && <ul className={s.list} aria-label="Threads">{recent.map(c => <ThreadCard key={c.id} c={c} pinned={false} active={c.id === activeId} />)}</ul>}
+            {recent.length > 0 && <ul ref={recentRef} className={s.list} aria-label="Threads">{recent.map(c => <ThreadCard key={c.id} c={c} pinned={false} active={c.id === activeId} />)}</ul>}
             {pinned.length > 0 && (
               <>
                 <div className={s.label}><span>Pinned</span><Icon name="pin" size={13} className={s.labelIcon} /></div>
-                <ul className={s.list} aria-label="Pinned threads">{pinned.map(c => <ThreadCard key={c.id} c={c} pinned active={c.id === activeId} />)}</ul>
+                <ul ref={pinnedRef} className={s.list} aria-label="Pinned threads">{pinned.map(c => <ThreadCard key={c.id} c={c} pinned active={c.id === activeId} />)}</ul>
               </>
             )}
           </>

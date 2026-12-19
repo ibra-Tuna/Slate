@@ -1,5 +1,5 @@
-import { useRef, type KeyboardEvent } from 'react';
-import { useSlidingIndicator } from '../hooks/useSlidingIndicator';
+import { useId, useRef, type KeyboardEvent } from 'react';
+import { m } from 'motion/react';
 import s from './Segmented.module.css';
 
 export interface SegmentedOption<T extends string | number> { value: T; label: string }
@@ -15,8 +15,8 @@ export interface SegmentedProps<T extends string | number> {
 /** Radio group with roving tabindex: ←/→/↑/↓ move and select, Home/End jump. */
 export function Segmented<T extends string | number>({ value, options, onChange, label, className, disabled = false }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const layoutId = useId();
   const idx = Math.max(0, options.findIndex(o => o.value === value));
-  const { containerRef, box } = useSlidingIndicator<HTMLDivElement>(idx);
   const move = (to: number) => {
     const n = (to + options.length) % options.length;
     onChange(options[n]!.value);
@@ -31,8 +31,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
     move(to);
   };
   return (
-    <div ref={containerRef} role="radiogroup" aria-label={label} className={[s.seg, className].filter(Boolean).join(' ')} data-disabled={disabled ? '' : undefined} onKeyDown={onKeyDown}>
-      {box && <span className={s.indicator} aria-hidden="true" style={{ transform: `translateX(${box.x}px)`, width: box.w }} />}
+    <div role="radiogroup" aria-label={label} className={[s.seg, className].filter(Boolean).join(' ')} data-disabled={disabled ? '' : undefined} onKeyDown={onKeyDown}>
       {options.map((o, i) => (
         <button
           key={String(o.value)}
@@ -43,10 +42,10 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           tabIndex={i === idx ? 0 : -1}
           className={s.opt}
           disabled={disabled}
-          data-sliding-item=""
           onClick={() => onChange(o.value)}
         >
-          {o.label}
+          {i === idx && <m.span layoutId={`segmented-${layoutId}`} className={s.indicator} aria-hidden="true" />}
+          <span className={s.optLabel}>{o.label}</span>
         </button>
       ))}
     </div>

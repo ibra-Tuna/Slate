@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
+import { Foldout } from '../../primitives/Foldout';
 import type { ApprovalDecision, MessageBlock, ToolCallStatus } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
 import { ToolApprovalCard } from './ToolApprovalCard';
@@ -38,18 +40,27 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
         <span className={s.status} data-status={call.status}>{STATUS_LABEL[call.status]}</span>
         {hasResult && <Icon name="chevron-right" size={12} className={s.chev} />}
       </button>
-      {approval && <ToolApprovalCard approval={approval} onDecide={setDecision} />}
-      {!approval && decision && (
-        <div className={s.decision} data-decision={decision}>
-          <Icon name={decision === 'deny' ? 'x' : 'check'} size={12} />
-          <span>{decision === 'deny' ? 'Rejected' : decision === 'allowSession' ? 'Always allowed' : 'Approved'}</span>
-          <code>{callSummary(call)}</code>
-        </div>
-      )}
-      {hasResult && expanded && (
-        <div className={s.resultWrap}>
+      <AnimatePresence initial={false}>
+        {approval && <ToolApprovalCard key="approval" approval={approval} onDecide={setDecision} />}
+        {!approval && decision && (
+          <m.div
+            key="decision"
+            className={s.decision}
+            data-decision={decision}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+          >
+            <Icon name={decision === 'deny' ? 'x' : 'check'} size={12} />
+            <span>{decision === 'deny' ? 'Rejected' : decision === 'allowSession' ? 'Always allowed' : 'Approved'}</span>
+            <code>{callSummary(call)}</code>
+          </m.div>
+        )}
+      </AnimatePresence>
+      {hasResult && (
+        <Foldout open={expanded} className={s.toolFold} contentClassName={s.resultWrap} role="region" label={`${call.name} output`}>
           <pre className={s.result} data-error={failed ? '' : undefined}>{result.output}{result.truncated ? '\n… truncated' : ''}</pre>
-        </div>
+        </Foldout>
       )}
     </div>
   );

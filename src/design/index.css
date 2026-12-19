@@ -1,4 +1,7 @@
 /* Global design layer, imported once from main.tsx. */
+@import "open-props/sizes";
+@import "open-props/borders";
+@import "open-props/easings";
 @import "./fonts.css";
 @import "./tokens.css";
 @import "./themes.css";
@@ -7,4 +10,5 @@
 @import "./icons/icons.css";
 @import "./icons/animated.css";
 @import "./motion.css";
+@import "./microinteractions.css";
 @import "./theme-wipe.css";

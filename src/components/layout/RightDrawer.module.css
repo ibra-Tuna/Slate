@@ -1,30 +1,29 @@
 /* Inspector chrome: segmented tabs inside a rounded card. Tokens only. */
 .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tabsRoot { display: flex; flex-direction: column; flex: none; }
-.head { container-type: inline-size; flex: none; height: var(--insp-head-h); padding: 0 var(--space-3); display: flex; align-items: center; border-bottom: 1px solid var(--border-subtle); }
+.head { container-type: inline-size; flex: none; height: var(--insp-head-h); padding: 0 var(--size-2); display: flex; align-items: center; border-bottom: 1px solid var(--border-subtle); }
 .seg {
   position: relative;
   display: inline-flex; align-items: stretch; gap: 0; padding: 0;
   border: 0; border-radius: 0; background: none; min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none;
 }
 .indicator {
-  position: absolute; left: 0; bottom: 0; height: 2px;
+  position: absolute; inset-inline: 0; inset-block-end: 0; height: 2px;
   border-radius: 0;
   background: var(--ink);
   pointer-events: none;
-  transition: transform var(--dur-2) var(--ease-snap);
 }
-@container (max-width: 300px) { .tab { padding: 0 var(--space-2); } }
+@container (max-width: 300px) { .tab { padding: 0 var(--size-1); } }
 .tab {
   position: relative;
-  display: inline-flex; align-items: center; gap: var(--space-1); height: var(--insp-head-h); padding: 0 var(--space-3);
+  display: inline-flex; align-items: center; gap: var(--size-1); height: var(--insp-head-h); padding: var(--size-1) var(--size-2);
   border: 0; border-radius: 0; background: none; cursor: pointer;
   color: var(--text-muted); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap;
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 .tab:hover { color: var(--text-primary); }
 .tab[data-state='active'] { background: transparent; color: var(--text-primary); }
 .tab:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .pane { flex: 1; min-height: 0; overflow-y: auto; }
 .pane[hidden] { display: none; }
-.loading { padding: var(--space-3); }
+.loading { padding: var(--size-2); }

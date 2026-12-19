@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import { chatControllerFor } from '../../chat/chatController';
 import { messageText } from '../../chat/messages';
 import { Icon } from '../../design/icons/Icon';
@@ -87,11 +88,21 @@ export function MessageList() {
         </div>
       </div>
       <VisuallyHidden><span role="status" aria-live="polite" data-testid="chat-status">{announce}</span></VisuallyHidden>
-      {away && (
-        <button type="button" className={s.latest} onClick={toBottom}>
-          <Icon name="arrow-down" size={12} /> Latest
-        </button>
-      )}
+      <AnimatePresence initial={false}>
+        {away && (
+          <m.button
+            layout
+            type="button"
+            className={s.latest}
+            onClick={toBottom}
+            initial={{ opacity: 0, y: 6, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+          >
+            <Icon name="arrow-down" size={12} /> Latest
+          </m.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

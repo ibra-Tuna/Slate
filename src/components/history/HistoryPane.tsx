@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { m } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { ContextMenu } from '../../primitives/ContextMenu';
@@ -28,6 +30,7 @@ export function HistoryPane() {
   const [git, setGit] = useState<GitStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [listRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
 
   const reload = useCallback(async () => {
     if (!tabId) return;
@@ -88,12 +91,12 @@ export function HistoryPane() {
       )}
       {items === null && <SkeletonRows label="Loading checkpoints" count={4} rowHeight={48} />}
       {items !== null && (
-        <div className={s.reveal}>
+        <m.div className={s.reveal} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           {items.length === 0 && !error && (
             <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files." />
           )}
           {items.length > 0 && (
-            <ul className={s.list} aria-label="Checkpoints">
+            <ul ref={listRef} className={s.list} aria-label="Checkpoints">
               {items.map((cp, i) => {
                 const menuItems: MenuEntry[] = [
                   { id: 'history.restore', label: 'Restore checkpoint', icon: 'history', onSelect: () => void restore(cp) },
@@ -120,7 +123,7 @@ export function HistoryPane() {
               })}
             </ul>
           )}
-        </div>
+        </m.div>
       )}
     </div>
   );

@@ -58,7 +58,7 @@ function ViewerBody({ src, alt, onClose }: { src: string; alt: string; onClose: 
         aria-label="Image, use plus and minus to zoom, 0 to reset"
       >
         <img
-          className={s.img}
+          className={`${s.img} mask-reveal`}
           src={src}
           alt={alt}
           draggable={false}

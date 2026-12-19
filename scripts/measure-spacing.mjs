@@ -237,12 +237,12 @@ async function run() {
     await page.waitForTimeout(500);
     const srow = page.locator('[data-setting="general.defaultModel"]');
     if (await srow.count()) {
-      check('settings row', 'padding-top', await styleNum(srow, 'paddingTop'), space(3));
-      check('settings row', 'padding-bottom', await styleNum(srow, 'paddingBottom'), space(3));
+      check('settings row', 'padding-top', await styleNum(srow, 'paddingTop'), space(4));
+      check('settings row', 'padding-bottom', await styleNum(srow, 'paddingBottom'), space(4));
       check('settings row', 'padding-left', await styleNum(srow, 'paddingLeft'), 0);
       check('settings row', 'padding-right', await styleNum(srow, 'paddingRight'), 0);
       check('settings row', 'gap', await styleNum(srow, 'gap'), space(6));
-    } else fail('settings row', 'all', space(3), 'selector not found');
+    } else fail('settings row', 'all', space(4), 'selector not found');
 
     /* 6. Models row */
     await page.keyboard.press('Control+k');

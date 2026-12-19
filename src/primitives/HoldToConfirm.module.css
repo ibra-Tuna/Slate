@@ -1,0 +1,13 @@
+.hold { position: relative; overflow: hidden; isolation: isolate; }
+.fill {
+  position: absolute; inset: 0; z-index: var(--z-base);
+  background: var(--status-danger-soft);
+  transform: scaleX(0); transform-origin: left center;
+  pointer-events: none;
+}
+.hold[data-holding] .fill {
+  transform: scaleX(1);
+  transition: transform var(--hold-ms) var(--ease-out-3);
+}
+.label { position: relative; z-index: var(--z-raised); }
+.hold[data-holding] { border-color: var(--status-danger); }

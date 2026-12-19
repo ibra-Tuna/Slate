@@ -14,8 +14,9 @@ export function CopyButton({ text, label = 'Copy', className, compact }: { text:
   return (
     <button
       type="button"
-      className={[s.act, compact ? s.actCompact : '', className].filter(Boolean).join(' ')}
+      className={[s.act, compact ? s.actCompact : '', copied ? 'pulse-confirm' : '', className].filter(Boolean).join(' ')}
       data-copied={copied ? '' : undefined}
+      data-anim={copied ? '' : undefined}
       aria-label={copied ? 'Copied' : label}
       onClick={async () => {
         const ok = await copyText(text());

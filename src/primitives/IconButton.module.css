@@ -2,10 +2,10 @@
   position: relative; flex: none;
   display: grid; place-items: center;
   width: var(--icon-btn); height: var(--icon-btn);
-  border: 1px solid transparent; border-radius: var(--radius-md);
+  border: 1px solid transparent; border-radius: var(--radius-1);
   color: var(--text-secondary);
-  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out),
-    border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out);
+  transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3),
+    border-color var(--dur-1) var(--ease-out-3), transform var(--dur-1) var(--ease-out-3);
 }
 .btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .btn:active:not(:disabled) { transform: scale(.97); }
@@ -18,8 +18,8 @@
 .outline { background: var(--surface-hover); border-color: var(--border-default); color: var(--text-primary); }
 .outline:hover:not(:disabled) { border-color: var(--border-strong); }
 .badge {
-  position: absolute; top: -6px; right: -6px;
-  min-width: 17px; height: 17px; padding: 0 var(--space-1);
+  position: absolute; top: calc(var(--size-1) * -1); right: calc(var(--size-1) * -1);
+  min-width: 17px; height: 17px; padding: 0 var(--size-1);
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--r-pill); background: var(--ink); color: var(--text-inverse);
   font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1;

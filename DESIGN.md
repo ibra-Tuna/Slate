@@ -54,10 +54,13 @@ do not import them into the entry chunk.
 - Line height: 1.55 body, 1.2 headings, 1.6 code. Chat prose max-width 70ch.
 
 ## Spacing
-- Scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 px (4px base, 8px grid; Penpot's 20px step is
-  adopted). Micro steps 2 / 6 / 10 px exist as derived off-scale tokens (`--space-0-5/1-5/2-5`)
-  for dense chrome only.
-- Never 10, 20, 40 px outside the approved scale; tight 4–8 related items; loose 16–32 sections.
+- Strict 4px base / 8px grid. Scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 px
+  (`--space-1/2/3/4/5/6/8/12/16`). No 2 / 6 / 10px micro steps; the legacy
+  `--space-0-5/1-5/2-5` names resolve to 4 / 8 / 12px so older CSS stays on grid.
+- Semantic tokens: `--card-pad` 16px inside cards, `--panel-gap` 24px between
+  major panels, `--panel-gap-lg` 32px for loose page sections, `--control-gap`
+  8px between tightly coupled controls, `--formula-pad-y` 24px for rendered
+  blocks/code. Tight 4–8 related items; loose 16–32 sections.
 - Card padding 16 or 24; inputs/buttons 8–12 vertical, 12–16 horizontal.
 - Spacing is derived: `--space-N = calc(var(--u) * N * var(--density))`.
   Change `--u` to scale globally. Change `data-density` attribute on `<html>`
@@ -131,7 +134,7 @@ do not import them into the entry chunk.
 ## Known exceptions (out of scope for visual replacement unless a screen's rating demands it)
 - Custom icon system (keep; `check:icons` is authoritative).
 - 12 themes (keep; use tokens, never hardcode colors).
-- Hand-rolled Toaster, CommandPalette, LeftDrawer, RightDrawer.
+- Hand-rolled Toaster, LeftDrawer, RightDrawer (CommandPalette uses cmdk; sliding indicators use Motion `layoutId`).
 - Native `<dialog>` primitive (not Radix dialog) — see `src/primitives/Dialog.tsx`.
 - Custom diff / CodeView / terminal engine (Lezer highlighting, `VtScreen`).
 
@@ -156,7 +159,7 @@ do not import them into the entry chunk.
 
 ## Verification checklist (report PASS/FAIL per screen)
 - [ ] One focal point named.
-- [ ] Spacing on 8px grid; no 10/20/40px.
+- [ ] Spacing on 4px base / 8px grid; no 2/6/10px micro steps or arbitrary pixel values.
 - [ ] Hierarchy via weight/opacity, not color alone.
 - [ ] Realistic content, no placeholders.
 - [ ] Inner radius < outer radius.

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { m } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon, type IconName } from '../../design/icons/Icon';
 import { useCommand } from '../../lib/CommandsContext';
@@ -26,7 +26,6 @@ export function LeftRail() {
     pane: leftPaneOf(st), open: drawerVisible(st), openPane: st.openPane,
   })));
   const settings = useCommand('settings.open');
-  const idx = PANES.findIndex(p => p.id === pane);
   const onKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     const btns = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
@@ -37,8 +36,7 @@ export function LeftRail() {
   };
   return (
     <nav className={s.rail} aria-label="Sections" onKeyDown={onKeyDown}>
-      <div className={s.railGroup} style={{ '--pill-i': idx } as CSSProperties}>
-        <span className={s.railPill} data-hidden={open ? undefined : ''} aria-hidden="true" />
+      <div className={s.railGroup}>
         {PANES.map(p => (
           <Tooltip key={p.id} label={p.label} shortcut={p.shortcut} side="right">
             <button
@@ -51,6 +49,7 @@ export function LeftRail() {
               data-open={open ? '' : undefined}
               onClick={() => openPane(p.id, { toggle: true })}
             >
+              {p.id === pane && open && <m.span layoutId="rail-active-pill" className={s.railPill} aria-hidden="true" />}
               <Icon name={p.icon} size={18} animate />
             </button>
           </Tooltip>

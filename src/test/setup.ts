@@ -39,6 +39,22 @@ if (typeof window !== 'undefined') {
     };
   }
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = function () {};
+  // AutoAnimate uses Element.animate; keep the polyfill on Node so motion-dom still sees no
+  // own `animate` on Element.prototype and uses its JS animation path in jsdom.
+  const nodeProto = window.Node?.prototype as (Node & { animate?: unknown }) | undefined;
+  if (nodeProto && typeof nodeProto.animate !== 'function') {
+    nodeProto.animate = function () {
+      return {
+        finished: Promise.resolve(),
+        playState: 'finished',
+        cancel() {},
+        play() {},
+        pause() {},
+        addEventListener() {},
+        removeEventListener() {},
+      } as unknown as Animation;
+    };
+  }
   if (!Element.prototype.hasPointerCapture) {
     Element.prototype.hasPointerCapture = () => false;
     Element.prototype.setPointerCapture = () => {};

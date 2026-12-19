@@ -3,6 +3,7 @@ import { confirmRevertFile } from '../changes/changesApi';
 import { DiffView, diffStats } from '../changes/DiffView';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
+import { Foldout } from '../../primitives/Foldout';
 import type { DiffHunk } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import s from './Tools.module.css';
@@ -33,7 +34,9 @@ export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; fi
           <Button size="sm" variant="ghost" disabled={!open} onClick={() => void confirmRevertFile(store, { id: changeId, filePath, hunks })}>{open ? 'Revert' : 'Reverted'}</Button>
         </span>
       </div>
-      {show && <div className={s.diffBody}><DiffView hunks={hunks} mode="unified" /></div>}
+      <Foldout open={show} contentClassName={s.diffBody} role="region" label={`Diff for ${filePath}`}>
+        <DiffView hunks={hunks} mode="unified" />
+      </Foldout>
     </div>
   );
 }

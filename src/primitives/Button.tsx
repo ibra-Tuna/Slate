@@ -1,4 +1,5 @@
 import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { m, type HTMLMotionProps } from 'motion/react';
 import { Icon, type IconName } from '../design/icons/Icon';
 import s from './Button.module.css';
 
@@ -17,10 +18,16 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 ) {
   const cls = [s.btn, s[variant], size === 'sm' ? s.sm : '', className].filter(Boolean).join(' ');
   return (
-    <button ref={ref} type={type} className={cls} {...rest}>
+    <m.button
+      ref={ref}
+      type={type}
+      className={cls}
+      whileTap={rest.disabled || (variant !== 'primary' && variant !== 'danger') ? undefined : { scale: 0.98 }}
+      {...(rest as HTMLMotionProps<'button'>)}
+    >
       {icon && <Icon name={icon} size={14} className={s.icon} animate />}
       {children}
       {iconEnd && <Icon name={iconEnd} size={12} className={s.icon} />}
-    </button>
+    </m.button>
   );
 });

@@ -22,7 +22,10 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   scroll-behavior: auto !important;
 }
 /* Reduced motion keeps fades only: no translate, scale or blur in transitions. */
-html[data-motion="reduce"] [data-anim] { transform: none !important; filter: none !important; }
+html[data-motion="reduce"] [data-anim] { transform: none !important; translate: none !important; filter: none !important; }
+/* Motion sets inline transform/opacity; the global short transition duration above must not
+   turn each JS frame into a CSS transition (reduced-motion audit reads getAnimations()). */
+html[data-motion="reduce"] [style*="transform"], html[data-motion="reduce"] [style*="opacity"] { transition-property: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion="full"]) *, html:not([data-motion="full"]) *::before, html:not([data-motion="full"]) *::after {
@@ -31,5 +34,6 @@ html[data-motion="reduce"] [data-anim] { transform: none !important; filter: non
     transition-duration: min(var(--dur-1), 120ms) !important;
     scroll-behavior: auto !important;
   }
-  html:not([data-motion="full"]) [data-anim] { transform: none !important; filter: none !important; }
+  html:not([data-motion="full"]) [data-anim] { transform: none !important; translate: none !important; filter: none !important; }
+  html:not([data-motion="full"]) [style*="transform"], html:not([data-motion="full"]) [style*="opacity"] { transition-property: none !important; }
 }

@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { AnimatePresence, m } from 'motion/react';
 import { respondApproval } from '../../agent/agentClient';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
@@ -31,6 +33,11 @@ export function SessionChanges() {
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const filesRef = useRef<HTMLDivElement>(null);
+  const [animateFiles] = useAutoAnimate<HTMLDivElement>({ duration: 150, easing: 'ease-out' });
+  const setFilesNode = useCallback((el: HTMLDivElement | null) => {
+    filesRef.current = el;
+    animateFiles(el);
+  }, [animateFiles]);
   useEffect(() => {
     if (!tabId) { setPhase('ready'); return; }
     let live = true;
@@ -70,7 +77,12 @@ export function SessionChanges() {
   }
   if (all.length === 0) return <EmptyState glyph="all-reviewed" title="No changes yet" hint="Edits Slate makes in this session appear here, ready to keep or revert." />;
   return (
-    <div className={s.pane} data-testid="session-changes">
+    <m.div
+      className={s.pane}
+      data-testid="session-changes"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+    >
       <div className={s.bar}>
         <Segmented<Scope> label="Scope" value={scope} onChange={setScope} options={[{ value: 'session', label: 'This session' }, { value: 'turn', label: 'Last turn' }]} />
         <Segmented<DiffMode> label="Diff layout" value={mode} onChange={m => store.getState().setDiffMode(m)} options={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />
@@ -79,7 +91,7 @@ export function SessionChanges() {
         <span>{list.length} {list.length === 1 ? 'file' : 'files'} · <span className={s.add}>+{totals.add}</span> <span className={s.del}>−{totals.remove}</span></span>
         {phase === 'error' && <span className={s.stale} role="status"><Icon name="alert" size={12} /> Showing the last known changes</span>}
       </div>
-      <div className={s.files} ref={filesRef}>
+      <div className={s.files} ref={setFilesNode}>
         {list.map(c => {
           const d = diffStats(c.hunks);
           return (
@@ -95,19 +107,30 @@ export function SessionChanges() {
           );
         })}
         {list.length === 0 && <p className={s.none}>No edits in the last turn.</p>}
-        {(pending.length > 0 || allApproved) && (
-          <div className={s.status} role="status" data-tone={pending.length > 0 ? 'warn' : 'ok'}>
-            {pending.length > 0
-              ? <><AnimatedIcon name="approval-needed" size={16} /><span>Waiting for approval · {pending.length} {pending.length === 1 ? 'call' : 'calls'}</span></>
-              : <><AnimatedIcon name="approved" size={14} play={1} /><span>Approved · applying {list.length} {list.length === 1 ? 'file' : 'files'}</span></>}
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {(pending.length > 0 || allApproved) && (
+            <m.div
+              layout
+              key="changes-status"
+              className={s.status}
+              role="status"
+              data-tone={pending.length > 0 ? 'warn' : 'ok'}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+            >
+              {pending.length > 0
+                ? <><AnimatedIcon name="approval-needed" size={16} /><span>Waiting for approval · {pending.length} {pending.length === 1 ? 'call' : 'calls'}</span></>
+                : <><AnimatedIcon name="approved" size={14} play={1} /><span>Approved · applying {list.length} {list.length === 1 ? 'file' : 'files'}</span></>}
+            </m.div>
+          )}
+        </AnimatePresence>
       </div>
-      <footer className={s.foot}>
+      <footer className={s.foot} role="toolbar" aria-label="Review actions">
         <Button size="sm" variant="ghost" icon="pencil" onClick={jumpToFiles}>Changes</Button>
         <Button size="sm" variant="ghost" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Reject</Button>
         <Button size="sm" variant="primary" icon="check" className={s.footPrimary} disabled={list.length === 0 || allApproved} onClick={approve}>Approve</Button>
       </footer>
-    </div>
+    </m.div>
   );
 }

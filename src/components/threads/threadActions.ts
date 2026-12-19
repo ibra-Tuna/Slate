@@ -7,6 +7,7 @@ export async function deleteConversationWithConfirm(store: AppStore, id: string,
     body: 'The conversation and its messages are removed from this computer. This cannot be undone.',
     confirmLabel: 'Delete',
     danger: true,
+    hold: true,
   });
   if (!ok) return false;
   try {

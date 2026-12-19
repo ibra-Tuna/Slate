@@ -1,7 +1,9 @@
-import { contextLevel, formatMib, formatPercent, formatTokens, formatTps } from '../../chat/telemetry';
+import type { ReactNode } from 'react';
+import { contextLevel, formatMib, formatPercent, formatTokens } from '../../chat/telemetry';
 import { Icon } from '../../design/icons/Icon';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { SkeletonRows } from '../../primitives/Skeleton';
+import { Odometer } from '../../primitives/Odometer';
 import type { SpillEvent } from '../../shared/bindings';
 import { ContextRing } from './ContextRing';
 import { LoadedRow } from './RuntimeChip';
@@ -10,7 +12,7 @@ import { useRuntimeInfo } from './useRuntimeInfo';
 import { SpillRows } from './SpillRows';
 import s from './Telemetry.module.css';
 
-const Stat = ({ k, v }: { k: string; v: string }) => (
+const Stat = ({ k, v }: { k: string; v: ReactNode }) => (
   <div className={s.stat}><dt>{k}</dt><dd className={s.mono}>{v}</dd></div>
 );
 
@@ -61,11 +63,11 @@ export function SessionPane({ visible }: { visible: boolean }) {
       <LoadedRow info={info} />
       {unavailable && <div className={s.row} role="status"><Icon name="alert" size={13} /><span>Could not reach Ollama. Stats may be out of date.</span></div>}
       <dl className={s.stats}>
-        <Stat k="Speed" v={formatTps(info.tps)} />
-        <Stat k="Prompt tokens" v={u ? formatTokens(u.promptEvalCount) : '—'} />
-        <Stat k="Cached tokens" v={u ? formatTokens(u.promptEvalCachedCount ?? 0) : '—'} />
-        <Stat k="Generated tokens" v={u ? formatTokens(u.evalCount) : '—'} />
-        <Stat k="Total time" v={u ? `${(u.totalDurationNs / 1e9).toFixed(1)} s` : '—'} />
+        <Stat k="Speed" v={<>{info.tps != null ? <Odometer value={info.tps} format={{ maximumFractionDigits: 1 }} /> : '—'} tok/s</>} />
+        <Stat k="Prompt tokens" v={u ? <Odometer value={u.promptEvalCount} /> : '—'} />
+        <Stat k="Cached tokens" v={u ? <Odometer value={u.promptEvalCachedCount ?? 0} /> : '—'} />
+        <Stat k="Generated tokens" v={u ? <Odometer value={u.evalCount} /> : '—'} />
+        <Stat k="Total time" v={u ? <><Odometer value={u.totalDurationNs / 1e9} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} /> s</> : '—'} />
         <Stat k="Context window" v={`${formatTokens(info.limit)} tokens`} />
         <Stat k="GPU memory" v={gpu && gpu.budgetMib > 0 ? `${formatMib(gpu.usedMib)} / ${formatMib(gpu.budgetMib)}` : 'Unavailable'} />
         {gpu?.ep && <Stat k="Execution provider" v={gpu.ep} />}

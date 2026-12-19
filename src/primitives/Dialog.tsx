@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { m } from 'motion/react';
 import { useLayer } from './LayerStackProvider';
 import { IconButton } from './IconButton';
 import s from './Dialog.module.css';
@@ -64,11 +65,13 @@ function DialogInner({ onClose, title, description, children, footer, initialFoc
   };
 
   return (
-    <dialog
+    <m.dialog
       ref={ref}
       className={[s.dialog, size === 'wide' ? s.wide : '', className].filter(Boolean).join(' ')}
       aria-labelledby={labelledBy ?? titleId}
       aria-describedby={description ? descId : undefined}
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
       onKeyDown={trap}
       // Esc is handled by the LayerStack; keep the browser from closing it behind React's back
       onCancel={e => e.preventDefault()}
@@ -87,6 +90,6 @@ function DialogInner({ onClose, title, description, children, footer, initialFoc
           {footer && <div className={s.foot}>{footer}</div>}
         </>
       )}
-    </dialog>
+    </m.dialog>
   );
 }

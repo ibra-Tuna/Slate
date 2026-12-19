@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { m } from 'motion/react';
 import { respondApproval } from '../../agent/agentClient';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
@@ -33,14 +34,18 @@ export function ToolApprovalCard({ approval: a, autoFocus, onDecide }: { approva
   };
   const target = a.argv?.length ? argvText(a.argv) : a.resolvedTarget;
   return (
-    <div
+    <m.div
       ref={ref}
+      layout
       className={s.approval}
       role="group"
       tabIndex={0}
       aria-label={`Approval needed: ${a.toolName}`}
       data-approval={approvalKey(a)}
       data-tainted={a.tainted ? '' : undefined}
+      initial={{ opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, scale: 0.98 }}
       onKeyDown={onKeyDown}
     >
       <div className={s.approvalHead}>
@@ -59,6 +64,6 @@ export function ToolApprovalCard({ approval: a, autoFocus, onDecide }: { approva
         <Button size="sm" variant="ghost" className={s.secondaryBtn} onClick={() => decide('deny')}>Deny <Kbd combo="Escape" /></Button>
         <Button size="sm" variant="primary" className={s.approveBtn} onClick={() => decide('allowOnce')}>Approve <Kbd combo="Enter" /></Button>
       </div>
-    </div>
+    </m.div>
   );
 }

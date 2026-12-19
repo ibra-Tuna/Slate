@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { m } from 'motion/react';
 import { chatControllerFor } from '../../chat/chatController';
 import {
   attachFiles, attachPastedText, MAX_ATTACHMENT_BYTES, PASTE_CHIP_CHARS, removeChip, restorePastedText, formatBytes,
@@ -158,7 +159,7 @@ export function PromptCapsule() {
 
   return (
     <div className={s.wrap}>
-      <div className={`${s.capsule} ${cs.capsuleRel}`} ref={setCapsule} data-has-value={canSend ? '' : undefined} data-testid="capsule">
+      <m.div layout="position" className={`${s.capsule} ${cs.capsuleRel}`} ref={setCapsule} data-has-value={canSend ? '' : undefined} data-dragging={dragging ? '' : undefined} data-testid="capsule">
         {dragging && <DropOverlay />}
         <AttachmentChips items={attachments} onRemove={c => removeChip(store, tabId, c)} onShowInField={c => restorePastedText(store, tabId, c)} />
         {queued && <QueuedChip queued={queued} onCancel={() => ctl.removeQueued(tabId)} onSendNow={() => ctl.sendQueuedNow(tabId)} />}
@@ -191,15 +192,15 @@ export function PromptCapsule() {
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
             <button type="button" className={s.voiceBtn} aria-label="Voice input (not available yet)" disabled><Icon name="mic" size={16} /></button>
             {busy ? (
-              <button type="button" className={s.send} data-mode="stop" aria-label="Stop" title="Stop" onClick={() => ctl.stop(tabId)}>
+              <m.button type="button" className={s.send} data-mode="stop" aria-label="Stop" title="Stop" whileTap={{ scale: 0.98 }} onClick={() => ctl.stop(tabId)}>
                 <AnimatedIcon name="send-stop" size={14} state="stop" />
                 <span className={s.sendLabel}>Stop</span>
-              </button>
+              </m.button>
             ) : (
-              <button type="button" className={s.send} aria-label="Send" title="Send" disabled={!canSend} onClick={submit}>
+              <m.button type="button" className={s.send} aria-label="Send" title="Send" disabled={!canSend} whileTap={canSend ? { scale: 0.98 } : undefined} onClick={submit}>
                 <span className={s.sendLabel}>Send</span>
                 <Icon name="arrow-up" size={14} />
-              </button>
+              </m.button>
             )}
           </div>
         </div>
@@ -211,7 +212,7 @@ export function PromptCapsule() {
             onHover={setActive} onPick={pick}
           />
         )}
-      </div>
+      </m.div>
     </div>
   );
 }

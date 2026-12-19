@@ -1,21 +1,20 @@
 /* Toasts: Penpot 7C compact bottom-right rows — status icon, message, quiet ghost actions. */
 .region {
-  position: fixed; right: var(--space-4); bottom: calc(var(--term-bar-h) + var(--space-4));
+  position: fixed; right: var(--size-3); bottom: calc(var(--term-bar-h) + var(--size-3));
   z-index: var(--z-toast);
-  display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-end;
+  display: flex; flex-direction: column; gap: var(--size-2); align-items: flex-end;
   pointer-events: none;
 }
 .toast {
   pointer-events: auto;
-  display: flex; align-items: center; gap: var(--space-2);
+  display: flex; align-items: center; gap: var(--size-2);
   min-width: min(280px, calc(100vw - var(--space-8)));
   max-width: min(400px, calc(100vw - var(--space-8)));
   min-height: 44px;
   padding: var(--space-2-5) var(--space-3);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
   background: var(--surface-elevated); color: var(--text-primary);
   box-shadow: var(--shadow-default);
-  animation: toastIn var(--dur-2) var(--ease-out);
 }
 .ico { flex: none; color: var(--text-muted); }
 .toast[data-tone="success"] .ico { color: var(--text-primary); }
@@ -25,13 +24,8 @@
   color: var(--text-primary); font-size: var(--fs-label); font-weight: var(--fw-regular);
   line-height: var(--lh-tight); overflow-wrap: anywhere;
 }
-.actions { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.actions { display: flex; align-items: center; gap: var(--size-1); flex: none; }
 .action {
-  height: var(--icon-btn); padding: 0 var(--space-2);
+  height: var(--icon-btn); padding: var(--size-1) var(--size-2);
   font-size: var(--fs-meta); font-weight: var(--fw-medium);
-}
-@keyframes toastIn { from { opacity: 0; transform: translateY(var(--space-2)); } }
-:global(html[data-motion="reduce"]) .toast { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  :global(html:not([data-motion="full"])) .toast { animation: none; }
 }

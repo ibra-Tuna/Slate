@@ -1,5 +1,7 @@
 import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react-dom';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useAutoAnimate } from '@formkit/auto-animate/react';
+import { m } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Icon, type IconName } from '../../../design/icons/Icon';
 import s from './composer.module.css';
 
@@ -21,7 +23,7 @@ export interface TriggerMenuProps {
  * so this only renders; keyboard handling lives in the composer. Floating UI keeps it in view.
  */
 export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHover, onPick }: TriggerMenuProps) {
-  const { refs, floatingStyles } = useFloating({
+  const { refs, floatingStyles, placement } = useFloating({
     placement: 'top-start', strategy: 'fixed', whileElementsMounted: autoUpdate,
     middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 }),
       size({ padding: 8, apply({ availableHeight, rects, elements }) {
@@ -31,14 +33,28 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
   });
   useLayoutEffect(() => { refs.setReference(anchor); }, [anchor, refs]);
   const listRef = useRef<HTMLUListElement>(null);
+  const [animateRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
+  const setList = useCallback((el: HTMLUListElement | null) => {
+    listRef.current = el;
+    animateRef(el);
+  }, [animateRef]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [activeIndex]);
 
+  const origin = `${placement.startsWith('top') ? 'bottom' : 'top'} ${placement.endsWith('-end') ? 'right' : 'left'}`;
+
   return (
-    <div ref={refs.setFloating} style={floatingStyles} className={s.menu} data-testid="trigger-menu">
+    <m.div
+      ref={refs.setFloating}
+      style={{ ...floatingStyles, transformOrigin: origin }}
+      className={s.menu}
+      data-testid="trigger-menu"
+      initial={{ opacity: 0, scale: 0.96 }}
+      animate={{ opacity: 1, scale: 1 }}
+    >
       {items.length === 0
         ? <p className={s.menuEmpty} role="status">{empty}</p>
         : (
-          <ul ref={listRef} id={id} role="listbox" aria-label={label} className={s.menuList}>
+          <ul ref={setList} id={id} role="listbox" aria-label={label} className={s.menuList}>
             {items.map((it, i) => (
               <li
                 key={it.id} id={`${id}-${i}`} role="option" aria-selected={i === activeIndex}
@@ -53,6 +69,6 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
             ))}
           </ul>
         )}
-    </div>
+    </m.div>
   );
 }

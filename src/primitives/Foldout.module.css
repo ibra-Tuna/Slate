@@ -1,0 +1,11 @@
+.foldout { display: flow-root; overflow: clip; }
+.content {
+  margin-block-start: var(--fold-gap, 0px);
+  margin-block-end: calc((var(--fold-h, 0px) + var(--fold-gap, 0px)) * -1);
+  transition: margin-block-end var(--dur-2) var(--ease-out-3);
+}
+.foldout[data-open] .content { margin-block-end: 0; }
+.foldout[data-closing] .content {
+  transition-duration: var(--dur-1);
+  transition-timing-function: var(--ease-in);
+}

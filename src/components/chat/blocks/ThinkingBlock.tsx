@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatedIcon } from '../../../design/icons/AnimatedIcon';
+import { Foldout } from '../../../primitives/Foldout';
 import s from '../Message.module.css';
 
 export interface ThinkingProps { content: string; isComplete: boolean; durationMs?: number | null }
@@ -27,7 +28,9 @@ export function ThinkingBlock({ content, isComplete, durationMs }: ThinkingProps
         <span className={s.thinkLabel}>{label}</span>
         {isComplete && durationMs != null && <span className={s.thinkTime}>{fmt(durationMs)}</span>}
       </button>
-      {open && <div className={s.thinkBody} role="region" aria-label="Model reasoning">{content}</div>}
+      <Foldout open={open} contentClassName={s.thinkBody} role="region" label="Model reasoning">
+        {content}
+      </Foldout>
     </div>
   );
 }
