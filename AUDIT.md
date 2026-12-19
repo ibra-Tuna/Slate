@@ -184,13 +184,14 @@ likely trip `check:size`; lazy-load per screen or get budget approval before imp
 
 Decisions recorded in `DESIGN.md`:
 - **V1 icons:** keep the custom icon system (254 icons; `check:icons` authoritative). `lucide-react`
-  stays installed but unused; no migration.
+  was uninstalled with zero imports; no migration. `sonner`, `vaul`, and `@lezer/markdown` were
+  also uninstalled as unused.
 - **V2/V3/V4 hand-rolled components:** Toaster, CommandPalette, LeftDrawer, RightDrawer stay as
   known exceptions until a screen's visual rating demands a lazy-loaded replacement.
 - **V5 themes:** DESIGN.md now says 12 themes via CSS variables; `--ambient` decorative gradients
   removed; `--shadow-default` / `--shadow-floating` documented.
-- **Bundle budget:** entry JS ≤200 KB gzip documented; specialists must be lazy-loaded. No runtime
-  import was added in this pass.
+- **Bundle budget:** entry JS ≤240 KB gzip documented (Phase 1 raised headroom by lazy-loading
+  overlays; see `docs/PERF.md`). Specialists must be lazy-loaded.
 
 Token fixes (`src/design/`):
 - **V6 type scale:** base scale is 12/13/14/16/20/24 only; `--fs-xs` → 12px alias, `--fs-ui` →
@@ -212,5 +213,6 @@ Token fixes (`src/design/`):
   exception.
 
 Still open after this pass: V12 motion density, V14 off-grid literals in component CSS, V15 inline
-state rings, V16 functional gradient masks, V17 stale comment, V18 dead vite vendor groups; entry
-headroom is now 66 B (199.9 KB gzip).
+state rings, V16 functional gradient masks. Phase 1 cleanup resolved V17 (stale LeftDrawer
+comment) and V18 (dead/renamed vite vendor groups); entry headroom is documented in
+`docs/PERF.md`.

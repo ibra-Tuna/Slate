@@ -45,7 +45,6 @@ function InspectorToggle() {
   const toggle = useAppStore(st => st.toggleInspector);
   return (
     <IconButton
-      className={s.themeToggle}
       icon="panel-right"
       iconNode={<AnimatedIcon name="panel-right-toggle" size={18} state={open ? 'open' : 'closed'} />}
       size="sm"

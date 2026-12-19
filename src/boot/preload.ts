@@ -1,9 +1,10 @@
 import type { Hydration } from '../bootstrap';
 import { commands } from '../shared/bindings';
 import type { AppStore } from '../store/createAppStore';
+import { preloadOverlays } from '../components/layout/AppShell';
 
 /**
- * Every lazy panel/markdown/terminal chunk, awaited during boot. Once these resolve the
+ * Every lazy panel/markdown/terminal/overlay chunk, awaited during boot. Once these resolve the
  * preloadable wrappers render the real component synchronously on first click.
  */
 export async function preloadChunks(): Promise<void> {
@@ -30,6 +31,7 @@ export async function preloadChunks(): Promise<void> {
     preview.preloadFilePreviewer(),
     previewer.preloadCodeView(),
     previewer.preloadFilePreviewerMarkdown(),
+    preloadOverlays(),
   ]);
 }
 

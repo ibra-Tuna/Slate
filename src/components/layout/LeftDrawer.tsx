@@ -21,9 +21,9 @@ export const preloadHistoryPane = HistoryPaneLazy.preload;
 const TITLES: Record<LeftPane, string> = { threads: 'Threads', history: 'History', files: 'Files' };
 
 /**
- * Left drawer shell (§5.6 LeftDrawer). Panes are placeholders until Tasks 1.1 (threads),
- * 3.6 (history) and 2.1 (files). Docked ≥1061px; ≤1060px it is an overlay above a scrim
- * (Esc and the scrim close it). Hidden panels are `hidden`/`inert`, never just transparent.
+ * Left drawer shell (§5.6 LeftDrawer): hosts the Threads, History and Files panes.
+ * Docked ≥1061px; ≤1060px it is an overlay above a scrim (Esc and the scrim close it).
+ * Hidden panels are `hidden`/`inert`, never just transparent.
  */
 export function LeftDrawer() {
   const { open, mode, pane, width, closeOverlay } = useAppStore(useShallow(st => ({

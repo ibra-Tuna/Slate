@@ -27,11 +27,10 @@ export default defineConfig(() => ({
         codeSplitting: {
           groups: [
             { name: 'vendor-react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
-            { name: 'vendor-codemirror', test: /[\\/]node_modules[\\/](@codemirror|@lezer|codemirror)[\\/]/, priority: 20 },
-            { name: 'vendor-xterm', test: /[\\/]node_modules[\\/]@xterm[\\/]/, priority: 20 },
+            { name: 'vendor-highlight', test: /[\\/]node_modules[\\/](@codemirror|@lezer|codemirror)[\\/]/, priority: 20 },
             {
               name: 'vendor-markdown',
-              test: /[\\/]node_modules[\\/](react-markdown|remark-[^\\/]+|micromark[^\\/]*|mdast-[^\\/]+|hast-[^\\/]+|unified|diff)[\\/]/,
+              test: /[\\/]node_modules[\\/](react-markdown|remark-[^\\/]+|micromark[^\\/]*|mdast-[^\\/]+|hast-[^\\/]+|unified)[\\/]/,
               priority: 20,
             },
           ],

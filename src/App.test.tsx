@@ -113,6 +113,6 @@ describe('App shell', () => {
     (document.activeElement as HTMLElement).blur();
     await user.keyboard('?');
     expect(store.getState().shortcutsOpen).toBe(true);
-    expect(screen.getByRole('textbox', { name: 'Filter shortcuts' })).toHaveFocus();
+    expect(await screen.findByRole('textbox', { name: 'Filter shortcuts' })).toHaveFocus();
   });
 });

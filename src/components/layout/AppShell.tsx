@@ -1,14 +1,10 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts';
 import { usePanelSizes, LIMITS } from '../../hooks/usePanelSizes';
 import { buildCommands } from '../../lib/commands';
 import { CommandsProvider } from '../../lib/CommandsContext';
-import { CommandPalette } from '../../overlays/CommandPalette';
-import { ConfirmDialog } from '../../overlays/ConfirmDialog';
-import { ImageViewer } from '../../overlays/ImageViewer';
-import { ShortcutsSheet } from '../../overlays/ShortcutsSheet';
-import { Toaster } from '../../overlays/Toaster';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { Splitter } from '../../primitives/Splitter';
 import { DEFAULT_TERMINAL_H, drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -21,6 +17,26 @@ import { LeftRail } from './LeftRail';
 import { RightDrawer } from './RightDrawer';
 import { TitleBar } from './TitleBar';
 import s from './Shell.module.css';
+
+const CommandPaletteLazy = lazyPreload(() => import('../../overlays/CommandPalette').then(m => ({ default: m.CommandPalette })));
+const ConfirmDialogLazy = lazyPreload(() => import('../../overlays/ConfirmDialog').then(m => ({ default: m.ConfirmDialog })));
+const ImageViewerLazy = lazyPreload(() => import('../../overlays/ImageViewer').then(m => ({ default: m.ImageViewer })));
+const ShortcutsSheetLazy = lazyPreload(() => import('../../overlays/ShortcutsSheet').then(m => ({ default: m.ShortcutsSheet })));
+const ToasterLazy = lazyPreload(() => import('../../overlays/Toaster').then(m => ({ default: m.Toaster })));
+const CommandPalette = CommandPaletteLazy.Component;
+const ConfirmDialog = ConfirmDialogLazy.Component;
+const ImageViewer = ImageViewerLazy.Component;
+const ShortcutsSheet = ShortcutsSheetLazy.Component;
+const Toaster = ToasterLazy.Component;
+
+/** Warms the overlay chunks during boot so opening a dialog/palette never suspends. */
+export const preloadOverlays = () => Promise.all([
+  CommandPaletteLazy.preload(),
+  ConfirmDialogLazy.preload(),
+  ImageViewerLazy.preload(),
+  ShortcutsSheetLazy.preload(),
+  ToasterLazy.preload(),
+]);
 
 /** Frameless workspace shell (§5.1): title bar, rail, drawer, center, inspector, terminal, overlays. */
 export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boolean }) {
@@ -87,11 +103,11 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
             <BottomTerminal />
           </div>
         </div>
-        <Toaster />
-        <ConfirmDialog />
-        <CommandPalette />
-        <ShortcutsSheet />
-        <ImageViewer />
+        <Suspense fallback={null}><Toaster /></Suspense>
+        <Suspense fallback={null}><ConfirmDialog /></Suspense>
+        <Suspense fallback={null}><CommandPalette /></Suspense>
+        <Suspense fallback={null}><ShortcutsSheet /></Suspense>
+        <Suspense fallback={null}><ImageViewer /></Suspense>
         <AppContextMenu commands={commands} />
       </div>
     </CommandsProvider>

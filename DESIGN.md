@@ -29,9 +29,10 @@ Respect the developer's attention. Never shout.
 
 ## Bundle budget
 Entry JS <= 240 KB gzip (`npm run check:size`). No new runtime imports into the
-entry chunk. Specialists (sonner/cmdk/vaul) load lazily via dynamic import
-when used. `lucide-react` and `@number-flow/react` are installed but unused;
-do not import them into the entry chunk.
+entry chunk. Overlays (CommandPalette with cmdk, ConfirmDialog, ShortcutsSheet,
+ImageViewer, Toaster) and `@number-flow/react` load lazily via dynamic import
+and are prefetched during boot. `sonner`, `vaul`, and `lucide-react` are not
+installed; do not add them back to the entry chunk.
 
 ## Color
 - Base: existing neutral scale from theme variables. Do not invent new grays.
@@ -105,12 +106,9 @@ do not import them into the entry chunk.
 
 ## Component library policy
 - Foundation: existing Radix UI primitives + existing CSS Modules/tokens.
-- Specialists (install if missing, named explicitly in prompts):
-  - sonner — toasts
-  - cmdk — command palette
-  - vaul — drawers/sheets
-  - lucide-react — installed but NOT used; the custom icon system below is authoritative
-  - @number-flow/react — animated numbers (installed; use only if a screen shows counters and the budget allows a lazy import)
+- Specialists:
+  - cmdk — command palette (lazy-loaded with the overlay)
+  - @number-flow/react — animated numbers (installed; lazy-loaded through `Odometer` when a screen shows counters)
 - Icons: custom icon system (254 icons, 137 static + 117 animated). One stroke
   width, 16px inline (up to 18px in chrome controls) / 20px nav. Do not migrate
   to lucide. The icon pipeline (`scripts/build-icons.mjs`, `src/design/icons/`)
@@ -125,7 +123,7 @@ do not import them into the entry chunk.
 - Borrow Beautiful UI patterns for approval cards/diff/agent states, but
   implement with existing components. Do not adopt assistant-ui/CopilotKit/
   Vercel AI Elements/Deep Chat wholesale without explicit approval.
-- Do not hand-roll what sonner/cmdk/vaul/Radix already cover — except the
+- Do not hand-roll what cmdk/Radix already cover — except the
   known exceptions below, which stay until a screen's visual rating demands a
   lazy-loaded replacement.
 - Existing editor/diff code (Lezer/CodeMirror — verify) is preserved unless
@@ -134,7 +132,7 @@ do not import them into the entry chunk.
 ## Known exceptions (out of scope for visual replacement unless a screen's rating demands it)
 - Custom icon system (keep; `check:icons` is authoritative).
 - 12 themes (keep; use tokens, never hardcode colors).
-- Hand-rolled Toaster, LeftDrawer, RightDrawer (CommandPalette uses cmdk; sliding indicators use Motion `layoutId`).
+- Hand-rolled Toaster, LeftDrawer, RightDrawer (CommandPalette uses cmdk; sliding indicators use Motion `layoutId`; CommandPalette, ConfirmDialog, ShortcutsSheet, ImageViewer and Toaster are lazy-loaded and prefetched during boot).
 - Native `<dialog>` primitive (not Radix dialog) — see `src/primitives/Dialog.tsx`.
 - Custom diff / CodeView / terminal engine (Lezer highlighting, `VtScreen`).
 
