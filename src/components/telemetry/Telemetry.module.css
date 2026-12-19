@@ -13,6 +13,7 @@
   height: 24px; padding: 0 var(--size-2);
   border: 1px solid var(--border-subtle); border-radius: var(--r-pill); background: var(--surface-inset);
   color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-micro); cursor: pointer;
+  font-variant-numeric: tabular-nums;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 .chip:hover { background: var(--surface-hover); color: var(--text-primary); }

@@ -1,4 +1,4 @@
-/* Shared skeleton rows. Tokens only; static (no shimmer loop). */
+/* Shared skeleton rows. Tokens only; shimmer loop reads --dur-shimmer (motion.test). */
 .rows {
   display: flex;
   flex-direction: column;
@@ -6,10 +6,29 @@
   padding: var(--size-2) 0;
 }
 .row {
+  position: relative;
   display: block;
   width: 100%;
   height: var(--sk-row-h, 32px);
   border-radius: var(--radius-1);
   background: var(--surface-hover);
   opacity: .55;
+  overflow: hidden;
 }
+.row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--surface-active), transparent);
+  transform: translateX(-100%);
+  animation: skeletonShimmer var(--dur-shimmer) var(--ease-io) infinite;
+  pointer-events: none;
+}
+@keyframes skeletonShimmer {
+  to { transform: translateX(100%); }
+}
+/* Reduced motion keeps a static placeholder (never a slowed loop). */
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="full"])) .row::after { animation: none; }
+}
+:global(html[data-motion="reduce"]) .row::after { animation: none; }

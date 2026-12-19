@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { ConfirmDialog } from '../overlays/ConfirmDialog';
 import { Toaster } from '../overlays/Toaster';
 import { createAppStore } from '../store/createAppStore';
@@ -43,5 +43,32 @@ describe('confirmOrUndo (CHAT-13)', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(a.undo).toHaveBeenCalledTimes(1);
     expect(store.getState().toasts).toHaveLength(0);
+  });
+
+  it('irreversible Delete without undo defaults to press-and-hold', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const store = createAppStore();
+      renderWithStore(<ConfirmDialog />, { store });
+      const a = { title: 'Delete “Draft”?', verb: 'Delete', doneMessage: 'Thread deleted', run: vi.fn() };
+      let done!: Promise<boolean>;
+      act(() => { done = confirmOrUndo(store, a); });
+      const dialog = await screen.findByRole('dialog', { name: 'Delete “Draft”?' });
+      const button = within(dialog).getByRole('button', { name: 'Delete' });
+      expect(button).toHaveAttribute('aria-describedby', 'confirm-hold-hint');
+      expect(button).toHaveAccessibleDescription('Hold to confirm');
+      expect(screen.getByText('Hold to confirm')).toBeInTheDocument();
+
+      fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+      act(() => { vi.advanceTimersByTime(650); });
+      expect(button).toHaveAttribute('data-success');
+      expect(button).toHaveTextContent('Deleted');
+      fireEvent.pointerUp(button, { pointerId: 1 });
+      act(() => { vi.advanceTimersByTime(200); });
+      await expect(done).resolves.toBe(true);
+      expect(a.run).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

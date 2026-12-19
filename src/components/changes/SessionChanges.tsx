@@ -129,7 +129,9 @@ export function SessionChanges() {
       <footer className={s.foot} role="toolbar" aria-label="Review actions">
         <Button size="sm" variant="ghost" icon="pencil" onClick={jumpToFiles}>Changes</Button>
         <Button size="sm" variant="ghost" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Reject</Button>
-        <Button size="sm" variant="primary" icon="check" className={s.footPrimary} disabled={list.length === 0 || allApproved} onClick={approve}>Approve</Button>
+        <Button size="sm" variant="primary" className={s.footPrimary} disabled={list.length === 0 || allApproved} onClick={approve}>
+          <AnimatedIcon name="check-draw" size={14} play={allApproved ? 1 : undefined} />Approve
+        </Button>
       </footer>
     </m.div>
   );

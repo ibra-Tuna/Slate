@@ -75,10 +75,11 @@
 .railBtn > svg { position: relative; z-index: var(--z-raised); }
 .railBtn:hover { color: var(--text-primary); background: var(--surface-hover); }
 .railBtn[aria-current="page"] { color: var(--text-primary); }
-.railBtn[aria-current="page"]::after {
-  content: ""; position: absolute; inset-inline-start: 0; inset-block-start: 50%; transform: translateY(-50%);
+.railInk {
+  position: absolute; inset-inline-start: 0; inset-block: 0; margin-block: auto;
   z-index: var(--z-sticky);
   width: 2px; height: 20px; border-radius: 0 var(--radius-1) var(--radius-1) 0; background: var(--ink);
+  pointer-events: none;
 }
 .railBtn[aria-current="page"][data-open] { color: var(--text-primary); background: transparent; }
 .railSpacer { flex: 1; }

@@ -44,6 +44,7 @@ export async function confirmRevertFile(store: AppStore, change: { id: string; f
     body: `This will discard the ${linesLabel(lines)} in ${change.filePath}. This cannot be undone.`,
     confirmLabel: 'Revert file',
     danger: true,
+    hold: true,
   });
   if (ok) await revertChangeFile(store, change.id);
 }
@@ -58,6 +59,7 @@ export async function confirmRevertHunk(store: AppStore, change: { id: string; f
     body: `This will discard the ${linesLabel(lines)} in hunk ${index + 1}. This cannot be undone.`,
     confirmLabel: 'Revert hunk',
     danger: true,
+    hold: true,
   });
   if (ok) await revertChangeHunk(store, change.id, index);
 }

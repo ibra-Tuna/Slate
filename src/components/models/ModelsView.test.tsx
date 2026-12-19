@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelSummary, PullProgress } from '../../shared/bindings';
 import { refreshModels } from '../../chat/models';
@@ -24,7 +24,7 @@ function setup(handlers: Parameters<typeof mockBackend>[0] = {}, runningNames: s
   return { calls, ...r };
 }
 
-beforeEach(() => useModelsRuntime.setState({ running: [], busy: {}, pulls: {}, error: null, ollamaVersion: null }));
+beforeEach(() => useModelsRuntime.setState({ running: [], busy: {}, pulls: {}, lastDone: null, error: null, ollamaVersion: null }));
 
 describe('models view', () => {
   it('lists models with size, capability badges, default and loaded state', async () => {
@@ -51,10 +51,30 @@ describe('models view', () => {
     await user.type(screen.getByRole('textbox', { name: 'Model name' }), 'qwen3:4b');
     await user.click(screen.getByRole('button', { name: 'Pull' }));
     const bar = await screen.findByRole('progressbar', { name: 'Pulling qwen3:4b' });
+    expect(screen.queryByRole('button', { name: 'Pull' })).toBeNull();
+    expect(document.querySelector('svg.si-downloading')).not.toBeNull();
     await waitFor(() => expect(bar).toHaveAttribute('aria-valuenow', '10'));
     await user.click(screen.getByRole('button', { name: 'Cancel pull of qwen3:4b' }));
     await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Pull' })).toBeInTheDocument();
     expect(calls.some(c => c.cmd === 'cancel_pull' && c.args.model === 'qwen3:4b')).toBe(true);
+  });
+
+  it('pull completion shows the Done state with download-done and typing restores Pull', async () => {
+    let resolvePull: () => void = () => {};
+    const { user } = setup({
+      pull_model: a => new Promise<null>(res => { resolvePull = () => res(null); emitToChannel<PullProgress>(a.channel, [{ model: 'qwen3:4b', status: 'downloading', completed: 10, total: 100 }]); }),
+    });
+    await screen.findByText('other');
+    await user.type(screen.getByRole('textbox', { name: 'Model name' }), 'qwen3:4b');
+    await user.click(screen.getByRole('button', { name: 'Pull' }));
+    await screen.findByRole('progressbar', { name: 'Pulling qwen3:4b' });
+    await act(async () => { resolvePull(); await Promise.resolve(); });
+    const done = await screen.findByRole('status');
+    expect(done).toHaveTextContent('Done');
+    expect(done.querySelector('svg.si-download-done')).not.toBeNull();
+    await user.type(screen.getByRole('textbox', { name: 'Model name' }), 'next');
+    expect(await screen.findByRole('button', { name: 'Pull' })).toBeInTheDocument();
   });
 
   it('a failed pull shows plain words and can be dismissed', async () => {
@@ -67,14 +87,22 @@ describe('models view', () => {
     expect(screen.queryByText(/download failed/)).toBeNull();
   });
 
-  it('delete asks for confirmation first', async () => {
+  it('delete asks for confirmation first (press-and-hold for permanent delete)', async () => {
     const { user, calls } = setup({ delete_model: () => null });
     await screen.findByText('other');
     await user.click(screen.getByRole('button', { name: 'Delete other' }));
     expect(calls.some(c => c.cmd === 'delete_model')).toBe(false);
     const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(calls.some(c => c.cmd === 'delete_model' && c.args.model === 'other')).toBe(true));
+    const button = within(dialog).getByRole('button', { name: 'Delete' });
+    expect(button).toHaveAccessibleDescription('Hold to confirm');
+    await user.click(button);
+    expect(calls.some(c => c.cmd === 'delete_model')).toBe(false);
+    fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, 700)));
+    expect(button).toHaveAttribute('data-success');
+    await act(() => new Promise<void>(resolve => setTimeout(resolve, 250)));
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    await waitFor(() => expect(calls.some(c => c.cmd === 'delete_model' && c.args.model === 'other')).toBe(true), { timeout: 2000 });
   });
 
   it('declining the confirmation deletes nothing', async () => {
@@ -104,6 +132,20 @@ describe('models view', () => {
     setup();
     expect(await screen.findByText('scripts/import-local-models.ps1')).toBeInTheDocument();
     expect(screen.getByText('C:\\Users\\you\\Documents\\Slate-Models\\models')).toBeInTheDocument();
+  });
+
+  it('shows a skeleton while loading and reveals the installed list on handoff', async () => {
+    let release!: (list: ModelSummary[]) => void;
+    mockBackend({
+      list_models: () => new Promise<ModelSummary[]>(resolve => { release = resolve; }),
+      list_running_models: () => [],
+      ollama_version: () => '0.13.2',
+    });
+    renderWithStore(<ModelsView />);
+    expect(await screen.findByRole('status', { name: 'Loading models' })).toBeInTheDocument();
+    await act(async () => { release([model('slate-chat')]); await Promise.resolve(); });
+    const list = await screen.findByRole('list', { name: 'Installed models' });
+    expect(list).toHaveClass('skeleton-reveal');
   });
 
   it('daemon down shows a plain-words error', async () => {

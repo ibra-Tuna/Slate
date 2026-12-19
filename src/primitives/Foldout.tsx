@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { prefersReducedMotion } from '../lib/motionPref';
 import s from './Foldout.module.css';
 
 export interface FoldoutProps {
@@ -11,12 +12,11 @@ export interface FoldoutProps {
   label?: string;
 }
 
-const reduced = () => document.documentElement.dataset.motion === 'reduce';
-
 /**
  * Foldout that keeps its content intact while opening/closing. The outer box stays at
  * `overflow: clip`; the inner content's bottom margin carries the measured height, so only
- * margin animates (never the content's size, transform or opacity).
+ * margin animates (never the content's size, transform or opacity). A ResizeObserver keeps
+ * nested foldouts and dynamic content in sync while open; reduced motion opens/closes at once.
  */
 export function Foldout({ open, children, id, className, contentClassName, role, label }: FoldoutProps) {
   const [mounted, setMounted] = useState(open);
@@ -28,13 +28,14 @@ export function Foldout({ open, children, id, className, contentClassName, role,
     if (open) {
       if (!mounted) { setMounted(true); return; }
       if (ref.current) setHeight(ref.current.offsetHeight);
-      if (reduced()) { setExpanded(true); return; }
+      if (prefersReducedMotion()) { setExpanded(true); return; }
       const raf = requestAnimationFrame(() => setExpanded(true));
       return () => cancelAnimationFrame(raf);
     }
+    if (!mounted) { setExpanded(false); return; }
+    if (ref.current) setHeight(ref.current.offsetHeight);
     setExpanded(false);
-    if (!mounted) return;
-    if (reduced()) { setMounted(false); return; }
+    if (prefersReducedMotion()) { setMounted(false); return; }
     const timer = window.setTimeout(() => setMounted(false), 200);
     return () => window.clearTimeout(timer);
   }, [open, mounted]);

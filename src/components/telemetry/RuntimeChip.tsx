@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { contextLevel, formatBytesGb, formatPercent, formatTps } from '../../chat/telemetry';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { Popover } from '../../primitives/Popover';
 import { parseCloudModel } from '../../store/slices/cloud';
@@ -53,7 +54,7 @@ export function LoadedRow({ info }: { info: ReturnType<typeof useRuntimeInfo> })
   return (
     <div className={s.row}>
       {m.fullyOnGpu
-        ? <><Icon name="check" size={13} /><span>On GPU · {formatBytesGb(m.sizeVramBytes)} VRAM</span></>
+        ? <><AnimatedIcon name="status-done" size={13} /><span>On GPU · {formatBytesGb(m.sizeVramBytes)} VRAM</span></>
         : <><Icon name="alert" size={13} /><span role="status">Partly on CPU · {formatBytesGb(m.sizeVramBytes)} of {formatBytesGb(m.sizeBytes)} on GPU. Replies will be slower.</span></>}
     </div>
   );

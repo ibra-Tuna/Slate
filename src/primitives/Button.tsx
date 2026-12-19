@@ -10,6 +10,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: IconName;
   iconEnd?: IconName;
   children?: ReactNode;
+  /** Shared-element morph target (Motion `layoutId`). */
+  layoutId?: string;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(

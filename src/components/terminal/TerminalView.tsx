@@ -214,7 +214,7 @@ export default function TerminalView({ tabId, visible }: Props) {
   }
 
   return (
-    <div className={t.root} hidden={!visible} data-terminal-tab={tabId} data-native-context-menu="">
+    <div className={`${t.root} skeleton-reveal`} hidden={!visible} data-terminal-tab={tabId} data-native-context-menu="">
       <div
         className={t.viewport}
         ref={viewportRef}

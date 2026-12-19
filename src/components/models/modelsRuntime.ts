@@ -17,6 +17,8 @@ interface RuntimeState {
   /** Models with a delete/unload in flight. */
   busy: Record<string, 'delete' | 'unload'>;
   pulls: Record<string, PullState>;
+  /** Last successful pull, consumed once by ModelsView for the button → progress → Done handoff. */
+  lastDone: { model: string } | null;
   /** Plain-words failure of the last list/running/delete/unload call. */
   error: string | null;
   ollamaVersion: string | null;
@@ -24,7 +26,7 @@ interface RuntimeState {
 }
 
 export const useModelsRuntime = create<RuntimeState>(set => ({
-  running: [], busy: {}, pulls: {}, error: null, ollamaVersion: null,
+  running: [], busy: {}, pulls: {}, lastDone: null, error: null, ollamaVersion: null,
   patch: p => set(p),
 }));
 const rt = () => useModelsRuntime.getState();
@@ -59,6 +61,7 @@ const setPull = (model: string, next: PullState | null) => {
 export async function pullModel(store: AppStore, raw: string): Promise<void> {
   const model = validModelName(raw);
   if (!model || rt().pulls[model]) return;
+  rt().patch({ lastDone: null });
   setPull(model, { status: 'Starting', completed: null, total: null });
   let failure: string | null = null;
   const onProgress = (p: PullProgress) => {
@@ -76,6 +79,7 @@ export async function pullModel(store: AppStore, raw: string): Promise<void> {
   if (failure) { setPull(model, { status: 'Failed', completed: null, total: null, error: failure }); return; }
   setPull(model, null);
   if (wasCancelled) return;
+  rt().patch({ lastDone: { model } });
   store.getState().pushToast({ message: `${model} is installed`, tone: 'success' });
   await refreshAll(store);
 }
@@ -94,7 +98,7 @@ export async function deleteModel(store: AppStore, model: string): Promise<void>
   const ok = await store.getState().requestConfirm({
     title: `Delete ${model}?`,
     body: 'The model files are removed from Ollama. You can pull or import it again later.',
-    confirmLabel: 'Delete', danger: true,
+    confirmLabel: 'Delete', danger: true, hold: true,
   });
   if (!ok) return;
   rt().patch({ busy: { ...rt().busy, [model]: 'delete' }, error: null });

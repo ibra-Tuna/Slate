@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { openView } from './helpers';
+import { holdToConfirm, openView } from './helpers';
 
 // Runs against `vite --mode mock` (src/dev/mockModels.ts): stateful list, pull progress, delete, unload.
 test('models: pull with progress, unload, delete; settings: theme, default model, about', async ({ page }) => {
@@ -21,7 +21,7 @@ test('models: pull with progress, unload, delete; settings: theme, default model
   await expect(chat).not.toContainText('Loaded');
 
   await page.getByRole('button', { name: 'Delete tiny:1b' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await holdToConfirm(page, page.getByRole('dialog'));
   await expect(page.locator('li[data-model="tiny:1b"]')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
