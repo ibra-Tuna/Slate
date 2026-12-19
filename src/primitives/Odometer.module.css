@@ -1,0 +1,12 @@
+.odometer {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.value { font-variant-numeric: tabular-nums; }
+.flow {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+  vertical-align: baseline;
+}

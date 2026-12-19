@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import pkg from '../../../package.json';
 import { THEMES } from '../../design/themes';
 import { rememberThemeOrigin } from '../../design/applyAppearance';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
 import { cloudModelId, type CloudProvider } from '../../store/slices/cloud';
@@ -13,7 +14,6 @@ import { PROVIDER_GUIDE, PROVIDER_GUIDE_VERIFIED } from './providerGuide';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { Button } from '../../primitives/Button';
 import { Chip } from '../../primitives/Chip';
-import { CrossfadeIcon } from '../../primitives/CrossfadeIcon';
 import { Foldout } from '../../primitives/Foldout';
 import { Segmented } from '../../primitives/Segmented';
 import { Toggle } from '../../primitives/Toggle';
@@ -206,6 +206,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   const [key, setKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savedSeq, setSavedSeq] = useState(0);
   const [fetching, setFetching] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -218,6 +219,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
     try {
       await setCloudKey(p.id, key);
       setKey('');
+      setSavedSeq(n => n + 1);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'Could not save the key to the OS keychain.');
     } finally {
@@ -282,7 +284,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         <span className={s.cloudLabel}>
           API key{' '}
           {p.hasKey
-            ? <Chip font="sans" icon="check" tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
+            ? <Chip font="sans" iconNode={<AnimatedIcon name="status-done" size={12} play={1} />} tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
             : <Chip font="sans" icon="cloud-off" tone="warn">Missing</Chip>}
         </span>
         <div className={s.inline}>
@@ -298,7 +300,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
             aria-label={showKey ? 'Hide key' : 'Show key'}
             title={showKey ? 'Hide key' : 'Show key'}
             onClick={() => setShowKey(v => !v)}
-          ><CrossfadeIcon name={showKey ? 'eye-off' : 'eye'} size={14} /></Button>
+          ><AnimatedIcon name="eye-toggle" size={14} state={showKey ? 'shown' : 'hidden'} /></Button>
         </div>
         {error && <p className={s.cloudNote} role="alert">{error}</p>}
       </div>
@@ -332,7 +334,9 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
       <div className={s.cloudActions}>
         {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
         <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => void removeProvider()}>Remove</Button>
-        <Button size="sm" variant={key.trim() ? 'primary' : 'secondary'} icon="check" className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>Save</Button>
+        <Button size="sm" variant={key.trim() ? 'primary' : 'secondary'} className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>
+          <AnimatedIcon name="saved" size={14} play={savedSeq || undefined} />Save
+        </Button>
       </div>
     </div>
   );

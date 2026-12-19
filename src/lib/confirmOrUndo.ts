@@ -11,7 +11,14 @@ export interface DestructiveAction {
   run: () => void | Promise<void>;
   /** Without an undo the action always asks first. */
   undo?: () => void | Promise<void>;
+  /**
+   * Press-and-hold confirmation. Defaults to true for permanent verbs (Delete/Remove/Forget)
+   * that have no undo; undo-capable and routine confirms stay click-based.
+   */
+  hold?: boolean;
 }
+
+const PERMANENT_VERB = /^(delete|remove|forget)\b/i;
 
 /**
  * One helper for every destructive entry point (CHAT-13): with `ui.confirmDestructive` on
@@ -21,7 +28,8 @@ export interface DestructiveAction {
 export async function confirmOrUndo(store: AppStore, action: DestructiveAction): Promise<boolean> {
   const s = store.getState();
   if (s.settings.ui.confirmDestructive || !action.undo) {
-    const ok = await s.requestConfirm({ title: action.title, body: action.body, confirmLabel: action.verb, danger: true });
+    const hold = action.hold ?? (!action.undo && PERMANENT_VERB.test(action.verb));
+    const ok = await s.requestConfirm({ title: action.title, body: action.body, confirmLabel: action.verb, danger: true, hold });
     if (!ok) return false;
     await action.run();
     return true;

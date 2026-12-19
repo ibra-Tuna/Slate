@@ -1,4 +1,4 @@
-.foldout { display: flow-root; overflow: clip; }
+.foldout { display: flow-root; overflow: clip; overflow-anchor: none; }
 .content {
   margin-block-start: var(--fold-gap, 0px);
   margin-block-end: calc((var(--fold-h, 0px) + var(--fold-gap, 0px)) * -1);

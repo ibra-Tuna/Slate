@@ -142,6 +142,15 @@ describe('settings view', () => {
       expect(await screen.findByText('1 model fetched')).toBeInTheDocument();
     });
 
+    it('show/hide key uses the authored eye-toggle animated icon states', async () => {
+      const { user } = await renderCloud({ hasKey: true });
+      const show = screen.getByRole('button', { name: 'Show key' });
+      expect(show.querySelector('svg.si-eye-toggle')).toHaveAttribute('data-state', 'hidden');
+      await user.click(show);
+      const hide = screen.getByRole('button', { name: 'Hide key' });
+      expect(hide.querySelector('svg.si-eye-toggle')).toHaveAttribute('data-state', 'shown');
+    });
+
     it('the groq preset ships free-plan ids only', async () => {
       useMainView.setState({ section: 'cloud' });
       const { user } = renderWithStore(<SettingsView />);

@@ -1,3 +1,4 @@
+import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { mockBackend } from '../../test/ipc';
 import { renderWithStore, screen, waitFor } from '../../test/render';
@@ -21,6 +22,21 @@ function setup(opts: { isRepo?: boolean; confirm?: boolean; listError?: unknown 
 }
 
 describe('HistoryPane (CP-1)', () => {
+  it('shows a skeleton while loading and reveals the checkpoint list', async () => {
+    const store = createAppStore();
+    store.getState().addTab({ id: 't1', title: 'T', workspaceRoot: '/x' } as never);
+    let release!: (list: CheckpointRecord[]) => void;
+    mockBackend({
+      git_status: () => ({ isRepo: true, branch: 'main', changedFiles: [] }),
+      list_checkpoints: () => new Promise<CheckpointRecord[]>(resolve => { release = resolve; }),
+    });
+    renderWithStore(<HistoryPane />, { store });
+    expect(await screen.findByRole('status', { name: 'Loading checkpoints' })).toBeInTheDocument();
+    await act(async () => { release([cp('a', 'before agent run')]); await Promise.resolve(); });
+    const list = await screen.findByRole('list', { name: 'Checkpoints' });
+    expect(list.parentElement).toHaveClass('skeleton-reveal');
+  });
+
   it('lists checkpoints with the safety badge', async () => {
     const { store } = setup();
     renderWithStore(<HistoryPane />, { store });

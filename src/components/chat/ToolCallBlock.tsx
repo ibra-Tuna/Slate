@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { Foldout } from '../../primitives/Foldout';
 import type { ApprovalDecision, MessageBlock, ToolCallStatus } from '../../shared/bindings';
@@ -51,7 +52,7 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98 }}
           >
-            <Icon name={decision === 'deny' ? 'x' : 'check'} size={12} />
+            {decision === 'deny' ? <Icon name="x" size={12} /> : <AnimatedIcon name="approved" size={12} play={1} />}
             <span>{decision === 'deny' ? 'Rejected' : decision === 'allowSession' ? 'Always allowed' : 'Approved'}</span>
             <code>{callSummary(call)}</code>
           </m.div>

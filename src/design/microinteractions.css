@@ -16,3 +16,7 @@
   40% { transform: scale(1.04); }
   100% { transform: scale(1); }
 }
+
+/* Skeleton → content handoff: opacity only, 150ms token. */
+.skeleton-reveal { animation: skeletonReveal var(--dur-reveal) var(--ease-out-3) both; }
+@keyframes skeletonReveal { from { opacity: 0; } }

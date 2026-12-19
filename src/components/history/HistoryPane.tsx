@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
-import { m } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { ContextMenu } from '../../primitives/ContextMenu';
@@ -91,7 +90,7 @@ export function HistoryPane() {
       )}
       {items === null && <SkeletonRows label="Loading checkpoints" count={4} rowHeight={48} />}
       {items !== null && (
-        <m.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <div className="skeleton-reveal">
           {items.length === 0 && !error && (
             <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files." />
           )}
@@ -123,7 +122,7 @@ export function HistoryPane() {
               })}
             </ul>
           )}
-        </m.div>
+        </div>
       )}
     </div>
   );

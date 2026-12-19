@@ -50,6 +50,7 @@ export function LeftRail() {
               onClick={() => openPane(p.id, { toggle: true })}
             >
               {p.id === pane && open && <m.span layoutId="rail-active-pill" className={s.railPill} aria-hidden="true" />}
+              {p.id === pane && <m.span layoutId="rail-active-ink" className={s.railInk} aria-hidden="true" />}
               <Icon name={p.icon} size={18} animate />
             </button>
           </Tooltip>

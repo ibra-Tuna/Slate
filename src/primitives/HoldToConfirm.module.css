@@ -4,10 +4,24 @@
   background: var(--status-danger-soft);
   transform: scaleX(0); transform-origin: left center;
   pointer-events: none;
+  transition: transform var(--dur-2) var(--ease-in);
 }
 .hold[data-holding] .fill {
   transform: scaleX(1);
   transition: transform var(--hold-ms) var(--ease-out-3);
 }
 .label { position: relative; z-index: var(--z-raised); }
+.success {
+  position: relative; z-index: var(--z-raised);
+  display: inline-flex; align-items: center; gap: var(--size-1);
+}
 .hold[data-holding] { border-color: var(--status-danger); }
+.hold[data-success],
+.hold[data-success]:disabled,
+.hold[data-success]:hover:not(:disabled) {
+  border-color: var(--status-ok);
+  background: var(--status-ok-soft);
+  color: var(--status-ok);
+  opacity: 1;
+}
+.hold[data-success] .fill { transform: scaleX(1); background: var(--status-ok-soft); }

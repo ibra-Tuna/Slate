@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { m } from 'motion/react';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { Odometer } from '../../primitives/Odometer';
@@ -79,7 +80,7 @@ function ReverifyPanel({ root }: { root: string }) {
   );
 }
 
-function PullRow({ model, pull }: { model: string; pull: PullState }) {
+function PullRow({ model, pull, morphTarget }: { model: string; pull: PullState; morphTarget: boolean }) {
   const pct = percentOf(pull);
   const failed = !!pull.error;
   return (
@@ -87,7 +88,9 @@ function PullRow({ model, pull }: { model: string; pull: PullState }) {
       <div className={s.pullHead}>
         <span className={s.name}>{model}</span>
         <span className={s.status} data-state={failed ? 'error' : 'pulling'}>
-          <span className={s.statusDot} data-state={failed ? 'error' : 'pulling'} aria-hidden="true" />
+          {failed
+            ? <span className={s.statusDot} data-state="error" aria-hidden="true" />
+            : <AnimatedIcon name="downloading" size={12} className={s.pullIcon} />}
           {failed ? 'Failed' : pct != null ? <>{pull.status} · <Odometer value={pct} suffix="%" /></> : pull.status}
         </span>
         <Button size="sm" variant="ghost" className={s.pullCancel} onClick={() => void cancelPull(model)} aria-label={failed ? `Dismiss ${model}` : `Cancel pull of ${model}`}>
@@ -97,12 +100,13 @@ function PullRow({ model, pull }: { model: string; pull: PullState }) {
       {failed ? (
         <p className={s.pullError} role="alert"><Icon name="alert-circle" size={14} />{pull.error}</p>
       ) : (
-        <div
+        <m.div
+          layoutId={morphTarget ? 'models-pull-action' : undefined}
           className={s.bar} role="progressbar" aria-label={`Pulling ${model}`}
           aria-valuemin={0} aria-valuemax={100} {...(pct != null ? { 'aria-valuenow': pct } : {})}
         >
           <span className={s.fill} data-indeterminate={pct == null ? '' : undefined} style={pct != null ? { transform: `scaleX(${pct / 100})` } : undefined} />
-        </div>
+        </m.div>
       )}
     </li>
   );
@@ -160,21 +164,33 @@ export function ModelsView() {
   const loading = useAppStore(st => st.modelsLoading);
   const defaultModel = useAppStore(st => st.settings.defaultModel ?? st.models[0]?.name ?? null);
   const modelRoot = useAppStore(st => st.settings.modelRoot);
-  const { running, busy, pulls, error } = useModelsRuntime();
+  const { running, busy, pulls, lastDone, error } = useModelsRuntime();
   const closeView = useMainView(v => v.closeView);
   const [name, setName] = useState('');
+  const [doneModel, setDoneModel] = useState<string | null>(null);
   const [installedRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   const [downloadsRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   useEffect(() => { void refreshAll(store); }, [store]);
+  useEffect(() => {
+    if (!lastDone) return;
+    setDoneModel(lastDone.model);
+    useModelsRuntime.getState().patch({ lastDone: null });
+  }, [lastDone]);
 
   const valid = validModelName(name);
+  const pullEntries = Object.entries(pulls);
+  const activePullName = [...pullEntries].reverse().find(([, p]) => !p.error)?.[0] ?? null;
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!valid) return;
+    if (!valid || activePullName) return;
+    setDoneModel(null);
     void pullModel(store, valid);
     setName('');
   };
-  const pullEntries = Object.entries(pulls);
+  const changeName = (value: string) => {
+    setName(value);
+    if (doneModel) setDoneModel(null);
+  };
   const healthState = health === 'ok' ? 'ok' : health === 'down' ? 'error' : 'pending';
 
   return (
@@ -210,18 +226,27 @@ export function ModelsView() {
           <label className={s.field}>
             <span className={s.label}>Pull a model by name</span>
             <input
-              className={s.input} value={name} onChange={e => setName(e.target.value)}
+              className={s.input} value={name} onChange={e => changeName(e.target.value)}
               placeholder="qwen3.5:4b" spellCheck={false} autoComplete="off" aria-label="Model name"
             />
           </label>
-          <Button type="submit" variant="primary" icon="download" disabled={!valid}>Pull</Button>
+          <span className={s.pullAction}>
+            {!activePullName && doneModel ? (
+              <m.span layoutId="models-pull-action" className={s.pullDone} role="status">
+                <AnimatedIcon name="download-done" size={14} play={1} />
+                <span>Done</span>
+              </m.span>
+            ) : !activePullName ? (
+              <Button type="submit" variant="primary" icon="download" layoutId="models-pull-action" disabled={!valid}>Pull</Button>
+            ) : null}
+          </span>
         </form>
 
         {pullEntries.length > 0 && (
           <section className={s.section} aria-label="Downloads">
             <div className={s.sectionHead}><h2 className={s.sub}>Downloads</h2><span className={s.count}>{pullEntries.length}</span></div>
-            <m.ul ref={downloadsRef} className={s.list} aria-label="Downloads" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-              {pullEntries.map(([model, p]) => <PullRow key={model} model={model} pull={p} />)}
+            <m.ul ref={downloadsRef} className={s.list} aria-label="Downloads">
+              {pullEntries.map(([model, p]) => <PullRow key={model} model={model} pull={p} morphTarget={model === activePullName} />)}
             </m.ul>
           </section>
         )}
@@ -234,12 +259,12 @@ export function ModelsView() {
           {(loading || (health === 'unknown' && !loadError)) && models.length === 0 ? (
             <SkeletonRows label="Loading models" count={3} rowHeight={56} />
           ) : models.length === 0 ? (
-            <div className={s.empty}>
+            <div className={`${s.empty} skeleton-reveal`}>
               <span className={s.emptyTitle}>{health === 'down' ? 'Ollama is not running' : 'No models installed yet'}</span>
               <span className={s.emptyHint}>{health === 'down' ? 'Start the daemon to see installed models.' : 'Pull one above or import your local models below.'}</span>
             </div>
           ) : (
-            <m.ul ref={installedRef} className={s.list} aria-label="Installed models" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+            <m.ul ref={installedRef} className={`${s.list} skeleton-reveal`} aria-label="Installed models">
               {models.map(m => (
                 <ModelRow
                   key={m.name} model={m} caps={caps[m.name]} running={running.find(r => r.name === m.name)}

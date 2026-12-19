@@ -15,7 +15,15 @@
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
   background: var(--surface-elevated); color: var(--text-primary);
   box-shadow: var(--shadow-default);
+  overflow: hidden;
 }
+/* Toast pile: older rows peek as compact strips until the region is hovered/focused. */
+.toast[data-collapsed] {
+  height: var(--size-3);
+  min-height: 0;
+  padding-block: 0;
+}
+.toast[data-collapsed] > * { opacity: 0; }
 .ico { flex: none; color: var(--text-muted); }
 .toast[data-tone="success"] .ico { color: var(--text-primary); }
 .toast[data-tone="danger"] .ico { color: var(--status-danger); }

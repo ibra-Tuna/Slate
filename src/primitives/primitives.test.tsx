@@ -151,8 +151,9 @@ describe('Tabs, Segmented, Toggle, Chip, Kbd', () => {
   });
 
   it('status chips carry an icon and a word, kbd renders key caps', () => {
-    const { container } = render(<><Chip tone="warn" icon="alert">Needs approval</Chip><Kbd combo="Mod+Shift+K" /></>);
+    const { container } = render(<><Chip tone="warn" icon="alert">Needs approval</Chip><Chip tone="ok" iconNode={<svg data-custom-icon />}>Saved</Chip><Kbd combo="Mod+Shift+K" /></>);
     expect(screen.getByText('Needs approval').parentElement!.querySelector('svg')).not.toBeNull();
+    expect(container.querySelector('svg[data-custom-icon]')).not.toBeNull();
     expect(container.querySelectorAll('kbd span')).toHaveLength(3);
   });
 });

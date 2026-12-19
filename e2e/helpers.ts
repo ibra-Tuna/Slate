@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
  * 0.2.0 removed the title-bar theme toggle; the Real switch lives in View › Theme and in
@@ -10,6 +10,17 @@ export async function setTone(page: Page, tone: 'light' | 'dark') {
   await page.getByRole('menuitem', { name: 'Theme' }).hover();
   await page.getByRole('menuitemradio', { name: tone === 'light' ? 'Light' : 'Dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-tone', tone);
+}
+
+/** Press-and-hold a HoldToConfirm button until its success morph appears, then release. */
+export async function holdToConfirm(page: Page, scope?: Locator) {
+  const button = (scope ?? page).locator('[data-hold-confirm]');
+  await button.scrollIntoViewIfNeeded();
+  const box = (await button.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await expect(button).toHaveAttribute('data-success', '', { timeout: 3000 });
+  await page.mouse.up();
 }
 
 /** Opens the full-screen Models/Settings view through the command palette (no dedicated rail button). */
