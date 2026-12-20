@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { mockBackend } from '../../test/ipc';
+import { renderWithStore } from '../../test/render';
 import FilePreviewer from './FilePreviewer';
 import { previewKind } from './previewKind';
 
@@ -22,12 +23,14 @@ describe('FilePreviewer', () => {
     render(<FilePreviewer tabId="t" path="b.bin" markdownMode="source" />);
     expect(await screen.findByText('Binary file, not shown.')).toBeTruthy();
   });
-  it('renders attachment images through attachment_url and refuses other images', async () => {
+  it('renders attachment images through attachment_url, opens the viewer and refuses other images', async () => {
     mockBackend({ attachment_url: () => 'data:image/png;base64,AA==' });
-    const { unmount } = render(<FilePreviewer tabId="t" path="attachments/p.png" markdownMode="source" />);
+    const { unmount, store } = renderWithStore(<FilePreviewer tabId="t" path="attachments/p.png" markdownMode="source" />);
     expect(((await screen.findByRole('img')) as HTMLImageElement).src).toContain('data:image/png');
+    fireEvent.click(screen.getByRole('button', { name: 'Open p.png full screen' }));
+    expect(store.getState().imageViewer).toEqual({ src: 'data:image/png;base64,AA==', alt: 'p.png' });
     unmount();
-    render(<FilePreviewer tabId="t" path="docs/p.png" markdownMode="source" />);
+    renderWithStore(<FilePreviewer tabId="t" path="docs/p.png" markdownMode="source" />);
     expect(await screen.findByText(/outside attachments/)).toBeTruthy();
   });
   it('classifies kinds', () => {

@@ -4,6 +4,7 @@ import { lazyPreload } from '../../lib/lazyPreload';
 import { Button } from '../../primitives/Button';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands, type FileRead } from '../../shared/bindings';
+import { useAppStore } from '../../store/StoreProvider';
 import { attachmentId, previewKind } from './previewKind';
 import s from './FilePreviewer.module.css';
 
@@ -22,6 +23,7 @@ function ImageView({ path }: { path: string }) {
   const id = attachmentId(path);
   const [url, setUrl] = useState<string | null>(null);
   const [err, setErr] = useState(false);
+  const openImage = useAppStore(st => st.openImage);
   useEffect(() => {
     if (!id) return;
     let live = true;
@@ -31,7 +33,14 @@ function ImageView({ path }: { path: string }) {
   if (!id) return <Notice>Images outside attachments are not previewable yet. Asset access is limited to the attachments folder.</Notice>;
   if (err) return <Notice>Could not load this image.</Notice>;
   if (!url) return <Skeleton />;
-  return <div className={`${s.imageWrap} mask-reveal`}><img className={s.image} src={url} alt={path.split('/').pop() ?? path} /></div>;
+  const alt = path.split('/').pop() ?? path;
+  return (
+    <div className={`${s.imageWrap} mask-reveal`}>
+      <button type="button" className={s.imageButton} aria-label={`Open ${alt} full screen`} onClick={() => openImage({ src: url, alt })}>
+        <img className={s.image} src={url} alt={alt} />
+      </button>
+    </div>
+  );
 }
 
 /** Lazy read-only preview (code, Markdown, attachment images). Binary and truncated files get a notice. */
