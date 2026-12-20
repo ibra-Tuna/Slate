@@ -10,16 +10,31 @@ export async function setTone(page: Page, tone: 'light' | 'dark') {
   await page.getByRole('menuitem', { name: 'Theme' }).hover();
   await page.getByRole('menuitemradio', { name: tone === 'light' ? 'Light' : 'Dark' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-tone', tone);
+  // Let Radix finish its close/focus-return before the caller types into the composer;
+  // the theme wipe can stretch the close frame, and a late focus return would swallow Enter.
+  await expect(page.locator('[role="menu"][data-state="open"]')).toHaveCount(0);
 }
 
 /** Press-and-hold a HoldToConfirm button until its success morph appears, then release. */
 export async function holdToConfirm(page: Page, scope?: Locator) {
   const button = (scope ?? page).locator('[data-hold-confirm]');
   await button.scrollIntoViewIfNeeded();
+  // The success morph lasts ~200ms before the dialog settles; observe it in-page so a slow
+  // cross-process poll under parallel workers cannot miss the short-lived attribute.
+  await button.evaluate(el => {
+    const w = window as unknown as { __holdSawSuccess?: boolean };
+    w.__holdSawSuccess = el.hasAttribute('data-success');
+    const obs = new MutationObserver(() => { if (el.hasAttribute('data-success')) w.__holdSawSuccess = true; });
+    obs.observe(el, { attributes: true, attributeFilter: ['data-success'] });
+  });
   const box = (await button.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await expect(button).toHaveAttribute('data-success', '', { timeout: 3000 });
+  await page.waitForFunction(
+    () => (window as unknown as { __holdSawSuccess?: boolean }).__holdSawSuccess === true,
+    null,
+    { timeout: 3000, polling: 'raf' },
+  );
   await page.mouse.up();
 }
 
