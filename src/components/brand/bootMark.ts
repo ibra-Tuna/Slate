@@ -3,44 +3,9 @@
  * complete in order as real boot progress goes 0 → 1. No timers or looping animation.
  */
 
-interface Pixel {
-  x: number;
-  y: number;
-  letterIdx: number;
-  isDot: boolean;
-}
+import { buildWordPixels } from './glyphs';
 
-interface LetterBound { ch: string; letterIdx: number; x0: number; width: number }
-
-const GLYPHS: Record<string, number[][]> = {
-  s: [[0, 1, 1, 1], [1, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 1], [1, 1, 1, 1]],
-  l: [[1], [1], [1], [1], [1]],
-  a: [[1, 1, 1, 0], [0, 0, 0, 1], [1, 1, 1, 1], [1, 0, 0, 1], [1, 1, 1, 0]],
-  t: [[1, 0, 0], [1, 0, 0], [1, 1, 1], [1, 0, 0], [0, 1, 1]],
-  e: [[1, 1, 1, 0], [1, 0, 0, 1], [1, 1, 1, 1], [1, 0, 0, 0], [0, 1, 1, 1]],
-  '.': [[0], [0], [0], [0], [1]],
-};
-
-function buildWordPixels(chars: string[]) {
-  const pixels: Pixel[] = [];
-  const letterBounds: LetterBound[] = [];
-  let cursorX = 0;
-  chars.forEach((ch, letterIdx) => {
-    const mat = GLYPHS[ch]!;
-    const w = mat[0]!.length;
-    letterBounds.push({ ch, letterIdx, x0: cursorX, width: w });
-    for (let row = 0; row < mat.length; row++) {
-      for (let col = 0; col < w; col++) {
-        if (mat[row]![col] !== 1) continue;
-        pixels.push({ x: cursorX + col, y: row, letterIdx, isDot: ch === '.' });
-      }
-    }
-    cursorX += w + 1;
-  });
-  return { pixels, width: cursorX - 1, height: 5, letterBounds };
-}
-
-export const BOOT_WORDMARK = buildWordPixels(['s', 'l', 'a', 't', 'e', '.']);
+export const BOOT_WORDMARK = buildWordPixels('slate.');
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 type RGB = [number, number, number];

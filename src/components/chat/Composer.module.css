@@ -75,12 +75,14 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .send:disabled, .dock:has([data-testid="activity-tray"]) .send:disabled { background: var(--surface-active); border-color: transparent; color: var(--text-faint); cursor: default; }
 .send:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .send:active:not(:disabled) { transform: scale(.97); }
+.send[data-mode="stop"] { flex-direction: row-reverse; }
 .sendLabel { line-height: 1; }
 @container (max-width: 520px) { .sendLabel { display: none; } }
 
-/* Empty state: animated pixel wordmark, one headline + supporting line, three real prompt cards. */
+/* Empty state: authored monogram hero (340x112 / 96 narrow), one headline + supporting line, three real prompt cards. */
 .emptyIntro { display: flex; flex-direction: column; align-items: center; gap: var(--size-2); max-width: 620px; margin: 0 auto; text-align: center; }
-.emptyIntro .emptyMark { display: block; height: 44px; width: auto; color: var(--ink); margin-block-end: var(--size-2); }
+.emptyIntro .emptyHeroMark { width: 340px; max-width: 100%; height: 112px; color: var(--ink); margin-block-end: var(--size-1); }
+@media (max-width: 640px) { .emptyIntro .emptyHeroMark { height: 96px; } }
 .emptyTitle { margin: 0; color: var(--text-primary); font-size: var(--fs-h1); font-weight: var(--fw-semibold); line-height: var(--lh-heading); letter-spacing: -.02em; }
 .emptyHint { margin: 0; color: var(--text-muted); font-size: var(--fs-body); line-height: var(--lh-body); }
 /* Empty state: three compact prompt pills below the composer; they stay in one row and scroll

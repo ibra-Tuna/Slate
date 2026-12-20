@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { AnimatePresence, m } from 'motion/react';
-import { Icon } from '../../design/icons/Icon';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Button } from '../../primitives/Button';
 import { Kbd } from '../../primitives/Kbd';
 import { useAppStore } from '../../store/StoreProvider';
@@ -40,7 +40,7 @@ export function ActivityTray() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
         >
-          <Icon name="shield" size={14} />
+          <AnimatedIcon name="approval-needed" size={16} className="si-tone-warn" />
           <span>{list.length} {list.length === 1 ? 'approval' : 'approvals'}</span>
           <span aria-hidden="true">·</span>
           <Button size="sm" variant="ghost" onClick={() => focusOldest(first)}>Review <Kbd combo="Ctrl+Shift+A" /></Button>

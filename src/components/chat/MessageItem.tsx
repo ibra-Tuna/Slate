@@ -1,5 +1,6 @@
 import { memo, Suspense, useState } from 'react';
 import { m as M } from 'motion/react';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import type { ChatMessage, MessageBlock } from '../../shared/bindings';
@@ -63,7 +64,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
           <div className={`${s.actions} ${s.actionsUser}`}>
             {versions}
             <CopyButton text={() => text} label="Copy message" compact />
-            {canEdit && onEdit && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Edit message" onClick={() => onEdit(m.id)}><Icon name="pencil" size={13} /><span className={s.actLabel} aria-hidden="true">Edit</span></button>}
+            {canEdit && onEdit && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Edit message" onClick={() => onEdit(m.id)}><Icon name="pencil" size={13} animate /><span className={s.actLabel} aria-hidden="true">Edit</span></button>}
           </div>
         )}
       </M.article>
@@ -115,7 +116,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
           {versions}
           {!streaming && text && <CopyButton text={() => text} label="Copy reply" compact />}
           {!streaming && m.status === 'stopped' && <button type="button" className={`${s.act} ${s.actCompact}`} onClick={() => onContinue(m.id)}><Icon name="play" size={13} /><span className={s.actLabel}>Continue</span></button>}
-          {!streaming && m.status !== 'error' && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Regenerate" title="Regenerate" onClick={() => onRetry(m.id)}><Icon name="refresh" size={13} /></button>}
+          {!streaming && m.status !== 'error' && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Regenerate" title="Regenerate" onClick={() => onRetry(m.id)}><Icon name="refresh" size={13} animate /></button>}
           {!streaming && text && <Rating />}
         </div>
       )}
@@ -128,7 +129,7 @@ function Rating() {
   const [v, setV] = useState<'up' | 'down' | null>(null);
   return (
     <>
-      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Good reply" title="Good reply" aria-pressed={v === 'up'} data-on={v === 'up' ? '' : undefined} onClick={() => setV(v === 'up' ? null : 'up')}><Icon name="thumbs-up" size={13} /></button>
+      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Good reply" title="Good reply" aria-pressed={v === 'up'} data-on={v === 'up' ? '' : undefined} onClick={() => setV(v === 'up' ? null : 'up')}><AnimatedIcon name="thumb-toggle" size={13} state={v === 'up' ? 'on' : 'off'} /></button>
       <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Poor reply" title="Poor reply" aria-pressed={v === 'down'} data-on={v === 'down' ? '' : undefined} onClick={() => setV(v === 'down' ? null : 'down')}><Icon name="thumbs-down" size={13} /></button>
     </>
   );

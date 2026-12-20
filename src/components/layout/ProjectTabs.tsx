@@ -136,7 +136,7 @@ function ProjectTabItem({
       >
         <span className={s.title}>{t.title}</span>
         {t.isWorktree && (
-          <span className={s.wt}><Icon name="branch" size={12} />{t.worktreeBranch}</span>
+          <span className={s.wt}><Icon name="branch" size={12} animate />{t.worktreeBranch}</span>
         )}
       </button>
       {/* Pointer affordance only: the tablist may contain tabs, and the keyboard path is

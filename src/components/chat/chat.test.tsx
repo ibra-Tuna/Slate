@@ -27,6 +27,24 @@ const streamWith = (chunks: OllamaStreamChunk[]) => (a: Record<string, unknown>)
 const done = { type: 'done', data: { promptEvalCount: 1, evalCount: 2, totalDurationNs: 1, evalDurationNs: 1 } } as OllamaStreamChunk;
 
 describe('chat screen', () => {
+  it('empty hero renders the monogram mark with the slate. accessible name (static fallback without canvas 2D)', () => {
+    setup();
+    const mark = screen.getByRole('img', { name: 'slate.' });
+    expect(mark).toHaveAttribute('data-slate-mark', 'wordmark');
+    expect(mark.querySelector('svg')).not.toBeNull();
+  });
+
+  it('composer Send uses the authored send-stop icon for both send and stop states', async () => {
+    const { user, store } = setup({ stream_chat: () => new Promise(() => {}) });
+    await act(() => refreshModels(store));
+    expect(screen.getByRole('button', { name: 'Send' }).querySelector('svg.si-send-stop')).toHaveAttribute('data-state', 'send');
+    await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), 'go{Enter}');
+    const stop = await screen.findByRole('button', { name: 'Stop' });
+    expect(stop.querySelector('svg.si-send-stop')).toHaveAttribute('data-state', 'stop');
+    await user.click(stop);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' }).querySelector('svg.si-send-stop')).toHaveAttribute('data-state', 'send'));
+  });
+
   it('Enter sends, Shift+Enter inserts a newline, reply streams in with thinking collapsed', async () => {
     const { user, store } = setup({
       stream_chat: streamWith([

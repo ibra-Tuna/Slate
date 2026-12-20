@@ -1,5 +1,6 @@
 import { Activity, type CSSProperties, Suspense, useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { ariaKeys } from '../../lib/shortcuts';
@@ -85,7 +86,7 @@ export function BottomTerminal() {
     >
       <div className={s.termBar}>
         <button type="button" className={s.termToggle} aria-expanded={open} aria-controls="terminal-body" aria-keyshortcuts={`${ariaKeys('Mod+J')} Control+\``} onClick={toggle}>
-          <Icon name="terminal" size={14} />
+          <Icon name="terminal" size={14} animate />
           <span className={s.termLabel}>TERMINAL</span>
           <span className={s.termMeta} data-terminal-state={status.state}>{statusText(status.state, status.code)}</span>
         </button>
@@ -100,7 +101,7 @@ export function BottomTerminal() {
         <Activity mode={open ? 'visible' : 'hidden'}>
           {status.state === 'error' && (
             <div className={s.termError} role="alert">
-              <Icon name="alert" size={14} />
+              <AnimatedIcon name="warning" size={14} play={1} />
               <span className={s.termErrorText}>{status.message ?? 'The terminal could not start.'}</span>
               <Button size="sm" variant="ghost" icon="refresh" disabled={!canRestart} onClick={() => controls?.restart()}>Retry</Button>
             </div>

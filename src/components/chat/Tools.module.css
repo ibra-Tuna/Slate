@@ -22,8 +22,7 @@
 .tool[data-status='error'] .toolName { color: var(--status-danger); }
 .toolTarget { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-muted); }
 .status { margin-inline-start: auto; flex: none; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
-.chev { flex: none; color: var(--text-faint); transition: transform var(--dur-1) var(--ease-out-3); }
-[aria-expanded='true'] > .chev { transform: rotate(90deg); }
+.chev { flex: none; color: var(--text-faint); }
 .decision { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-1) var(--size-2); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); }
 .decision code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; color: var(--text-faint); }
 /* Expanded output: inset code card, same treatment as Markdown code blocks. */

@@ -26,9 +26,11 @@ describe('FileTree', () => {
     expect(tree).toBeTruthy();
     const src = screen.getByRole('treeitem', { name: /src/ });
     expect(src.getAttribute('aria-expanded')).toBe('false');
+    expect(src.querySelector('svg.si-chevron-toggle')).toHaveAttribute('data-state', 'collapsed');
     expect(calls.filter(c => c.cmd === 'read_directory')).toHaveLength(1);
     fireEvent.click(src);
     expect(await screen.findByRole('treeitem', { name: /a\.ts/ })).toBeTruthy();
+    expect(src.querySelector('svg.si-chevron-toggle')).toHaveAttribute('data-state', 'expanded');
     expect(screen.getByRole('treeitem', { name: /a\.ts/ }).getAttribute('aria-level')).toBe('2');
     expect(calls.filter(c => c.cmd === 'read_directory').map(c => c.args.path)).toEqual(['', 'src']);
   });

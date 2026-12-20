@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
-import { Icon } from '../../design/icons/Icon';
 import { Foldout } from '../../primitives/Foldout';
 import type { ApprovalDecision, MessageBlock, ToolCallStatus } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
@@ -39,7 +38,7 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
         <code className={s.toolName}>{call.name}</code>
         <span className={s.toolTarget}>{callSummary(call)}</span>
         <span className={s.status} data-status={call.status}>{STATUS_LABEL[call.status]}</span>
-        {hasResult && <Icon name="chevron-right" size={12} className={s.chev} />}
+        {hasResult && <AnimatedIcon name="chevron-toggle" size={12} className={s.chev} state={expanded ? 'expanded' : 'collapsed'} />}
       </button>
       <AnimatePresence initial={false}>
         {approval && <ToolApprovalCard key="approval" approval={approval} onDecide={setDecision} />}
@@ -52,7 +51,7 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98 }}
           >
-            {decision === 'deny' ? <Icon name="x" size={12} /> : <AnimatedIcon name="approved" size={12} play={1} />}
+            {decision === 'deny' ? <AnimatedIcon name="x-draw" size={12} play={1} /> : <AnimatedIcon name="approved" size={12} play={1} />}
             <span>{decision === 'deny' ? 'Rejected' : decision === 'allowSession' ? 'Always allowed' : 'Approved'}</span>
             <code>{callSummary(call)}</code>
           </m.div>

@@ -18,11 +18,11 @@ import s from './ThreadsPane.module.css';
 
 function StatusGlyph({ status }: { status: ThreadStatus }) {
   switch (status.kind) {
-    case 'running': return <AnimatedIcon name="status-running" size={16} />;
-    case 'approval': return <AnimatedIcon name="status-approval" size={16} />;
-    case 'failed': return <AnimatedIcon name="status-failed" size={16} />;
-    case 'done': return <AnimatedIcon name="status-done" size={16} />;
-    default: return <Icon name="chat" size={16} />;
+    case 'running': return <AnimatedIcon key="running" name="status-running" size={16} />;
+    case 'approval': return <AnimatedIcon key="approval" name="status-approval" size={16} className="si-tone-warn" />;
+    case 'failed': return <AnimatedIcon key="failed" name="status-failed" size={16} className="si-tone-danger" play={1} />;
+    case 'done': return <AnimatedIcon key="done" name="status-done" size={16} className="si-tone-ok" play={1} />;
+    default: return <Icon name="chat" size={16} animate />;
   }
 }
 

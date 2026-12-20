@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import type { IconName } from '../../design/icons/names';
 import { Button } from '../../primitives/Button';
@@ -163,8 +164,8 @@ export function FileTree({ tabId, onOpenFile }: Props) {
               onFocus={() => setActive(node.path)}
               onClick={() => activate(node.path)}
             >
-              <span className={s.chevron} data-open={expanded || undefined} aria-hidden="true">
-                {node.isDir && <Icon name="chevron-right" size={12} />}
+              <span className={s.chevron} aria-hidden="true">
+                {node.isDir && <AnimatedIcon name="chevron-toggle" size={12} state={expanded ? 'expanded' : 'collapsed'} />}
               </span>
               <Icon name={node.isDir ? (expanded ? 'folder-open' : 'folder') : fileIcon(node.name)} size={13} className={s.icon} />
               <span className={s.name}>{node.name}</span>

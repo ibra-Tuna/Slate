@@ -34,9 +34,7 @@
 .chevron {
   display: inline-flex; align-items: center; justify-content: center; width: var(--space-3); flex: none;
   color: var(--text-faint);
-  transition: transform var(--dur-1) var(--ease-out-3);
 }
-.chevron[data-open] { transform: rotate(90deg); }
 .icon { color: var(--text-faint); flex: none; }
 .row[data-dir] .icon { color: var(--text-muted); }
 .name {
@@ -47,4 +45,3 @@
 .error { display: flex; align-items: center; gap: var(--size-2); color: var(--status-danger); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .error > svg { flex: none; }
 .errorText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-@media (prefers-reduced-motion: reduce) { .chevron { transition: none; } }

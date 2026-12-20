@@ -54,7 +54,7 @@ export function LoadedRow({ info }: { info: ReturnType<typeof useRuntimeInfo> })
   return (
     <div className={s.row}>
       {m.fullyOnGpu
-        ? <><AnimatedIcon name="status-done" size={13} /><span>On GPU · {formatBytesGb(m.sizeVramBytes)} VRAM</span></>
+        ? <><AnimatedIcon name="status-done" size={13} className="si-tone-ok" play={1} /><span>On GPU · {formatBytesGb(m.sizeVramBytes)} VRAM</span></>
         : <><Icon name="alert" size={13} /><span role="status">Partly on CPU · {formatBytesGb(m.sizeVramBytes)} of {formatBytesGb(m.sizeBytes)} on GPU. Replies will be slower.</span></>}
     </div>
   );

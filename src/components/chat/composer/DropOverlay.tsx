@@ -1,5 +1,5 @@
 import { m } from 'motion/react';
-import { Icon } from '../../../design/icons/Icon';
+import { AnimatedIcon } from '../../../design/icons/AnimatedIcon';
 import s from './composer.module.css';
 
 /** Shown over the capsule while files are dragged over the window. */
@@ -12,7 +12,7 @@ export function DropOverlay() {
       initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
     >
-      <Icon name="upload" size={16} /> Drop files to attach
+      <AnimatedIcon name="drop-files" size={32} /> Drop files to attach
     </m.div>
   );
 }
