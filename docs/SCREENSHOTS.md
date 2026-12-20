@@ -3,16 +3,17 @@
 The gallery is captured from the current build running against the mock backend
 (`npm run dev:mock`) at **1600×900** (the last one at 760×900 for the narrow layout). The mock
 backend replays the real IPC contract, so the panels, menus, diffs and composer are the shipping
-UI; only the replies and workspace contents are canned.
+UI; only the replies and workspace contents are canned. Regenerated 2026-12-20 for the motion
+pass.
 
 The README shows one image; the rest live here.
 
 | | |
 |---|---|
 | ![Empty workspace](screenshots/01-empty-state.png) | ![Chat with a streamed reply](screenshots/02-chat.png) |
-| **01 · Empty workspace.** Threads pane, the stage with the `slate.` wordmark and the capsule composer. | **02 · Chat.** Streamed reply with a thinking row, Markdown, a syntax-highlighted code block and the thread list. |
+| **01 · Empty workspace.** Threads pane, the authored monogram hero (the `s.` squircle frame) and the capsule composer. | **02 · Chat.** Streamed reply with a thinking row, Markdown, a syntax-highlighted code block and the thread list. |
 | ![Agent approvals](screenshots/03-agent-approval.png) | ![Finished agent run](screenshots/04-agent-done.png) |
-| **03 · Agent approvals.** `edit_file` and `run_terminal_command` wait for Allow / Deny / Always; the tray shows how many are pending. | **04 · Agent run done.** Tool rows, inline diff with two hunks, and the result summary. |
+| **03 · Agent approvals.** `edit_file` and `run_terminal_command` wait for Approve / Deny / Always; the tray shows how many are pending. | **04 · Agent run done.** Tool rows, inline diff with two hunks, and the result summary. |
 | ![Review inspector](screenshots/05-review-changes.png) | ![Models view](screenshots/06-models.png) |
 | **05 · Review.** Per-file and per-hunk revert, unified/split toggle, Reject / Approve footer. | **06 · Models.** Pull by name, installed models with capabilities, and the local-models import card. |
 | ![Settings — General](screenshots/07-settings.png) | ![Settings — Appearance](screenshots/08-settings-appearance.png) |
@@ -26,7 +27,7 @@ The README shows one image; the rest live here.
 | ![Light theme](screenshots/15-theme-light.png) | ![Nord theme](screenshots/16-theme-nord.png) |
 | **15 · Light theme.** The same conversation in the light tone. | **16 · Nord theme.** One of the tinted dark themes. |
 | ![Narrow window](screenshots/17-narrow-760.png) | |
-| **17 · Narrow window (760 px).** Overlay drawer, single-column transcript, icon-only composer chips. | |
+| **17 · Narrow window (760 px).** Narrow overlay shell, single-column transcript, icon-only composer chips. | |
 
 ## Regenerating
 
