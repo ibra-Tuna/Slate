@@ -8,6 +8,9 @@
     border-color var(--dur-1) var(--ease-out-3), transform var(--dur-1) var(--ease-out-3);
 }
 .btn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+/* Optical centering: asymmetric glyphs sit slightly left/top of the 24-unit box centre. */
+.btn > .icon[data-icon="play"], .btn > .icon[data-icon="send"] { translate: .5px 0; }
+.btn > .icon[data-icon="search"], .btn > .icon[data-icon="zoom-in"], .btn > .icon[data-icon="zoom-out"] { translate: .4px .4px; }
 .btn:active:not(:disabled) { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { .btn:active:not(:disabled) { transform: none; } }
 :global(html[data-motion="reduce"]) .btn:active:not(:disabled) { transform: none; }

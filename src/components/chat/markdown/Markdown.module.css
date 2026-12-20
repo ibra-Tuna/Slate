@@ -4,6 +4,7 @@
   color: var(--text-secondary);
   font-size: var(--fs-body-lg); line-height: var(--lh-body);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .md > * > :first-child { margin-top: 0; }
 .md :is(p, ul, ol, blockquote, .tableWrap, .code, h1, h2, h3, h4, hr) { margin: 0 0 var(--size-2); }
@@ -12,7 +13,7 @@
 .md > :last-child > :last-child { margin-bottom: 0; }
 .md strong { color: var(--text-primary); font-weight: var(--fw-semibold); }
 .md em { font-style: italic; }
-.md :is(h1, h2, h3, h4) { color: var(--text-primary); font-weight: var(--fw-semibold); line-height: var(--lh-heading); letter-spacing: -.015em; margin-top: var(--size-5); }
+.md :is(h1, h2, h3, h4) { color: var(--text-primary); font-weight: var(--fw-semibold); line-height: var(--lh-heading); letter-spacing: -.015em; margin-top: var(--size-5); text-wrap: balance; }
 .md h1 { font-size: var(--fs-h2); }
 .md h2 { font-size: var(--fs-lg); }
 .md :is(h3, h4) { font-size: var(--fs-body); }
@@ -57,18 +58,20 @@
 .codeHead {
   position: sticky; top: 0; z-index: var(--z-raised);
   display: flex; align-items: center; gap: var(--size-2);
-  height: 32px; padding: 0 var(--size-1) 0 var(--size-2);
+  height: var(--icon-btn); padding: 0 var(--size-1) 0 var(--size-2);
   background: var(--surface-inset); border-bottom: 1px solid var(--border-subtle);
   font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-muted);
 }
 .codeLang { color: var(--text-secondary); letter-spacing: var(--ls-mono); }
-.codeLines { color: var(--text-faint); }
+.codeLines { color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .codeCopy { margin-left: auto; }
 .codeBody {
   margin: 0; padding: var(--size-3);
   overflow-x: auto; tab-size: 2;
   font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
   color: var(--text-secondary); white-space: pre;
+  -webkit-mask-image: linear-gradient(to right, var(--ink) 0, var(--ink) calc(100% - var(--size-2)), transparent 100%);
+  mask-image: linear-gradient(to right, var(--ink) 0, var(--ink) calc(100% - var(--size-2)), transparent 100%);
 }
 .codeBody:focus-visible { outline-offset: -2px; }
 .code[data-collapsed] .codeBody { -webkit-mask-image: linear-gradient(to bottom, currentColor 70%, transparent); mask-image: linear-gradient(to bottom, currentColor 70%, transparent); }

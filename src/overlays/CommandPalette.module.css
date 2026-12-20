@@ -3,7 +3,7 @@
 .root { display: flex; flex-direction: column; min-height: 0; }
 .search {
   display: flex; align-items: center; gap: var(--size-2);
-  height: 48px; padding: 0 var(--size-4);
+  height: var(--head-h); padding: 0 var(--size-4);
   border-bottom: 1px solid var(--border-subtle); color: var(--text-faint);
 }
 .input {
@@ -12,7 +12,11 @@
 }
 .input:focus-visible { outline: none; }
 .input::placeholder { color: var(--text-faint); }
-.list { max-height: min(440px, 60vh); overflow-y: auto; padding: var(--size-1) var(--size-2); }
+.list {
+  max-height: min(440px, 60vh); overflow-y: auto; padding: var(--size-1) var(--size-2);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-2), var(--ink) calc(100% - var(--size-2)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-2), var(--ink) calc(100% - var(--size-2)), transparent 100%);
+}
 .group {
   padding: var(--size-2) var(--size-2) var(--size-1);
   color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro);
@@ -35,7 +39,7 @@
 .item[aria-selected="true"] .ico { color: var(--text-primary); }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note { color: var(--text-faint); font-size: var(--fs-meta); font-weight: var(--fw-regular); font-family: var(--font-mono); }
-.empty { padding: var(--size-5) var(--size-3); text-align: center; color: var(--text-muted); font-size: var(--fs-md); }
+.empty { padding: var(--size-5) var(--size-3); text-align: center; color: var(--text-muted); font-size: var(--fs-md); text-wrap: pretty; }
 .foot {
   display: flex; gap: var(--size-3); padding: var(--size-2) var(--size-4);
   border-top: 1px solid var(--border-subtle);

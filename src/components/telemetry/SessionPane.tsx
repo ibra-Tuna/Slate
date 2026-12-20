@@ -47,7 +47,7 @@ export function SessionPane({ visible }: { visible: boolean }) {
         aria-valuenow={Math.min(info.meter.used, info.meter.limit || 1)}
         aria-valuetext={`${formatPercent(f)} of context used`}
       >
-        <div className={s.ringWrap}>
+        <div className={`${s.ringWrap} mask-reveal`}>
           <ContextRing meter={info.meter} size={72} />
           <span className={s.ringLabel}>{info.meter.limit > 0 ? formatPercent(f) : '—'}</span>
         </div>

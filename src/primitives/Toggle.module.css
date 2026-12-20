@@ -18,7 +18,7 @@
 .toggle[aria-checked="true"] .knob { transform: translateX(18px); background: var(--text-inverse); }
 .toggle:disabled { opacity: .5; cursor: default; }
 .toggle:hover:not(:disabled) { border-color: var(--text-muted); }
-.toggle:active:not(:disabled) { transform: scale(.97); }
+.toggle:active:not(:disabled) { transform: scale(.97); box-shadow: var(--highlight-inset); }
 .toggle:active:not(:disabled) .knob { transform: scaleX(1.25) scaleY(.82); }
 .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(18px) scaleX(1.25) scaleY(.82); }
 .toggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

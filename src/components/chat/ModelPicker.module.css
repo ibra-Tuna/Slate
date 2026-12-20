@@ -1,12 +1,22 @@
 /* Model picker chip and popover list. Tokens only; floating UI gets its shadow from Popover. */
 .pickerBtn {
+  --pill-h: 24px;
+  --pill-r: calc(var(--pill-h) / 2);
+  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
+  --pill-px: var(--size-2);
   display: inline-flex; align-items: center; gap: var(--size-2); max-width: 220px;
-  height: 24px; padding: var(--size-1) var(--size-2);
-  border: 1px solid var(--border-subtle); border-radius: var(--r-pill); background: var(--surface-inset);
+  height: var(--pill-h); padding: var(--size-1) var(--size-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--pill-r); background: var(--surface-inset);
   color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-micro); cursor: pointer;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
-.pickerBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+/* Optical pill edges: strip = (1 - pi / 4) * R; icons sit concentric with the round ends. */
+.pickerBtn > svg:first-child { --edge: calc((var(--pill-h) - 2px - 13px) / 2 - var(--pill-px)); }
+.pickerBtn > svg:last-child { --edge: calc((var(--pill-h) - 2px - 12px) / 2 - var(--pill-px)); }
+.pickerName { --edge: var(--pill-strip); }
+.pickerBtn > :first-child { margin-inline-start: var(--edge); }
+.pickerBtn > :last-child { margin-inline-end: var(--edge); }
+.pickerBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); border-color: transparent; }
 .pickerBtn:disabled { opacity: .6; cursor: default; }
 .pickerBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .pickerName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -30,7 +40,7 @@
 .pickerRow { display: flex; align-items: center; gap: var(--size-2); }
 .pickerCheck { width: 12px; flex: none; display: inline-flex; }
 .pickerModel { font-family: var(--font-mono); }
-.pickerMeta { margin-inline-start: auto; color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); }
+.pickerMeta { margin-inline-start: auto; color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .pickerBadges { display: flex; flex-wrap: wrap; gap: var(--size-1); padding-inline-start: calc(var(--size-3) + var(--size-2)); }
 .pickerBadges:empty { display: none; }
 .pickerEmpty { margin: 0; padding: var(--size-3); color: var(--text-muted); font-size: var(--fs-md); }

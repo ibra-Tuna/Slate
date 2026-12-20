@@ -5,14 +5,20 @@
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   padding: calc(var(--head-h) + var(--size-3)) var(--gutter) var(--size-5);
   scroll-padding-bottom: var(--space-8);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
 }
-.inner { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--size-5); }
+.inner { max-width: var(--read-w); margin: 0 auto; display: flex; flex-direction: column; gap: var(--size-5); }
 
 /* One subtle fade on mount — the only standout motion on the chat screen. */
 .msg {
   display: flex; flex-direction: column; gap: var(--size-2); min-width: 0;
   content-visibility: auto; contain-intrinsic-size: auto 120px;
 }
+.msg > * { transition: opacity var(--dur-2) var(--ease-out-3); }
+/* Stage the focus: pending approvals dim surrounding turns without blocking input or
+   dimming the turn that owns the approval card. */
+.listWrap[data-approvals] .inner > .msg:not(:has([data-approval])) > * { opacity: .78; }
 /* The last two turns are on screen: they must lay out fully (a growing streamed reply is not
    size-contained) and keep their real height for the "follow the stream" scroll. */
 .msg[data-live] { content-visibility: visible; contain-intrinsic-size: none; }
@@ -37,7 +43,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .whoDot { color: var(--text-faint); }
 .whoModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
 .body { min-width: 0; display: flex; flex-direction: column; gap: var(--size-2); }
-.plain { white-space: pre-wrap; color: var(--text-secondary); font-size: var(--fs-body-lg); line-height: var(--lh-body); }
+.plain { white-space: pre-wrap; color: var(--text-secondary); font-size: var(--fs-body-lg); line-height: var(--lh-body); text-wrap: pretty; }
 
 /* Streaming state: a static dot + word, no looping motion. */
 .status { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); }
@@ -68,7 +74,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 }
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-regular); }
+.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
 .thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--size-2); }
 .thinkLive .thinkLabel::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .thinkBody {
@@ -86,27 +92,38 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 }
 .errorHead { display: flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-weight: var(--fw-medium); }
 .errorIcon { color: var(--status-danger); flex: none; }
-.errorMsg { color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.errorMsg { color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; text-wrap: pretty; }
 .errorRow { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }
 
 /* command snippet with copy */
 .cmd {
   display: inline-flex; align-items: center; gap: var(--size-2); max-width: 100%;
   padding: var(--size-1) var(--size-1) var(--size-1) var(--size-3);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
   font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary);
 }
 .cmd code { overflow-wrap: anywhere; }
 
-/* latest pill — floating UI, the one place a shadow belongs */
+/* latest pill — floating UI, the one place a shadow belongs. Full-pill optical room:
+   strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R). The label gains the strip;
+   the icon edge equals its vertical room so it stays concentric with the round end. */
 .latest {
   position: absolute; inset-inline-start: 50%; inset-block-end: var(--size-3); translate: -50% 0; z-index: var(--z-raised);
+  --pill-h: var(--hit-min);
+  --pill-r: calc(var(--pill-h) / 2);
+  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
+  --pill-px: var(--size-3);
+  --pill-icon-edge: calc((var(--pill-h) - 2px - 12px) / 2 - var(--pill-px));
   display: inline-flex; align-items: center; gap: var(--size-1);
-  height: var(--hit-min); padding: 0 var(--size-3);
-  border: 1px solid var(--border-default); border-radius: var(--r-pill);
+  height: var(--pill-h); padding: 0 var(--size-3);
+  border: 1px solid var(--border-default); border-radius: var(--pill-r);
   background: var(--surface-elevated); color: var(--text-primary); font: inherit; font-size: var(--fs-sm);
   box-shadow: var(--shadow-default); cursor: pointer;
 }
+.latest > svg { --edge: var(--pill-icon-edge); }
+.latestLabel { --edge: var(--pill-strip); }
+.latest > :first-child { margin-inline-start: var(--edge); }
+.latest > :last-child { margin-inline-end: var(--edge); }
 .latest:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* version switcher */
@@ -127,6 +144,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .act[data-on] { color: var(--text-primary); background: var(--surface-active); }
 .actionsUser { opacity: .35; }
 .act:disabled { opacity: .5; cursor: default; }
+.act > .icon[data-icon="play"] { translate: .5px 0; }
 .verBtn:active:not(:disabled) { background: var(--surface-active); }
 
 /* chat header: flat 48px title row (Penpot 4A), no pill */

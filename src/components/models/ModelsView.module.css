@@ -7,7 +7,7 @@
 }
 .headText { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--size-1); }
 .title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-heading); letter-spacing: -.02em; }
-.subtitle { margin: 0; color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); line-height: var(--lh-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subtitle { margin: 0; color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); line-height: var(--lh-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .headActions { flex: none; display: flex; align-items: center; gap: var(--size-2); }
 .health { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); white-space: nowrap; }
 .statusDot { display: inline-block; width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--text-faint); }
@@ -24,15 +24,15 @@
 .section { display: flex; flex-direction: column; gap: var(--size-2); }
 .sectionHead { display: flex; align-items: baseline; gap: var(--size-2); }
 .sub { margin: 0; font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--ls-label); }
-.count { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); }
+.count { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
 .list {
   list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-elevated);
   overflow: clip;
 }
 .empty { display: flex; flex-direction: column; gap: var(--size-1); padding: var(--size-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-elevated); }
-.emptyTitle { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-.emptyHint { color: var(--text-muted); font-size: var(--fs-meta); }
+.emptyTitle { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: var(--fw-medium); text-wrap: balance; }
+.emptyHint { color: var(--text-muted); font-size: var(--fs-meta); text-wrap: pretty; }
 
 /* Pull form: compact inset action card above the list. */
 .pullForm {
@@ -84,13 +84,14 @@
 .rowMeta {
   display: flex; align-items: center; gap: var(--size-1); flex-wrap: wrap; min-width: 0;
   color: var(--text-muted); font-size: var(--fs-micro); font-family: var(--font-mono); line-height: var(--lh-tight);
+  font-variant-numeric: tabular-nums;
 }
 .category { color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-micro); }
 .detail { color: var(--text-muted); }
 .sep { color: var(--text-faint); }
 .caps { display: inline-flex; align-items: center; gap: var(--size-1); flex-wrap: wrap; }
 .capItem { display: inline-flex; align-items: center; gap: var(--size-1); }
-.status { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); white-space: nowrap; }
+.status { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .actions { flex: none; display: flex; align-items: center; gap: var(--size-1); flex-wrap: wrap; }
 .deleteBtn, .deleteBtn:hover:not(:disabled) { color: var(--status-danger); }
 
@@ -114,16 +115,16 @@
 .localHead { display: flex; align-items: baseline; gap: var(--size-2); flex-wrap: wrap; }
 .localTitle { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-size: var(--fs-md); font-weight: var(--fw-medium); }
 .localFolders { color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); }
-.localText { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.localText { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body); text-wrap: pretty; }
 .path { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-secondary); overflow-wrap: anywhere; }
 
 /* Re-verify (MANIFEST.json): flat rows inside the local panel. */
 .verify { display: flex; flex-direction: column; gap: var(--size-2); align-items: flex-start; align-self: stretch; }
-.verifyNote { margin: 0; color: var(--text-muted); font-size: var(--fs-meta); }
-.verifyList { list-style: none; margin: 0; padding: 0; align-self: stretch; border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset); overflow: clip; }
+.verifyNote { margin: 0; color: var(--text-muted); font-size: var(--fs-meta); text-wrap: pretty; }
+.verifyList { list-style: none; margin: 0; padding: 0; align-self: stretch; border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset); overflow: clip; }
 .verifyRow { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); min-height: 36px; padding: var(--size-2) var(--size-2); border-bottom: 1px solid var(--border-subtle); }
 .verifyRow:last-child { border-bottom: 0; }
-.verifyState { flex: none; display: inline-flex; align-items: center; gap: var(--size-2); font-size: var(--fs-micro); font-family: var(--font-mono); color: var(--text-muted); }
+.verifyState { flex: none; display: inline-flex; align-items: center; gap: var(--size-2); font-size: var(--fs-micro); font-family: var(--font-mono); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .verifyRow[data-state='ok'] .verifyState { color: var(--text-primary); }
 .verifyRow[data-state='mismatch'], .verifyRow[data-state='missing'] { background: var(--status-danger-soft); }
 .verifyRow[data-state='mismatch'] .verifyState, .verifyRow[data-state='missing'] .verifyState { color: var(--status-danger); }

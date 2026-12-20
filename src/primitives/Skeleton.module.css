@@ -9,7 +9,7 @@
   position: relative;
   display: block;
   width: 100%;
-  height: var(--sk-row-h, 32px);
+  height: var(--sk-row-h, var(--icon-btn));
   border-radius: var(--radius-1);
   background: var(--surface-hover);
   opacity: .55;
