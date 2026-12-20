@@ -647,6 +647,29 @@ hidden in overlay, tests.
 - **Not hardcoding pixel spacing in component CSS** — all new spacing derives from `--u × N ×
   --density` tokens; off-scale Penpot values (2/6/10/20) become commented tokens.
 
+## Reel adaptations & skips (Phase 4)
+
+| Reel idea | Slate adaptation | Rationale |
+| --- | --- | --- |
+| Velocity tilt | **Skipped** on cards; elastic rubber-band on 1D splitters + image pan | No draggable cards; splitters are 1D boundaries. Velocity belongs on toast swipe if added later. |
+| Avatar fan-out | **Skipped** | No avatar surfaces; the profile switcher is a single menu. |
+| Carousel depth | **Skipped** | No carousel exists (linear transcript, lists, diff). |
+| Swipe row actions | **Skipped** | Desktop pointer/keyboard app; destructive actions use `HoldToConfirm` / confirm dialog, not row swipe. |
+| Search expand | **Skipped** | No expanding search field; palette is a modal command input and filters are compact inset pill fields. |
+| Magnetic button | **Skipped** (future CTA-only option documented) | Precision desktop IDE: magnetic cursor pull fights Fitts/keyboard targeting in dense tool chrome. Could be revisited only for the empty-state Send CTA with fine-pointer gating. |
+| Liquid heart → thumb settle | **Adapted** to existing `thumb-toggle` settle | No heart surface; local rating stays thumbs up/down with the authored state icon. |
+| Drag-lift reorder | **Deferred** (not implemented) | Attachments are an unordered list with no order action in the composer slice; queued follow-up is a single slot (`queued: QueuedMessage \| null`). Reordering needs store/IPC changes; existing drag-over lift + auto-animate stay. Project-tab reorder explicitly skipped. |
+| Toast pile → expand | **Implemented** via Motion `layout` (enter-only opacity, no exit presence) | Removal is synchronous with store state and the spacing harness measures rows immediately after store changes; `layout` slides remaining rows and pile expands on hover/focus. |
+| Rubber-band past edge | **Implemented** pure helper (`rubberBand`) for splitter drag and image pan | Splitter resistance 0.25, cap 14px, visual transform only; onChange/onCommit/aria stay hard-clamped. Image pan clamps to scaled image bounds, resistance 0.35, cap 24px; both spring back on release. Reduced motion = hard clamp, no overshoot. |
+| Success morph | **Adapted** in `HoldToConfirm` success state | Same button morphs to check-draw + success label then settles; no separate success toast. Hold-to-confirm remains user-controlled (650ms default, drains back on early release). |
+| Pill padding math | **Implemented** `strip = (1 − π/4) × R` with real radius (height/2) | Per-part `--edge` custom properties + first/last child rules on Chip pills, composer suggestions, Segmented options, RuntimeChip, ModelPicker, Latest pill and Threads filter. No `9999px` in math; padding stays `var(--size-1) var(--size-2)`; spacing harness values unchanged. |
+| Stage the focus | **Implemented** light variant | Pending approval dims non-owning transcript turns to 0.78 opacity (contrast-safe, non-blocking); owning turn stays full contrast. Dialogs/palette keep the native backdrop scrim. |
+| Layered shadows | **Implemented** inside the two shadow tokens only | `--shadow-default` and `--shadow-floating` are 3–4 faint stacked layers in dark + light shared themes; legacy aliases still point at them. |
+| Tabular numbers / text wrap | **Implemented** CSS-only | `tabular-nums` on `.mono` + data surfaces; `balance` on headings/empty/dialog titles; `pretty` on prose/descriptions. |
+| Scroll edge fades | **Implemented** token masks | Transcript, Threads/History drawer lists, CommandPalette list, preview body, code/tool-result scroll areas. Windowed FileTree not masked (tree-perf gate); preview pane carries the fade. |
+| Reveal with masks | **Extended** to preview image + inspector context ring (viewer image already used it) | No streaming text, no SlateMotionMark hero; reduced motion lands at final state. |
+| Origin-aware surfaces | **Audited/fixed** | Radix origin vars for Menu/Popover/ContextMenu/Tooltip, placement origin for TriggerMenu, explicit centered `transform-origin` for Dialog/palette; transform/opacity only, token durations. |
+
 ## Open questions for the user
 
 - **Accent:** Penpot uses white/ink as the sole accent; the app's "one accent" is currently also

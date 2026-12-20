@@ -53,6 +53,12 @@ installed; do not add them back to the entry chunk.
 - Hierarchy: size + weight + text opacity. Never color alone.
 - Secondary text: existing muted-foreground token.
 - Line height: 1.55 body, 1.2 headings, 1.6 code. Chat prose max-width 70ch.
+- Numerals: `.mono` and numeric data surfaces (odometer/NumberFlow, telemetry stats and
+  percentages, runtime/model sizes and progress, diff stats, timers, history/thread timestamps)
+  use `font-variant-numeric: tabular-nums` so ticking values never shift layout.
+- Wrapping: `text-wrap: balance` on empty-state, dialog, section and page headings;
+  `text-wrap: pretty` on markdown prose and descriptive copy. Dense single-line labels
+  (tabs, chips, metadata, truncated paths) stay single-line.
 
 ## Spacing
 - Strict 4px base / 8px grid. Scale: 4 / 8 / 12 / 16 / 20 / 24 / 32 / 48 / 64 px
@@ -70,10 +76,17 @@ installed; do not add them back to the entry chunk.
   `comfortable`, equivalent to normal 1.)
 
 ## Radii
-- Inner < outer always.
-- Cards/panels/composer/dialogs: 10px (`--radius-card`), docked shell panels flush (0) with
-  hairlines; inputs/buttons/chips: rounded-md (6px); keycaps/badges: 4px (`--radius-xs`).
-- Pills: avatars/status dots/segmented tracks.
+- Inner < outer always; for concentric pairs, outer radius = inner radius + padding
+  (for example outer `--radius-2` 8px, padding `--size-1` 4px, inner `--radius-1` 4px).
+- Cards/settings cards/composer/dialogs: 10px (`--radius-card`); nested cards/inset panels: 8px
+  (`--radius-2`); docked shell panels flush (0) with hairlines; inputs/buttons/chips: rounded-md
+  (4px on the local `--radius-1` scale); keycaps/badges: 4px (`--radius-xs`).
+- Pills: avatars/status dots/segmented tracks. Full pills use their real radius `R = height / 2`
+  (never 9999px in math) and an optical edge strip `strip = (1 − π/4) × R ≈ 0.2146R`: text/label
+  gains the curved-end strip, while icons sit concentric with the round end (edge room equals
+  their vertical room). Each part names its own `--edge`; first/last child rules apply it, so
+  icon-start, icon-end, icon-only and no-icon pills all stay balanced. Segmented tracks pair
+  outer radius = option radius + padding + border.
 - No rounded-2xl+ unless full-screen overlay.
 
 ## Elevation & borders
@@ -85,24 +98,68 @@ installed; do not add them back to the entry chunk.
 - Floating UI (popover, dialog, sheet, command palette, composer, overlay drawer): 1px border
   + one of the two shadow tokens: `--shadow-default` (popovers, menus, toasts,
   small raised surfaces) or `--shadow-floating` (dialogs, sheets, overlay drawer, composer).
-  Use them everywhere; legacy names (`--shadow-pop`, `--shadow-modal`, `--shadow-composer`, …)
-  are aliases onto these two.
+  Both tokens are 3–4 faint stacked layers (contact + ambient + cast) for a real-lighting read;
+  legacy names (`--shadow-pop`, `--shadow-modal`, `--shadow-composer`, …) are aliases onto
+  these two.
+- Borders: keep structural hairlines (6% subtle / 10% default / 18% strong). Where a border
+  sits on a filled hover/active state and reads pasted-on, drop it to `border-color: transparent`
+  (or blend with `color-mix`) while keeping the reserved border box so layout never shifts.
+- Press feedback: primary/danger buttons, composer Send and active toggles add the existing
+  `--highlight-inset` top highlight on press (visual state only; reduced motion unaffected).
 - No shadow on in-flow cards. No colored shadows. No heavy borders.
 - Separate sections with spacing or border, never shadow.
 - One accent per view: white/ink is the only accent (primary buttons, active tab indicator,
   active rail bar, approval 2px bar); error red is reserved for hard failures/destructive/offline.
 
 ## Motion
-- Durations: 150ms hover/press, 200ms open, 250ms close.
-- Easing: ease-out open, ease-in close.
-- Anchor motion to trigger origin (popover scales from click; sheet from edge).
-- Respect prefers-reduced-motion.
+- Durations: `--dur-1` 120ms hover/press, `--dur-2` 200ms state/settle, `--dur-3` 320ms
+  deliberate reveals, `--dur-4` 480ms only for the theme wipe and authored icon draws;
+  menus 160ms in / 100ms out, tooltips 120ms in / 80ms out, dialogs 200ms in / 140ms out.
+  Shared Motion transitions are 160ms easeOut (0ms reduced).
+- Easing: use Open Props easing tokens (`--ease-out-3`, `--ease-snap`, `--ease-spring-2` etc.);
+  ease-out open, ease-in close. Never use `linear` for visible motion (reserved for
+  visibility-delay/reduced-motion bookkeeping).
+- Anchor motion to trigger origin: Radix `--radix-*-content-transform-origin` for Menu,
+  Popover, ContextMenu and Tooltip; placement-derived origin for TriggerMenu; centered origin
+  for dialogs/palette (`Dialog.module.css`). Only transform/opacity animate.
+- Scroll edge fades: token-based `mask-image` gradients (alpha from `--ink`, stops from
+  `--size-*`) on chat transcript, Threads/History drawer lists, CommandPalette list,
+  preview body and code/tool-result scroll areas. Windowed FileTree is intentionally not
+  masked (perf gate); the outer preview pane carries the fade instead.
+- Stage the focus: modal dialogs/palette rely on the native `<dialog>` backdrop scrim; while an
+  approval is pending, other transcript turns dim to 0.78 opacity (contrast-safe, no
+  pointer/keyboard blocking) and the turn owning the approval card stays full contrast.
+- Reveal with masks: `.mask-reveal` (token-timed bottom-to-top mask) is used on viewer/preview
+  images and the inspector context ring; never on streaming text and not on the SlateMotionMark
+  hero. Reduced motion jumps to the final state.
+- Rubber-band overscroll: splitter drags and image pan show capped elastic overshoot past
+  bounds while dragging (splitter resistance 0.25, cap 14px; image pan 0.35, cap 24px), then
+  spring back on release. Committed values, aria values and onChange/onCommit stay hard-clamped;
+  reduced motion disables overshoot entirely.
+- Respect prefers-reduced-motion and `html[data-motion="reduce"]`; `html[data-motion="full"]`
+  overrides the OS media query.
 - ONE standout effect per screen maximum. If everything animates, nothing does.
 - Never animate width/height/top/left. Only opacity/transform/color.
 - Panel layout transitions (sidebar/inspector/terminal collapse) may animate width/height —
   documented functional exception. Respect prefers-reduced-motion.
 - Skeleton loading uses a token-timed shimmer (`--dur-shimmer`) on placeholders, handing off to content with a 150ms opacity fade (`--dur-reveal`); reduced motion keeps a static placeholder.
 - Boot is a hard startup gate: one static title bar + one overlay + one canvas; progress comes from real readiness steps and maps to the six letters of Slate. (0 to 6), with no fixed timer and no replay. Reduced motion keeps the same readiness gate and skips the fade.
+
+### Motion frequency & interaction laws
+- **Frequency of use:** expressive motion is reserved for rare or significant moments — boot,
+  empty-state hero, approvals, destructive hold-to-confirm, success morphs and theme wipe.
+  High-frequency controls (hover, press, tab switch, row highlight, chips, menus) get ≤120ms or
+  instant feedback (`--dur-1`, menus 160ms); no looping decoration on controls.
+- **Fitts's law:** keep hit targets generous and stable — icon buttons ≥32px hit area, rail
+  buttons 40px, 5px splitter tracks with a wider invisible hit area, full-row click targets and
+  a single anchored primary action. Never shrink a target to make room for motion.
+- **Hick's law:** do not add choices. Command palette and menus stay lean; one primary action per
+  screen; destructive confirmations keep the explicit Cancel/verb or hold-to-confirm pair.
+- **Doherty threshold:** interactive feedback stays well under 400ms. Every interactive token is
+  ≤320ms; 480ms is limited to the deliberate theme wipe and authored icon draws; the 650ms
+  hold-to-confirm is user-controlled (drain-back on release); the 3.1s monogram hero is
+  non-blocking and skips under reduced motion. State updates are optimistic/instant for local
+  actions, with motion only acknowledging the change.
 
 ## Component library policy
 - Foundation: existing Radix UI primitives + existing CSS Modules/tokens.
