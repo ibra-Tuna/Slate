@@ -31,6 +31,8 @@
   margin: 0; padding: var(--size-3); max-height: 240px; overflow: auto;
   font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-secondary);
   white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-2), var(--ink) calc(100% - var(--size-2)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-2), var(--ink) calc(100% - var(--size-2)), transparent 100%);
 }
 .result[data-error] { color: var(--status-danger); }
 
@@ -52,7 +54,7 @@
 }
 .approvalActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--size-2); }
 .approvalActions .secondaryBtn { height: var(--control-h); padding: var(--size-1) var(--size-2); color: var(--text-primary); border: 1px solid var(--border-default); background: transparent; }
-.approvalActions .secondaryBtn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
+.approvalActions .secondaryBtn:hover:not(:disabled) { background: var(--surface-hover); border-color: transparent; }
 .approvalActions .approveBtn { margin-inline-start: auto; height: var(--control-h); padding: var(--size-1) var(--size-2); }
 
 /* inline diff: inset code card with hairline header */
@@ -67,7 +69,7 @@
 .diffToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .diffPath { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diffActions { margin-inline-start: auto; display: inline-flex; gap: var(--size-1); }
-.counts { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-faint); }
+.counts { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .add { color: var(--text-primary); }
 .del { color: var(--text-muted); }
 .diffBody { max-height: 400px; overflow: auto; border-top: 1px solid var(--border-subtle); }

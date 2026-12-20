@@ -21,7 +21,7 @@
 .trigger:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: -2px; }
 .chev { width: 12px; height: 12px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease-out-3); }
 .trigger[data-state="open"] .chev { transform: rotate(180deg); }
-.drag { flex: 1 1 24px; align-self: stretch; min-width: 24px; }
+.drag { flex: 1 1 var(--size-5); align-self: stretch; min-width: var(--size-5); }
 /* Right chrome group: a 1px divider separates the tabs/drag strip from inspector + window controls. */
 .right {
   display: flex; align-items: center; gap: var(--size-1); flex: none; align-self: stretch;

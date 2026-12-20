@@ -52,7 +52,7 @@ export function LeftDrawer() {
         )}
         {pane === 'threads' && <ThreadsPane />}
         {pane === 'history' && (
-          <div className={s.paneScroll}>
+          <div className={`${s.paneScroll} ${s.paneScrollFade}`}>
             <Suspense fallback={<SkeletonRows label="Loading history" count={4} rowHeight={48} />}><HistoryPane /></Suspense>
           </div>
         )}

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { prefersReducedMotion } from '../lib/motionPref';
+import { rubberBand } from './rubberBand';
 import s from './Splitter.module.css';
 
 export interface SplitterProps {
@@ -22,9 +24,11 @@ export interface SplitterProps {
 /** role="separator", focusable, keyboard-resizable: arrows ±16px, Home/End, Enter resets (§5.13). */
 export function Splitter({ orientation, value, min, max, onChange, onCommit, onReset, label, invert, step = 16, className }: SplitterProps) {
   const [dragging, setDragging] = useState(false);
+  const [overshoot, setOvershoot] = useState(0);
   const start = useRef<{ pos: number; value: number } | null>(null);
   const frame = useRef(0);
   const pending = useRef<number | null>(null);
+  const pendingOvershoot = useRef(0);
   const last = useRef<number | null>(null);
   const commit = onCommit ?? onChange;
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
@@ -45,9 +49,12 @@ export function Splitter({ orientation, value, min, max, onChange, onCommit, onR
   const flush = () => {
     frame.current = 0;
     const v = pending.current;
+    const o = pendingOvershoot.current;
     pending.current = null;
+    pendingOvershoot.current = 0;
     if (v === null) return;
     last.current = v;
+    setOvershoot(o);
     onChange(v);
   };
 
@@ -56,9 +63,11 @@ export function Splitter({ orientation, value, min, max, onChange, onCommit, onR
     stopFrame();
     const v = pending.current ?? last.current;
     pending.current = null;
+    pendingOvershoot.current = 0;
     last.current = null;
     start.current = null;
     setDragging(false);
+    setOvershoot(0);
     delete document.documentElement.dataset.resizing;
     if (v !== null) commit(v);
   };
@@ -69,13 +78,23 @@ export function Splitter({ orientation, value, min, max, onChange, onCommit, onR
     e.currentTarget.setPointerCapture?.(e.pointerId);
     start.current = { pos: orientation === 'vertical' ? e.clientX : e.clientY, value };
     last.current = null;
+    pendingOvershoot.current = 0;
+    setOvershoot(0);
     document.documentElement.dataset.resizing = orientation;
     setDragging(true);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!start.current) return;
     const pos = orientation === 'vertical' ? e.clientX : e.clientY;
-    pending.current = clamp(start.current.value + sign * (pos - start.current.pos));
+    const raw = start.current.value + sign * (pos - start.current.pos);
+    if (prefersReducedMotion()) {
+      pending.current = clamp(raw);
+      pendingOvershoot.current = 0;
+    } else {
+      const r = rubberBand(raw, min, max);
+      pending.current = r.value;
+      pendingOvershoot.current = r.overshoot;
+    }
     if (!frame.current) frame.current = requestAnimationFrame(flush);
   };
 
@@ -93,6 +112,11 @@ export function Splitter({ orientation, value, min, max, onChange, onCommit, onR
     onChange(clamp(next));
   };
 
+  const visualOffset = sign * overshoot;
+  const transform = visualOffset
+    ? (orientation === 'vertical' ? `translateX(${visualOffset}px)` : `translateY(${visualOffset}px)`)
+    : undefined;
+
   return (
     <div
       role="separator"
@@ -104,6 +128,8 @@ export function Splitter({ orientation, value, min, max, onChange, onCommit, onR
       aria-valuemax={max}
       aria-valuetext={`${Math.round(value)} pixels`}
       data-dragging={dragging ? '' : undefined}
+      data-overscroll={overshoot ? '' : undefined}
+      style={transform ? { transform } : undefined}
       className={[s.splitter, s[orientation], className].filter(Boolean).join(' ')}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

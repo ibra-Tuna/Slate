@@ -80,6 +80,40 @@ describe('Splitter', () => {
     await user.keyboard('{ArrowUp}');
     expect(onChange).toHaveBeenLastCalledWith(256);
   });
+
+  it('rubber-bands visually past the bound while dragging, then springs back on release', async () => {
+    const onCommit = vi.fn();
+    render(<Splitter orientation="vertical" label="Resize" value={300} min={240} max={420} onChange={() => {}} onCommit={onCommit} onReset={() => {}} />);
+    const sep = screen.getByRole('separator');
+    fireEvent.pointerDown(sep, { button: 0, pointerId: 1, clientX: 100 });
+    fireEvent.pointerMove(sep, { pointerId: 1, clientX: 1200 });
+    await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+    expect(sep).toHaveAttribute('data-overscroll', '');
+    expect((sep as HTMLElement).style.transform).toBe('translateX(14px)');
+    expect(sep).toHaveAttribute('aria-valuenow', '300');
+    fireEvent.pointerUp(sep, { pointerId: 1, clientX: 1200 });
+    expect(sep).not.toHaveAttribute('data-overscroll');
+    expect((sep as HTMLElement).style.transform).toBe('');
+    expect(onCommit).toHaveBeenLastCalledWith(420);
+  });
+
+  it('hard-clamps without overshoot under reduced motion', async () => {
+    document.documentElement.dataset.motion = 'reduce';
+    try {
+      const onCommit = vi.fn();
+      render(<Splitter orientation="horizontal" invert label="Terminal" value={240} min={120} max={480} onChange={() => {}} onCommit={onCommit} onReset={() => {}} />);
+      const sep = screen.getByRole('separator');
+      fireEvent.pointerDown(sep, { button: 0, pointerId: 1, clientY: 100 });
+      fireEvent.pointerMove(sep, { pointerId: 1, clientY: -1000 });
+      await act(async () => { await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); });
+      expect(sep).not.toHaveAttribute('data-overscroll');
+      expect((sep as HTMLElement).style.transform).toBe('');
+      fireEvent.pointerUp(sep, { pointerId: 1, clientY: -1000 });
+      expect(onCommit).toHaveBeenLastCalledWith(480);
+    } finally {
+      delete document.documentElement.dataset.motion;
+    }
+  });
 });
 
 describe('Tooltip', () => {

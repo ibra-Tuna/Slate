@@ -8,12 +8,13 @@
 }
 /* Small action buttons get a light press squash; primary/danger verbs keep their own semantics. */
 .btn.sm:active:not(:disabled):not(.primary):not(.danger) { transform: scale(.97); }
+.primary:active:not(:disabled), .danger:active:not(:disabled) { box-shadow: var(--highlight-inset); }
 @media (prefers-reduced-motion: reduce) { .btn:active:not(:disabled) { transform: none; } }
 :global(html[data-motion="reduce"]) .btn:active:not(:disabled) { transform: none; }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
 .sm { height: var(--control-h-sm); padding: var(--size-1) var(--size-2); }
 .secondary { background: transparent; border-color: var(--border-default); color: var(--text-primary); }
-.secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); transition-timing-function: var(--ease-spring-2); }
+.secondary:hover:not(:disabled) { background: var(--surface-hover); border-color: transparent; transition-timing-function: var(--ease-spring-2); }
 .primary { background: var(--ink); color: var(--text-inverse); }
 .primary:hover:not(:disabled) { opacity: .9; }
 .ghost { color: var(--text-secondary); }

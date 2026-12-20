@@ -3,7 +3,7 @@
   display: flex; flex-direction: column; min-height: 0; height: 100%;
   background: var(--surface-sidebar); overflow: hidden;
 }
-.empty { display: grid; place-items: center; flex: 1; padding: var(--size-5) var(--size-3); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-meta); text-align: center; }
+.empty { display: grid; place-items: center; flex: 1; padding: var(--size-5) var(--size-3); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-meta); text-align: center; text-wrap: pretty; }
 .bar {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--size-2);
   padding: var(--size-2) var(--size-3);
@@ -15,7 +15,11 @@
   padding: 0; color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-meta); line-height: var(--lh-tight);
 }
 .fileLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.body { flex: 1; min-height: 0; overflow: auto; background: var(--surface-inset); }
+.body {
+  flex: 1; min-height: 0; overflow: auto; background: var(--surface-inset);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
+}
 
 /* Lezer-highlighted code: 16px padding, existing line numbers, token colors below. */
 .code { min-width: 0; padding: var(--size-3) 0; outline: none; background: var(--surface-inset); animation: reveal var(--dur-reveal) var(--ease-out-3); }
@@ -44,7 +48,7 @@
 .notice {
   margin: var(--size-3); padding: var(--size-3) var(--size-4);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
-  color: var(--text-muted); font-size: var(--fs-meta); line-height: var(--lh-body);
+  color: var(--text-muted); font-size: var(--fs-meta); line-height: var(--lh-body); text-wrap: pretty;
 }
 .error {
   display: flex; align-items: center; gap: var(--size-2); margin: 0;

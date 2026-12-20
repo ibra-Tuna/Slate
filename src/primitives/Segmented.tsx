@@ -1,8 +1,9 @@
 import { useId, useRef, type KeyboardEvent } from 'react';
 import { m } from 'motion/react';
+import { Icon, type IconName } from '../design/icons/Icon';
 import s from './Segmented.module.css';
 
-export interface SegmentedOption<T extends string | number> { value: T; label: string }
+export interface SegmentedOption<T extends string | number> { value: T; label: string; icon?: IconName; iconEnd?: IconName }
 export interface SegmentedProps<T extends string | number> {
   value: T;
   options: readonly SegmentedOption<T>[];
@@ -12,7 +13,7 @@ export interface SegmentedProps<T extends string | number> {
   disabled?: boolean;
 }
 
-/** Radio group with roving tabindex: ←/→/↑/↓ move and select, Home/End jump. */
+/** Radio group with roving tabindex: arrows move and select, Home/End jump. */
 export function Segmented<T extends string | number>({ value, options, onChange, label, className, disabled = false }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const layoutId = useId();
@@ -45,7 +46,11 @@ export function Segmented<T extends string | number>({ value, options, onChange,
           onClick={() => onChange(o.value)}
         >
           {i === idx && <m.span layoutId={`segmented-${layoutId}`} className={s.indicator} aria-hidden="true" />}
-          <span className={s.optLabel}>{o.label}</span>
+          <span className={s.optContent}>
+            {o.icon && <Icon name={o.icon} size={14} className={s.optIcon} />}
+            {o.label && <span className={s.optLabel}>{o.label}</span>}
+            {o.iconEnd && <Icon name={o.iconEnd} size={14} className={s.optIcon} />}
+          </span>
         </button>
       ))}
     </div>

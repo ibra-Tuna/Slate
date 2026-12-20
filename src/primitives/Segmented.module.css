@@ -1,23 +1,37 @@
+/* Track and options are full pills: outer radius = inner radius + padding + border. */
 .seg {
+  --seg-h: calc(var(--hit-min) + 2 * var(--size-1) + 2px);
   position: relative;
   display: inline-flex; gap: var(--size-1); padding: var(--size-1);
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
+  border: 1px solid var(--border-subtle); border-radius: calc(var(--seg-h) / 2);
   background: var(--surface-inset);
 }
 .indicator {
   position: absolute; inset: 0;
-  border: 1px solid var(--border-default); border-radius: var(--radius-1);
+  border: 1px solid var(--border-default); border-radius: calc(var(--hit-min) / 2);
   background: var(--surface-elevated);
   pointer-events: none;
 }
+/* Full-pill optical room: strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R).
+   Each part names its edge room; first/last child rules place it at the curved ends. */
 .opt {
+  --pill-h: var(--hit-min);
+  --pill-r: calc(var(--pill-h) / 2);
+  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
+  --pill-px: var(--size-2);
+  --pill-icon: 14px;
+  --pill-icon-edge: calc((var(--pill-h) - var(--pill-icon)) / 2 - var(--pill-px));
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
-  height: var(--hit-min); padding: var(--size-1) var(--size-2); border-radius: var(--radius-1);
+  height: var(--pill-h); padding: var(--size-1) var(--size-2); border-radius: var(--pill-r);
   color: var(--text-muted); font-size: var(--fs-meta); font-weight: var(--fw-medium); white-space: nowrap;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
-.optLabel { position: relative; z-index: var(--z-raised); }
+.optContent { position: relative; z-index: var(--z-raised); display: inline-flex; align-items: center; gap: var(--size-1); }
+.optLabel { --edge: var(--pill-strip); }
+.optIcon { --edge: var(--pill-icon-edge); }
+.optContent > :first-child { margin-inline-start: var(--edge); }
+.optContent > :last-child { margin-inline-end: var(--edge); }
 .opt:hover { color: var(--text-primary); }
 .opt[aria-checked="true"] { background: transparent; color: var(--text-primary); }
 .opt:active { background: var(--surface-active); }

@@ -12,10 +12,10 @@
 }
 .tip[data-state="delayed-open"], .tip[data-state="instant-open"] { animation: tipIn var(--dur-tip-in) var(--ease-out-3); }
 .tip[data-state="closed"] { animation: tipOut var(--dur-tip-out) var(--ease-in) forwards; }
-.tip[data-side="bottom"] { --tip-dy: -4px; }
-.tip[data-side="top"] { --tip-dy: 4px; }
-.tip[data-side="right"] { --tip-dx: -4px; }
-.tip[data-side="left"] { --tip-dx: 4px; }
+.tip[data-side="bottom"] { --tip-dy: calc(var(--size-1) * -1); }
+.tip[data-side="top"] { --tip-dy: var(--size-1); }
+.tip[data-side="right"] { --tip-dx: calc(var(--size-1) * -1); }
+.tip[data-side="left"] { --tip-dx: var(--size-1); }
 .keys { color: var(--text-muted); }
 :global(html[data-hints="off"]) .keys { display: none; }
 @keyframes tipIn { from { opacity: 0; transform: translate(var(--tip-dx, 0), var(--tip-dy, 0)); } }

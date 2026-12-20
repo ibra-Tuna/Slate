@@ -1,6 +1,7 @@
 .chip {
+  --chip-h: 20px;
   display: inline-flex; align-items: center; gap: var(--size-1);
-  height: 20px; padding: 0 var(--size-2);
+  height: var(--chip-h); padding: 0 var(--size-2);
   border: 1px solid var(--border-default); border-radius: var(--radius-1);
   background: var(--surface-inset); color: var(--text-muted);
   font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-mono); line-height: 1;
@@ -8,9 +9,24 @@
 }
 .label { overflow: hidden; text-overflow: ellipsis; }
 .sans { font-family: var(--font-sans); letter-spacing: 0; }
-.pill { border-radius: var(--r-pill); }
+/* Full-pill optical room: strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R).
+   Label gets the curved-end strip; icon edge equals vertical room so it stays concentric. */
+.pill {
+  --pill-h: var(--chip-h);
+  --pill-r: calc(var(--pill-h) / 2);
+  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
+  --pill-px: var(--size-2);
+  --pill-icon: 12px;
+  --pill-icon-edge: calc((var(--pill-h) - 2px - var(--pill-icon)) / 2 - var(--pill-px));
+  border-radius: var(--pill-r);
+}
+.pill .label { --edge: var(--pill-strip); }
+.pill > :not(.label) { --edge: var(--pill-icon-edge); }
+.pill > :first-child { margin-inline-start: var(--edge); }
+.pill > :last-child { margin-inline-end: var(--edge); }
 button.chip { cursor: pointer; transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3); }
 button.chip:hover { background: var(--surface-hover); color: var(--text-primary); }
+button.chip:not(.ok):not(.warn):not(.danger):hover { border-color: transparent; }
 /* status: icon + word + border treatment, never hue alone (A5.7) */
 .ok { border-color: var(--status-ok); background: var(--status-ok-soft); color: var(--text-primary); }
 .ok .ico { color: var(--status-ok); }

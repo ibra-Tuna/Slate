@@ -3,7 +3,7 @@
   position: relative;
   display: flex; align-items: center; gap: var(--size-1); min-width: 0; height: 100%;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  mask-image: linear-gradient(90deg, transparent 0, var(--ink) 0, var(--ink) calc(100% - 16px), transparent);
+  mask-image: linear-gradient(90deg, transparent 0, var(--ink) 0, var(--ink) calc(100% - var(--size-3)), transparent);
 }
 .strip:not([data-overflow]) { mask-image: none; }
 .strip::-webkit-scrollbar { display: none; }

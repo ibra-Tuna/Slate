@@ -15,7 +15,7 @@
 .content[data-instant] { animation: none; }
 .item {
   display: flex; align-items: center; gap: var(--size-2);
-  height: 32px; padding: var(--size-1) var(--size-2); border-radius: var(--radius-1);
+  height: var(--control-h); padding: var(--size-1) var(--size-2); border-radius: var(--radius-1);
   color: var(--text-secondary); font-size: var(--fs-ui); line-height: 1; white-space: nowrap;
   cursor: default; outline: none; user-select: none;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);

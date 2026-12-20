@@ -77,7 +77,7 @@ export function MessageList() {
           : last?.role === 'assistant' && messageText(last) ? 'Reply complete' : '';
 
   return (
-    <div className={s.listWrap}>
+    <div className={s.listWrap} data-approvals={approvals > 0 ? '' : undefined}>
       <div ref={ref} className={s.list} onScroll={onScroll} role="log" aria-live="off" aria-label="Conversation" aria-busy={busy} tabIndex={-1} data-testid="message-list">
         <div className={s.inner}>
           {messages.map((m, i) => (
@@ -99,7 +99,7 @@ export function MessageList() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
           >
-            <Icon name="arrow-down" size={12} /> Latest
+            <Icon name="arrow-down" size={12} /><span className={s.latestLabel}>Latest</span>
           </m.button>
         )}
       </AnimatePresence>

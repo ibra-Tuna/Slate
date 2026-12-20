@@ -12,8 +12,8 @@
 }
 .wrap { display: contents; }
 .capsule {
-  max-width: 780px; margin: 0 auto;
-  border: 1px solid var(--border-default); border-radius: var(--radius-2);
+  max-width: var(--read-w); margin: 0 auto;
+  border: 1px solid var(--border-default); border-radius: var(--radius-card);
   background: var(--surface-elevated);
   transition: border-color var(--dur-2) var(--ease-out-3), outline-color var(--dur-2) var(--ease-out-3),
     translate var(--dur-1) var(--ease-out-3);
@@ -26,7 +26,7 @@ html[data-motion="reduce"] .capsule[data-dragging] { translate: none; }
 .capsule:focus-within { border-color: var(--border-strong); outline: var(--focus-w) solid var(--focus-ring); outline-offset: 1px; }
 html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .input {
-  display: block; width: 100%; min-height: 64px; max-height: 200px;
+  display: block; width: 100%; min-height: var(--space-16); max-height: var(--composer-max-input);
   padding: var(--size-3) var(--size-3) var(--size-2);
   border: 0; outline: 0; resize: none; background: none;
   color: var(--text-primary); font: inherit; font-size: var(--fs-body-lg); line-height: var(--lh-body);
@@ -74,7 +74,8 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .dock:has([data-testid="activity-tray"]) .send { background: var(--surface-elevated); border-color: var(--border-default); color: var(--text-primary); }
 .send:disabled, .dock:has([data-testid="activity-tray"]) .send:disabled { background: var(--surface-active); border-color: transparent; color: var(--text-faint); cursor: default; }
 .send:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.send:active:not(:disabled) { transform: scale(.97); }
+.send:active:not(:disabled) { transform: scale(.97); box-shadow: var(--highlight-inset); }
+.send > .icon[data-icon="send-stop"] { translate: .35px 0; }
 .send[data-mode="stop"] { flex-direction: row-reverse; }
 .sendLabel { line-height: 1; }
 @container (max-width: 520px) { .sendLabel { display: none; } }
@@ -83,10 +84,13 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .emptyIntro { display: flex; flex-direction: column; align-items: center; gap: var(--size-2); max-width: 620px; margin: 0 auto; text-align: center; }
 .emptyIntro .emptyHeroMark { width: 340px; max-width: 100%; height: 112px; color: var(--ink); margin-block-end: var(--size-1); }
 @media (max-width: 640px) { .emptyIntro .emptyHeroMark { height: 96px; } }
-.emptyTitle { margin: 0; color: var(--text-primary); font-size: var(--fs-h1); font-weight: var(--fw-semibold); line-height: var(--lh-heading); letter-spacing: -.02em; }
-.emptyHint { margin: 0; color: var(--text-muted); font-size: var(--fs-body); line-height: var(--lh-body); }
+.emptyTitle { margin: 0; color: var(--text-primary); font-size: var(--fs-h1); font-weight: var(--fw-semibold); line-height: var(--lh-heading); letter-spacing: -.02em; text-wrap: balance; }
+.emptyHint { margin: 0; color: var(--text-muted); font-size: var(--fs-body); line-height: var(--lh-body); text-wrap: pretty; }
 /* Empty state: three compact prompt pills below the composer; they stay in one row and scroll
-   horizontally on narrow windows instead of wrapping into stacked lines. */
+   horizontally on narrow windows instead of wrapping into stacked lines.
+   Full-pill optical room: strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R).
+   The label gains the curved-end strip; the icon edge equals its vertical room so the icon
+   stays concentric with the round end. */
 .suggestions {
   display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
   gap: var(--size-2);
@@ -97,27 +101,35 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 }
 .suggestions::-webkit-scrollbar { display: none; }
 .suggestion {
+  --pill-h: 36px;
+  --pill-r: calc(var(--pill-h) / 2);
+  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
+  --pill-px: var(--size-2);
+  --pill-icon: 14px;
+  --pill-icon-edge: calc((var(--pill-h) - 2px - var(--pill-icon)) / 2 - var(--pill-px));
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--size-2);
-  min-height: 36px; padding: var(--size-1) var(--size-2);
-  border: 1px solid var(--border-subtle); border-radius: var(--r-pill);
+  min-height: var(--pill-h); padding: var(--size-1) var(--size-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--pill-r);
   background: var(--surface-elevated); color: var(--text-secondary); cursor: pointer;
   white-space: nowrap;
   transition: background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
-.suggestion:hover { background: var(--surface-hover); border-color: var(--border-default); color: var(--text-primary); transition-timing-function: var(--ease-spring-2); }
+.suggestion:hover { background: var(--surface-hover); border-color: transparent; color: var(--text-primary); transition-timing-function: var(--ease-spring-2); }
 .suggestion:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.suggestionIcon { display: inline-flex; flex: none; color: var(--text-muted); }
-.suggestionTitle { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-primary); white-space: nowrap; }
+.suggestionIcon { display: inline-flex; flex: none; color: var(--text-muted); --edge: var(--pill-icon-edge); }
+.suggestionTitle { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-primary); white-space: nowrap; --edge: var(--pill-strip); }
+.suggestion > :first-child { margin-inline-start: var(--edge); }
+.suggestion > :last-child { margin-inline-end: var(--edge); }
 
 /* First-run notice: small inline card above the composer, one action. */
 .notice {
-  max-width: 780px; margin: 0 auto var(--size-2);
+  max-width: var(--read-w); margin: 0 auto var(--size-2);
   display: flex; flex-direction: column; gap: var(--size-2); align-items: flex-start;
   padding: var(--size-3) var(--size-4);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
   font-size: var(--fs-md);
 }
 .noticeHead { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-weight: var(--fw-medium); }
-.noticeText { color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); }
+.noticeText { color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); text-wrap: pretty; }
 .noticeText code { font-family: var(--font-mono); color: var(--text-secondary); }
 .noticeRow { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }

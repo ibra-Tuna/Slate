@@ -1,4 +1,5 @@
-.splitter { position: relative; flex: none; z-index: var(--z-sticky); touch-action: none; }
+.splitter { position: relative; flex: none; z-index: var(--z-sticky); touch-action: none; transition: transform var(--dur-2) var(--ease-spring-2); }
+.splitter[data-dragging] { transition: none; }
 .vertical { width: var(--splitter-w); margin: 0 calc(var(--splitter-w) / -2); cursor: col-resize; }
 .horizontal { height: var(--splitter-w); margin: calc(var(--splitter-w) / -2) 0; cursor: row-resize; }
 /* Wider invisible hit area than the 5px track (Fitts). */
