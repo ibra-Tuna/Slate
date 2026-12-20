@@ -21,7 +21,7 @@ Respect the developer's attention. Never shout.
 - Do not introduce Tailwind, shadcn, assistant-ui, CopilotKit, Vercel AI
   Elements, or Deep Chat without explicit approval.
 - Icons: **custom icon system (254 icons, 137 static + 117 animated)**. One
-  stroke width, 16px inline (up to 18px in chrome controls) / 20px nav. Do not
+  stroke width, 16px inline (up to 18px in chrome controls) / 18px rail nav. Do not
   migrate to lucide. The icon pipeline (`scripts/build-icons.mjs`,
   `src/design/icons/`) + `check:icons` gate is authoritative.
 - Chrome controls: icon buttons have a hit area of at least 32px; rail
@@ -30,9 +30,10 @@ Respect the developer's attention. Never shout.
 ## Bundle budget
 Entry JS <= 240 KB gzip (`npm run check:size`). No new runtime imports into the
 entry chunk. Overlays (CommandPalette with cmdk, ConfirmDialog, ShortcutsSheet,
-ImageViewer, Toaster) and `@number-flow/react` load lazily via dynamic import
-and are prefetched during boot. `sonner`, `vaul`, and `lucide-react` are not
-installed; do not add them back to the entry chunk.
+ImageViewer, Toaster) load lazily via dynamic import and are prefetched during boot;
+`@number-flow/react` loads lazily through `Odometer` when a screen renders counters.
+`sonner`, `vaul`, `lucide-react`, and `@lezer/markdown` are not installed; do not add
+them back to the entry chunk.
 
 ## Color
 - Base: existing neutral scale from theme variables. Do not invent new grays.
@@ -143,7 +144,7 @@ installed; do not add them back to the entry chunk.
 - Panel layout transitions (sidebar/inspector/terminal collapse) may animate width/height —
   documented functional exception. Respect prefers-reduced-motion.
 - Skeleton loading uses a token-timed shimmer (`--dur-shimmer`) on placeholders, handing off to content with a 150ms opacity fade (`--dur-reveal`); reduced motion keeps a static placeholder.
-- Boot is a hard startup gate: one static title bar + one overlay + one canvas; progress comes from real readiness steps and maps to the six letters of Slate. (0 to 6), with no fixed timer and no replay. Reduced motion keeps the same readiness gate and skips the fade.
+- Boot is a hard startup gate: one static title bar + one overlay + one canvas; progress comes from real readiness steps and maps to the six letters of Slate (0 to 6), with no fixed timer and no replay. Reduced motion keeps the same readiness gate and skips the fade.
 
 ### Motion frequency & interaction laws
 - **Frequency of use:** expressive motion is reserved for rare or significant moments — boot,
@@ -167,10 +168,10 @@ installed; do not add them back to the entry chunk.
   - cmdk — command palette (lazy-loaded with the overlay)
   - @number-flow/react — animated numbers (installed; lazy-loaded through `Odometer` when a screen shows counters)
 - Icons: custom icon system (254 icons, 137 static + 117 animated). One stroke
-  width, 16px inline (up to 18px in chrome controls) / 20px nav. Do not migrate
+  width, 16px inline (up to 18px in chrome controls) / 18px rail nav. Do not migrate
   to lucide. The icon pipeline (`scripts/build-icons.mjs`, `src/design/icons/`)
   + `check:icons` gate is authoritative. Icon buttons have a hit area of at
-  least 32px; rail buttons are 40px with 20px icons.
+  least 32px; rail buttons are 40px with 18px icons.
 - AI-native patterns (existing; do not regress):
   - Streaming text states: thinking / streaming / done / error
   - Tool-call rows and agent status states
@@ -183,7 +184,7 @@ installed; do not add them back to the entry chunk.
 - Do not hand-roll what cmdk/Radix already cover — except the
   known exceptions below, which stay until a screen's visual rating demands a
   lazy-loaded replacement.
-- Existing editor/diff code (Lezer/CodeMirror — verify) is preserved unless
+- Existing editor/diff code (Lezer highlighting, no CodeMirror) is preserved unless
   the audit proves it is broken.
 
 ## Known exceptions (out of scope for visual replacement unless a screen's rating demands it)
@@ -202,7 +203,7 @@ installed; do not add them back to the entry chunk.
    tables; labels above inputs.
 4. Density — chat airy; settings/diffs/logs dense. Match domain.
 5. Icons — custom icon system only (`Icon` / `AnimatedIcon`, one stroke width);
-   16px inline (18px in chrome controls), 20px nav; icon buttons ≥32px hit area,
+   16px inline (18px in chrome controls), 18px rail nav; icon buttons ≥32px hit area,
    rail buttons 40px. Do not add a second icon library.
 
 ## AI slop — AVOID

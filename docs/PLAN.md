@@ -1,6 +1,6 @@
 # Slate. plan and status
 
-Last updated 2026-12-13. The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
+Last updated 2026-12-20 (motion-pass closeout). The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
 so you can continue from any machine. "Verified" means checked against the mock backend in the local Windows
 build or in CI; the installed app and a real Ollama remain the manual acceptance pass.
 
@@ -21,8 +21,9 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 | Files | 2.0 to 2.5 | cap-std sandbox (Windows final-path check written, not run), file tree and watcher, grep_search, snapshots and revert, previewer |
 | Agent | 3.1 to 3.6, 3.8 | Rust agent loop, tool policy and approvals, shell tool, loop guards, JSON repair, git checkpoints with undoable restore, History pane, Changes pane with hunk revert |
 | Terminal | 4.1 | PTY manager in Rust (batched output, tree kill). Frontend is a small VT screen, mock-tested only |
-| UI revamp (`ui/revamp`) | 5 | static boot shell + milestone loader, splitter/panel rules, stream/scroll budgets, gated inspector Run, settings registry + search, tokenised motion, icon matrix, windowed 2,000-file tree, axe gate. Evidence in `docs/UI-REVAMP.md` |
-| Branding | | logo, banner, installer icons, screenshots in `docs/screenshots` (0.1-era before record), README |
+| UI revamp (`ui/revamp`) | 5 | static boot shell + milestone loader, splitter/panel rules, stream/scroll budgets, gated inspector Run, settings registry + search, tokenised motion, icon matrix, windowed 2,000-file tree, axe gate. Evidence in `docs/UI-REVAMP.md` (historical baseline) |
+| Motion pass (Phases 1–5) | | lazy overlays for bundle headroom, `motion/react` (`LazyMotion` + `m.*`) primitives, Open Props spacing/easing tokens, authored monogram hero, pill math, scroll masks, 12-theme verification. Evidence in `DECISIONS.md` and `docs/PERF.md` |
+| Branding | | logo, banner, installer icons, screenshots in `docs/screenshots` (regenerated 2026-12-20 via `e2e/gallery.spec.ts`), README |
 
 ## Not done, in suggested order
 
@@ -41,9 +42,9 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
 - Title bar at 760 px and narrower: fixed — the search pill hides below 900 px, so the tab strip no longer collides with it (verified at 760 x 800 against the running build).
-- Entry JS is 199.9 KB gzip against a 200 KB gate (56 B headroom): lazy-load every new panel, and trim an entry glyph set before adding code.
+- Entry JS is 234.0 KB gzip against a 240 KB gate (6.0 KB headroom): lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
 - Settings `modelRoot` is stored but the import script reads `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`; the hint now says so.
-- `docs/screenshots` predates v0.2.0. Current e2e captures land in `test-results/shots` (5 widths x 2 tones); re-shooting the README gallery at 1600x900 is still manual.
+- `docs/screenshots` was refreshed 2026-12-20 from the motion-pass build (17 captures, 1600×900; narrow 760×900). Review captures still land in `test-results/shots` (5 widths x 2 tones).
 - The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
 
 ## How to work on it

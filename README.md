@@ -108,7 +108,7 @@ npm run build            # typecheck + production build
 npm run typecheck
 npm run check:tokens     # no raw colors/sizes outside the token files
 npm run check:icons      # icon set is in sync with icons/
-npm run check:size       # bundle size budget (200 KB gzip entry JS)
+npm run check:size       # bundle size budget (240 KB gzip entry JS)
 npm run test:bindings    # regenerate/check Rust <-> TypeScript IPC bindings
 ```
 
