@@ -185,23 +185,25 @@ export function PromptCapsule() {
           <div className={s.barLeft}>
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>file</span></button>
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('/')}><Icon name="slash" size={14} /><span>skill</span></button>
-            <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} /><span>Attach</span></button>
-            <button type="button" className={s.chipBtn} aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} /><span>Commands</span></button>
+            <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} animate /><span>Attach</span></button>
+            <button type="button" className={s.chipBtn} aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} animate /><span>Commands</span></button>
           </div>
           <div className={s.barRight}>
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
             <button type="button" className={s.voiceBtn} aria-label="Voice input (not available yet)" disabled><Icon name="mic" size={16} /></button>
-            {busy ? (
-              <m.button type="button" className={s.send} data-mode="stop" aria-label="Stop" title="Stop" whileTap={{ scale: 0.98 }} onClick={() => ctl.stop(tabId)}>
-                <AnimatedIcon name="send-stop" size={14} state="stop" />
-                <span className={s.sendLabel}>Stop</span>
-              </m.button>
-            ) : (
-              <m.button type="button" className={s.send} aria-label="Send" title="Send" disabled={!canSend} whileTap={canSend ? { scale: 0.98 } : undefined} onClick={submit}>
-                <span className={s.sendLabel}>Send</span>
-                <Icon name="arrow-up" size={14} />
-              </m.button>
-            )}
+            <m.button
+              type="button"
+              className={s.send}
+              data-mode={busy ? 'stop' : 'send'}
+              aria-label={busy ? 'Stop' : 'Send'}
+              title={busy ? 'Stop' : 'Send'}
+              disabled={!busy && !canSend}
+              whileTap={busy || canSend ? { scale: 0.98 } : undefined}
+              onClick={busy ? () => ctl.stop(tabId) : submit}
+            >
+              <span className={s.sendLabel}>{busy ? 'Stop' : 'Send'}</span>
+              <AnimatedIcon name="send-stop" size={14} state={busy ? 'stop' : 'send'} />
+            </m.button>
           </div>
         </div>
         {open && (

@@ -1,10 +1,4 @@
-.word { display: block; height: 20px; width: auto; fill: currentColor; overflow: visible; }
-.dot { }
-.animated .px { animation: pxIn var(--dur-3) var(--ease-snap) both; animation-delay: calc(var(--col) * var(--dur-stagger)); }
-.animated .dot { animation: pxIn var(--dur-3) var(--ease-spring) both, blink var(--dur-loop) var(--ease-step) 2 var(--dur-4); animation-delay: calc(var(--col) * var(--dur-stagger)), var(--dur-4); }
-.blinkDot .dot { animation: blink var(--dur-loop) var(--ease-step) infinite; }
-@keyframes pxIn { from { opacity: 0; transform: translateY(-1px); } }
-@keyframes blink { 50% { opacity: 0; } }
+.word { display: block; width: auto; fill: currentColor; overflow: visible; }
 
 .mark {
   display: grid; place-items: center; flex: none;

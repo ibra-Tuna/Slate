@@ -1,6 +1,6 @@
 import { errorCopy } from '../../../chat/chatController';
 import type { AppErrorView } from '../../../shared/bindings';
-import { Icon } from '../../../design/icons/Icon';
+import { AnimatedIcon } from '../../../design/icons/AnimatedIcon';
 import { Button } from '../../../primitives/Button';
 import { CommandSnippet } from '../CommandSnippet';
 import s from '../Message.module.css';
@@ -15,7 +15,7 @@ export function ErrorBlock({ error, onRetry }: { error: AppErrorView | null | un
   return (
     <div className={s.error} role="alert" data-error-kind={kind}>
       <div className={s.errorHead}>
-        <Icon name="alert-circle" size={14} className={s.errorIcon} />
+        <AnimatedIcon name="error" size={14} className={s.errorIcon} play={1} />
         <span>{cause}</span>
       </div>
       {error?.message && <span className={s.errorMsg}>{error.message}</span>}

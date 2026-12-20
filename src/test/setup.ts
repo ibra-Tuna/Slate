@@ -67,6 +67,12 @@ if (typeof window !== 'undefined') {
       disconnect() {}
     };
   }
+  // jsdom has no 2D canvas backend; behave like a browser without canvas support so components
+  // take their documented fallback without jsdom printing "Not implemented" for every mount.
+  const canvasProto = window.HTMLCanvasElement?.prototype;
+  if (canvasProto && typeof canvasProto.getContext === 'function') {
+    canvasProto.getContext = function getContext() { return null; };
+  }
   if (!window.matchMedia) {
     window.matchMedia = (query: string) => ({
       matches: false, media: query, onchange: null,

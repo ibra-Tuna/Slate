@@ -29,7 +29,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     >
       {icon && <Icon name={icon} size={14} className={s.icon} animate />}
       {children}
-      {iconEnd && <Icon name={iconEnd} size={12} className={s.icon} />}
+      {iconEnd && <Icon name={iconEnd} size={12} className={s.icon} animate />}
     </m.button>
   );
 });

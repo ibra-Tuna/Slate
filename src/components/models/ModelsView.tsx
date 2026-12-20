@@ -148,7 +148,7 @@ function ModelRow({ model: m, caps, running, isDefault, busy, onDefault, onUnloa
       <div className={s.actions}>
         {!isDefault && <Button size="sm" variant="ghost" onClick={onDefault}>Set default</Button>}
         {running && <Button size="sm" variant="ghost" disabled={busy === 'unload'} onClick={onUnload} aria-label={`Unload ${m.name}`}>Unload</Button>}
-        <Button size="sm" variant="ghost" className={s.deleteBtn} disabled={busy === 'delete'} onClick={onDelete} aria-label={`Delete ${m.name}`}>Delete</Button>
+        <Button size="sm" variant="ghost" className={s.deleteBtn} icon="trash" disabled={busy === 'delete'} onClick={onDelete} aria-label={`Delete ${m.name}`}>Delete</Button>
       </div>
     </li>
   );

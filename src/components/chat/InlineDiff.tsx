@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { confirmRevertFile } from '../changes/changesApi';
 import { DiffView, diffStats } from '../changes/DiffView';
-import { Icon } from '../../design/icons/Icon';
+import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Button } from '../../primitives/Button';
 import { Foldout } from '../../primitives/Foldout';
 import type { DiffHunk } from '../../shared/bindings';
@@ -25,7 +25,7 @@ export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; fi
     <div className={s.diff} data-testid="inline-diff" data-reverted={open ? undefined : ''}>
       <div className={s.diffHead}>
         <button type="button" className={s.diffToggle} aria-expanded={show} onClick={() => setShow(v => !v)} aria-label={`${filePath}, ${show ? 'collapse' : 'expand'} diff`}>
-          <Icon name="chevron-right" size={12} className={s.chev} />
+          <AnimatedIcon name="chevron-toggle" size={12} className={s.chev} state={show ? 'expanded' : 'collapsed'} />
           <code className={s.diffPath}>{filePath}</code>
         </button>
         <span className={s.counts}><span className={s.add}>+{add}</span> <span className={s.del}>−{remove}</span> · {hunks.length} {hunks.length === 1 ? 'hunk' : 'hunks'}</span>

@@ -4,7 +4,7 @@ import { BRAND } from '../../design/brand';
 import { Icon, type IconName } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { DecodeText } from '../../primitives/DecodeText';
-import { Wordmark } from '../brand/Wordmark';
+import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule } from '../chat/PromptCapsule';
@@ -12,6 +12,7 @@ import { ActivityTray } from '../chat/ActivityTray';
 import { ChatHeader } from '../chat/ChatHeader';
 import { SetupNotice } from '../chat/SetupNotice';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
+import { isBusy, streamOf } from '../../store/slices/stream';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import s from './Shell.module.css';
 import dock from '../chat/Composer.module.css';
@@ -36,6 +37,7 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
     return st.convMeta[cid ?? '']?.title && messagesOf(st, cid).length ? st.convMeta[cid!]!.title : (st.tabs.find(t => t.id === st.activeTabId)?.title ?? BRAND.name);
   });
   const hasMessages = useAppStore(st => messagesOf(st, activeConversationId(st)).length > 0);
+  const streaming = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   const view = useMainView(v => v.view);
   const [stageEnter, setStageEnter] = useState(false);
   // The hero fades down into the transcript instead of vanishing between frames.
@@ -86,7 +88,7 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
       {!hasMessages && heroMounted && (
         <div className={[s.stage, hasMessages ? s.stageLeave : ''].filter(Boolean).join(' ')} aria-hidden={hasMessages ? 'true' : undefined}>
           <div className={dock.emptyIntro}>
-            <Wordmark height={44} animated blinkDot className={dock.emptyMark} label={BRAND.wordmark} />
+            <SlateMotionMark className={dock.emptyHeroMark} isStreamingPulse={streaming} label={BRAND.wordmark} />
             <h1 className={dock.emptyTitle} aria-label="What are you building?"><DecodeText text="What are you building?" /></h1>
             <p className={dock.emptyHint}>Ask Slate to explain, edit or test your project.</p>
           </div>
