@@ -4,6 +4,12 @@ Status: **Phases 0–8 implemented on `ui/revamp`, merged to `main` (`66f0682`) 
 Baseline commit: `6b027eb` (main, v0.2.0 release). Work branch: `ui/revamp`.
 Audit date: 2026-12-13, owner's Windows machine.
 
+> **Superseded by the motion pass (2026-12-20).** The figures in this file (200 KB gate /
+> 199.9 KB entry JS, 286 unit tests, 96 chromium e2e, 0.1-era gallery) are the historical
+> `ui/revamp` baseline and are left as written for the record. Current budgets, measurements
+> and test counts live in [`docs/PERF.md`](PERF.md) and [`docs/PLAN.md`](PLAN.md) (240 KB gate,
+> 234.0 KB entry, 48 unit test files / 347 tests, gallery regenerated 2026-12-20).
+
 This document is the contract for the revamp: what is broken, how it is proven, and the
 order of repair. Every defect row names a file and line, not a feeling. Every task has an
 acceptance test and an evidence column. Unmeasured numbers are labelled, never guessed.

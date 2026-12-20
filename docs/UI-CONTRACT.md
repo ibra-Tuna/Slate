@@ -1,6 +1,6 @@
 # UI ↔ core contract
 
-Status: **implemented through Phase 8 on `ui/revamp` (final review pending).** Source of truth for what the window may
+Status: **implemented through Phase 8 on `ui/revamp` (final review pending); motion-pass closeout 2026-12-20.** Source of truth for what the window may
 assume. If a capability is not in this file, the UI must not pretend it exists.
 
 Rules:
@@ -124,21 +124,25 @@ parsing on the window side.
 
 ## 7. Boot contract (frontend-owned) — implemented in `src/boot/boot.ts`
 
-| Milestone | Source | Timeout | Gates? | Failure |
+| Milestone | Source | Weight | Gates? | Failure |
 |---|---|---|---|---|
 | `boot:start` | `startBoot()` in `main.tsx` | — | — | — |
-| appearance | first rAF after the mirror (`<html data-theme>`) | 120 ms | yes | default theme |
-| `boot:shell` | `App` effect (`onShellReady`) | 3 s cap | yes | overlay error + reload |
-| settings | `load_workspace` (settings + notices), fallback `get_settings` | 800 ms | yes | defaults stand, toast |
-| fonts | `document.fonts.ready` | 600 ms | no | system fallback |
-| daemon | `health_check` + `list_models` (`refreshModels`) | 1.5 s | no | `health='down'` → `SetupNotice` banner |
-| `boot:ready` | overlay fading; shell takes input | — | — | — |
+| fonts | `document.fonts.ready` | 0.10 | yes | system fallback |
+| icons | inline sprite symbols present | 0.05 | yes | resolves after 60 frames |
+| chunks | `preloadChunks()` (panels, Markdown, terminal, overlays) | 0.30 | yes | counted settled with a warning |
+| bootstrap | `bootstrap()` + `hydrate()` settings | 0.15 | yes | defaults stand, toast |
+| shell | `App` effect (`onShellReady`) → `boot:shell` mark | 0.20 | yes | `boot.fail` overlay error + reload link |
+| prefetch | `prefetchPanelData()` (daemon, cloud, telemetry, tab data) | 0.20 | yes | `allSettled`; failures degrade in place |
+| `boot:ready` | all six steps settled → `boot:ready` mark | — | — | — |
 
-Hard cap: 3 s from `boot:start`, then `boot:ready` with any pending milestone logged; hydration
-continues. Minimum visible: 600 ms warm, 1.5 s on a first run after `INTRO_REVISION`, 350 ms
-with reduced motion (must clear under 500 ms). Escape skips the intro. The overlay is static
-HTML, so it exists before the module graph and cannot be blocked by a React render failure.
-Warm starts never import the intro renderer (lazy chunk).
+Progress is the weighted sum of the real readiness steps and maps to the six letters of Slate
+(0 to 6). There is no fixed timer, intro or hard timeout; `e2e/boot.spec.ts` holds the gate while
+a readiness route is delayed (800–900 ms) and asserts Escape does not skip it. At `boot:ready`
+the shell takes input, the overlay fades for 150 ms (removed immediately under reduced motion) and
+the static HTML title bar is removed. Local mock timing on 2026-12-20: `boot:start` ~227 ms after
+navigation, shell +103 ms, ready +199 ms; reduced motion +194 ms (see `docs/PERF.md`). The overlay
+is static HTML, so it exists before the module graph and cannot be blocked by a React render
+failure.
 
 Tabs and conversations from `load_workspace` are **not** hydrated at boot yet: their message
 bodies need `conversation_load`, so a restored tab would open an empty transcript. Boot takes
@@ -183,7 +187,7 @@ Rules:
 | stream commits | ≤1 per frame |
 | settings save round-trip | ≤80 ms optimistic |
 | main-thread action | ≤8 ms; move work to Rust past that |
-| entry JS gzip | ≤200 KB (gate) |
+| entry JS gzip | ≤240 KB (gate; currently 234.0 KB, 6.0 KB headroom — see `docs/PERF.md`) |
 
 Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
 
@@ -221,6 +225,7 @@ Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
   screen-reader announcements and contrast pairs it cannot sample still need a person.
 - Review captures come from the surface specs through `e2e/shots.ts` (default `test-results/shots`,
   `SLATE_SHOTS_DIR` overrides): 1920x1080, 1440x900, 1280x800, 1024x700 and 760x800, dark and light.
-  They are review artifacts, not committed pixel baselines; `docs/screenshots` stays the 0.1-era
-  before record.
+  They are review artifacts, not committed pixel baselines; `docs/screenshots` is the committed
+  1600×900 gallery (760×900 narrow), regenerated 2026-12-20 by `e2e/gallery.spec.ts`
+  (`SLATE_GALLERY=1`).
 

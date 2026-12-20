@@ -1,5 +1,12 @@
 # DECISIONS.md — Bold Penpot Overhaul
 
+> **Motion-pass update (2026-12-20).** Phases 1–5 adopted `motion/react` (`LazyMotion` + a lazy
+> feature chunk, `m.*`), Open Props spacing/easing tokens, the authored monogram hero
+> (`SlateMotionMark`), pill optical math and the 12-theme pass. The rail width settled at 44px to
+> square with the 44px title bar (superseding the 48px Penpot intent below). Current
+> implementation rules live in `AGENTS.md` and `DESIGN.md`; Phase 4 skips/adaptations are in the
+> table below and final metrics in `docs/PERF.md`.
+
 ## Session premise
 
 - **User verdict:** the UI is "ass". Fourteen previous passes preserved, matched tokens, and avoided
@@ -641,8 +648,9 @@ hidden in overlay, tests.
   state; outside engineering scope.
 - **Not adopting Penpot's "no light theme" note** — app has 12 themes; light adopts 8A–8C ramp.
 - **Not replacing hand-rolled Toaster/Palette/Drawers** — known exceptions; restyled only.
-- **Not adding motion libraries** — motion stays CSS/WAAPI + DESIGN-REF tokens; animated
-  Wordmark + existing animated icons provide the expression.
+- **Not adding motion libraries** — superseded by the motion pass: `motion/react` (with
+  `LazyMotion` and a lazy feature chunk) is now the motion runtime; the Penpot pass itself stayed
+  CSS/WAAPI. Animated Wordmark/hero + existing animated icons provide the expression.
 - **Not changing `DESIGN-REF.md`** — icons + motion remain authoritative.
 - **Not hardcoding pixel spacing in component CSS** — all new spacing derives from `--u × N ×
   --density` tokens; off-scale Penpot values (2/6/10/20) become commented tokens.

@@ -42,19 +42,26 @@ specialist installs and `DESIGN.md` / `AGENTS.md` updates. Backend (`src-tauri/`
 
 ### Installed vs missing libraries
 
-| Library | Before | Now | Notes |
+> **Historical audit snapshot (2026-12-16).** The "Now" column records what that audit found.
+> The token pass resolved these rows (§7, 2026-12-16): `lucide-react`, `sonner`, `vaul` and
+> `@lezer/markdown` were uninstalled; `cmdk` and `@number-flow/react` remain. Check `package.json`
+> and §7 for the current state.
+
+| Library | Before | Now (audit snapshot) | Notes |
 |---|---|---|---|
-| `sonner` | missing | **installed `^2.0.8`** | unused so far; replaces hand-rolled `Toaster.tsx` |
-| `cmdk` | missing | **installed `^1.1.1`** | unused so far; candidate for `CommandPalette.tsx` |
-| `vaul` | missing | **installed `^1.1.2`** | unused so far; drawers are desktop panels (see violation) |
-| `lucide-react` | missing | **installed `^1.93.0`** | unused so far; conflicts with custom icon gate (see V1) |
-| `@number-flow/react` | missing | **installed `^0.6.2`** | optional; telemetry counters exist and no number animation exists today |
+| `sonner` | missing | installed `^2.0.8` → **removed in token pass (§7)** | not installed today; custom `Toaster.tsx` remains a known exception |
+| `cmdk` | missing | **installed `^1.1.1`** | used by the lazy-loaded `CommandPalette.tsx` |
+| `vaul` | missing | installed `^1.1.2` → **removed in token pass (§7)** | not installed today; drawers stay desktop docked/overlay panels |
+| `lucide-react` | missing | installed `^1.93.0` → **removed in token pass (§7)** | not installed today; conflicts with the authoritative custom icon gate |
+| `@number-flow/react` | missing | **installed `^0.6.2`** | used lazily through `Odometer` for telemetry/model counters |
+| `@lezer/markdown` | (present in earlier passes) | **removed in token pass (§7)** | unused; highlighting uses `@lezer/highlight` + language parsers |
 | tailwindcss, shadcn | missing | **not installed** | not migrated (per DESIGN.md) |
 | assistant-ui, CopilotKit, Vercel AI Elements, Deep Chat | missing | **not installed** | pattern references only |
-| shiki, diff, motion/framer-motion, @codemirror/*, @xterm/xterm | missing | **not installed** | not needed; existing Lezer/custom code preserved |
+| shiki, diff, motion/framer-motion, @codemirror/*, @xterm/xterm | missing | **not installed at audit time** | existing Lezer/custom code preserved; `motion/react` was adopted in the later motion pass (see AGENTS.md / docs/PERF.md) |
 
-Install command: `npm install sonner cmdk vaul lucide-react @number-flow/react` (added 8 packages,
-0 vulnerabilities). No `src/` file imports any of them yet, so bundle output is unchanged.
+Install command at audit time: `npm install sonner cmdk vaul lucide-react @number-flow/react`
+(added 8 packages, 0 vulnerabilities). No `src/` file imported any of them yet at that snapshot,
+so bundle output was unchanged then.
 
 ## 2. Screen inventory (17 documented screens + shared chrome)
 
@@ -92,12 +99,14 @@ Image viewer (`overlays/ImageViewer.tsx`), Toaster (`overlays/Toaster.tsx`), con
 
 ### High — policy/architecture conflicts to decide before screen work
 
+Findings are the 2026-12-16 audit snapshot; resolutions are recorded in §7 and `docs/PLAN.md`.
+
 | # | Severity | File:line | Rule violated | Finding |
 |---|---|---|---|---|
 | V1 | High | `src/design/icons/Icon.tsx:1`, `AnimatedIcon.tsx:1`, `names.ts`, `sprite.svg`; `scripts/build-icons.mjs`; `e2e/icons.spec.ts` | "lucide only; one icon library" | App ships 254 custom icons (137 static + 117 animated) with a build gate (`check:icons`) and snapshot test. Migrating to `lucide-react` would drop animated icons and break the gate; needs explicit decision. |
-| V2 | High | `src/overlays/Toaster.tsx:9-51`, `Toaster.module.css`, `store/slices/toasts.ts` | "Do not hand-roll what sonner covers" | Hand-rolled toast queue/timers/pause/roles; `sonner` now installed, unused. |
-| V3 | High | `src/overlays/CommandPalette.tsx:29-118`, `lib/fuzzy.ts`, `CommandPalette.module.css` | "Do not hand-roll what cmdk covers" | Hand-rolled palette (native dialog + combobox/listbox + custom fuzzy). `cmdk` now installed, unused. Has `CommandPalette.test.tsx`; migrate only with tests preserved. |
-| V4 | High | `src/components/layout/LeftDrawer.tsx:27-35`, `RightDrawer.tsx:55-62`, `Shell.module.css` overlay mode | "vaul for drawers/sheets" | Drawers are custom docked panels with an overlay mode; `vaul` installed, unused. vaul is a mobile-style sheet — using it for desktop docked panels is questionable; propose keeping docked panels and using vaul only for overlay sheets if desired. |
+| V2 | High | `src/overlays/Toaster.tsx:9-51`, `Toaster.module.css`, `store/slices/toasts.ts` | "Do not hand-roll what sonner covers" | Hand-rolled toast queue/timers/pause/roles; `sonner` was installed unused at audit time and removed in §7 (Toaster stays). |
+| V3 | High | `src/overlays/CommandPalette.tsx:29-118`, `lib/fuzzy.ts`, `CommandPalette.module.css` | "Do not hand-roll what cmdk covers" | Hand-rolled palette (native dialog + custom fuzzy) at audit time. `cmdk` is now used inside the palette dialog; the remaining list chrome stays custom. |
+| V4 | High | `src/components/layout/LeftDrawer.tsx:27-35`, `RightDrawer.tsx:55-62`, `Shell.module.css` overlay mode | "vaul for drawers/sheets" | Drawers are custom docked panels with an overlay mode; `vaul` was installed unused at audit time and removed in §7. vaul is a mobile-style sheet — using it for desktop docked panels is questionable; docked panels stay. |
 | V5 | High | `src/design/themes.ts:10-23`, `src/design/themes.css` | DESIGN.md "4 themes" | Reality is **12 themes**; DESIGN.md must be corrected or the audit's theme matrix accepted as all 12. |
 
 ### Medium — token scale / visual rules
@@ -127,9 +136,10 @@ Image viewer (`overlays/ImageViewer.tsx`), Toaster (`overlays/Toaster.tsx`), con
 and mock backend data (realistic Slate demo content). No emoji used as icons. No raw hex colours
 outside `themes.css` (check-tokens enforces this).
 
-**Constraint to remember (not a violation):** entry JS budget is 200 KB gzip, currently 199.9 KB
-(74 B headroom, `scripts/check-size.mjs`). Importing any specialist into the entry chunk will
-likely trip `check:size`; lazy-load per screen or get budget approval before importing.
+**Constraint to remember (historical audit snapshot):** entry JS budget was 200 KB gzip, then
+199.9 KB (74 B headroom) at audit time. The gate is now 240 KB and the motion-pass build measures
+234.0 KB (6.0 KB headroom; see `docs/PERF.md`). Importing a specialist into the entry chunk will
+still trip `check:size`; lazy-load per screen or get budget approval before importing.
 
 ## 4. Proposed replacement order (worst first; visual 1–5 rating to be confirmed by owner)
 
@@ -186,8 +196,8 @@ Decisions recorded in `DESIGN.md`:
 - **V1 icons:** keep the custom icon system (254 icons; `check:icons` authoritative). `lucide-react`
   was uninstalled with zero imports; no migration. `sonner`, `vaul`, and `@lezer/markdown` were
   also uninstalled as unused.
-- **V2/V3/V4 hand-rolled components:** Toaster, CommandPalette, LeftDrawer, RightDrawer stay as
-  known exceptions until a screen's visual rating demands a lazy-loaded replacement.
+- **V2/V3/V4 hand-rolled components:** Toaster, LeftDrawer and RightDrawer stay as known
+  exceptions; the CommandPalette uses cmdk inside its native dialog and stays lazy-loaded.
 - **V5 themes:** DESIGN.md now says 12 themes via CSS variables; `--ambient` decorative gradients
   removed; `--shadow-default` / `--shadow-floating` documented.
 - **Bundle budget:** entry JS ≤240 KB gzip documented (Phase 1 raised headroom by lazy-loading
