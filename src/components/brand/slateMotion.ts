@@ -1,12 +1,15 @@
 /**
- * Authored "monogram" hero preset from the Slate brand/motion reference:
- * the centered `s.` squircle appears, the frame dissolves while `s` slides left and `.` slides
- * right, and the late letters unfold in place into the `slate.` wordmark (3.1s one-shot).
+ * Authored hero presets from the Slate brand/motion reference:
+ * - `monogram`: the centered `s.` squircle appears, the frame dissolves while `s` slides left
+ *   and `.` slides right, and the late letters unfold in place into the `slate.` wordmark
+ *   (3.1s one-shot).
+ * - `cascade` (Pixel Cascade): wordmark pixels drop into place in quantized columns and finish
+ *   on the period (2.6s one-shot). Optional; `monogram` remains the shipping hero default.
  *
  * Pure rendering + timeline math, no React: deterministic and unit-tested with a mock 2D context.
  */
 import { BRAND } from '../../design/brand';
-import { buildWordPixels } from './glyphs';
+import { buildWordPixels, type Pixel } from './glyphs';
 import type { RGB, ThemePalette } from './palette';
 
 const WORDMARK = buildWordPixels(BRAND.wordmark);
@@ -14,6 +17,9 @@ const MONOGRAM = buildWordPixels(BRAND.monogram);
 
 /** Authored intro duration (seconds); the chatbox preset loops after duration + 0.9s. */
 export const MONOGRAM_DURATION = 3.1;
+
+/** Authored Pixel Cascade duration (seconds). */
+export const CASCADE_DURATION = 2.6;
 
 /** Chatbox hero config from the reference tick. */
 export const MONOGRAM_CONFIG = {
@@ -40,6 +46,21 @@ export const MONOGRAM_CONFIG = {
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+export type SlateMotionPreset = 'monogram' | 'cascade';
+
+/** Chatbox Pixel Cascade config from the reference drop preset. */
+export const CASCADE_CONFIG = {
+  dotDelay: 1.15,
+  columnStagger: 0.036,
+  rowStagger: 0.04,
+  fallDuration: 0.55,
+  dropUnits: 7,
+  quantizeStep: 0.25,
+  pulseSpeed: 6.5,
+  pulseMin: 0.25,
+  pulseRange: 0.75,
+} as const;
 
 export interface MonogramTimeline {
   introP: number;
@@ -100,10 +121,32 @@ export function squirclePoints(cx: number, cy: number, halfSize: number, exponen
 
 export type MonogramPalette = ThemePalette;
 
-export interface RenderMonogramOptions {
-  palette: MonogramPalette;
-  /** Chatbox streaming pulse: multiplies the period dot alpha with the authored formula. */
+export interface RenderSlateMotionOptions {
+  palette: ThemePalette;
+  /** Chatbox streaming pulse; each preset applies its authored pulse formula. */
   isStreamingPulse?: boolean;
+}
+
+export type RenderMonogramOptions = RenderSlateMotionOptions;
+
+/** Monochrome luminance blend (0 = muted, 1 = ink) shared by the canvas presets. */
+function fillPalettePixel(
+  ctx: CanvasRenderingContext2D,
+  palette: ThemePalette,
+  x: number,
+  y: number,
+  sizeX: number,
+  sizeY: number,
+  alpha = 1,
+  lum = 1,
+) {
+  if (alpha <= 0.01) return;
+  const { ink, muted } = palette;
+  const r = Math.round(muted[0] + (ink[0] - muted[0]) * lum);
+  const g = Math.round(muted[1] + (ink[1] - muted[1]) * lum);
+  const b = Math.round(muted[2] + (ink[2] - muted[2]) * lum);
+  ctx.fillStyle = `rgba(${r},${g},${b},${clamp01(alpha).toFixed(3)})`;
+  ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(sizeX), Math.ceil(sizeY));
 }
 
 export function renderMonogram(
@@ -111,24 +154,18 @@ export function renderMonogram(
   cw: number,
   ch: number,
   elapsedSec: number,
-  opts: RenderMonogramOptions,
+  opts: RenderSlateMotionOptions,
 ) {
   const { palette } = opts;
-  const { ink, muted, isDark } = palette;
+  const { ink, isDark } = palette;
   ctx.clearRect(0, 0, cw, ch);
 
   const { u, ox, oy, monoOx } = monogramLayout(cw, ch);
   const t = Math.max(0, elapsedSec);
   const { introP, expandP, squircleAlpha, pulse } = monogramTimeline(t, Boolean(opts.isStreamingPulse));
 
-  const fillPixel = (x: number, y: number, sizeX: number, sizeY: number, alpha = 1, lum = 1) => {
-    if (alpha <= 0.01) return;
-    const r = Math.round(muted[0] + (ink[0] - muted[0]) * lum);
-    const g = Math.round(muted[1] + (ink[1] - muted[1]) * lum);
-    const b = Math.round(muted[2] + (ink[2] - muted[2]) * lum);
-    ctx.fillStyle = `rgba(${r},${g},${b},${clamp01(alpha).toFixed(3)})`;
-    ctx.fillRect(Math.round(x), Math.round(y), Math.ceil(sizeX), Math.ceil(sizeY));
-  };
+  const fillPixel = (x: number, y: number, sizeX: number, sizeY: number, alpha = 1, lum = 1) =>
+    fillPalettePixel(ctx, palette, x, y, sizeX, sizeY, alpha, lum);
 
   // Phase A (0 → 0.70s): the centered squircle icon appears cleanly around `s.`.
   // Phase B (0.70 → 1.55s): the squircle fades, `s` slides left, `.` slides right, `late` unfolds.
@@ -175,6 +212,75 @@ export function renderMonogram(
         fillPixel(ox + p.x * u, oy + p.y * u + offsetY, u, u, lp, 0.4 + 0.6 * lp);
       }
     }
+  }
+}
+
+export interface CascadeTimeline {
+  /** Alpha of the final period pixel while streaming; 1 at rest. */
+  pulse: number;
+}
+
+export function cascadeTimeline(elapsedSec: number, isStreamingPulse = false): CascadeTimeline {
+  const t = Math.max(0, elapsedSec);
+  const pulse = isStreamingPulse
+    ? CASCADE_CONFIG.pulseMin + CASCADE_CONFIG.pulseRange * Math.abs(Math.sin(t * CASCADE_CONFIG.pulseSpeed))
+    : 1;
+  return { pulse };
+}
+
+/** Authored per-pixel start delay for Pixel Cascade (the period waits for the columns). */
+export function cascadeDelay(p: Pick<Pixel, 'isDot' | 'x' | 'y'>): number {
+  return p.isDot
+    ? CASCADE_CONFIG.dotDelay
+    : p.x * CASCADE_CONFIG.columnStagger + (4 - p.y) * CASCADE_CONFIG.rowStagger;
+}
+
+export interface CascadePixelState {
+  delay: number;
+  progress: number;
+  /** Vertical drop above the final slot, quantized to u/4 steps. */
+  dropY: number;
+  visible: boolean;
+}
+
+export function cascadePixelState(
+  p: Pick<Pixel, 'isDot' | 'x' | 'y'>,
+  u: number,
+  elapsedSec: number,
+): CascadePixelState {
+  const t = Math.max(0, elapsedSec);
+  const delay = cascadeDelay(p);
+  const progress = easeOutExpo(clamp01((t - delay) / CASCADE_CONFIG.fallDuration));
+  if (progress <= 0.005) return { delay, progress, dropY: 0, visible: false };
+  const rawDrop = (1 - progress) * u * CASCADE_CONFIG.dropUnits;
+  const quantize = u * CASCADE_CONFIG.quantizeStep;
+  const dropY = Math.round(rawDrop / quantize) * quantize;
+  return { delay, progress, dropY, visible: true };
+}
+
+export function renderCascade(
+  ctx: CanvasRenderingContext2D,
+  cw: number,
+  ch: number,
+  elapsedSec: number,
+  opts: RenderSlateMotionOptions,
+) {
+  const { palette } = opts;
+  ctx.clearRect(0, 0, cw, ch);
+  const { u, ox, oy } = monogramLayout(cw, ch);
+  const t = Math.max(0, elapsedSec);
+
+  for (const p of WORDMARK.pixels) {
+    const { progress, dropY, visible } = cascadePixelState(p, u, t);
+    if (!visible) continue;
+    fillPalettePixel(ctx, palette, ox + p.x * u, oy + p.y * u - dropY, u, u, progress, 0.5 + 0.5 * progress);
+  }
+
+  // Authored chatbox streaming pulse for non-monogram presets: redraw the final period pixel.
+  if (opts.isStreamingPulse) {
+    const finalPixel = WORDMARK.pixels[WORDMARK.pixels.length - 1]!;
+    const { pulse } = cascadeTimeline(t, true);
+    fillPalettePixel(ctx, palette, ox + finalPixel.x * u, oy + finalPixel.y * u, u, u, pulse, 1);
   }
 }
 
