@@ -66,6 +66,36 @@ test.describe('overlays at 1024×700 (LAYOUT-1/4)', () => {
   });
 });
 
+for (const [w, h] of [[1440, 900], [760, 900], [480, 800]] as const) {
+  test(`composer @ and / trigger menus stay inside the ${w}×${h} viewport`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto('/');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
+    const input = page.getByRole('textbox', { name: 'Message Slate' });
+    for (const [query, label, expected] of [
+      ['see @ma', 'Files', 'main.tsx'],
+      ['/re', 'Slash commands', '/review'],
+    ] as const) {
+      await input.click();
+      await input.fill('');
+      await input.pressSequentially(query);
+      const list = page.getByRole('listbox', { name: label });
+      await expect(list.getByRole('option').first()).toContainText(expected);
+      await expect(page.locator('[data-testid="trigger-menu"]')).toHaveCount(1);
+      await inViewport(page, '[data-testid="trigger-menu"]');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('[data-testid="trigger-menu"]')).toHaveCount(0);
+    }
+    await input.fill('');
+    await input.pressSequentially('/re');
+    const cmds = page.getByRole('listbox', { name: 'Slash commands' });
+    await expect(cmds.getByRole('option').first()).toContainText('/review');
+    await page.keyboard.press('Enter');
+    await expect(input).toHaveValue('/review ');
+  });
+}
+
 test('MOTION-1: rapid open/close leaves no half-opacity and no stuck inert', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Escape');
