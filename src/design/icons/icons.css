@@ -19,6 +19,9 @@
   overflow: visible;
 }
 .si * { transform-box: fill-box; transform-origin: center; }
+/* Authored SVG transforms (e.g. paperclip's rotate(40 12 12)) already carry their pivot.
+   The fill-box default above would apply that pivot a second time and throw the glyph off-center. */
+.si [transform] { transform-box: view-box; transform-origin: 0 0; }
 /* Non-scaling strokes are in screen px: convert the 24-unit stroke so they match their neighbours. */
 .si [vector-effect="non-scaling-stroke"] { stroke-width: calc(var(--icon-stroke) * var(--icon-scale, .6667)); }
 .si .si-thin { stroke-width: calc(var(--icon-stroke) * .75); }
