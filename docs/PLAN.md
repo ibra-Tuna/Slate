@@ -1,6 +1,6 @@
 # Slate. plan and status
 
-Last updated 2026-12-20 (motion-pass closeout). The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
+Last updated 2026-12-21 (stabilization closeout). The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
 so you can continue from any machine. "Verified" means checked against the mock backend in the local Windows
 build or in CI; the installed app and a real Ollama remain the manual acceptance pass.
 
@@ -23,7 +23,8 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 | Terminal | 4.1 | PTY manager in Rust (batched output, tree kill). Frontend is a small VT screen, mock-tested only |
 | UI revamp (`ui/revamp`) | 5 | static boot shell + milestone loader, splitter/panel rules, stream/scroll budgets, gated inspector Run, settings registry + search, tokenised motion, icon matrix, windowed 2,000-file tree, axe gate. Evidence in `docs/UI-REVAMP.md` (historical baseline) |
 | Motion pass (Phases 1–5) | | lazy overlays for bundle headroom, `motion/react` (`LazyMotion` + `m.*`) primitives, Open Props spacing/easing tokens, authored monogram hero, pill math, scroll masks, 12-theme verification. Evidence in `DECISIONS.md` and `docs/PERF.md` |
-| Branding | | logo, banner, installer icons, screenshots in `docs/screenshots` (regenerated 2026-12-20 via `e2e/gallery.spec.ts`), README |
+| Post-motion stabilization | | composer trigger-menu portal and paperclip/press fixes, symmetric panel/terminal reveal with persistent drawer panes, empty-state visible headline/subline removed, optional Pixel Cascade hero preset (Ambient Wave rejected, documented), Ollama ownership docs + non-blocking WebKit CI job. Evidence in `DECISIONS.md` and `docs/PERF.md` |
+| Branding | | logo, banner, installer icons, screenshots in `docs/screenshots` (regenerated 2026-12-20 via `e2e/gallery.spec.ts`; `01-empty-state.png` updated 2026-12-21), README |
 
 ## Not done, in suggested order
 
@@ -42,9 +43,9 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
 - Title bar at 760 px and narrower: fixed — the search pill hides below 900 px, so the tab strip no longer collides with it (verified at 760 x 800 against the running build).
-- Entry JS is 234.0 KB gzip against a 240 KB gate (6.0 KB headroom): lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
+- Entry JS is 235.1 KB gzip against a 240 KB gate (4.9 KB headroom): lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
 - Ollama owns the blob/manifest store (`OLLAMA_MODELS` or `%USERPROFILE%\.ollama\models`); Slate never sets `OLLAMA_MODELS`, including when it spawns `ollama serve`. Settings `modelRoot` is read only by `verify_model_manifest` (Re-verify local manifest panel; requires `MANIFEST.json` in the root or its parent and fails cleanly when absent). The import script reads `-ModelRoot` / `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`, copies weights into Ollama's store via `ollama create`, and is the only import path (`import_local_models` is allowlist/ACL-only with no Rust handler).
-- `docs/screenshots` was refreshed 2026-12-20 from the motion-pass build (17 captures, 1600×900; narrow 760×900). Review captures still land in `test-results/shots` (5 widths x 2 tones).
+- `docs/screenshots` was refreshed 2026-12-20 from the motion-pass build (17 captures, 1600×900; narrow 760×900); `01-empty-state.png` was updated 2026-12-21 after the empty-state cleanup. Review captures still land in `test-results/shots` (5 widths x 2 tones).
 - The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
 
 ## How to work on it

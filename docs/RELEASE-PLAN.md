@@ -16,7 +16,7 @@ Repo notes:
 
 Known risks:
 - Windows `drop_kills_job_tree_windows` test was fixed (ping instead of timeout.exe). It is green on hosted runners.
-- Entry JS budget: 240 KB gzip (`scripts/check-size.mjs`). Currently 234.0 KB (6.0 KB headroom; see `docs/PERF.md`). Keep new panels lazy-loaded.
+- Entry JS budget: 240 KB gzip (`scripts/check-size.mjs`). Currently 235.1 KB (4.9 KB headroom; see `docs/PERF.md`). Keep new panels lazy-loaded.
 - Local models: PowerShell import scripts and real-Ollama runs are untested (see docs/SETUP.md).
 - Workflow edits are unblocked: `gh auth refresh -s workflow` was run on 2026-12-13, and the
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
@@ -47,11 +47,16 @@ Scope: the eight revamp phases, merged to `main` in `66f0682`. No backend behavi
 - [x] Gates: typecheck, 286 unit tests, build, size 199.9 KB gzip, tokens, icons, 96 chromium
       e2e, axe WCAG A/AA in dark and light; CI green on `66f0682`.
       (Historical v0.3.0 figures kept as released; the 2026-12-20 motion-pass closeout raised the
-      gate to 240 KB and measures 234.0 KB entry gzip, 48 unit test files / 347 tests, and 99
-      chromium e2e passed + 13 gallery-skipped — see `docs/PERF.md`.)
+      gate to 240 KB and the 2026-12-21 stabilization closeout measures 235.1 KB entry gzip,
+      49 unit test files / 366 tests, and 116 chromium+perf e2e passed + 13 gallery-skipped
+      (129 total) — see `docs/PERF.md`.)
 - [x] Tag `v0.3.0`; the release workflow publishes `Slate_0.3.0_x64-setup.exe`.
 - [ ] Install that installer, launch it, take the 1600×900 gallery and the 200% zoom shots.
 - [ ] One real Ollama turn and one Groq free-plan turn; fill the manual rows in `docs/PERF.md`.
 
 Motion-pass closeout (2026-12-20): the committed 1600×900 gallery was re-shot from the mock build;
 the packaged installer smoke and 200% zoom shots remain open.
+
+Stabilization closeout (2026-12-21): live docs reconciled to the final gate numbers (`docs/PERF.md`);
+`01-empty-state.png` refreshed after the empty-state cleanup. Real Ollama/cloud turns, packaged
+installer/WebView2 checks, and the non-blocking WebKit CI job remain open.

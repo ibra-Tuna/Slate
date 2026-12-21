@@ -1,6 +1,6 @@
 # UI ↔ core contract
 
-Status: **implemented through Phase 8 on `ui/revamp` (final review pending); motion-pass closeout 2026-12-20.** Source of truth for what the window may
+Status: **implemented through Phase 8 on `ui/revamp` (final review pending); motion pass + stabilization closeout 2026-12-21.** Source of truth for what the window may
 assume. If a capability is not in this file, the UI must not pretend it exists.
 
 Rules:
@@ -187,7 +187,7 @@ Rules:
 | stream commits | ≤1 per frame |
 | settings save round-trip | ≤80 ms optimistic |
 | main-thread action | ≤8 ms; move work to Rust past that |
-| entry JS gzip | ≤240 KB (gate; currently 234.0 KB, 6.0 KB headroom — see `docs/PERF.md`) |
+| entry JS gzip | ≤240 KB (gate; currently 235.1 KB, 4.9 KB headroom — see `docs/PERF.md`) |
 
 Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
 
@@ -227,5 +227,5 @@ Numbers go into `docs/PERF.md` with a method. Unmeasured stays unmeasured.
   `SLATE_SHOTS_DIR` overrides): 1920x1080, 1440x900, 1280x800, 1024x700 and 760x800, dark and light.
   They are review artifacts, not committed pixel baselines; `docs/screenshots` is the committed
   1600×900 gallery (760×900 narrow), regenerated 2026-12-20 by `e2e/gallery.spec.ts`
-  (`SLATE_GALLERY=1`).
+  (`SLATE_GALLERY=1`), with `01-empty-state.png` refreshed 2026-12-21.
 

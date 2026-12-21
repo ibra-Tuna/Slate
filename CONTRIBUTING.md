@@ -57,7 +57,7 @@ These are enforced by the token and size checks, and by review:
 - **Icons come from the icon set.** Source SVGs live in `icons/src`, the generated React
   components in `src/design/icons` (`npm run icons`). Never hand-edit generated files.
 - **Lazy-load panels.** The entry bundle budget is 240 KB gzip
-  (`scripts/check-size.mjs`, currently 234.0 KB with 6.0 KB headroom); every new panel
+  (`scripts/check-size.mjs`, currently 235.1 KB with 4.9 KB headroom); every new panel
   or heavy dependency is dynamically imported.
 - **Respect reduced motion.** Anything animated needs a `prefers-reduced-motion` path.
 - **Rust owns side effects.** Filesystem, network, process, git and agent policy live in
