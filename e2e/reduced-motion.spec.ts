@@ -59,6 +59,15 @@ for (const mode of ['attribute', 'media'] as const) {
       expect(stuck).toBe(0);
     });
 
+    test('empty state falls back to the static wordmark with a screen-reader-only heading', async ({ page }) => {
+      const mark = page.getByRole('main', { name: 'Chat' }).getByRole('img', { name: 'slate.' });
+      await expect(mark).toHaveAttribute('data-slate-mark', 'wordmark');
+      await expect(mark.locator('svg')).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'What are you building?' })).toHaveClass(/\bsr-only\b/);
+      await expect(page.getByText('Ask Slate to explain, edit or test your project.')).toHaveCount(0);
+      expect(await offenders(page)).toEqual([]);
+    });
+
     test('docked panel and terminal geometry snap open and closed instantly', async ({ page }) => {
       const inspector = page.locator('aside[aria-label="Inspector"]');
       const toggle = page.getByRole('button', { name: 'Toggle inspector' });

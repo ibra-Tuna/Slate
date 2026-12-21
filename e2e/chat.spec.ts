@@ -31,6 +31,24 @@ test('send a message and see the streamed reply', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('empty state keeps an accessible heading and suggestions without visible headline copy', async ({ page }) => {
+  await page.goto('/');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
+  const main = page.getByRole('main', { name: 'Chat' });
+  const heading = main.getByRole('heading', { level: 1, name: 'What are you building?' });
+  await expect(heading).toHaveCount(1);
+  await expect(heading).toHaveClass(/\bsr-only\b/);
+  const box = await heading.boundingBox();
+  expect(box?.width ?? 0).toBeLessThanOrEqual(1);
+  expect(box?.height ?? 0).toBeLessThanOrEqual(1);
+  await expect(main.getByText('Ask Slate to explain, edit or test your project.')).toHaveCount(0);
+  await expect(main.getByRole('img', { name: 'slate.' })).toBeVisible();
+  const input = page.getByRole('textbox', { name: 'Message Slate' });
+  await main.getByRole('button', { name: 'Audit this repo' }).click();
+  await expect(input).toHaveValue('Audit this repository: map the entry points, dead files and risky imports.');
+});
+
 test('error reply shows the daemon hint and retry', async ({ page }) => {
   await page.goto('/');
   const input = page.getByRole('textbox', { name: 'Message Slate' });
