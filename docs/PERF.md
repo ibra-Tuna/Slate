@@ -1,7 +1,8 @@
 # Performance notes
 
-Measured on 2026-12-20 on the owner's Windows machine, motion-pass closeout (Phases 1–5).
-Every row names how it was measured; unmeasured rows are listed at the end rather than guessed.
+Measured on 2026-12-21 on the owner's Windows machine, post-stabilization closeout (motion pass +
+stabilization Phases 1–7). Rows that were not re-measured keep their earlier date; every row names
+how and when it was measured, and unmeasured rows are listed at the end rather than guessed.
 Re-measure after any build that touches the entry chunk, the boot path, chat, or the file tree.
 
 ## 1. Bundle (frontend, production build)
@@ -10,22 +11,22 @@ Re-measure after any build that touches the entry chunk, the boot path, chat, or
 
 | Metric | Value | Method |
 |---|---|---|
-| Entry JS, gzip | **234.0 KB** (6.0 KB under the 240 KB gate; Phase 1 baseline was 230.7 KB) | `check-size` (index + vendor-react + shared preloaded chunks) |
-| All JS, raw | 1,534.0 KB across 78 files | summed `dist/assets/**/*.js` |
+| Entry JS, gzip | **235.1 KB** (4.9 KB under the 240 KB gate; 2026-12-20 closeout was 234.0 KB; Phase 1 baseline was 230.7 KB) | `check-size` (index + vendor-react + shared preloaded chunks) |
+| All JS, raw | 1,535.0 KB across 77 files | summed `dist/assets/**/*.js` |
 | Largest lazy chunk | `vendor-highlight` 277.0 KB raw / 105.5 KB gzip | sorted `dist/assets` |
 | Largest app view chunk | `SettingsView` 49.6 KB raw / 16.8 KB gzip (`ModelsView` 22.0 / 8.3) | same listing |
 | Largest motion chunks (lazy) | `motionFeatures` (lazy `domMax`) 75.3 KB raw / 24.3 KB gzip; `visual-element` 49.5 KB raw / 19.5 KB gzip | same listing |
-| All CSS, raw | 273.4 KB across 22 files | summed `dist/assets/**/*.css` |
-| `dist/` total | 2.09 MB (2,142.0 KB) across 113 files | summed `dist/**` |
+| All CSS, raw | 273.2 KB across 22 files | summed `dist/assets/**/*.css` |
+| `dist/` total | 2.09 MB (2,144.8 KB) across 113 files | summed `dist/**` |
 
 Phase 1 moved CommandPalette (cmdk), ConfirmDialog, ShortcutsSheet, ImageViewer and Toaster out
 of the entry chunk via `lazyPreload` + `Suspense`; all five still prefetch during boot, so opening
 them stays synchronous. The motion phases added lazy Motion chunks and kept the entry inside
-budget. Entry chunks (gzip): `index` 67.2 KB, `vendor-react` 65.9 KB, `dist-lP` (Radix
+budget. Entry chunks (gzip): `index` 67.8 KB, `vendor-react` 65.9 KB, `dist-lP` (Radix
 popover/focus) 13.9 KB, `AnimatedIcon` 12.0 KB, `uid` (animated icon bodies) 10.4 KB,
 `ContextMenu` 6.4 KB, `Combination` 5.4 KB, `ErrorBlock` 4.9 KB, `dist-D62` 4.4 KB, `IconButton`
 4.4 KB, plus shared shell chunks. `@number-flow/react` loads lazily through `Odometer` when a
-screen renders counters. The entry budget has **6.0 KB** of slack.
+screen renders counters. The entry budget has **4.9 KB** of slack.
 
 The file tree's windowing added 1.2 KB raw (to the lazy `FilesPane` chunk) and nothing to the
 entry. Keep new runtime code out of the entry and inside budget.
@@ -33,8 +34,9 @@ entry. Keep new runtime code out of the entry and inside budget.
 ## 2. Boot (`e2e/boot.spec.ts`, mock dev build)
 
 Numbers come from the in-page `performance.mark` entries (`boot:start`, `boot:shell`,
-`boot:ready`), not from a test-side timer. Local run 2026-12-20: Chromium headless at 1440×900
-against `npm run dev:mock`, three warm runs plus one reduced-motion run via a throwaway script.
+`boot:ready`), not from a test-side timer. Local run 2026-12-20 (not re-measured in the 2026-12-21
+closeout): Chromium headless at 1440×900 against `npm run dev:mock`, three warm runs plus one
+reduced-motion run via a throwaway script.
 
 | Path | Measured | Contract |
 |---|---|---|
@@ -49,9 +51,9 @@ belong to the release smoke step below.
 
 | Metric | Value | Method |
 |---|---|---|
-| Stream commits | 427 deltas → 104 stream commits over 112 frames (max 2/frame) | `e2e/chat-perf.spec.ts` (`__slateStore` probe, one worker, 2026-12-20) |
-| 500-turn scroll | 122 frames in 2009 ms, 0 frames over 50 ms | same spec, `content-visibility` on older turns |
-| Store selectors | 100 `useAppStore(` references, 25 `useShallow` references in `src/**/*.tsx` | `git grep`, 2026-12-20; P7-A1 audit found 0 fresh-object selectors without shallow |
+| Stream commits | 427 deltas → 104 stream commits over 113 frames (max 2/frame) | `e2e/chat-perf.spec.ts` (`__slateStore` probe, one worker, 2026-12-21) |
+| 500-turn scroll | 121 frames in 2005 ms, 0 frames over 50 ms | same spec, `content-visibility` on older turns (2026-12-21 run; 2026-12-20: 122 frames in 2009 ms) |
+| Store selectors | 100 `useAppStore(` references, 25 `useShallow` references in `src/` (94 / 23 in `src/**/*.tsx`) | `git grep`, 2026-12-21; P7-A1 audit found 0 fresh-object selectors without shallow |
 
 A React Profiler capture of a packaged build is still the missing proof for "no transcript
 re-render"; the frame counters above bound the visible cost.
@@ -61,12 +63,12 @@ re-render"; the frame counters above bound the visible cost.
 `localStorage['slate.mock.tree'] = 2000` makes the mock return a 2,000-entry root. An empty folder
 is not a stress case; this one is.
 
-| Metric | Before windowing | 2026-12-20 run |
+| Metric | Before windowing | 2026-12-21 run |
 |---|---|---|
 | Row elements mounted | 2,000 | 47 (window + overscan; gate < 80) |
 | Main-thread tasks on open | 93 ms and 251 ms | none over 50 ms (long tasks `[]`) |
-| Frame p95 during 20 scroll steps | — | 19 ms (gate < 50 ms) |
-| Longest task / open action (CDP trace) | not measured | not re-run this phase; P7 baseline: 6.76 ms longest scroll task, 14.6 ms open task against `build:mock` |
+| Frame p95 during 20 scroll steps | — | 22 ms (gate < 50 ms; 2026-12-20 run: 19 ms) |
+| Longest task / open action (CDP trace) | not measured | not re-run at closeout; P7 baseline: 6.76 ms longest scroll task, 14.6 ms open task against `build:mock` |
 
 Method: the spec seeds the folder, mounts the pane, observes `longtask` entries and scrolls 20
 steps of 400 px, then asserts the mounted window size, `aria-setsize`, `aria-posinset` and a
@@ -89,16 +91,16 @@ These need the installed 0.3.0 build and a real model, so they belong to the rel
 
 Record them here once measured; do not copy numbers from a different build.
 
-## 6. Gate snapshot (motion-pass closeout, 2026-12-20)
+## 6. Gate snapshot (post-stabilization closeout, 2026-12-21)
 
 | Gate | Result | Method |
 |---|---|---|
 | Typecheck | pass | `npm run typecheck` |
-| Unit tests | 48 files / 347 passed | `npm test -- --run` |
-| E2E chromium | 99 passed, 13 skipped (gallery gated on `SLATE_GALLERY=1`); 112 total incl. 4 perf | `npx playwright test --project=chromium` |
+| Unit tests | 49 files / 366 passed | `npm test -- --run` |
+| E2E chromium | 116 passed, 13 skipped (gallery gated on `SLATE_GALLERY=1`); 129 total incl. 4 perf (4 perf + 112 chromium passed) | `npx playwright test --project=chromium` |
 | Spacing harness | 62/62 checks | `node scripts/measure-spacing.mjs` |
 | Token lint | ok (57 CSS files, 12 themes) | `npm run check:tokens` |
 | Icon gate | ok (137 static + 117 animated/pixel = 254) | `npm run check:icons` |
-| Build + size | pass; entry JS gzip 234.0 KB / 240 KB | `npm run build && npm run check:size` |
-| 12-theme sweep | 12/12 themes pass (boot/switch, monogram canvas palette `--ink-rgb`/`--muted-rgb`, surface tokens, contrast, no console errors) | throwaway Chromium script, artifacts in `test-results/theme-pass` (git-ignored) |
-| WebKit | not run locally; CI job present but non-blocking | `playwright install --list` (binary not installed here); `.github/workflows/ci.yml` has a non-blocking `webkit` job (`continue-on-error: true`) running layout/motion/composer/chat specs with `--project=webkit --no-deps`; make it blocking once verified green in CI |
+| Build + size | pass; entry JS gzip 235.1 KB / 240 KB (4.9 KB headroom) | `npm run build && npm run check:size` |
+| 12-theme sweep | 12/12 normal + 12/12 reduced-motion themes pass (boot/switch via View › Theme, canvas monogram dominant pixel == theme `--ink-rgb`, shell surface/text tokens resolve, reduced-motion static wordmark + sr-only heading, 0 console/page errors) | throwaway Chromium script `test-results/temp/theme-sweep.mjs`, artifacts in `test-results/theme-pass/theme-sweep.json` + screenshots (git-ignored) |
+| WebKit | not run locally (binary absent; not claimed); CI job present but non-blocking | `playwright install --list` (only Chromium/ffmpeg/winldd installed here); `.github/workflows/ci.yml` has a non-blocking `webkit` job (`continue-on-error: true`) running shell/panels/overlays/motion/reduced-motion/composer/no-overflow/chat specs with `--project=webkit --no-deps`; make it blocking once verified green in CI |

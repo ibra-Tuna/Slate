@@ -35,6 +35,8 @@ specialist installs and `DESIGN.md` / `AGENTS.md` updates. Backend (`src-tauri/`
 - Motion: CSS transitions/keyframes (202 `@keyframes` across CSS) + Web Animations API in
   `src/components/layout/ChatStage.tsx:49,76` + View Transitions theme wipe in
   `src/design/applyAppearance.ts:106,134` and `theme-wipe.css:19`. No motion library installed.
+  *(Audit snapshot 2026-12-16; the later motion pass adopted `motion/react` — see the §7
+  reconciliation.)*
 - **DESIGN.md says "4 themes: light, dark, Nord, Sand"; the code has 12 themes** — `dark`, `oled`,
   `nocturne`, `moss`, `dusk`, `espresso`, `nord`, `oceanic`, `light`, `sand`, `mist`, `lavender`
   (`src/design/themes.ts:10-23`). All 12 must keep working. (Doc/reality discrepancy — DESIGN.md
@@ -137,9 +139,10 @@ and mock backend data (realistic Slate demo content). No emoji used as icons. No
 outside `themes.css` (check-tokens enforces this).
 
 **Constraint to remember (historical audit snapshot):** entry JS budget was 200 KB gzip, then
-199.9 KB (74 B headroom) at audit time. The gate is now 240 KB and the motion-pass build measures
-234.0 KB (6.0 KB headroom; see `docs/PERF.md`). Importing a specialist into the entry chunk will
-still trip `check:size`; lazy-load per screen or get budget approval before importing.
+199.9 KB (74 B headroom) at audit time. The gate is now 240 KB and the final stabilization build
+(2026-12-21) measures 235.1 KB (4.9 KB headroom; see `docs/PERF.md`). Importing a specialist into
+the entry chunk will still trip `check:size`; lazy-load per screen or get budget approval before
+importing.
 
 ## 4. Proposed replacement order (worst first; visual 1–5 rating to be confirmed by owner)
 
@@ -222,7 +225,30 @@ Token fixes (`src/design/`):
 - **V13 dialog:** comment added in `Dialog.tsx` marking native `<dialog>` as an intentional
   exception.
 
-Still open after this pass: V12 motion density, V14 off-grid literals in component CSS, V15 inline
-state rings, V16 functional gradient masks. Phase 1 cleanup resolved V17 (stale LeftDrawer
-comment) and V18 (dead/renamed vite vendor groups); entry headroom is documented in
+Still open after this pass (2026-12-16): V12 motion density, V14 off-grid literals in component
+CSS, V15 inline state rings, V16 functional gradient masks. Phase 1 cleanup resolved V17 (stale
+LeftDrawer comment) and V18 (dead/renamed vite vendor groups); entry headroom is documented in
 `docs/PERF.md`.
+
+Reconciled at stabilization closeout (2026-12-21):
+- **V12 motion density — audited/retained, not eliminated.** The motion pass adopted
+  `motion/react` (`LazyMotion` + lazy feature chunk, `m.*`, shared 0.16s easeOut, reduced motion
+  via the user setting/OS) and recorded the motion-frequency/interaction laws in `DESIGN.md`;
+  `e2e/motion.spec.ts`, `e2e/reduced-motion.spec.ts` and `e2e/icons.spec.ts` verify loops freeze
+  under reduced motion. Current CSS has 198 `@keyframes`: 178 in `src/design/icons/animated.css`
+  for the 117 animated icons (custom icon system, gated by `check:icons`) and 20 elsewhere. The
+  remaining density is deliberate; the icon loops stay.
+- **V14 off-grid literals — mostly resolved in the token/Penpot passes.** Viewport/height/wordmark
+  literals now use tokens (e.g. `CommandPalette` `calc(100vw - var(--space-8))`, Dialog
+  `--space-12`, Toaster tokens); remaining fixed geometry is on the 4px/8px rhythm or is a
+  component constant (e.g. `--chip-h: 20px`, the 24×20 brand monogram, 16px inline icons, 2px
+  accent bars, the `translateY(10px)` stage keyframe).
+- **V15 inline state rings / 1px radii — partially resolved.** `SettingsView` uses `outline`
+  instead of an inline box-shadow ring; `IconButton.module.css` still uses
+  `box-shadow: 0 0 0 2px var(--surface-canvas)`, `terminal.module.css` keeps the unfocused cursor
+  `inset 0 0 0 1px var(--text-muted)` ring, and `Markdown.module.css` keeps its 1px streaming-caret
+  radius. These use color tokens (no raw colours).
+- **V16 functional gradient masks — accepted/documented.** The decorative gradients are gone
+  (`--ambient: none`); the remaining `linear-gradient` uses are token-based `mask-image` fades in
+  `Markdown.module.css` and `ProjectTabs.module.css`, now specified in `DESIGN.md` §Motion
+  ("Scroll edge fades").

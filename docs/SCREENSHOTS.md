@@ -4,7 +4,8 @@ The gallery is captured from the current build running against the mock backend
 (`npm run dev:mock`) at **1600×900** (the last one at 760×900 for the narrow layout). The mock
 backend replays the real IPC contract, so the panels, menus, diffs and composer are the shipping
 UI; only the replies and workspace contents are canned. Regenerated 2026-12-20 for the motion
-pass.
+pass; `01-empty-state.png` was refreshed 2026-12-21 after the empty-state headline/subline
+cleanup (the caption below matches the committed image).
 
 The README shows one image; the rest live here.
 
