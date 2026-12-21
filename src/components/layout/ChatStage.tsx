@@ -3,7 +3,6 @@ import { m } from 'motion/react';
 import { BRAND } from '../../design/brand';
 import { Icon, type IconName } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
-import { DecodeText } from '../../primitives/DecodeText';
 import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
@@ -88,9 +87,8 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
       {!hasMessages && heroMounted && (
         <div className={[s.stage, hasMessages ? s.stageLeave : ''].filter(Boolean).join(' ')} aria-hidden={hasMessages ? 'true' : undefined}>
           <div className={dock.emptyIntro}>
+            <h1 className="sr-only">What are you building?</h1>
             <SlateMotionMark className={dock.emptyHeroMark} isStreamingPulse={streaming} label={BRAND.wordmark} />
-            <h1 className={dock.emptyTitle} aria-label="What are you building?"><DecodeText text="What are you building?" /></h1>
-            <p className={dock.emptyHint}>Ask Slate to explain, edit or test your project.</p>
           </div>
         </div>
       )}

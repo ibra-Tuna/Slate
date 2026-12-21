@@ -51,6 +51,9 @@ async function openFolder(page: Page) {
 test('empty workspace', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Escape');
+  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
+  // Let the 3.1s one-shot monogram intro settle to its rest wordmark before the capture.
+  await page.waitForTimeout(3200);
   await shot(page, '01-empty-state');
 });
 

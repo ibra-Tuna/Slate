@@ -27,11 +27,14 @@ const streamWith = (chunks: OllamaStreamChunk[]) => (a: Record<string, unknown>)
 const done = { type: 'done', data: { promptEvalCount: 1, evalCount: 2, totalDurationNs: 1, evalDurationNs: 1 } } as OllamaStreamChunk;
 
 describe('chat screen', () => {
-  it('empty hero renders the monogram mark with the slate. accessible name (static fallback without canvas 2D)', () => {
+  it('empty hero renders the monogram mark and keeps the heading screen-reader-only', () => {
     setup();
     const mark = screen.getByRole('img', { name: 'slate.' });
     expect(mark).toHaveAttribute('data-slate-mark', 'wordmark');
     expect(mark.querySelector('svg')).not.toBeNull();
+    const heading = screen.getByRole('heading', { level: 1, name: 'What are you building?' });
+    expect(heading).toHaveClass('sr-only');
+    expect(screen.queryByText('Ask Slate to explain, edit or test your project.')).toBeNull();
   });
 
   it('composer Send uses the authored send-stop icon for both send and stop states', async () => {

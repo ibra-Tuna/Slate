@@ -11,7 +11,7 @@ The README shows one image; the rest live here.
 | | |
 |---|---|
 | ![Empty workspace](screenshots/01-empty-state.png) | ![Chat with a streamed reply](screenshots/02-chat.png) |
-| **01 · Empty workspace.** Threads pane, the authored monogram hero (the `s.` squircle frame) and the capsule composer. | **02 · Chat.** Streamed reply with a thinking row, Markdown, a syntax-highlighted code block and the thread list. |
+| **01 · Empty workspace.** Threads pane, the compact monogram hero at rest (the `slate.` wordmark), the capsule composer and suggested prompts. | **02 · Chat.** Streamed reply with a thinking row, Markdown, a syntax-highlighted code block and the thread list. |
 | ![Agent approvals](screenshots/03-agent-approval.png) | ![Finished agent run](screenshots/04-agent-done.png) |
 | **03 · Agent approvals.** `edit_file` and `run_terminal_command` wait for Approve / Deny / Always; the tray shows how many are pending. | **04 · Agent run done.** Tool rows, inline diff with two hunks, and the result summary. |
 | ![Review inspector](screenshots/05-review-changes.png) | ![Models view](screenshots/06-models.png) |
