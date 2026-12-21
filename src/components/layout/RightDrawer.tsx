@@ -11,7 +11,7 @@ import type { RightDrawerTab } from '../../shared/bindings';
 import { inspectorVisible, panelMode, resolvedInspectorWidth } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from './EmptyState';
-import { usePanelClosing } from './usePanelClosing';
+import { usePanelPresence } from './usePanelPresence';
 import s from './Shell.module.css';
 import r from './RightDrawer.module.css';
 
@@ -65,16 +65,16 @@ export function RightDrawer() {
     return () => registerFileOpener(null);
   }, [store]);
   const overlay = mode === 'overlay';
-  const closing = usePanelClosing(open, !overlay);
+  const presence = usePanelPresence(open, !overlay);
   useLayer(overlay && open, { kind: 'panel', onEscape: closeOverlay });
   return (
     <aside
       className={[s.panel, s.inspector, overlay ? s.overlay : s.docked].join(' ')}
       aria-label="Inspector"
-      hidden={!overlay && !open && !closing}
+      hidden={!presence.mounted}
       inert={!open}
-      data-open={open ? '' : undefined}
-      data-closing={closing ? '' : undefined}
+      data-open={presence.open ? '' : undefined}
+      data-closing={presence.closing ? '' : undefined}
       style={{ '--panel-w': `${width}px` } as CSSProperties}
     >
       <div className={`${s.panelInner} ${r.card}`}>

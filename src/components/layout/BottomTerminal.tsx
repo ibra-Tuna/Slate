@@ -10,6 +10,7 @@ import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
 import { forgetTab, getControls, useTerminalStatus } from '../terminal/sessions';
+import { usePanelPresence } from './usePanelPresence';
 import s from './BottomTerminal.module.css';
 
 // xterm-style renderer chunk: preloaded during boot, lazy fallback for isolated tests.
@@ -37,6 +38,8 @@ export function BottomTerminal() {
     open: st.settings.ui.terminalOpen, height: st.terminalHeight, toggle: st.toggleTerminal, tabs: st.tabs, activeTabId: st.activeTabId,
   })));
   const [visited, setVisited] = useState<string[]>([]);
+  const presence = usePanelPresence(open, true);
+  const bodyVisible = open || presence.phase === 'closing';
   const active = tabs.find(t => t.id === activeTabId) ?? null;
   const hasRoot = !!active?.workspaceRoot;
   const { status } = useTerminalStatus(active?.id ?? null);
@@ -81,7 +84,8 @@ export function BottomTerminal() {
     <section
       className={s.terminal}
       aria-label="Terminal"
-      data-open={open ? '' : undefined}
+      data-open={presence.open ? '' : undefined}
+      data-closing={presence.closing ? '' : undefined}
       style={{ '--term-open-h': `${height}px` } as CSSProperties}
     >
       <div className={s.termBar}>
@@ -94,31 +98,41 @@ export function BottomTerminal() {
         <div className={s.termActions}>
           <Button size="sm" variant="ghost" disabled={!controls} onClick={() => controls?.clear()}>Clear</Button>
           <Button size="sm" variant="ghost" disabled={!canRestart} onClick={() => controls?.restart()}>Restart</Button>
-          <IconButton icon="chevron-down" iconSize={16} size="sm" className={s.termChev} label={open ? 'Collapse terminal' : 'Expand terminal'} shortcut="Mod+J" onClick={toggle} />
+          <IconButton
+            icon="chevron-down"
+            iconNode={<AnimatedIcon name="chevron-toggle" size={16} state={open ? 'expanded' : 'collapsed'} />}
+            size="sm"
+            className={s.termChev}
+            label={open ? 'Collapse terminal' : 'Expand terminal'}
+            shortcut="Mod+J"
+            onClick={toggle}
+          />
         </div>
       </div>
       <div className={s.termBody} id="terminal-body" inert={!open}>
-        <Activity mode={open ? 'visible' : 'hidden'}>
-          {status.state === 'error' && (
-            <div className={s.termError} role="alert">
-              <AnimatedIcon name="warning" size={14} play={1} />
-              <span className={s.termErrorText}>{status.message ?? 'The terminal could not start.'}</span>
-              <Button size="sm" variant="ghost" icon="refresh" disabled={!canRestart} onClick={() => controls?.restart()}>Retry</Button>
-            </div>
-          )}
-          <div className={s.termViews}>
-            {visited.length === 0 && (
-              hasRoot
-                ? <SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />
-                : <div className={s.termBodyInner}>Open a folder to start a terminal</div>
+        <div className={s.termBodyFill}>
+          <Activity mode={bodyVisible ? 'visible' : 'hidden'}>
+            {status.state === 'error' && (
+              <div className={s.termError} role="alert">
+                <AnimatedIcon name="warning" size={14} play={1} />
+                <span className={s.termErrorText}>{status.message ?? 'The terminal could not start.'}</span>
+                <Button size="sm" variant="ghost" icon="refresh" disabled={!canRestart} onClick={() => controls?.restart()}>Retry</Button>
+              </div>
             )}
-            <Suspense fallback={<SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />}>
-              {visited.filter(id => tabs.some(t => t.id === id)).map(id => (
-                <TerminalView key={id} tabId={id} visible={id === activeTabId} />
-              ))}
-            </Suspense>
-          </div>
-        </Activity>
+            <div className={s.termViews}>
+              {visited.length === 0 && (
+                hasRoot
+                  ? <SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />
+                  : <div className={s.termBodyInner}>Open a folder to start a terminal</div>
+              )}
+              <Suspense fallback={<SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />}>
+                {visited.filter(id => tabs.some(t => t.id === id)).map(id => (
+                  <TerminalView key={id} tabId={id} visible={id === activeTabId} />
+                ))}
+              </Suspense>
+            </div>
+          </Activity>
+        </div>
       </div>
     </section>
   );

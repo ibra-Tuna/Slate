@@ -26,7 +26,11 @@
   position: relative; flex: 1; min-height: 0; min-width: 0;
   display: grid; gap: 0; grid-template-rows: minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr); grid-template-areas: "center";
+  overflow: clip;
 }
+/* Grid tracks follow the mounted panels only (opening, open and closing share the same
+   template); the 0-width splitter track stays reserved when its splitter unmounts, so
+   closing one of two docked panels never switches tracks or jumps. */
 .main:has(> .docked.drawer:not([hidden])) {
   grid-template-columns: auto 0 minmax(0, 1fr);
   grid-template-areas: "drawer splitterL center";
@@ -38,15 +42,6 @@
 .main:has(> .docked.drawer:not([hidden])):has(> .docked.inspector:not([hidden])) {
   grid-template-columns: auto 0 minmax(0, 1fr) 0 auto;
   grid-template-areas: "drawer splitterL center splitterR inspector";
-}
-/* Closing docked panels keep animating in their own track after the splitter unmounts. */
-.main:has(> .docked.drawer:not([hidden])):not(:has(> [aria-label="Resize threads panel"])):not(:has(> .docked.inspector:not([hidden]))) {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-areas: "drawer center";
-}
-.main:has(> .docked.inspector:not([hidden])):not(:has(> [aria-label="Resize inspector"])):not(:has(> .docked.drawer:not([hidden]))) {
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: "center inspector";
 }
 .main > [aria-label="Resize threads panel"] { grid-area: splitterL; }
 .main > [aria-label="Resize inspector"] { grid-area: splitterR; }
@@ -98,13 +93,29 @@
 }
 .panel[data-open] { opacity: 1; }
 .panel[hidden] { display: none; }
-.panelInner { width: var(--panel-w); max-width: 100%; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* docked close: the column collapses, then hidden is applied. Open/close opacity is CSS. */
-.docked[data-closing] { pointer-events: none; opacity: 0; transition: opacity var(--dur-2) var(--ease-in); animation: panelWidthOut var(--dur-2) var(--ease-in) forwards; }
-@keyframes panelWidthOut { to { width: 0; } }
+.panelInner { width: var(--panel-w); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.leftPane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Docked reveal: width collapses to 0 when closed (documented functional exception,
+   DESIGN.md motion). CSS eases it symmetrically so the grid track follows frame by frame. */
+.docked {
+  width: 0;
+  transition: width var(--dur-2) var(--ease-in), opacity var(--dur-2) var(--ease-in);
+}
+.docked[data-open] {
+  width: var(--panel-w);
+  transition-timing-function: var(--ease-out-3);
+}
+.docked[data-closing] { pointer-events: none; }
 
-.drawer { grid-area: drawer; border-inline-end: 1px solid var(--border-subtle); }
-.inspector { grid-area: inspector; border-inline-start: 1px solid var(--border-subtle); }
+.drawer { grid-area: drawer; }
+.inspector { grid-area: inspector; }
+/* Docked hairlines sit inside the panel box so width can collapse all the way to 0. */
+.docked.drawer::after, .docked.inspector::after {
+  content: ""; position: absolute; inset-block: 0; width: 1px;
+  background: var(--border-subtle); pointer-events: none;
+}
+.docked.drawer::after { inset-inline-end: 0; }
+.docked.inspector::after { inset-inline-start: 0; }
 .overlay {
   position: absolute; inset-block: var(--size-2); z-index: var(--z-panel-overlay);
   width: min(var(--panel-w), calc(100% - var(--size-3))); max-width: calc(100% - var(--size-3));
@@ -125,6 +136,14 @@
   transition: opacity var(--dur-2) var(--ease-out-3), visibility 0s var(--ease-out-3) var(--dur-2);
 }
 .scrim[data-open] { opacity: 1; visibility: visible; transition: opacity var(--dur-2) var(--ease-out-3), visibility 0s; }
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="full"])) .docked,
+  :global(html:not([data-motion="full"])) .overlay,
+  :global(html:not([data-motion="full"])) .scrim { transition: none; }
+}
+:global(html[data-motion="reduce"]) .docked,
+:global(html[data-motion="reduce"]) .overlay,
+:global(html[data-motion="reduce"]) .scrim { transition: none; }
 
 .panelHead { display: flex; align-items: center; gap: var(--size-2); padding-block: var(--size-3) var(--space-3); padding-inline: var(--size-3); flex: none; }
 .panelTitle { margin-inline-end: auto; font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

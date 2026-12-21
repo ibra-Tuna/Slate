@@ -62,3 +62,32 @@ test('inspector panes are preloaded during boot, gated, and keep their mount acr
   await expect(page.getByRole('region', { name: 'Terminal' })).toBeVisible();
   await expect(inspector.getByRole('tab', { name: 'Terminal' })).toHaveCount(0);
 });
+
+test('left drawer panes stay mounted across switches while hidden panes leave the accessibility tree', async ({ page }) => {
+  await ready(page);
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  await expect(page.getByRole('complementary', { name: 'Threads' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Filter threads' }).click();
+  const search = page.locator('input[aria-label="Search threads"]');
+  await search.fill('alpha');
+
+  await nav.getByRole('button', { name: /^History/ }).click();
+  await expect(page.getByRole('complementary', { name: 'History' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  // The hidden Threads pane keeps its DOM and state, but is no longer queryable by role.
+  await expect(search).toBeAttached();
+  await expect(search).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Search threads' })).toHaveCount(0);
+
+  await nav.getByRole('button', { name: /^Threads/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Threads' })).toBeVisible();
+  await expect(search).toBeVisible();
+  await expect(search).toHaveValue('alpha');
+  await expect(page.getByRole('button', { name: 'Filter threads' })).toHaveAttribute('aria-pressed', 'true');
+
+  await nav.getByRole('button', { name: /^Files/ }).click();
+  await expect(page.getByRole('complementary', { name: 'Files' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Files' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Search threads' })).toHaveCount(0);
+});
