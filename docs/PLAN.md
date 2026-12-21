@@ -27,9 +27,9 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 
 ## Not done, in suggested order
 
-1. **Run on real hardware.** `scripts/preflight.ps1`, `scripts/import-local-models.ps1 -DryRun`, then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
+1. **Run on real hardware (see `docs/LOCAL_MODELS.md` → Real Ollama verification matrix).** Install/start Ollama, run `scripts/preflight.ps1`, set `SLATE_MODEL_ROOT` or pass `-ModelRoot` to `scripts/import-local-models.ps1 -DryRun` and then the import (Ollama copies weights into its own `OLLAMA_MODELS`/default store; Slate's Model folder setting is only for `MANIFEST.json` re-verify), then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Manually verify model list/load/unload, a real `slate-chat` first-token turn, tool approval + execution (the chat model's tool support; `slate-tool` is unused), and check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
 2. **Release build** (4.6). v0.3.0 (UI revamp) is tagged and `release.yml` publishes the installer; v0.2.0 remains the last "bring your own key" build. Remaining: install the v0.3.0 setup, run `npm run preflight`, use a real Ollama turn and the Groq path (see 1 and `RELEASE-PLAN.md`).
-3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
+3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The model files are on disk (`stt\parakeet-ultra\`, `tts\chatterbox-nano-v2\`) but the ORT modules are future-only in `services/mod.rs`, there are no voice command handlers yet, and the mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
 4. **Dev server runner, preview server and reverse proxy** (4.2, 4.3), element picker (4.3b).
 5. **Skills and MCP stdio host** (4.4), shortcuts recorder (4.5). The `/` menu reads skills from a stub.
 6. **Worktree tabs** (3.7).
@@ -43,7 +43,7 @@ build or in CI; the installed app and a real Ollama remain the manual acceptance
 - Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
 - Title bar at 760 px and narrower: fixed — the search pill hides below 900 px, so the tab strip no longer collides with it (verified at 760 x 800 against the running build).
 - Entry JS is 234.0 KB gzip against a 240 KB gate (6.0 KB headroom): lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
-- Settings `modelRoot` is stored but the import script reads `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`; the hint now says so.
+- Ollama owns the blob/manifest store (`OLLAMA_MODELS` or `%USERPROFILE%\.ollama\models`); Slate never sets `OLLAMA_MODELS`, including when it spawns `ollama serve`. Settings `modelRoot` is read only by `verify_model_manifest` (Re-verify local manifest panel; requires `MANIFEST.json` in the root or its parent and fails cleanly when absent). The import script reads `-ModelRoot` / `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`, copies weights into Ollama's store via `ollama create`, and is the only import path (`import_local_models` is allowlist/ACL-only with no Rust handler).
 - `docs/screenshots` was refreshed 2026-12-20 from the motion-pass build (17 captures, 1600×900; narrow 760×900). Review captures still land in `test-results/shots` (5 widths x 2 tones).
 - The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
 

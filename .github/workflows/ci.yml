@@ -83,6 +83,24 @@ jobs:
       # `chromium` project otherwise depends on; this job must not spend CPU on frame rates.
       - run: npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps
 
+  webkit:
+    name: webkit e2e (non-blocking)
+    runs-on: ubuntu-24.04
+    # WebKit stands in for WebKitGTK. It could not be run locally (no WebKit binary installed),
+    # so the job starts non-blocking; remove continue-on-error once it is verified green in CI.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      # Explicit spec list so the perf specs (no webkit testIgnore in playwright.config.ts)
+      # and the chromium perf project dependency stay out of this job.
+      - run: npx playwright test e2e/shell.spec.ts e2e/panels.spec.ts e2e/overlays.spec.ts e2e/motion.spec.ts e2e/reduced-motion.spec.ts e2e/composer.spec.ts e2e/no-overflow.spec.ts e2e/chat.spec.ts --project=webkit --no-deps
+
   bindings-drift:
     name: bindings drift
     runs-on: ubuntu-24.04

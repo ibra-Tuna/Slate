@@ -37,21 +37,27 @@ Without Rust or Ollama you can still look at the UI against the mock backend: `n
 
 ## 4. Import your local models into Ollama
 
-Your GGUF files are used in place (never copied, never modified). The script auto-discovers a `Documents\*\models` folder that holds .gguf files; for example:
+Ollama owns its blob/manifest store (`OLLAMA_MODELS`, default `%USERPROFILE%\.ollama\models`); `ollama create` copies the referenced weights into that store, so budget disk space for a second copy. Your raw GGUF files stay where they are and are never modified.
 
-`C:\Users\you\Documents\Slate-Models\models`
+The script reads `SLATE_MODEL_ROOT` or `-ModelRoot`; otherwise it auto-discovers a `Documents\*\models` folder that holds .gguf files, for example:
 
-Override with `$env:SLATE_MODEL_ROOT = 'D:\other\models'` or `-ModelRoot`.
+`%USERPROFILE%\Documents\Slate-Models\models`
+
+Set `SLATE_MODEL_ROOT` in the terminal where you run the script (`$env:SLATE_MODEL_ROOT = 'D:\models'`) or pass `-ModelRoot "<models folder>"`. Make sure Ollama is installed and running (`ollama list` succeeds). If you want Ollama's store on another drive, set `OLLAMA_MODELS` in your user or Ollama service environment and restart Ollama before importing; Slate does not set it, including when it spawns `ollama serve`.
 
 ```powershell
 scripts\import-local-models.ps1 -DryRun      # preview: shows found files and generated Modelfiles
 scripts\import-local-models.ps1              # import + verify + smoke test
+ollama list                                  # confirm the slate-* aliases exist
+ollama show slate-chat                       # check details/capabilities
 scripts\preflight.ps1                        # everything green?
 ```
 
+`MANIFEST.json` is optional for the import script (it warns and skips checksum verification when absent) but required for Slate's Re-verify local manifest panel. Settings → General → Model folder is only for that panel and does not import models or configure Ollama; `import_local_models` is allowlist/ACL-only with no Rust handler yet, so importing is script-only.
+
 Options: `-Force` (recreate), `-Only chat,vision`, `-SkipVerify` (ignore MANIFEST.json), `-NoFallback`, `-NoSmoke`.
 Re-running is safe: existing `slate-*` models are skipped.
-Details, model table and fallbacks: [LOCAL_MODELS.md](LOCAL_MODELS.md).
+Details, model table, ownership and the manual verification matrix: [LOCAL_MODELS.md](LOCAL_MODELS.md).
 
 Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/preflight.sh` (same options in `--kebab-case`).
 
@@ -66,6 +72,8 @@ Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/prefl
   Check file names. Missing chat/vision models fall back to the official Ollama library models (needs internet).
 - **SHA-256 mismatch**: the file differs from `MANIFEST.json`. Re-copy it from the backup; do not import corrupted weights.
   `-SkipVerify` bypasses the check.
+- **Re-verify fails with "no MANIFEST.json"**: expected when the model folder has no `MANIFEST.json`; the import script still works without it, Slate's Re-verify panel requires it.
+- **Ollama store on another drive**: set `OLLAMA_MODELS` in the user/Ollama service environment and restart Ollama before running the import; Slate does not set it, even when it spawns `ollama serve`.
 - **`ollama create` fails for slate-chat**: the script retries without `RENDERER`/`PARSER` lines. If it still fails, update Ollama.
 - **slate-vision falls back to the official model**: expected if Ollama cannot use a separate mmproj file (see LOCAL_MODELS.md).
 - **Out of VRAM / slow**: run `ollama ps`; `PROCESSOR` should say `100% GPU`. Models are created with `num_ctx 4096` for 6 GB;

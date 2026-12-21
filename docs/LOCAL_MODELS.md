@@ -1,11 +1,33 @@
 # Local models
 
-Slate talks to Ollama. The owner's local GGUFs are registered under four stable aliases. Weights stay where they are;
-Ollama stores only small manifests that point at the original files plus its own blob copies as needed
-(`ollama create` from a GGUF path copies the weights into Ollama's store, so budget disk for it; this is Ollama's behavior, unverified here).
+Slate talks to Ollama. The owner's local GGUFs are registered under four stable aliases.
+Ollama owns the model store; the import script is the only thing that imports weights; Slate's
+Model folder setting only verifies `MANIFEST.json`.
 
-Default: the first `Documents\*\models` folder that contains a .gguf file (auto-discovered); otherwise set the path yourself.
-Override: env `SLATE_MODEL_ROOT` or `-ModelRoot` / `--model-root`.
+## Ownership: who stores and reads what
+
+| Owner | What it owns | Where it lives | Read by |
+|---|---|---|---|
+| Ollama service | Model blobs and manifests (`ollama create`, `ollama pull`, `ollama list`) | `OLLAMA_MODELS` if set, otherwise Ollama's default store (`%USERPROFILE%\.ollama\models` on Windows; `~/.ollama/models` on Linux/macOS) | Ollama only; Slate talks to it over HTTP |
+| Import script | Reads the raw GGUF folders | `-ModelRoot`, `SLATE_MODEL_ROOT`, or the first auto-discovered `Documents\*\models` folder containing a .gguf | `scripts\import-local-models.{ps1,sh}` only |
+| Slate setting `modelRoot` (Settings → General → Model folder, also shown in the Models panel) | Read-only target for local manifest verification | Slate's persisted settings | Only `verify_model_manifest` / the Models panel "Re-verify" button |
+
+- `ollama create` (called by the import script) copies the referenced weights into Ollama's store
+  as blobs and manifests. Your raw files stay where they are and are not modified, but budget disk
+  space for a second copy inside Ollama's store.
+- Slate never sets `OLLAMA_MODELS`. That includes spawning `ollama serve` itself:
+  `OllamaDaemon::RECOMMENDED_ENV` only sets `OLLAMA_NUM_PARALLEL`, `OLLAMA_MAX_LOADED_MODELS` and
+  `OLLAMA_KEEP_ALIVE`. An adopted daemon keeps whatever environment it was started with. If you
+  want Ollama's store on a specific drive, set `OLLAMA_MODELS` yourself in the user/service
+  environment and restart Ollama before importing.
+- Slate's Model folder setting does not import models and does not configure Ollama. The Models
+  panel's "Re-verify" button calls `verify_model_manifest`, which looks for `MANIFEST.json` in the
+  model root or its parent. With no manifest it fails cleanly with a configuration error
+  (`no MANIFEST.json in ...`). `MANIFEST.json` is optional for the import script (it notes
+  `manifest: none (checksums not verified)` and continues) but required for Slate's Re-verify panel.
+- `import_local_models` is reserved in `src-tauri/src/allowlist.rs` and the ACL schemas only. There
+  is no Rust command handler or bindings method yet, so importing is script-only until a Rust
+  command is explicitly implemented; the app has no in-app import action.
 
 | Alias | Model | File pattern (searched recursively, case-insensitive) | Modelfile |
 |---|---|---|---|
@@ -16,22 +38,45 @@ Override: env `SLATE_MODEL_ROOT` or `-ModelRoot` / `--model-root`.
 
 The roadmap (D-4) only requires chat and vision in v1; router and tool are imported too because the files exist. Use `-Only chat,vision` to skip them.
 
-## Point Slate at your models
+## Set up a machine (Windows, PowerShell)
 
-Your GGUF files can live anywhere. Set the folder once and every script and the app use it:
+1. Install Ollama (0.9.0 minimum; 0.17.4+ recommended for Qwen3.5 — unverified) and make sure it is
+   running: `ollama list` should succeed. If it does not, start the Ollama app (tray icon) or run
+   `ollama serve` in another window. `ollama` must be on PATH, or set `OLLAMA_BIN` for the script.
+2. In the terminal where you will run the import script, point it at your raw model folders. Set
+   `SLATE_MODEL_ROOT` for that session or pass `-ModelRoot`:
 
-```powershell
-setx SLATE_MODEL_ROOT "D:\path\to\your\models"     # then open a new terminal
-scripts\import-local-models.ps1 -DryRun
-```
+   ```powershell
+   $env:SLATE_MODEL_ROOT = 'D:\models'   # or omit and pass -ModelRoot "<models folder>" below
+   ```
 
-Or pass `-ModelRoot` to the script. The app's Settings page shows the same folder. Keep the names of the GGUF files as they are; the import matches on them.
+   `SLATE_MODEL_ROOT` is read only by the import script, not by Slate. The script also
+   auto-discovers the first `Documents\*\models` folder that contains a .gguf file.
+3. Optional, before importing: choose Ollama's store location. Set `OLLAMA_MODELS` in your user or
+   Ollama service environment (for example
+   `[Environment]::SetEnvironmentVariable('OLLAMA_MODELS', 'D:\ollama-models', 'User')`), then
+   restart Ollama so the daemon picks it up. Slate does not set `OLLAMA_MODELS`, including when it
+   spawns `ollama serve`.
+4. Preview, then import:
+
+   ```powershell
+   scripts\import-local-models.ps1 -DryRun -ModelRoot "<models folder>"
+   scripts\import-local-models.ps1 -ModelRoot "<models folder>"
+   ollama list
+   ollama show slate-chat
+   ```
+
+   Re-running is safe: existing `slate-*` aliases are skipped unless `-Force`.
+5. In Slate, Settings → General → Model folder (also shown in the Models panel) sets the folder
+   used by the Re-verify panel. Point it at the same `<models folder>` if you want to verify
+   `MANIFEST.json`; it is separate from `-ModelRoot` / `SLATE_MODEL_ROOT` and does not affect
+   Ollama's store.
 
 ## What the import does
 
 1. Locate each GGUF by pattern; report any that are missing.
-2. If `MANIFEST.json` is in the model root (or its parent) check SHA-256 for the files it lists. A mismatch blocks that model. Manifest shape is guessed (list or map of path + sha256); files without an entry are warned about, not blocked. Needs `node` for the `.sh` version.
-3. Render the Modelfile with the absolute path, run `ollama create`.
+2. If `MANIFEST.json` is in the model root (or its parent) check SHA-256 for the files it lists. A mismatch blocks that model. Manifest shape is guessed (list or map of path + sha256); files without an entry are warned about, not blocked. Without a manifest the script continues without checksum verification (`-SkipVerify` skips the check explicitly). Needs `node` for the `.sh` version.
+3. Render the Modelfile with the absolute path, run `ollama create <alias> -f <Modelfile>`. Ollama copies the weights into its store (`OLLAMA_MODELS` or default), not into the model root.
 4. Vision only: confirm `ollama show` reports `vision`.
 5. `ollama list`, then a one-word `ollama run` smoke prompt per model.
 
@@ -50,8 +95,31 @@ All Modelfiles set `num_ctx 4096` (6 GB card; a larger context grows the KV cach
 - The `slate-router` / `slate-tool` ChatML templates follow LFM2's `<|im_start|>` format from memory; unverified.
 - The official fallback for chat is `qwen3.5:4b` (3.3 GB + 2.6 GB projector, so it is bigger than the local text-only file); `qwen2.5vl:3b` is 3.2 GB.
 
+## Real Ollama verification matrix (manual)
+
+Status on 2026-12-21: **not verified against a real Ollama daemon.** The local audit found Ollama not
+running, no blobs/manifests in `%USERPROFILE%\.ollama\models` (or an empty `ollama\` folder under
+the model root), no `MANIFEST.json`, and `http://127.0.0.1:11434/api/version` timing out. Rows marked
+"mock-verified" were checked only against the mock backend; real rows stay unverified until the
+manual checks are run and recorded.
+
+| Area | What exists | Real Ollama status | Manual check |
+|---|---|---|---|
+| Model import (script) | `scripts\import-local-models.{ps1,sh}` and `modelfiles/*`; PowerShell script and real import unrun | **Real-unverified** | After the setup above: `scripts\import-local-models.ps1 -DryRun`, then run without `-DryRun`. Confirm `ollama list` shows `slate-chat` / `slate-vision` (plus `slate-router` / `slate-tool` if imported) and `ollama show slate-chat` reports the expected capabilities. PowerShell execution and SHA-256 paths on Windows are non-automatable here. |
+| Model list / load / unload | `list_models`, `show_model`, `list_running_models`, `unload_model` commands wired in Rust and the Models UI; mock-verified in unit/e2e | **Real-unverified** | With Ollama running and models imported, launch `npm run tauri:dev`. Confirm the Models panel lists installed models. Send one message (or `ollama run slate-chat`) and confirm `ollama ps` shows the model, ideally `100% GPU`. Use Models → Unload (or wait for keep-alive) and confirm `ollama ps` no longer lists it. |
+| Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | **Real-unverified** | In the `npm run tauri:dev` app, pick `slate-chat`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
+| Router alias (`slate-router`) | Imported by script/Modelfile; **not integrated** in app runtime (no code references `slate-router`) | **Real-unverified, not used by app** | Only verify the import: `ollama list` and `ollama show slate-router`. There is no in-app routing behavior to test yet. |
+| Tool caller | Agent loop and approval UI (mock-verified); runtime uses the chat model's Ollama tool support (`tools` capability), not `slate-tool` (imported, unused). Qwen3.5 tool-call parsing unverified (upstream reports) | **Real-unverified** | With `slate-chat`, ask for a task that needs a tool (for example a shell command). Confirm the approval card appears, approve, and confirm execution plus the result fed back into the turn; then test denial. Confirm tool calls are parsed from the chat model response. `ollama show slate-tool` checks its import only. |
+| TTS / STT (voice) | Parakeet ONNX files in `stt\parakeet-ultra\` and Chatterbox files in `tts\chatterbox-nano-v2\` are on disk; **voice pipeline/commands not implemented** (future-only modules in `services/mod.rs`), mic button disabled | **Not implemented** | No in-app check is possible yet. Confirm the files exist; voice behavior waits for Task 4.7/4.8 and the GTX 1060 GPU spike. |
+
+Non-automatable / external items: Windows PowerShell script execution, real Ollama daemon state
+(adopted vs spawned, restart/keep-alive, `OLLAMA_MODELS` environment), GPU/VRAM placement (`ollama ps`
+`PROCESSOR` and `size_vram == size`), first-token latency and tok/s, packaged installer boot, and
+microphone/audio devices. Record results here or in `docs/RELEASE-PLAN.md` when run.
+
 ## Later phases (documented only, not imported)
 
 - STT: `stt\parakeet-ultra\` (ONNX, Parakeet TDT 0.6B, English).
 - TTS: `tts\chatterbox-nano-v2\` (ONNX, Chatterbox Nano).
-Both are loaded by the app through ONNX Runtime, not Ollama; see the roadmap (Task 4.7). Nothing to import now.
+Both are intended to be loaded by the app through ONNX Runtime, not Ollama; see the roadmap (Task 4.7).
+The voice modules are not implemented yet and these files are not imported into Ollama.
