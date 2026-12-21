@@ -101,4 +101,4 @@ Record them here once measured; do not copy numbers from a different build.
 | Icon gate | ok (137 static + 117 animated/pixel = 254) | `npm run check:icons` |
 | Build + size | pass; entry JS gzip 234.0 KB / 240 KB | `npm run build && npm run check:size` |
 | 12-theme sweep | 12/12 themes pass (boot/switch, monogram canvas palette `--ink-rgb`/`--muted-rgb`, surface tokens, contrast, no console errors) | throwaway Chromium script, artifacts in `test-results/theme-pass` (git-ignored) |
-| WebKit | not runnable locally (executable not installed); not run in CI | `playwright install --list`; `.github/workflows/ci.yml` installs/runs chromium only |
+| WebKit | not run locally; CI job present but non-blocking | `playwright install --list` (binary not installed here); `.github/workflows/ci.yml` has a non-blocking `webkit` job (`continue-on-error: true`) running layout/motion/composer/chat specs with `--project=webkit --no-deps`; make it blocking once verified green in CI |
