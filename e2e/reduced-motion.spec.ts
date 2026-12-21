@@ -58,5 +58,24 @@ for (const mode of ['attribute', 'media'] as const) {
         .filter(a => a.effect?.getComputedTiming().progress != null && a.playState === 'running' && Number(a.effect.getComputedTiming().duration) > 2).length);
       expect(stuck).toBe(0);
     });
+
+    test('docked panel and terminal geometry snap open and closed instantly', async ({ page }) => {
+      const inspector = page.locator('aside[aria-label="Inspector"]');
+      const toggle = page.getByRole('button', { name: 'Toggle inspector' });
+      await toggle.click();
+      await expect(inspector).toHaveAttribute('data-open', '');
+      expect(await inspector.evaluate(el => Math.round(el.getBoundingClientRect().width))).toBe(374);
+      await toggle.click();
+      await expect(inspector).toHaveAttribute('hidden', '');
+      await expect(inspector).not.toHaveAttribute('data-closing');
+
+      const term = page.getByRole('region', { name: 'Terminal' });
+      await page.keyboard.press('Control+j');
+      await expect(term).toHaveAttribute('data-open', '');
+      expect(await term.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(296);
+      await page.keyboard.press('Control+j');
+      await expect(term).not.toHaveAttribute('data-closing');
+      expect(await term.evaluate(el => Math.round(el.getBoundingClientRect().height))).toBe(36);
+    });
   });
 }

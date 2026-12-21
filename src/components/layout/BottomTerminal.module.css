@@ -1,24 +1,23 @@
 /* Bottom terminal: in-flow docked panel, 36px chrome bar + collapsible body. Tokens only. */
 .terminal {
   position: relative; flex: none; z-index: var(--z-base);
-  display: grid; grid-template-rows: var(--term-bar-h) minmax(0, 1fr);
-  height: var(--term-bar-h);
+  display: grid; grid-template-rows: var(--term-bar-h) 0fr;
   background: var(--surface-rail);
   margin-top: 0;
-  border: 0; border-top: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 0;
   overflow: hidden;
-  transition: height var(--dur-2) var(--ease-in);
+  transition: grid-template-rows var(--dur-2) var(--ease-in);
 }
 .terminal[data-open] {
-  height: calc(var(--term-bar-h) + var(--term-open-h));
-  transition: none;
-  animation: terminalOpen var(--dur-2) var(--ease-out-3);
+  grid-template-rows: var(--term-bar-h) 1fr;
+  transition-timing-function: var(--ease-out-3);
 }
-@keyframes terminalOpen { from { transform: translateY(var(--term-open-h)); } }
 .termBar {
   display: flex; align-items: center; gap: var(--size-2);
+  height: var(--term-bar-h);
   padding: 0 var(--size-3); min-width: 0; background: var(--surface-rail);
+  border-top: 1px solid var(--border-subtle);
 }
 .terminal[data-open] .termBar { border-bottom: 1px solid var(--border-subtle); }
 .termToggle {
@@ -34,9 +33,10 @@
 .termFill { flex: 1; align-self: stretch; cursor: pointer; }
 .termActions { display: flex; align-items: center; gap: var(--size-1); flex: none; }
 .termActions button { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
-.termChev svg { transition: transform var(--dur-2) var(--ease-out-3); }
-.terminal:not([data-open]) .termChev svg { transform: rotate(180deg); }
 .termBody { min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface-inset); }
+/* Fixed-height content inside the 0fr/1fr row: the grid item itself stays auto-height so the
+   row can collapse, while the fill keeps the PTY surface at --term-open-h and clips evenly. */
+.termBodyFill { flex: none; height: var(--term-open-h); min-height: 0; display: flex; flex-direction: column; }
 .termError {
   flex: none; display: flex; align-items: center; gap: var(--size-2);
   padding: var(--size-2) var(--size-3);
@@ -53,4 +53,7 @@
 .termViews { position: relative; flex: 1; min-height: 0; padding: var(--size-2) 0; background: var(--surface-inset); }
 .termSkeleton { padding: 0 var(--size-3); }
 .termToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-@media (prefers-reduced-motion: reduce) { .terminal { transition: none; } .termChev svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="full"])) .terminal { transition: none; }
+}
+:global(html[data-motion="reduce"]) .terminal { transition: none; }

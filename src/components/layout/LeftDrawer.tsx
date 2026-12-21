@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { Activity, Suspense, useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { lazyPreload } from '../../lib/lazyPreload';
@@ -8,7 +8,7 @@ import type { LeftPane } from '../../shared/uiTypes';
 import { drawerVisible, leftPaneOf, panelMode, resolvedDrawerWidth } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
 import { ThreadsPane } from '../threads/ThreadsPane';
-import { usePanelClosing } from './usePanelClosing';
+import { usePanelPresence } from './usePanelPresence';
 import s from './Shell.module.css';
 
 const FilesPaneLazy = lazyPreload(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
@@ -31,36 +31,54 @@ export function LeftDrawer() {
     closeOverlay: st.closeOverlayPanel,
   })));
   const overlay = mode === 'overlay';
-  const closing = usePanelClosing(open, !overlay);
+  const presence = usePanelPresence(open, !overlay);
+  const [seen, setSeen] = useState<ReadonlySet<LeftPane>>(() => new Set<LeftPane>([pane]));
+  useEffect(() => {
+    if (!open) return;
+    setSeen(prev => (prev.has(pane) ? prev : new Set(prev).add(pane)));
+  }, [open, pane]);
   useLayer(overlay && open, { kind: 'panel', onEscape: closeOverlay });
   const cls = [s.panel, s.drawer, overlay ? s.overlay : s.docked].join(' ');
   return (
     <aside
       className={cls}
       aria-label={TITLES[pane]}
-      hidden={!overlay && !open && !closing}
+      hidden={!presence.mounted}
       inert={!open}
-      data-open={open ? '' : undefined}
-      data-closing={closing ? '' : undefined}
+      data-open={presence.open ? '' : undefined}
+      data-closing={presence.closing ? '' : undefined}
       style={{ '--panel-w': `${width}px` } as CSSProperties}
     >
       <div className={s.panelInner}>
-        {pane !== 'threads' && (
-          <div className={s.panelHead}>
-            <h2 className={s.panelTitle}>{TITLES[pane]}</h2>
+        <Activity mode={pane === 'threads' ? 'visible' : 'hidden'}>
+          <div className={s.leftPane}>
+            {seen.has('threads') && <ThreadsPane />}
           </div>
-        )}
-        {pane === 'threads' && <ThreadsPane />}
-        {pane === 'history' && (
-          <div className={`${s.paneScroll} ${s.paneScrollFade}`}>
-            <Suspense fallback={<SkeletonRows label="Loading history" count={4} rowHeight={48} />}><HistoryPane /></Suspense>
+        </Activity>
+        <Activity mode={pane === 'history' ? 'visible' : 'hidden'}>
+          <div className={s.leftPane}>
+            <div className={s.panelHead}>
+              <h2 className={s.panelTitle}>{TITLES.history}</h2>
+            </div>
+            <div className={`${s.paneScroll} ${s.paneScrollFade}`}>
+              {seen.has('history') && (
+                <Suspense fallback={<SkeletonRows label="Loading history" count={4} rowHeight={48} />}><HistoryPane /></Suspense>
+              )}
+            </div>
           </div>
-        )}
-        {pane === 'files' && (
-          <div className={s.paneScroll}>
-            <Suspense fallback={<SkeletonRows label="Loading files" count={8} rowHeight={22} gap={4} />}><FilesPane /></Suspense>
+        </Activity>
+        <Activity mode={pane === 'files' ? 'visible' : 'hidden'}>
+          <div className={s.leftPane}>
+            <div className={s.panelHead}>
+              <h2 className={s.panelTitle}>{TITLES.files}</h2>
+            </div>
+            <div className={s.paneScroll}>
+              {seen.has('files') && (
+                <Suspense fallback={<SkeletonRows label="Loading files" count={8} rowHeight={22} gap={4} />}><FilesPane /></Suspense>
+              )}
+            </div>
           </div>
-        )}
+        </Activity>
       </div>
     </aside>
   );

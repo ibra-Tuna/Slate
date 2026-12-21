@@ -1,4 +1,4 @@
-import { m } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon, type IconName } from '../../design/icons/Icon';
 import { useCommand } from '../../lib/CommandsContext';
@@ -49,7 +49,19 @@ export function LeftRail() {
               data-open={open ? '' : undefined}
               onClick={() => openPane(p.id, { toggle: true })}
             >
-              {p.id === pane && open && <m.span layoutId="rail-active-pill" className={s.railPill} aria-hidden="true" />}
+              <AnimatePresence initial={false}>
+                {p.id === pane && open && (
+                  <m.span
+                    key="rail-active-pill"
+                    layoutId="rail-active-pill"
+                    className={s.railPill}
+                    aria-hidden="true"
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                  />
+                )}
+              </AnimatePresence>
               {p.id === pane && <m.span layoutId="rail-active-ink" className={s.railInk} aria-hidden="true" />}
               <Icon name={p.icon} size={18} animate />
             </button>
