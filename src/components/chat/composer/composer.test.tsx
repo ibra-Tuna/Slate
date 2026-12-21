@@ -107,6 +107,8 @@ describe('composer menus', () => {
     await user.type(box(), 'see @ma');
     const list = await screen.findByRole('listbox', { name: 'Files' });
     await waitFor(() => expect(within(list).getAllByRole('option')[0]).toHaveTextContent('main.tsx'));
+    expect(list.closest('[data-testid="capsule"]')).toBeNull();
+    expect(list.closest('[data-testid="trigger-menu"]')?.parentElement).toBe(document.body);
     expect(box()).toHaveAttribute('aria-controls', 'composer-menu');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).toBeNull();
@@ -129,6 +131,31 @@ describe('composer menus', () => {
     expect(within(list).getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Enter}');
     expect(box()).toHaveValue('/test ');
+  });
+
+  it('menus portal to document.body; hover and pointer pick keep textarea focus; blur closes', async () => {
+    const { user, store } = setup();
+    await act(() => refreshModels(store));
+    await user.type(box(), '/');
+    const list = await screen.findByRole('listbox', { name: 'Slash commands' });
+    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(2));
+    const menu = screen.getByTestId('trigger-menu');
+    expect(menu.parentElement).toBe(document.body);
+    expect(menu.closest('[data-testid="capsule"]')).toBeNull();
+    expect(box()).toHaveFocus();
+    const options = within(list).getAllByRole('option');
+    const second = options[1]!;
+    fireEvent.mouseEnter(second);
+    expect(second).toHaveAttribute('aria-selected', 'true');
+    expect(box()).toHaveFocus();
+    fireEvent.mouseDown(second);
+    expect(box()).toHaveValue('/test ');
+    await waitFor(() => expect(box()).toHaveFocus());
+    expect(screen.queryByTestId('trigger-menu')).toBeNull();
+    await user.type(box(), '@');
+    await screen.findByRole('listbox', { name: 'Files' });
+    fireEvent.blur(box());
+    expect(screen.queryByTestId('trigger-menu')).toBeNull();
   });
 
   it('an email address does not open a menu', async () => {

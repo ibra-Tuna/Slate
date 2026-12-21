@@ -2,6 +2,7 @@ import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { m } from 'motion/react';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '../../../design/icons/Icon';
 import s from './composer.module.css';
 
@@ -42,7 +43,7 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
 
   const origin = `${placement.startsWith('top') ? 'bottom' : 'top'} ${placement.endsWith('-end') ? 'right' : 'left'}`;
 
-  return (
+  return createPortal(
     <m.div
       ref={refs.setFloating}
       style={{ ...floatingStyles, transformOrigin: origin }}
@@ -69,6 +70,7 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
             ))}
           </ul>
         )}
-    </m.div>
+    </m.div>,
+    document.body,
   );
 }
