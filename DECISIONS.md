@@ -678,6 +678,33 @@ hidden in overlay, tests.
 | Reveal with masks | **Extended** to preview image + inspector context ring (viewer image already used it) | No streaming text, no SlateMotionMark hero; reduced motion lands at final state. |
 | Origin-aware surfaces | **Audited/fixed** | Radix origin vars for Menu/Popover/ContextMenu/Tooltip, placement origin for TriggerMenu, explicit centered `transform-origin` for Dialog/palette; transform/opacity only, token durations. |
 
+## Post-motion stabilization decisions (Phase 5)
+
+- **Pixel Cascade (`drop`) — optional preset, not a hero swap.** Ported the authored 2.6s
+  cascade to `src/components/brand/slateMotion.ts` (`CASCADE_DURATION`, `renderCascade`) and
+  exposed it through `SlateMotionMark`'s optional `preset` prop (`'monogram' | 'cascade'`,
+  default `'monogram'`), with a small dev-only preview in `IconGallery`. The shipping chat
+  empty hero keeps `monogram`; no Settings UI or default-hero change.
+- **Ambient Wave (`ripple`) — rejected for app surfaces; reference-only for future
+  brand/marketing use.** It is a continuous seamless luminance/1-unit wave loop with no
+  progress mapping (3.2s preset; `wavePos = ((t * 11) % (WORDMARK.width + 14)) - 7`, gaussian
+  lift and `0.65 + 0.35 * sin(t * 4.5)` dot pulse). Shipping it in boot/loading would:
+  - violate the readiness-driven boot contract (`DESIGN.md` §Motion, ~line 147: boot is a hard
+    startup gate whose progress comes from real readiness steps mapping to the six letters,
+    with no fixed timer and no replay; `src/boot/boot.ts` `BOOT_STEPS`/`complete()` only
+    advance when real milestones settle);
+  - duplicate the existing token-timed skeleton shimmer (`--dur-shimmer` → `--dur-reveal`) and
+    authored icon loops;
+  - cost canvas/rAF on loading surfaces (it is a loop and cannot stop at a preset duration);
+  - conflict with reduced-motion handling, the one-standout-effect-per-screen rule and the
+    motion-frequency rule reserving expressive motion for rare moments with no looping
+    decoration.
+  No Ambient Wave code is shipped or bundled in the app. Reference formula (read-only, not
+  bundled): `ref/3EB01401ACD673CD40C2FB-slate_brand_motion_system.html`, ANIMATION 08 AMBIENT
+  WAVE (~lines 1549–1562, the `ripple`/fallback branch of `renderAnimatedSlate`); preset
+  metadata ~lines 1246–1252; chatbox hero tick config ~lines 1898–1913. Revisit only for
+  external brand/marketing renders, not boot/loading UI.
+
 ## Open questions for the user
 
 - **Accent:** Penpot uses white/ink as the sole accent; the app's "one accent" is currently also

@@ -3,7 +3,13 @@ import { THEME_CHANGE_EVENT } from '../../design/applyAppearance';
 import { BRAND } from '../../design/brand';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { readThemePalette, type ThemePalette } from './palette';
-import { MONOGRAM_DURATION, renderMonogram } from './slateMotion';
+import {
+  CASCADE_DURATION,
+  MONOGRAM_DURATION,
+  renderCascade,
+  renderMonogram,
+  type SlateMotionPreset,
+} from './slateMotion';
 import { Wordmark } from './Wordmark';
 import styles from './SlateMotionMark.module.css';
 
@@ -15,13 +21,16 @@ export interface SlateMotionMarkProps {
   isStreamingPulse?: boolean;
   /** Accessible name for the mark (the static Wordmark uses the same label). */
   label?: string;
+  /** Authored hero preset. Defaults to the shipping monogram; cascade is an optional preset. */
+  preset?: SlateMotionPreset;
 }
 
 /**
- * Authored `monogram` logo hero: a compact canvas port of the brand/motion reference.
+ * Authored brand-mark hero: a compact canvas port of the brand/motion reference.
  *
- * - 3.1 s one-shot; the rAF loop stops once the intro completes and only resumes for the
- *   authored period-dot pulse while `isStreamingPulse` is true (or when the tab becomes visible).
+ * - `monogram` (default) is a 3.1 s one-shot; `cascade` (Pixel Cascade) is a 2.6 s one-shot.
+ *   The rAF loop stops once the intro completes and only resumes for the authored period-dot
+ *   pulse while `isStreamingPulse` is true (or when the tab becomes visible).
  * - Colours resolve from the live theme tokens (`--ink-rgb`, `--muted-rgb`) and re-read on
  *   theme changes, so all 12 themes tint the mark correctly.
  * - Reduced motion (`html[data-motion]` or OS, unless `data-motion="full"`) and missing 2D
@@ -32,6 +41,7 @@ export function SlateMotionMark({
   fallbackHeight = 56,
   isStreamingPulse = false,
   label = BRAND.wordmark,
+  preset = 'monogram',
 }: SlateMotionMarkProps) {
   const reduced = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -61,6 +71,8 @@ export function SlateMotionMark({
     }
     const ctx = context;
     const root = document.documentElement;
+    const render = preset === 'cascade' ? renderCascade : renderMonogram;
+    const duration = preset === 'cascade' ? CASCADE_DURATION : MONOGRAM_DURATION;
     let elapsed = 0;
     let raf: number | null = null;
     let lastTs: number | null = null;
@@ -71,10 +83,10 @@ export function SlateMotionMark({
 
     const draw = () => {
       if (width <= 0 || height <= 0) return;
-      renderMonogram(ctx, width, height, elapsed, { palette, isStreamingPulse: streamingRef.current });
+      render(ctx, width, height, elapsed, { palette, isStreamingPulse: streamingRef.current });
     };
 
-    const shouldAnimate = () => elapsed < MONOGRAM_DURATION || streamingRef.current;
+    const shouldAnimate = () => elapsed < duration || streamingRef.current;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -157,7 +169,7 @@ export function SlateMotionMark({
       document.removeEventListener('visibilitychange', syncPaused);
       if (controllerRef.current === controller) controllerRef.current = null;
     };
-  }, [fallback]);
+  }, [fallback, preset]);
 
   return (
     <div
