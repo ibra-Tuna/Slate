@@ -24,7 +24,7 @@ export interface TriggerMenuProps {
  * so this only renders; keyboard handling lives in the composer. Floating UI keeps it in view.
  */
 export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHover, onPick }: TriggerMenuProps) {
-  const { refs, floatingStyles, placement } = useFloating({
+  const { refs, placement, x, y } = useFloating({
     placement: 'top-start', strategy: 'fixed', whileElementsMounted: autoUpdate,
     middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 }),
       size({ padding: 8, apply({ availableHeight, rects, elements }) {
@@ -46,7 +46,7 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
   return createPortal(
     <m.div
       ref={refs.setFloating}
-      style={{ ...floatingStyles, transformOrigin: origin }}
+      style={{ position: 'fixed', left: x, top: y, transformOrigin: origin }}
       className={s.menu}
       data-testid="trigger-menu"
       initial={{ opacity: 0, scale: 0.96 }}

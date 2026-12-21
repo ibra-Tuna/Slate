@@ -69,12 +69,15 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
   height: var(--control-h); padding: var(--size-1) var(--size-2);
   border: 1px solid transparent; border-radius: var(--radius-1); background: var(--ink); color: var(--text-inverse);
   font-size: var(--fs-label); font-weight: var(--fw-medium); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3),
+    color var(--dur-1) var(--ease-out-3);
 }
 /* One primary per screen: while an approval waits, Approve owns the ink fill. */
 .dock:has([data-testid="activity-tray"]) .send { background: var(--surface-elevated); border-color: var(--border-default); color: var(--text-primary); }
 .send:disabled, .dock:has([data-testid="activity-tray"]) .send:disabled { background: var(--surface-active); border-color: transparent; color: var(--text-faint); cursor: default; }
 .send:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.send:active:not(:disabled) { transform: scale(.97); box-shadow: var(--highlight-inset); }
+/* Press feedback is the inset highlight only: Motion's whileTap owns scale so the two never fight. */
+.send:active:not(:disabled) { box-shadow: var(--highlight-inset); }
 .send > .icon[data-icon="send-stop"] { translate: .35px 0; }
 .send[data-mode="stop"] { flex-direction: row-reverse; }
 .sendLabel { line-height: 1; }

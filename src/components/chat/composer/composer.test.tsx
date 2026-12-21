@@ -100,6 +100,16 @@ describe('composer attachments', () => {
   });
 });
 
+describe('composer bar', () => {
+  it('keeps the documented control order and accessible names', async () => {
+    const { store } = setup();
+    await act(() => refreshModels(store));
+    const names = within(screen.getByTestId('capsule')).getAllByRole('button').slice(0, 4)
+      .map(button => button.getAttribute('aria-label') ?? button.textContent);
+    expect(names).toEqual(['file', 'skill', 'Attach files', 'Commands']);
+  });
+});
+
 describe('composer menus', () => {
   it('@ opens a file listbox, arrows move, Enter inserts, Esc closes', async () => {
     const { user, store } = setup();
