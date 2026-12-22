@@ -6,6 +6,25 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+UI stabilization and polish on top of the motion pass.
+
+### Fixed
+
+- **Composer menu placement.** The `@` / `/` trigger menu is portaled to `document.body` and anchored to the active trigger, so it stays in the viewport at narrow widths (covered by viewport e2e).
+- **Composer interactions.** The paperclip icon is centered (SVG transform-origin corrected), Send no longer double-animates on press/transition handoff, and the trigger menu no longer overrides Floating UI positioning.
+- **Shell panels and terminal.** Docked drawer/inspector/terminal reveal and close are symmetric, drawer panes stay mounted while hidden (persistent state), the terminal uses a real chevron toggle, and panel presence is handled by a shared retargetable lifecycle.
+
+### Changed
+
+- **Empty workspace.** The visible headline/subline were removed for a quieter launch (screen-reader `h1` kept). The launch screenshot was refreshed to match.
+- **Brand motion.** Pixel Cascade is available as an optional `SlateMotionMark` preset with a dev-only gallery preview; the static monogram remains the default. Ambient Wave stays out of boot/loading and its rejection is documented.
+- **Local model docs.** Clarified ownership between the real Ollama store, Slate's `modelRoot`, and the import script; added a real-Ollama manual verification matrix and noted the `import_local_models` allowlist gap.
+- **CI / docs.** Added a non-blocking Playwright WebKit e2e CI lane and reconciled live docs to the stabilization closeout gates (49 unit files / 366 tests, 235.1 KB / 240 KB entry gzip, 116 passed + 13 gallery-skipped Playwright, 62/62 spacing harness).
+
+
+
 ## [0.3.0] - 2026-12-13
 
 The UI revamp. Each phase carries its acceptance evidence in `docs/UI-REVAMP.md`; this is the
