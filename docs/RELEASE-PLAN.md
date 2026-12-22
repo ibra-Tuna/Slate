@@ -22,6 +22,25 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
+## v0.4.0 - "stabilization and polish"
+
+Scope: post-motion stabilization fixes, empty-state/brand polish, local-Ollama docs, WebKit CI lane, and release/docs reconciliation. No new backend surface.
+
+- [x] Composer menu portaled to `document.body` and anchored in-viewport; `@` / `/` viewport e2e coverage.
+- [x] Symmetric docked drawer/inspector/terminal reveal-close, persistent drawer panes, terminal chevron toggle, shared panel-presence lifecycle.
+- [x] Composer fixes: centered paperclip (SVG transform-origin), Send press/transition flicker removed, trigger-menu anchor no longer overridden by Motion.
+- [x] Empty workspace cleaned up (visible headline/subline removed; sr-only `h1` kept); launch screenshot refreshed.
+- [x] Pixel Cascade available as an optional `SlateMotionMark` preset (dev preview only); monogram remains default. Ambient Wave kept out of boot/loading; rejection documented.
+- [x] Local Ollama ownership/docs clarified (real store vs Slate `modelRoot` vs import script) with manual verification matrix; `import_local_models` allowlist gap documented (no Rust change).
+- [x] Non-blocking Playwright WebKit CI job added (WebKit binary not available locally).
+- [x] Gates (2026-12-21 closeout): typecheck, check:tokens, check:icons, 49 unit files / 366 tests, build, 235.1 KB / 240 KB entry gzip, 62/62 spacing harness, 116 passed + 13 gallery-skipped Playwright (129 total, chromium+perf), 12-theme sanity sweep. WebKit CI lane non-blocking until green.
+- [x] README overhauled (banner + single launch screenshot only) and release metadata prepared.
+- [ ] Tag `v0.4.0`; release workflow publishes `Slate_0.4.0_x64-setup.exe`.
+- [ ] Install that installer, launch it, and do one real Ollama turn (and one cloud turn if configured).
+- [ ] Fill the "not measured yet" rows in `docs/PERF.md` from that build (cold start / first token / idle RSS / packaged checks).
+- [ ] 200% zoom pass and screen-reader pass on the packaged build.
+- [ ] Confirm WebKit CI job green, then remove `continue-on-error`.
+
 ## v0.2.0 - "bring your own key"
 
 Scope: provider model discovery, honest key test, provider guide, free-plan Groq preset.
@@ -49,12 +68,12 @@ Scope: the eight revamp phases, merged to `main` in `66f0682`. No backend behavi
       (Historical v0.3.0 figures kept as released; the 2026-12-20 motion-pass closeout raised the
       gate to 240 KB and the 2026-12-21 stabilization closeout measures 235.1 KB entry gzip,
       49 unit test files / 366 tests, and 116 chromium+perf e2e passed + 13 gallery-skipped
-      (129 total) — see `docs/PERF.md`.)
+      (129 total) â€” see `docs/PERF.md`.)
 - [x] Tag `v0.3.0`; the release workflow publishes `Slate_0.3.0_x64-setup.exe`.
-- [ ] Install that installer, launch it, take the 1600×900 gallery and the 200% zoom shots.
+- [ ] Install that installer, launch it, take the 1600Ã—900 gallery and the 200% zoom shots.
 - [ ] One real Ollama turn and one Groq free-plan turn; fill the manual rows in `docs/PERF.md`.
 
-Motion-pass closeout (2026-12-20): the committed 1600×900 gallery was re-shot from the mock build;
+Motion-pass closeout (2026-12-20): the committed 1600Ã—900 gallery was re-shot from the mock build;
 the packaged installer smoke and 200% zoom shots remain open.
 
 Stabilization closeout (2026-12-21): live docs reconciled to the final gate numbers (`docs/PERF.md`);

@@ -1,6 +1,6 @@
 [package]
 name = "slate"
-version = "0.3.0"
+version = "0.4.0"
 description = "Slate: a local-first desktop AI workspace"
 authors = ["Slate contributors"]
 edition = "2024"
