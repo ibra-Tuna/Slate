@@ -84,11 +84,10 @@ jobs:
       - run: npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps
 
   webkit:
-    name: webkit e2e (non-blocking)
+    name: webkit e2e
     runs-on: ubuntu-24.04
-    # WebKit stands in for WebKitGTK. It could not be run locally (no WebKit binary installed),
-    # so the job starts non-blocking; remove continue-on-error once it is verified green in CI.
-    continue-on-error: true
+    # WebKit stands in for WebKitGTK (Linux); playwright.config.ts overrides the Safari UA so
+    # platform detection and Ctrl shortcuts match the Linux target.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

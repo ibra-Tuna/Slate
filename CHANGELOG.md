@@ -6,6 +6,14 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **WebKit e2e CI.** Playwright WebKit on Linux now overrides Desktop Safari's macOS user agent with a Linux WebKit UA (matching the WebKitGTK target), so platform detection and `Ctrl` shortcuts resolve correctly; composer press sampling no longer relies solely on rAF. The WebKit job is now a blocking CI gate.
+
+### Changed
+
+- **README.** Reworked as a product landing page with the banner and a single launch screenshot.
+
 ## [0.4.0] - 2026-12-22
 
 UI stabilization and polish on top of the motion pass.
