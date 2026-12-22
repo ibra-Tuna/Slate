@@ -16,14 +16,25 @@
 </p>
 
 <p align="center">
-  [![CI](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml/badge.svg)](https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml)
-  [![Release](https://img.shields.io/github/v/release/ibra-Tuna/Slate?label=release)](https://github.com/ibra-Tuna/Slate/releases/latest)
-  [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+  <a href="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml"><img src="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><img src="https://img.shields.io/github/v/release/ibra-Tuna/Slate?label=release" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
 <p align="center">
   <img src="docs/screenshots/01-empty-state.png" alt="Slate on launch — empty workspace, ready for a prompt" width="100%">
 </p>
+
+## Contents
+
+- [Built around your code](#built-around-your-code)
+- [Everything in one window](#everything-in-one-window)
+- [Get Slate (Windows)](#get-slate-windows)
+- [Under the hood](#under-the-hood)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Built around your code
 
@@ -33,13 +44,16 @@
 
 ## Everything in one window
 
-| | |
+| Feature | What you get |
 | :--- | :--- |
-| **Model manager** — capability badges (tools, thinking, vision), context size, load / unload, default model | **Optional cloud models** — OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint; keys stay in the OS keychain and are proxied by the Rust core |
-| **Workspace tools** — windowed file tree, read-only code / Markdown / image preview, sandboxed grep | **Real PTY terminal** — docked or collapsed, with splitter resize |
-| **Twelve themes** — dark, OLED, tinted darks, and light tones; density, font size, motion presets | **Keyboard-first** — command palette (`Ctrl+K`), global shortcuts, and a token-driven UI |
+| **Model manager** | Capability badges (tools, thinking, vision), context size, load / unload, default model |
+| **Optional cloud models** | OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint; keys stay in the OS keychain and are proxied by the Rust core |
+| **Workspace tools** | Windowed file tree, read-only code / Markdown / image preview, sandboxed grep |
+| **Real PTY terminal** | Docked or collapsed, with splitter resize |
+| **Twelve themes** | Dark, OLED, tinted darks, and light tones; density, font size, motion presets |
+| **Keyboard-first** | Command palette (`Ctrl+K`), global shortcuts, and a token-driven UI |
 
-Not built yet: voice input/output, the dev-server/preview proxy pane, and worktree tabs.
+> **Not built yet:** voice input/output, the dev-server/preview proxy pane, and worktree tabs.
 
 ## Get Slate (Windows)
 
@@ -52,7 +66,7 @@ Already have GGUF files? Import them into Ollama with `scripts\import-local-mode
 <details>
 <summary>Build from source</summary>
 
-Prerequisites: Node 22 (>= 22.12), Rust stable with the **MSVC** toolchain, Visual Studio C++ build tools / Windows SDK, WebView2, and Ollama >= 0.9.0. `scripts\preflight.ps1` checks them; full details in [docs/SETUP.md](docs/SETUP.md).
+**Prerequisites:** Node 22 (>= 22.12), Rust stable with the **MSVC** toolchain, Visual Studio C++ build tools / Windows SDK, WebView2, and Ollama >= 0.9.0. `scripts\preflight.ps1` checks them; full details in [docs/SETUP.md](docs/SETUP.md).
 
 ```powershell
 npm ci
@@ -65,15 +79,34 @@ npm run tauri:build      # NSIS setup.exe under src-tauri/target/release/bundle/
 
 Tauri v2 (Rust, `src-tauri/`) owns the process boundary, Ollama client, agent tool runner and allowlist, persistence, and terminal. The React 19 + Vite frontend (`src/`) talks to it over generated, typed IPC bindings and streams chat over channels; a mock backend implements the same contract for browser development and tests. There is no HTTP backend.
 
-| Explore | |
+## Documentation
+
+| Guide | Reference |
 | :--- | :--- |
 | [docs/SETUP.md](docs/SETUP.md) — setup & first run | [docs/PROVIDERS.md](docs/PROVIDERS.md) — cloud providers & keys |
-| [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) — GGUF import | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) / [IPC.md](IPC.md) — architecture & IPC contract |
+| [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) — GGUF import | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/IPC.md](docs/IPC.md) — architecture & IPC contract |
 | [docs/PERF.md](docs/PERF.md) — performance | [docs/UI-CONTRACT.md](docs/UI-CONTRACT.md) — UI & accessibility contract |
-| [docs/PLAN.md](docs/PLAN.md) / [docs/ROADMAP.md](docs/ROADMAP.md) — status & roadmap | [CHANGELOG.md](CHANGELOG.md) / [CONTRIBUTING.md](CONTRIBUTING.md) — releases & contributing |
+| [docs/PLAN.md](docs/PLAN.md) · [docs/ROADMAP.md](docs/ROADMAP.md) — status & roadmap | [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) — releases & contributing |
 
-Development: `npm ci`, `npm run dev:mock`, `npm run tauri:dev`, `npm test -- --run`, `npm run test:e2e`, `npm run build`, and the `check:tokens` / `check:icons` / `check:size` gates. Windows is the primary target; Linux bundles are configured but not regularly tested and macOS is untested.
+## Development
 
----
+```sh
+npm ci
+npm run dev:mock        # browser mock backend
+npm run tauri:dev       # full desktop app
+npm test -- --run
+npm run test:e2e
+npm run build
+```
+
+Quality gates: `npm run check:tokens`, `npm run check:icons`, `npm run check:size`.
+
+Windows is the primary target. Linux bundles are configured but not regularly tested; macOS is untested.
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines, and [docs/SETUP.md](docs/SETUP.md) for a local dev setup.
+
+## License
 
 [MIT](LICENSE) © 2026 Ibra
