@@ -50,6 +50,7 @@ async function pressAndSample(page: Page, name: 'Send' | 'Stop') {
     (window as unknown as { __pressSamples: PressSample[] }).__pressSamples = samples;
     let pressed = false;
     const read = () => {
+      if (samples.length >= 120) return;
       const style = getComputedStyle(el);
       const matrix = style.transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(style.transform);
       samples.push({ scale: matrix.a, shadow: style.boxShadow });
@@ -62,6 +63,12 @@ async function pressAndSample(page: Page, name: 'Send' | 'Stop') {
       if (performance.now() - start < 1200 && samples.length < 120) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
+    // WebKit on Linux may throttle rAF under parallel CI workers; a timer keeps the press
+    // transform progression observable while measuring the same computed styles.
+    const timer = setInterval(() => {
+      if (pressed) read();
+      if (performance.now() - start >= 1200 || samples.length >= 120) clearInterval(timer);
+    }, 16);
   }, name);
   await page.mouse.down();
   await page.waitForTimeout(220);

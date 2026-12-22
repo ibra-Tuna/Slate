@@ -33,7 +33,14 @@ export default defineConfig({
       },
     },
     // WebKit stands in for WebKitGTK (Linux) until tauri-driver smoke tests land (Task 5.1).
-    { name: 'webkit', use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } } },
+    // Desktop Safari's default UA claims macOS even on Linux, which flips Slate's platform
+    // detection to Mac shortcuts (Meta instead of Ctrl); use a Linux WebKit UA so Ctrl combos
+    // exercise the same path as the real WebKitGTK target.
+    { name: 'webkit', use: {
+        ...devices['Desktop Safari'],
+        userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+        viewport: { width: 1440, height: 900 },
+      } },
   ],
   webServer: {
     command: 'npm run dev:mock',

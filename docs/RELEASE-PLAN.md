@@ -6,7 +6,7 @@ Status as of 2026-12-13 (after v0.2.0 and the UI revamp):
 2. Done: release workflow `.github/workflows/release.yml` builds an NSIS `setup.exe` on Windows and publishes a GitHub release on tags `v*`.
 3. Done: "revamped UI". Verified 2026-12-12 by rendering the build at 1600 x 900 and 760 x 800 and comparing against `docs/screenshots`: the floating panels, pill title bar, icon rail, Threads cards, capsule composer and Review inspector in the screenshots are the current build, not a target it lags.
 4. Done: every trace of the old name removed. The default model folder is `C:\Users\<you>\Documents\Slate-Models`. Point Slate at your own folder with `SLATE_MODEL_ROOT` (see docs/LOCAL_MODELS.md).
-5. Done: README, logo, banner and screenshots (`docs/screenshots/`). The README now carries a screenshot gallery. `16-narrow-760.png` was originally flagged as predating the title-bar fix; the whole gallery was re-shot 2026-12-20 from the motion-pass build (`e2e/gallery.spec.ts`).
+5. Done: README, logo, banner and screenshots (`docs/screenshots/`). The README is a product landing page with the banner and one launch screenshot; the full gallery lives in `docs/SCREENSHOTS.md` (`16-narrow-760.png` was originally flagged as predating the title-bar fix; the whole gallery was re-shot 2026-12-20 from the motion-pass build (`e2e/gallery.spec.ts`)).
 6. Done: `v0.1.0` is released with `Slate_0.1.0_x64-setup.exe` (https://github.com/ibra-Tuna/Slate/releases/tag/v0.1.0). The first attempt had failed on a `tauri-plugin-opener` crate/npm version mismatch (2.5.5 vs 2.7.3); PR #3 aligned them and a `workflow_dispatch` dry run went green on `windows-latest` (about 10 minutes cold).
 7. Open: run the Windows installer once on a real machine and use the app against real Ollama. CI proves the build, not the installed app. **2026-12-13:** the owner installed `Slate_0.1.0_x64-setup.exe`; it has not been launched or used against real Ollama yet. That manual run is a blocker for tagging `v0.2.0`.
 
@@ -32,14 +32,14 @@ Scope: post-motion stabilization fixes, empty-state/brand polish, local-Ollama d
 - [x] Empty workspace cleaned up (visible headline/subline removed; sr-only `h1` kept); launch screenshot refreshed.
 - [x] Pixel Cascade available as an optional `SlateMotionMark` preset (dev preview only); monogram remains default. Ambient Wave kept out of boot/loading; rejection documented.
 - [x] Local Ollama ownership/docs clarified (real store vs Slate `modelRoot` vs import script) with manual verification matrix; `import_local_models` allowlist gap documented (no Rust change).
-- [x] Non-blocking Playwright WebKit CI job added (WebKit binary not available locally).
+- [x] Playwright WebKit CI lane added (WebKit stands in for WebKitGTK with a Linux UA override) and made blocking after green CI verification.
 - [x] Gates (2026-12-21 closeout): typecheck, check:tokens, check:icons, 49 unit files / 366 tests, build, 235.1 KB / 240 KB entry gzip, 62/62 spacing harness, 116 passed + 13 gallery-skipped Playwright (129 total, chromium+perf), 12-theme sanity sweep. WebKit CI lane non-blocking until green.
 - [x] README overhauled (banner + single launch screenshot only) and release metadata prepared.
-- [ ] Tag `v0.4.0`; release workflow publishes `Slate_0.4.0_x64-setup.exe`.
+- [x] Tag `v0.4.0`; release workflow published `Slate_0.4.0_x64-setup.exe` with release notes.
 - [ ] Install that installer, launch it, and do one real Ollama turn (and one cloud turn if configured).
 - [ ] Fill the "not measured yet" rows in `docs/PERF.md` from that build (cold start / first token / idle RSS / packaged checks).
 - [ ] 200% zoom pass and screen-reader pass on the packaged build.
-- [ ] Confirm WebKit CI job green, then remove `continue-on-error`.
+- [x] Confirm WebKit CI job green, then remove `continue-on-error`.
 
 ## v0.2.0 - "bring your own key"
 
