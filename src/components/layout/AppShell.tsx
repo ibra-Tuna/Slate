@@ -8,9 +8,9 @@ import { lazyPreload } from '../../lib/lazyPreload';
 import { Splitter } from '../../primitives/Splitter';
 import { DEFAULT_TERMINAL_H, drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { useVoiceStore } from '../../voice/voiceStore';
 import { useMainView } from '../settings/viewStore';
 import { BottomTerminal } from './BottomTerminal';
-import { AppContextMenu } from './AppContextMenu';
 import { ChatStage } from './ChatStage';
 import { LeftDrawer } from './LeftDrawer';
 import { LeftRail } from './LeftRail';
@@ -23,11 +23,15 @@ const ConfirmDialogLazy = lazyPreload(() => import('../../overlays/ConfirmDialog
 const ImageViewerLazy = lazyPreload(() => import('../../overlays/ImageViewer').then(m => ({ default: m.ImageViewer })));
 const ShortcutsSheetLazy = lazyPreload(() => import('../../overlays/ShortcutsSheet').then(m => ({ default: m.ShortcutsSheet })));
 const ToasterLazy = lazyPreload(() => import('../../overlays/Toaster').then(m => ({ default: m.Toaster })));
+const VoiceStageLazy = lazyPreload(() => import('../voice/VoiceStage').then(m => ({ default: m.VoiceStage })));
+const AppContextMenuLazy = lazyPreload(() => import('./AppContextMenu').then(m => ({ default: m.AppContextMenu })));
 const CommandPalette = CommandPaletteLazy.Component;
 const ConfirmDialog = ConfirmDialogLazy.Component;
 const ImageViewer = ImageViewerLazy.Component;
 const ShortcutsSheet = ShortcutsSheetLazy.Component;
 const Toaster = ToasterLazy.Component;
+const VoiceStage = VoiceStageLazy.Component;
+const AppContextMenu = AppContextMenuLazy.Component;
 
 /** Warms the overlay chunks during boot so opening a dialog/palette never suspends. */
 export const preloadOverlays = () => Promise.all([
@@ -36,6 +40,7 @@ export const preloadOverlays = () => Promise.all([
   ImageViewerLazy.preload(),
   ShortcutsSheetLazy.preload(),
   ToasterLazy.preload(),
+  AppContextMenuLazy.preload(),
 ]);
 
 /** Frameless workspace shell (§5.1): title bar, rail, drawer, center, inspector, terminal, overlays. */
@@ -56,6 +61,7 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
     mode: panelMode(st), drawerOpen: drawerVisible(st), inspOpen: inspectorVisible(st), overlayPanel: st.overlayPanel,
     terminalOpen: st.settings.ui.terminalOpen, closeOverlay: st.closeOverlayPanel,
   })));
+  const voiceStageOpen = useVoiceStore(st => st.open);
   const sizes = usePanelSizes();
   const docked = mode === 'docked';
   const centerRef = useRef<HTMLElement>(null);
@@ -103,12 +109,13 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
             <BottomTerminal />
           </div>
         </div>
+        {voiceStageOpen && <Suspense fallback={null}><VoiceStage /></Suspense>}
         <Suspense fallback={null}><Toaster /></Suspense>
         <Suspense fallback={null}><ConfirmDialog /></Suspense>
         <Suspense fallback={null}><CommandPalette /></Suspense>
         <Suspense fallback={null}><ShortcutsSheet /></Suspense>
         <Suspense fallback={null}><ImageViewer /></Suspense>
-        <AppContextMenu commands={commands} />
+        <Suspense fallback={null}><AppContextMenu commands={commands} /></Suspense>
       </div>
     </CommandsProvider>
   );

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { applyAppearance, type AppearanceInput } from '../design/applyAppearance';
+import { applyAppearance, readAppearanceMirror, type AppearanceInput } from '../design/applyAppearance';
 import { isThemeId, toneOf } from '../design/themes';
 import type { AppSettings } from '../shared/bindings';
 import type { Density, FontSize, MotionPref } from '../shared/uiTypes';
@@ -15,7 +15,6 @@ export function toAppearanceInput(s: AppSettings): AppearanceInput {
     fontSize: a.fontSize as FontSize,
     reduceMotion: a.reduceMotion as MotionPref,
     userAlign: a.userAlign === 'left' ? 'left' : 'right',
-    monoFont: a.monoFont,
     showHints: s.ui.showHints,
   };
 }
@@ -25,8 +24,7 @@ export function toAppearanceInput(s: AppSettings): AppearanceInput {
  * the user's look before `load_workspace` (Task 1.1) confirms the Rust copy.
  */
 export function seedAppearanceFromMirror(store: AppStore) {
-  let m: AppearanceInput = {};
-  try { m = JSON.parse(localStorage.getItem('slate.appearance') ?? '{}') as AppearanceInput; } catch { return; }
+  const m = readAppearanceMirror();
   const patch: Partial<AppSettings['appearance']> = {};
   if (isThemeId(m.theme)) patch.theme = m.theme;
   if (typeof m.followSystem === 'boolean') patch.followSystem = m.followSystem;
@@ -34,7 +32,6 @@ export function seedAppearanceFromMirror(store: AppStore) {
   if (m.fontSize) patch.fontSize = m.fontSize;
   if (m.reduceMotion) patch.reduceMotion = m.reduceMotion;
   if (m.userAlign) patch.userAlign = m.userAlign;
-  if (m.monoFont) patch.monoFont = m.monoFont;
   const st = store.getState();
   st.hydrateSettings({
     ...st.settings,
@@ -51,11 +48,9 @@ export function seedAppearanceFromMirror(store: AppStore) {
 export function useAppearance(store: AppStore) {
   useEffect(() => {
     const keep: Partial<AppearanceInput> = {};
-    try {
-      const m = JSON.parse(localStorage.getItem('slate.appearance') ?? '{}') as AppearanceInput;
-      if (m.lastDark) keep.lastDark = m.lastDark;
-      if (m.lastLight) keep.lastLight = m.lastLight;
-    } catch { /* ignore */ }
+    const m = readAppearanceMirror();
+    if (isThemeId(m.lastDark)) keep.lastDark = m.lastDark;
+    if (isThemeId(m.lastLight)) keep.lastLight = m.lastLight;
     const apply = (animate: boolean) => {
       const input = { ...keep, ...toAppearanceInput(store.getState().settings) };
       applyAppearance(input, { animate });
@@ -65,8 +60,14 @@ export function useAppearance(store: AppStore) {
       }
     };
     apply(false);
+    // normalizeSettings() rebuilds these nested objects on every settings write, so subscribe to
+    // the values rather than the object identity; unrelated UI changes must not re-apply
+    // appearance (that would overwrite a temporary data-motion override mid-session).
     const unsub = store.subscribe(
-      st => st.settings.appearance,
+      st => {
+        const a = toAppearanceInput(st.settings);
+        return [a.theme, a.followSystem, a.density, a.fontSize, a.reduceMotion, a.userAlign].join('\u0000');
+      },
       () => apply(true),
     );
     const unsubHints = store.subscribe(st => st.settings.ui.showHints, () => apply(false));
@@ -74,9 +75,28 @@ export function useAppearance(store: AppStore) {
     const setLang = (lang: string) => { document.documentElement.lang = lang || 'en'; };
     setLang(store.getState().settings.ui.language);
     const unsubLang = store.subscribe(st => st.settings.ui.language, setLang);
-    const mqs = ['(prefers-color-scheme: light)', '(prefers-reduced-motion: reduce)'].map(q => window.matchMedia?.(q)).filter(Boolean) as MediaQueryList[];
+    const mqs = ['(prefers-color-scheme: light)', '(prefers-reduced-motion: reduce)']
+      .map(q => (typeof window.matchMedia === 'function' ? window.matchMedia(q) : null))
+      .filter((m): m is MediaQueryList => m !== null);
     const onChange = () => apply(false);
-    mqs.forEach(m => m.addEventListener?.('change', onChange));
-    return () => { unsub(); unsubHints(); unsubLang(); mqs.forEach(m => m.removeEventListener?.('change', onChange)); };
+    // MediaQueryList.addEventListener is modern; older WebKit/WebKitGTK only ships addListener.
+    const listen = (m: MediaQueryList, fn: () => void) => {
+      if (typeof m.addEventListener === 'function') {
+        m.addEventListener('change', fn);
+        return () => m.removeEventListener('change', fn);
+      }
+      if (typeof m.addListener === 'function') {
+        m.addListener(fn);
+        return () => m.removeListener(fn);
+      }
+      return () => {};
+    };
+    const unsubMedia = mqs.map(m => listen(m, onChange));
+    return () => {
+      unsub();
+      unsubHints();
+      unsubLang();
+      unsubMedia.forEach(stop => stop());
+    };
   }, [store]);
 }

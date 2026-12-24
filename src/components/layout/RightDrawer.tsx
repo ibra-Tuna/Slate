@@ -89,26 +89,26 @@ export function RightDrawer() {
               ))}
             </RTabs.List>
           </div>
+          {PANES.map(p => (
+            <RTabs.Content key={p.id} value={p.id} forceMount hidden={p.id !== pane} aria-label={p.label} className={r.pane}>
+              <Activity mode={p.id === pane ? 'visible' : 'hidden'}>
+                {seen.has(p.id) && (p.id === 'changes' ? (
+                  <Suspense fallback={<Loading label="Loading changes" rows={3} rowHeight={96} />}><SessionChanges /></Suspense>
+                ) : p.id === 'preview' ? (
+                  <Suspense fallback={<Loading label="Loading files" rows={5} rowHeight={36} />}><PreviewPane /></Suspense>
+                ) : p.id === 'run' ? (
+                  <Suspense fallback={<Loading label="Loading Run" rows={2} rowHeight={48} />}>
+                    {isAvailable('devServer')
+                      ? <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />
+                      : <GatedPane glyph="terminal-empty" title="Run is not available yet" reason={unavailableReason('devServer')} />}
+                  </Suspense>
+                ) : (
+                  <Suspense fallback={<Loading label="Loading session" rows={6} rowHeight={36} />}><SessionPane visible={p.id === pane && open} /></Suspense>
+                ))}
+              </Activity>
+            </RTabs.Content>
+          ))}
         </RTabs.Root>
-        {PANES.map(p => (
-          <Activity key={p.id} mode={p.id === pane ? 'visible' : 'hidden'}>
-            <div className={r.pane} role="tabpanel" aria-label={p.label}>
-              {seen.has(p.id) && (p.id === 'changes' ? (
-                <Suspense fallback={<Loading label="Loading changes" rows={3} rowHeight={96} />}><SessionChanges /></Suspense>
-              ) : p.id === 'preview' ? (
-                <Suspense fallback={<Loading label="Loading files" rows={5} rowHeight={36} />}><PreviewPane /></Suspense>
-              ) : p.id === 'run' ? (
-                <Suspense fallback={<Loading label="Loading Run" rows={2} rowHeight={48} />}>
-                  {isAvailable('devServer')
-                    ? <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />
-                    : <GatedPane glyph="terminal-empty" title="Run is not available yet" reason={unavailableReason('devServer')} />}
-                </Suspense>
-              ) : (
-                <Suspense fallback={<Loading label="Loading session" rows={6} rowHeight={36} />}><SessionPane visible={p.id === pane && open} /></Suspense>
-              ))}
-            </div>
-          </Activity>
-        ))}
       </div>
     </aside>
   );

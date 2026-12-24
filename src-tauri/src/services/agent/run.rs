@@ -16,15 +16,18 @@ use super::approvals::APPROVAL_TIMEOUT;
 use super::policy::{PolicyInput, Verdict, classify};
 use super::registry::{Target, category_of, resolve_target};
 use super::repair::{detect_repeated_call, parses_clean, repair_tool_json};
+use super::router::{self, DirectedDecision, ModelTurnError, RouterOutput};
 use super::tools::{ToolOutput, fs, shell, wrap_untrusted};
 use crate::error::AppError;
 use crate::models::{
     AgentEvent, AgentRunRequest, ApiMessage, ApiToolCall, ApiToolFunction, AppSettings,
-    ApprovalDecision, ChatRequest, MessageStatus, OllamaStreamChunk, TokenUsage, ToolCallStatus,
-    ToolCategory,
+    ApprovalDecision, ChatRequest, MessageStatus, OllamaStreamChunk, RouteInfo, RouteKind,
+    TokenUsage, ToolCallStatus, ToolCallingMode, ToolCategory,
 };
 use crate::services::git::GitService;
+use crate::services::model_roles::{self, is_cloud_model};
 use crate::services::ollama_bridge::stream_chat_turn_with;
+use crate::services::ollama_meta::CapabilityExt;
 use crate::services::shell_policy::{assess as shell_assess, parse_invocation};
 use crate::services::snapshots::{ChangeCtx, SnapshotStore};
 use crate::services::workspace::{Intent, Sandbox, read_text_file};
@@ -178,17 +181,199 @@ impl Run<'_, '_> {
         let mut call_history: Vec<(String, String)> = Vec::new();
         let (mut steps, mut repairs_used, mut tainted) = (0u32, 0u32, false);
 
+        // Role selection + deterministic local router pre-step. The router only chooses
+        // flags/roles; every tool call still goes through policy, sandbox and approvals.
+        let roles_settings = deps.settings.model_roles.clone().unwrap_or_default();
+        let available = model_roles::available_models(deps.state).await;
+        if self.stopped() {
+            return self.finish(MessageStatus::Stopped);
+        }
+        let resolved = model_roles::resolve_roles(&roles_settings, Some(&req.model), &available);
+        let has_images = !req.user_message.images.is_empty();
+        let user_think = router::user_thinking_setting(req.think.as_ref(), &deps.settings);
+        let heuristic = router::heuristic_route(&req.user_message.content, has_images);
+        let router_candidate = resolved.router.clone().filter(|m| !is_cloud_model(m));
+        let (decision, source, used_router): (RouterOutput, &'static str, Option<String>) =
+            if let Some(router_model) = router_candidate {
+                let router_ctx = deps.settings.context_length.clamp(2048, 4096);
+                match router::run_router_turn(
+                    deps.state,
+                    &req.tab_id,
+                    &req.conversation_id,
+                    &router_model,
+                    &req.user_message.content,
+                    has_images,
+                    router_ctx,
+                    &deps.cancel,
+                )
+                .await
+                {
+                    Ok(out) => (out, "router", Some(router_model)),
+                    Err(ModelTurnError::Cancelled) => {
+                        return self.finish(MessageStatus::Stopped);
+                    }
+                    Err(ModelTurnError::Failed(err)) => {
+                        tracing::warn!(
+                            "router model `{router_model}` failed ({err}); using deterministic route"
+                        );
+                        (heuristic.clone(), "heuristic", None)
+                    }
+                }
+            } else {
+                (heuristic.clone(), "heuristic", None)
+            };
+
+        let mut executor = resolved
+            .chat
+            .clone()
+            .filter(|m| !is_cloud_model(m))
+            .unwrap_or_else(|| req.model.clone());
+        if has_images
+            && (decision.route == RouteKind::Vision || decision.executor == "vision")
+            && let Some(vision) = resolved.vision.clone().filter(|m| !is_cloud_model(m))
+        {
+            executor = vision;
+        } else if matches!(decision.route, RouteKind::Tool | RouteKind::CodeEdit)
+            && decision.executor == "tool"
+            && let Some(tool) = resolved.tool.clone().filter(|m| !is_cloud_model(m))
+        {
+            executor = tool;
+        }
+
+        let caps = match deps.state.model_capabilities(&executor).await {
+            Ok(caps) => caps,
+            Err(e) => {
+                self.emit(AgentEvent::Stream(OllamaStreamChunk::Error(e.view())));
+                return self.finish(MessageStatus::Error);
+            }
+        };
+        let native_tools = caps.supports_tools();
+        // Keep the legacy native agent behaviour when no router model answered (no extra
+        // hidden classification gating tools); a real router response decides `tools`.
+        let route_tools = match source {
+            "router" => decision.tools,
+            _ if native_tools => true,
+            _ => decision.tools,
+        };
+        let directed_caller = if route_tools && !native_tools {
+            [resolved.tool.as_deref(), resolved.router.as_deref()]
+                .into_iter()
+                .flatten()
+                .find(|m| !is_cloud_model(m) && *m != executor.as_str())
+                .map(str::to_string)
+        } else {
+            None
+        };
+        let tool_mode = if !route_tools {
+            ToolCallingMode::Disabled
+        } else if native_tools {
+            ToolCallingMode::Native
+        } else if directed_caller.is_some() {
+            ToolCallingMode::Directed
+        } else {
+            ToolCallingMode::Unsupported
+        };
+        let effective_think =
+            router::effective_thinking(&user_think, decision.route, &decision.thinking);
+        let think_value = Some(Value::String(effective_think.clone()));
+        self.emit(AgentEvent::Route(RouteInfo {
+            route: decision.route,
+            source: source.to_string(),
+            mode: resolved.mode,
+            router_model: used_router,
+            executor: executor.clone(),
+            tool_model: directed_caller.clone(),
+            tool_mode,
+            tools: matches!(
+                tool_mode,
+                ToolCallingMode::Native | ToolCallingMode::Directed
+            ),
+            thinking: effective_think,
+        }));
+
+        // Directed tool-call fallback: the tool/router role emits constrained JSON calls that
+        // run through the exact same handle_call policy/approval path as native calls.
+        if tool_mode == ToolCallingMode::Directed
+            && let Some(caller) = directed_caller.clone()
+        {
+            let mut previous: Vec<(String, String)> = Vec::new();
+            let caller_ctx = deps.settings.context_length.clamp(2048, 8192);
+            while steps < max_steps {
+                if self.stopped() {
+                    return self.finish(MessageStatus::Stopped);
+                }
+                let decision = match router::run_directed_tool_turn(
+                    deps.state,
+                    &req.tab_id,
+                    &req.conversation_id,
+                    &caller,
+                    &req.user_message.content,
+                    &previous,
+                    caller_ctx,
+                    &deps.cancel,
+                )
+                .await
+                {
+                    Ok(d) => d,
+                    Err(ModelTurnError::Cancelled) => {
+                        return self.finish(MessageStatus::Stopped);
+                    }
+                    Err(ModelTurnError::Failed(err)) => {
+                        tracing::warn!("directed tool caller `{caller}` failed: {err}");
+                        break;
+                    }
+                };
+                let (name, args) = match decision {
+                    DirectedDecision::None => break,
+                    DirectedDecision::Call { name, arguments } => (name, arguments),
+                };
+                if self.stopped() {
+                    return self.finish(MessageStatus::Stopped);
+                }
+                steps += 1;
+                call_history.push((name.clone(), args.to_string()));
+                if detect_repeated_call(&call_history) {
+                    self.emit(AgentEvent::ToolLoopDetected { name });
+                    return self.finish(MessageStatus::Stopped);
+                }
+                let call_id = uuid::Uuid::new_v4().to_string();
+                let end = self
+                    .handle_call(&req, &mentions, tainted, &call_id, &name, &args)
+                    .await;
+                let (content, untrusted) = match end {
+                    CallEnd::Stopped => return self.finish(MessageStatus::Stopped),
+                    CallEnd::Result { text, untrusted } => (text, untrusted),
+                };
+                if untrusted {
+                    tainted = true;
+                }
+                previous.push((name.clone(), content.clone()));
+                messages.push(ApiMessage {
+                    role: "tool".into(),
+                    content,
+                    thinking: None,
+                    images: vec![],
+                    tool_calls: None,
+                    tool_name: Some(name),
+                });
+            }
+        }
+
         loop {
             if self.stopped() {
                 return self.finish(MessageStatus::Stopped);
             }
+            let use_tools = matches!(
+                tool_mode,
+                ToolCallingMode::Native | ToolCallingMode::Unsupported
+            );
             let chat = ChatRequest {
                 tab_id: req.tab_id.clone(),
                 conversation_id: req.conversation_id.clone(),
-                model: req.model.clone(),
+                model: executor.clone(),
                 messages: messages.clone(),
                 context_length: deps.settings.context_length,
-                think: req.think.clone(),
+                think: think_value.clone(),
                 cloud: None,
             };
             let (mut text, mut thinking) = (String::new(), String::new());
@@ -201,7 +386,7 @@ impl Run<'_, '_> {
                 stream_chat_turn_with(
                     deps.state,
                     &chat,
-                    true,
+                    use_tools,
                     dynamic.clone(),
                     &deps.cancel,
                     &mut |chunk| {
@@ -234,14 +419,25 @@ impl Run<'_, '_> {
             }
             match result {
                 Err(AppError::StreamAborted(_)) => return self.finish(MessageStatus::Stopped),
-                Err(_) => {
-                    self.gone = true;
+                Err(e) => {
+                    if !self.gone {
+                        self.emit(AgentEvent::Stream(OllamaStreamChunk::Error(e.view())));
+                        return self.finish(MessageStatus::Error);
+                    }
                     return;
                 }
                 Ok(()) => {}
             }
             if stream_error {
                 return self.finish(MessageStatus::Error);
+            }
+            if self.stopped() {
+                return self.finish(MessageStatus::Stopped);
+            }
+            // Only native tool calling executes model-emitted tool_calls. Directed calls were
+            // already executed above; router-disabled/plain routes ignore stray calls.
+            if tool_mode != ToolCallingMode::Native {
+                calls.clear();
             }
             if calls.is_empty() {
                 return self.finish(MessageStatus::Complete);

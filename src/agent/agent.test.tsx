@@ -87,6 +87,28 @@ describe('agent events', () => {
     expect(m.blocks.map(b => b.type)).toEqual(['toolCall', 'fileDiff', 'toolResult']);
   });
 
+  it('startAgentRun stores route telemetry and clears approvals on cancel', async () => {
+    const store = createAppStore();
+    const tabId = store.getState().addTab({ title: 'T' });
+    const conversationId = store.getState().ensureConversation(tabId);
+    const msg = makeAssistantMessage('m');
+    store.getState().appendMessages(conversationId, msg);
+    let ch!: { onmessage: (e: AgentEvent) => void };
+    const cancel = vi.fn(async () => null);
+    setAgentDeps({ makeChannel: () => (ch = { onmessage: () => {} }) as unknown as Channel<AgentEvent>, run: async () => 'run7', cancel });
+    const handle = startAgentRun(store, { tabId, conversationId, messageId: msg.id, model: 'm', userMessage: { role: 'user', content: 'hi', thinking: null, images: [], toolCalls: null, toolName: null }, onSettle: vi.fn() });
+    const route = { route: 'tool' as const, source: 'router', mode: 'auto' as const, routerModel: 'slate-router', executor: 'slate-chat', toolModel: 'slate-tool', toolMode: 'directed' as const, tools: true, thinking: 'off' };
+    ch.onmessage({ type: 'route', data: route });
+    expect(store.getState().routes[tabId]).toEqual(route);
+    store.getState().addApproval(approval('c1', { runId: 'run7', tabId }));
+    await Promise.resolve(); await Promise.resolve();
+    handle.cancel();
+    await Promise.resolve(); await Promise.resolve();
+    expect(cancel).toHaveBeenCalledWith('run7');
+    expect(store.getState().approvals).toHaveLength(0);
+    setAgentDeps(null);
+  });
+
   it('startAgentRun routes approvals into the store and settles on finished', async () => {
     const store = createAppStore();
     const tabId = store.getState().addTab({ title: 'T' });

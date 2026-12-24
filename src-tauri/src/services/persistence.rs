@@ -50,6 +50,8 @@ const PREVIEW_CHARS: usize = 140;
 pub struct TabsFile {
     pub schema_version: u32,
     pub tabs: Vec<ProjectTabState>,
+    /// Active tab id; optional so v1 files written before restore-last default to the first tab.
+    pub active_tab_id: Option<String>,
 }
 
 impl Default for TabsFile {
@@ -57,6 +59,7 @@ impl Default for TabsFile {
         Self {
             schema_version: WORKSPACE_SCHEMA_VERSION,
             tabs: Vec::new(),
+            active_tab_id: None,
         }
     }
 }
@@ -231,10 +234,42 @@ impl Persistence {
         self.read_only.load(Ordering::Relaxed)
     }
 
+    /// Scan the root files for a newer schema before any load path can migrate/rewrite an
+    /// older sibling. This keeps read-only mode active for the whole startup load.
+    pub fn check_newer_versions(&self) {
+        let files = [
+            (self.settings_path(), FileKind::Settings),
+            (self.tabs_path(), FileKind::Tabs),
+            (self.prompts_path(), FileKind::Prompts),
+        ];
+        for (path, kind) in files {
+            let Ok(bytes) = fs::read(&path) else { continue };
+            let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
+                continue;
+            };
+            if !value.is_object() {
+                continue;
+            }
+            let current = migrations::current_version(kind);
+            let found = migrations::schema_version_of(&value);
+            if found > current {
+                self.read_only.store(true, Ordering::Relaxed);
+                self.notice(format!(
+                    "{} was written by a newer version of Slate (schema v{found}, this build knows v{current}). \
+                     Slate opened read-only and will not save changes.",
+                    file_label(&path)
+                ));
+            }
+        }
+    }
+
     /// Queue (or, after the first `take_notices`, emit) a user-facing notice.
     pub fn notice(&self, message: impl Into<String>) {
         let message = message.into();
         log::warn!("notice: {message}");
+        // Serialize with `take_notices` so a notice cannot slip between the flag flip and
+        // the initial drain and get lost.
+        let mut queued = self.notices.lock().unwrap_or_else(|p| p.into_inner());
         if self.notifier_active.load(Ordering::SeqCst)
             && let Some(notify) = self
                 .notifier
@@ -242,19 +277,18 @@ impl Persistence {
                 .unwrap_or_else(|p| p.into_inner())
                 .as_ref()
         {
+            drop(queued);
             notify(&message);
             return;
         }
-        self.notices
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .push(message);
+        queued.push(message);
     }
 
     /// Drains queued notices (for `WorkspaceSnapshot.notices`).
     pub fn take_notices(&self) -> Vec<String> {
+        let mut queued = self.notices.lock().unwrap_or_else(|p| p.into_inner());
         self.notifier_active.store(true, Ordering::SeqCst);
-        std::mem::take(&mut *self.notices.lock().unwrap_or_else(|p| p.into_inner()))
+        std::mem::take(&mut *queued)
     }
 
     /// Route notices raised after the first `take_notices` to `notify` (the `APP_NOTICE`
@@ -276,7 +310,9 @@ impl Persistence {
     // --- root files -------------------------------------------------------------------------
 
     pub fn load_settings(&self) -> AppSettings {
-        self.load_root(&self.settings_path(), FileKind::Settings)
+        let mut settings: AppSettings = self.load_root(&self.settings_path(), FileKind::Settings);
+        settings.sanitize_loaded();
+        settings
     }
 
     pub fn save_settings(&self, settings: &AppSettings) -> Result<(), AppError> {
@@ -289,12 +325,17 @@ impl Persistence {
         self.load_root(&self.tabs_path(), FileKind::Tabs)
     }
 
-    pub fn save_tabs(&self, tabs: &[ProjectTabState]) -> Result<(), AppError> {
+    pub fn save_tabs(
+        &self,
+        tabs: &[ProjectTabState],
+        active_tab_id: Option<&str>,
+    ) -> Result<(), AppError> {
         self.save_root(
             &self.tabs_path(),
             &TabsFile {
                 schema_version: migrations::current_version(FileKind::Tabs),
                 tabs: tabs.to_vec(),
+                active_tab_id: active_tab_id.map(str::to_owned),
             },
         )
     }
@@ -340,6 +381,19 @@ impl Persistence {
                     T::default()
                 }
             },
+            Err(ReadError::Newer(value)) => match from_json_with_defaults::<T>(value) {
+                Ok(v) => v,
+                Err(e) => {
+                    // Never move a newer-version file aside: this build does not understand it,
+                    // so leaving the original untouched preserves the user's data for a newer
+                    // Slate to read after updating.
+                    self.notice(format!(
+                        "{} was written by a newer version of Slate and could not be read by this build ({e}); defaults were loaded and the file was left untouched.",
+                        file_label(path)
+                    ));
+                    T::default()
+                }
+            },
             Err(ReadError::Corrupt(why)) => {
                 self.quarantine(path, &why);
                 T::default()
@@ -377,8 +431,9 @@ impl Persistence {
                     file_label(path)
                 ));
             }
-            return Ok(Some(value));
+            return Err(ReadError::Newer(value));
         }
+
         if found == current {
             return Ok(Some(value));
         }
@@ -442,6 +497,7 @@ impl Persistence {
         let value = match self.read_versioned(&path, FileKind::Conversation) {
             Ok(Some(v)) => v,
             Ok(None) => return Err(AppError::Io(format!("conversation {id} not found"))),
+            Err(ReadError::Newer(v)) => return self.load_newer_conversation(id, &path, v),
             Err(ReadError::Io(e)) => return Err(e.into()),
             Err(ReadError::Corrupt(why)) => {
                 self.quarantine(&path, &why);
@@ -458,6 +514,27 @@ impl Persistence {
                 self.index_remove(id);
                 Err(AppError::Io(format!(
                     "conversation {id} was unreadable and has been moved aside"
+                )))
+            }
+        }
+    }
+
+    /// A conversation written by a newer Slate is read best-effort; if this build cannot parse
+    /// it, the file is left untouched and a migration error is returned instead of quarantining.
+    fn load_newer_conversation(
+        &self,
+        id: &str,
+        _path: &Path,
+        value: Value,
+    ) -> Result<Conversation, AppError> {
+        match serde_json::from_value::<Conversation>(value) {
+            Ok(c) => Ok(c),
+            Err(e) => {
+                self.notice(format!(
+                    "conversation {id} was written by a newer version of Slate and could not be read by this build ({e}); the file was left untouched."
+                ));
+                Err(AppError::Migration(format!(
+                    "conversation {id} needs a newer version of Slate"
                 )))
             }
         }
@@ -577,6 +654,7 @@ pub type SharedPersistence = Arc<Persistence>;
 enum ReadError {
     Io(io::Error),
     Corrupt(String),
+    Newer(Value),
 }
 
 fn backup_path(path: &Path, version: u32) -> PathBuf {

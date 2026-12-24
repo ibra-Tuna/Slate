@@ -11,7 +11,7 @@ export function SpillRows() {
       {spills.map(e => (
         <li key={`${e.at}-${e.model}-${e.tier}`} className={s.row} data-testid="spill-row">
           <Icon name="alert" size={13} />
-          <span>GPU spill, tier {e.tier} · <span className={s.mono}>{e.model}</span>{e.detail ? ` · ${e.detail}` : ''}</span>
+          <span>GPU spill, tier {e.tier} · <span className={s.num}>{e.model}</span>{e.detail ? ` · ${e.detail}` : ''}</span>
         </li>
       ))}
     </ul>

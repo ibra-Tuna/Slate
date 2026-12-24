@@ -29,7 +29,16 @@ pub fn parse_progress(model: &str, line: &str) -> Option<PullProgress> {
             error: Some("unreadable progress line from Ollama".into()),
         });
     };
-    let error = v.get("error").and_then(Value::as_str).map(str::to_string);
+    let error = v
+        .get("error")
+        .and_then(Value::as_str)
+        .map(|e| {
+            crate::error::redact_credentials(e.trim())
+                .chars()
+                .take(300)
+                .collect::<String>()
+        })
+        .filter(|e| !e.is_empty());
     Some(PullProgress {
         model: model.into(),
         status: if error.is_some() {
@@ -126,5 +135,28 @@ impl OllamaMeta {
         }
         let body = resp.text().await.unwrap_or_default();
         Err(map_error_status(status, &body, Some(model)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn error_frames_redact_credentials_and_truncate() {
+        let line = format!(
+            "{{\"error\":\"failed http://user:s3cret@host/x {}\"}}",
+            "x".repeat(500)
+        );
+        let frame = parse_progress("m", &line).unwrap();
+        assert_eq!(frame.status, "error");
+        let error = frame.error.unwrap();
+        assert!(!error.contains("s3cret"), "{error}");
+        assert!(error.chars().count() <= 300, "{}", error.len());
+    }
+
+    #[test]
+    fn blank_lines_are_ignored() {
+        assert!(parse_progress("m", "   ").is_none());
     }
 }

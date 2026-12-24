@@ -199,6 +199,21 @@ fn listing_outside_root_is_path_escape() {
 }
 
 #[test]
+fn listing_outside_root_works_with_outside_access() {
+    let (tmp, sb) = setup();
+    let outside = tmp.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("note.txt"), "hi").unwrap();
+    let sb2 = Sandbox::new(sb.root().to_path_buf(), true, vec![]);
+    let dir = sb2
+        .resolve(outside.to_str().unwrap(), Intent::List)
+        .unwrap();
+    let nodes = list_directory(&sb2, &dir, 1).unwrap();
+    assert_eq!(names(&nodes), ["note.txt"]);
+    assert!(nodes[0].path.ends_with("note.txt"));
+}
+
+#[test]
 fn read_file_text_ranges_binary_and_cap() {
     let (_tmp, sb) = setup();
     let f = sb.resolve("src/a.ts", Intent::Read).unwrap();

@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from 'react';
 import { prefersReducedMotion } from '../lib/motionPref';
 import { Dialog } from '../primitives/Dialog';
 import { IconButton } from '../primitives/IconButton';
@@ -21,6 +21,7 @@ export function ImageViewer() {
 }
 
 function ViewerBody({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+  const titleId = useId();
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const zoomRef = useRef(1);
@@ -86,7 +87,8 @@ function ViewerBody({ src, alt, onClose }: { src: string; alt: string; onClose: 
     if (d) setPan({ x: d.clampedX, y: d.clampedY });
   };
   return (
-    <Dialog open onClose={onClose} title={alt} bare className={s.viewer}>
+    <Dialog open onClose={onClose} title={alt} bare labelledBy={titleId} className={s.viewer}>
+      <h2 id={titleId} className="sr-only">{alt}</h2>
       <div className={s.bar} onKeyDown={onKey}>
         <span className={s.name}>{alt}</span>
         <IconButton icon="zoom-out" size="sm" label="Zoom out" shortcut="-" onClick={() => applyZoom(zoomRef.current / 1.25)} />

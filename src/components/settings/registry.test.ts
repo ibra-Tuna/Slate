@@ -5,7 +5,7 @@ import { createAppStore } from '../../store/createAppStore';
 import { defaultSettings } from '../../store/defaults';
 import { isAvailable } from '../../lib/capabilities';
 import {
-  gateReason, NON_ROW_KEYS, rowById, searchSettingRows, SETTING_ROWS, type SettingRowSpec,
+  NON_ROW_KEYS, rowById, searchSettingRows, SETTING_ROWS, type SettingRowSpec,
 } from './registry';
 
 /** Leaves of the shape the Rust core persists: appearance/ui/voice nest once, maps stay whole. */
@@ -23,7 +23,7 @@ const KEYS = leaves(defaultSettings() as unknown as Record<string, unknown>);
 
 /** One honest non-default value per key; the round-trip test writes and reads each in turn. */
 const SAMPLES: Record<string, unknown> = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   ollamaBaseUrl: 'http://127.0.0.1:11434',
   allowRemoteOllama: true,
   defaultModel: 'slate-vision',
@@ -31,6 +31,8 @@ const SAMPLES: Record<string, unknown> = {
   thinkingSetting: 'on',
   keepAlive: '2h',
   modelRoot: 'D:\\models',
+  modelRoles: { mode: 'manual', chat: 'slate-chat', tool: null, router: null, vision: 'slate-vision', embeddings: null },
+  contextSafety: { warnRatio: 0.9, reserveTokens: 4096, dropOldestTurn: false },
   autoApproveReads: false,
   autoApproveEdits: true,
   autoApproveShell: true,
@@ -44,7 +46,6 @@ const SAMPLES: Record<string, unknown> = {
   'appearance.density': 'spacious',
   'appearance.fontSize': 16,
   'appearance.reduceMotion': 'reduce',
-  'appearance.monoFont': 'System',
   'appearance.userAlign': 'left',
   'ui.drawerOpen': false,
   'ui.drawerWidth': 320,
@@ -63,6 +64,14 @@ const SAMPLES: Record<string, unknown> = {
   'voice.micGain': 0.5,
   'voice.style': 'wave',
   'voice.startMinimized': true,
+  'voice.sttEngine': 'parakeet',
+  'voice.sttModel': 'parakeet-tdt',
+  'voice.ttsEngine': 'chatterbox',
+  'voice.voiceId': 'nano-voice-1',
+  'voice.vadEnabled': false,
+  'voice.vadSensitivity': 0.8,
+  'voice.autoSpeak': false,
+  'voice.pushToTalk': true,
 };
 
 const rows = SETTING_ROWS as readonly SettingRowSpec[];
@@ -92,8 +101,8 @@ describe('settings registry', () => {
       expect(owned.has(key), `${key} has a row, so drop it from NON_ROW_KEYS`).toBe(false);
       expect(reason.length, `${key} needs a written reason`).toBeGreaterThan(20);
     }
-    expect(KEYS).toHaveLength(40);
-    expect(new Set(KEYS).size).toBe(40);
+    expect(KEYS).toHaveLength(49);
+    expect(new Set(KEYS).size).toBe(49);
   });
 
   it('has a sample for every key, and every row id is unique', () => {
@@ -115,16 +124,10 @@ describe('settings registry', () => {
     expect(readPath(reloaded.getState().settings, path)).toEqual(sample);
   });
 
-  it('gates only controls the build cannot serve, each with a reason', () => {
+  it('leaves voice controls ungated now that the voice commands are wired', () => {
     const gated = rows.filter(row => row.gate);
-    expect(gated.map(row => row.id).sort()).toEqual([
-      'interface.startup', 'voice.mode', 'voice.startMinimized', 'voice.visualizer',
-    ]);
-    for (const row of gated) {
-      const reason = gateReason(row.gate!);
-      expect(reason.length, `${row.id} reason`).toBeGreaterThan(20);
-      if ('capability' in row.gate!) expect(isAvailable(row.gate.capability)).toBe(false);
-    }
+    expect(gated.map(row => row.id)).toEqual([]);
+    expect(isAvailable('voice')).toBe(true);
   });
 
   it('searches labels, hints, keywords and keys across sections', () => {
@@ -135,6 +138,8 @@ describe('settings registry', () => {
     expect(ids('MODEL FOLDER')).toContain('general.modelRoot');
     expect(ids('shortcut')).toContain('interface.hints');
     expect(ids('ui.startup')).toEqual(['interface.startup']);
+    expect(ids('thinking')).toContain('general.thinking');
+    expect(ids('router')).toContain('agent.modelRoles');
     expect(ids('zzzz')).toEqual([]);
   });
 });

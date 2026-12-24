@@ -29,7 +29,7 @@ export function ContextMeter({ meter }: { meter: ContextMeterState }) {
     <div className={s.meter} data-level={level}>
       <div className={s.meterHead}>
         <span>Context</span>
-        <span className={s.mono}>
+        <span className={s.num}>
           {meter.limit > 0 ? `${formatPercent(f)} · ${formatTokens(meter.used)} / ${formatTokens(meter.limit)}` : 'No reply yet'}
         </span>
       </div>

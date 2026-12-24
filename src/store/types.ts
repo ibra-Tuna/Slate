@@ -9,7 +9,7 @@ import type { StreamSlice } from './slices/stream';
 import type { ComposerSlice } from './slices/composer';
 import type { ModelsSlice } from './slices/models';
 import type { ApprovalsSlice } from './slices/approvals';
-import type { AppSettings, Conversation, ProviderKind, SecretStatus } from '../shared/bindings';
+import type { AppSettings, Conversation, ProviderKind, SecretStatus, WorkspaceSnapshot } from '../shared/bindings';
 
 export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlice & ChatSlice & StreamSlice & ComposerSlice & ModelsSlice & CloudSlice & ApprovalsSlice;
 
@@ -20,8 +20,16 @@ export interface StoreBackend {
   persistDelayMs?: number;
   /** `conversation_save` (Task 1.1). Called after each turn settles. */
   saveConversation?: (conversation: Conversation) => void | Promise<void>;
+  /** `conversation_load`: hydrates a restored or lazily opened conversation body. */
+  loadConversation?: (id: string) => Promise<Conversation>;
   /** `conversation_delete`: removes the conversation file from app data. */
   deleteConversation?: (id: string) => void | Promise<void>;
+  /** `save_workspace`: debounced workspace snapshot (tabs, activeTabId, drafts). */
+  persistWorkspace?: (snapshot: WorkspaceSnapshot) => void | Promise<void>;
+  /** Debounce for persistWorkspace (ms). Defaults to 400 ms. */
+  persistWorkspaceDelayMs?: number;
+  /** `close_tab`: aborts the tab stream and forgets its root/draft in Rust. */
+  closeTab?: (tabId: string) => void | Promise<void>;
   /** `secret_set` (Task 5.3): the key goes straight to the OS keychain. */
   secretSet?: (provider: string, secret: string) => void | Promise<void>;
   /** `secret_status` (Task 5.3): `{ stored, hint }`, never the key. */

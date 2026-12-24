@@ -32,7 +32,15 @@ function load(): ProfileState {
     if (!raw) return FALLBACK;
     const parsed = JSON.parse(raw) as Partial<ProfileState>;
     if (!Array.isArray(parsed.profiles) || parsed.profiles.length === 0) return FALLBACK;
-    const profiles = parsed.profiles.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string') as Profile[];
+    const profiles = parsed.profiles
+      .filter((p): p is Profile => !!p && typeof p.id === 'string' && typeof p.name === 'string')
+      .map(p => ({
+        ...p,
+        theme: (isTheme(String(p.theme)) ? p.theme : 'dark') as ThemeId,
+        density: ['compact', 'comfortable', 'spacious'].includes(String(p.density)) ? p.density : 'comfortable',
+        fontSize: [13, 14, 15, 16].includes(Number(p.fontSize)) ? Number(p.fontSize) : 14,
+        defaultModel: typeof p.defaultModel === 'string' && p.defaultModel ? p.defaultModel : null,
+      }));
     if (!profiles.length) return FALLBACK;
     const activeId = profiles.some(p => p.id === parsed.activeId) ? parsed.activeId! : profiles[0]!.id;
     return { profiles, activeId };

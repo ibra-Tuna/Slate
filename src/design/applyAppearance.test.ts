@@ -28,6 +28,16 @@ describe('applyAppearance', () => {
     }
   });
 
+  it('keeps lastDark and lastLight separately in the first-paint mirror', () => {
+    applyAppearance({ theme: 'nord' });
+    applyAppearance({ theme: 'sand' });
+    expect(JSON.parse(localStorage.getItem('slate.appearance')!)).toMatchObject({ lastDark: 'nord', lastLight: 'sand' });
+    applyAppearance({ theme: 'nord', followSystem: true });
+    expect(JSON.parse(localStorage.getItem('slate.appearance')!)).toMatchObject({
+      theme: 'nord', followSystem: true, lastDark: 'nord', lastLight: 'sand',
+    });
+  });
+
   it('fires themechange only when the theme changes', () => {
     const spy = vi.fn();
     window.addEventListener(THEME_CHANGE_EVENT, spy);
@@ -62,5 +72,34 @@ describe('applyAppearance', () => {
       raf.mockRestore();
       vi.useRealTimers();
     }
+  });
+
+  it('fires themechange after an async View Transition write updates data-theme', () => {
+    const root = document.documentElement;
+    root.dataset.theme = 'dark';
+    let update: (() => void) | null = null;
+    const start = vi.fn((cb: () => void) => { update = cb; return { finished: Promise.resolve() }; });
+    (document as unknown as { startViewTransition: typeof start }).startViewTransition = start;
+    const spy = vi.fn(() => root.dataset.theme);
+    window.addEventListener(THEME_CHANGE_EVENT, spy);
+    try {
+      applyAppearance({ theme: 'sand', reduceMotion: 'full' }, { animate: true });
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(spy).not.toHaveBeenCalled();
+      expect(root.dataset.theme).toBe('dark');
+      update!();
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(root.dataset.theme).toBe('sand');
+      expect(spy.mock.results[0]?.value).toBe('sand');
+    } finally {
+      window.removeEventListener(THEME_CHANGE_EVENT, spy);
+      delete (document as unknown as { startViewTransition?: unknown }).startViewTransition;
+    }
+  });
+
+  it('treats a corrupt "null" appearance mirror as an empty object', () => {
+    localStorage.setItem('slate.appearance', 'null');
+    expect(() => applyAppearance({ theme: 'dark' })).not.toThrow();
+    expect(document.documentElement.dataset.theme).toBe('dark');
   });
 });

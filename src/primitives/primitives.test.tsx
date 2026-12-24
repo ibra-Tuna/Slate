@@ -75,10 +75,12 @@ describe('Splitter', () => {
   it('inverted splitters grow toward the start', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<Splitter orientation="horizontal" invert label="Terminal" value={240} min={120} max={480} onChange={onChange} onReset={() => {}} />);
+    const onCommit = vi.fn();
+    render(<Splitter orientation="horizontal" invert label="Terminal" value={240} min={120} max={480} onChange={onChange} onCommit={onCommit} onReset={() => {}} />);
     screen.getByRole('separator').focus();
     await user.keyboard('{ArrowUp}');
     expect(onChange).toHaveBeenLastCalledWith(256);
+    expect(onCommit).toHaveBeenLastCalledWith(256);
   });
 
   it('rubber-bands visually past the bound while dragging, then springs back on release', async () => {

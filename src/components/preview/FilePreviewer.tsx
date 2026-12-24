@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useState } from 'react';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { Button } from '../../primitives/Button';
@@ -27,7 +28,10 @@ function ImageView({ path }: { path: string }) {
   useEffect(() => {
     if (!id) return;
     let live = true;
-    commands.attachmentUrl(id).then(u => { if (live) setUrl(u); }, () => { if (live) setErr(true); });
+    commands.attachmentUrl(id).then(
+      u => { if (live) setUrl(/^(data:|blob:|https?:)/.test(u) ? u : convertFileSrc(u)); },
+      () => { if (live) setErr(true); },
+    );
     return () => { live = false; };
   }, [id]);
   if (!id) return <Notice>Images outside attachments are not previewable yet. Asset access is limited to the attachments folder.</Notice>;

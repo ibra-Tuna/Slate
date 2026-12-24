@@ -1,9 +1,9 @@
-/* Preview pane + code viewer: Penpot inset code surface, mono path header, Lezer tok-* tokens. */
+/* Preview pane + code viewer: Penpot inset code surface, path header, Lezer tok-* tokens. */
 .pane {
   display: flex; flex-direction: column; min-height: 0; height: 100%;
   background: var(--surface-sidebar); overflow: hidden;
 }
-.empty { display: grid; place-items: center; flex: 1; padding: var(--size-5) var(--size-3); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-meta); text-align: center; text-wrap: pretty; }
+.empty { display: grid; place-items: center; flex: 1; padding: var(--size-5) var(--size-3); color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-meta); text-align: center; text-wrap: pretty; }
 .bar {
   flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--size-2);
   padding: var(--size-2) var(--size-3);
@@ -12,7 +12,7 @@
 .fileTab { display: flex; align-items: center; gap: var(--size-1); min-width: 0; }
 .fileName {
   display: inline-flex; align-items: center; gap: var(--size-2); min-width: 0;
-  padding: 0; color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--fs-meta); line-height: var(--lh-tight);
+  padding: 0; color: var(--text-secondary); font-family: var(--font-sans); font-size: var(--fs-meta); line-height: var(--lh-tight);
 }
 .fileLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .body {
@@ -27,7 +27,7 @@
 .code:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .pre {
   margin: 0; padding: 0 var(--size-3);
-  font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code);
   color: var(--text-secondary); tab-size: 2; width: max-content; min-width: 100%;
 }
 .line { display: flex; }
@@ -58,7 +58,7 @@
 .errorText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .banner {
   padding: var(--size-2) var(--size-3); border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-body);
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); line-height: var(--lh-body);
 }
 .imageWrap { display: flex; align-items: center; justify-content: center; min-height: 100%; padding: var(--size-3); background: var(--surface-inset); }
 .imageButton {

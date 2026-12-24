@@ -51,6 +51,7 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 .voiceBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
+.voiceBtn[aria-pressed="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn:disabled { opacity: .5; cursor: default; }
 /* Labels need ~340px and the model group up to ~390px; below that the bar would wrap and
    strand one chip on a second row. Collapse to icon-only chips before the squeeze starts.
@@ -102,7 +103,7 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 }
 .suggestions::-webkit-scrollbar { display: none; }
 .suggestion {
-  --pill-h: 36px;
+  --pill-h: var(--control-h-lg);
   --pill-r: calc(var(--pill-h) / 2);
   --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
   --pill-px: var(--size-2);
@@ -132,5 +133,5 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 }
 .noticeHead { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-weight: var(--fw-medium); }
 .noticeText { color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); text-wrap: pretty; }
-.noticeText code { font-family: var(--font-mono); color: var(--text-secondary); }
+.noticeText code { font-family: var(--font-sans); color: var(--text-secondary); }
 .noticeRow { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }

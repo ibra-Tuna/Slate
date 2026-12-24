@@ -25,14 +25,20 @@ pub mod search;
 pub mod secrets;
 pub mod telemetry;
 pub mod terminal;
+pub mod voice;
 pub mod workspace;
+
+use std::sync::Arc;
 
 use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::error::AppError;
 use crate::models::{ChatRequest, OllamaStreamChunk};
+use crate::services::model_roles;
 use crate::services::ollama_bridge::stream_chat_turn;
+use crate::services::ollama_meta::CapabilityExt;
+use crate::services::workspace::WorkspaceStore;
 use crate::state::AppState;
 
 /// Streams a chat completion from Ollama over `channel` (`POST /api/chat`, NDJSON).
@@ -44,9 +50,33 @@ use crate::state::AppState;
 #[tauri::command]
 pub async fn stream_chat(
     state: State<'_, AppState>,
-    request: ChatRequest,
+    store: State<'_, Arc<WorkspaceStore>>,
+    mut request: ChatRequest,
     channel: Channel<OllamaStreamChunk>,
 ) -> Result<(), AppError> {
+    // Vision role: when an image turn's active local model cannot read images (auto) or a
+    // manual vision slot is assigned, route the request to the resolved local vision model.
+    // Cloud bypasses role routing and local GPU/placement policy.
+    if request.cloud.is_none()
+        && request
+            .messages
+            .iter()
+            .any(|m| m.role == "user" && !m.images.is_empty())
+    {
+        let settings = store.settings();
+        let roles = settings.model_roles.clone().unwrap_or_default();
+        if let Ok(caps) = state.model_capabilities(&request.model).await {
+            let available = model_roles::available_models(&state).await;
+            if let Some(target) = model_roles::vision_override_for_chat(
+                &roles,
+                &request.model,
+                &available,
+                caps.supports_vision(),
+            ) {
+                request.model = target;
+            }
+        }
+    }
     let run = state.begin(request.tab_id.clone());
     let result = stream_chat_turn(&state, &request, &run, &mut |chunk| {
         channel.send(chunk).map_err(AppError::from)

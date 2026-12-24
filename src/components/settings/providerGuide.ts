@@ -47,7 +47,15 @@ export const PROVIDER_GUIDE: ProviderGuideEntry[] = [
     baseUrl: 'https://api.groq.com/openai/v1',
     keyHint: 'gsk_\u2026',
     auth: 'Authorization: Bearer',
-    free: 'Free plan: openai/gpt-oss-20b, openai/gpt-oss-120b, qwen/qwen3.8-27b',
+    free: 'Free plan: openai/gpt-oss-20b, openai/gpt-oss-120b, openai/gpt-oss-safeguard-20b, qwen/qwen3.8-27b',
+  },
+  {
+    name: 'xAI',
+    keyUrl: 'https://console.x.ai/',
+    baseUrl: 'https://api.x.ai/v1',
+    keyHint: 'xai-\u2026',
+    auth: 'Authorization: Bearer',
+    free: 'Paid credits only',
   },
   {
     name: 'Custom OpenAI-compatible',

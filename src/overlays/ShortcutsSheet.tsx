@@ -6,19 +6,23 @@ import { useAppStore } from '../store/StoreProvider';
 import s from './ShortcutsSheet.module.css';
 
 /** Contextual keys that are not commands (§5.9 keyboard model). */
-const CONTEXT_KEYS: { group: string; label: string; combo: string; scope: string }[] = [
-  { group: 'Composer', label: 'Send (queue while streaming)', combo: 'Enter', scope: 'composer' },
-  { group: 'Composer', label: 'New line', combo: 'Shift+Enter', scope: 'composer' },
-  { group: 'Composer', label: 'Close menu, else stop streaming', combo: 'Escape', scope: 'composer' },
-  { group: 'Composer', label: 'Edit last message', combo: 'ArrowUp', scope: 'empty composer' },
-  { group: 'Approvals', label: 'Allow / Deny', combo: 'Enter', scope: 'focused card' },
-  { group: 'Approvals', label: 'Focus oldest pending approval', combo: 'Mod+Shift+A', scope: 'global' },
-  { group: 'Voice', label: 'Mute / unmute', combo: 'M', scope: 'voice stage' },
-  { group: 'Voice', label: 'Interrupt', combo: 'Space', scope: 'voice stage' },
-  { group: 'Voice', label: 'End voice', combo: 'Mod+Shift+E', scope: 'while live' },
-  { group: 'Navigation', label: 'Close the top layer', combo: 'Escape', scope: 'any layer' },
-  { group: 'Navigation', label: 'Cycle regions', combo: 'F6', scope: 'global' },
-];
+function contextKeys(sendKey: string): { group: string; label: string; combo: string; scope: string }[] {
+  const send = sendKey === 'ctrlEnter' ? 'Mod+Enter' : 'Enter';
+  const newline = sendKey === 'ctrlEnter' ? 'Enter' : 'Shift+Enter';
+  return [
+    { group: 'Composer', label: 'Send (queue while streaming)', combo: send, scope: 'composer' },
+    { group: 'Composer', label: 'New line', combo: newline, scope: 'composer' },
+    { group: 'Composer', label: 'Close menu, else stop streaming', combo: 'Escape', scope: 'composer' },
+    { group: 'Approvals', label: 'Approve focused card', combo: 'Enter', scope: 'focused card' },
+    { group: 'Approvals', label: 'Always allow focused card', combo: 'A', scope: 'focused card' },
+    { group: 'Approvals', label: 'Deny focused card', combo: 'Escape', scope: 'focused card' },
+    { group: 'Approvals', label: 'Focus oldest pending approval', combo: 'Mod+Shift+A', scope: 'global' },
+    { group: 'Voice', label: 'Mute / unmute (hands-free)', combo: 'M', scope: 'voice stage' },
+    { group: 'Voice', label: 'Interrupt', combo: 'Space', scope: 'voice stage' },
+    { group: 'Voice', label: 'End voice', combo: 'Mod+Shift+E', scope: 'while live' },
+    { group: 'Navigation', label: 'Close the top layer', combo: 'Escape', scope: 'any layer' },
+  ];
+}
 
 /** "?" sheet rendered from the command registry, with a filter focused on every open (A11Y-1). */
 export function ShortcutsSheet() {
@@ -29,19 +33,20 @@ export function ShortcutsSheet() {
 
 function SheetBody({ onClose }: { onClose: () => void }) {
   const cmds = useCommands();
+  const sendKey = useAppStore(st => st.settings.ui.sendKey);
   const [q, setQ] = useState('');
   const filterRef = useRef<HTMLInputElement>(null);
   const groups = useMemo(() => {
     const rows = [
       ...cmds.filter(c => c.shortcut).map(c => ({ group: c.group as string, label: c.label, combo: c.shortcut!, scope: '' })),
-      ...CONTEXT_KEYS,
+      ...contextKeys(sendKey),
     ];
     const needle = q.trim().toLowerCase();
     const hit = rows.filter(r => !needle || r.label.toLowerCase().includes(needle) || r.combo.toLowerCase().includes(needle) || r.group.toLowerCase().includes(needle));
     const map = new Map<string, typeof hit>();
     for (const r of hit) map.set(r.group, [...(map.get(r.group) ?? []), r]);
     return [...map.entries()];
-  }, [cmds, q]);
+  }, [cmds, q, sendKey]);
 
   return (
     <Dialog open onClose={onClose} title="Keyboard shortcuts" size="wide" initialFocus={filterRef} className={s.sheet}>

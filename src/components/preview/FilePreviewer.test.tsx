@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { mockBackend } from '../../test/ipc';
 import { renderWithStore } from '../../test/render';
 import FilePreviewer from './FilePreviewer';
-import { previewKind } from './previewKind';
+import { attachmentId, previewKind } from './previewKind';
 
 const file = (over: object) => ({ path: 'a.ts', content: 'const x = 1;\nlet y;', startLine: 1, totalLines: 2, truncated: false, binary: false, ...over });
 
@@ -32,6 +32,11 @@ describe('FilePreviewer', () => {
     unmount();
     renderWithStore(<FilePreviewer tabId="t" path="docs/p.png" markdownMode="source" />);
     expect(await screen.findByText(/outside attachments/)).toBeTruthy();
+  });
+  it('strips the stored file extension when deriving an attachment id', () => {
+    expect(attachmentId('attachments/p.png')).toBe('p');
+    expect(attachmentId('attachments/abc123.webp')).toBe('abc123');
+    expect(attachmentId('docs/p.png')).toBeNull();
   });
   it('classifies kinds', () => {
     expect(previewKind('a/README.md')).toBe('markdown');

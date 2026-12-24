@@ -18,5 +18,7 @@ export function previewKind(path: string): PreviewKind {
 /** Attachment id when `path` lives in the attachments dir (the only asset-protocol scope). */
 export function attachmentId(path: string): string | null {
   const m = /^attachments\/([^/]+)$/.exec(path);
-  return m ? m[1]! : null;
+  if (!m) return null;
+  // Stored attachment files are `<id>.<ext>`; Rust ids are extensionless stems.
+  return m[1]!.replace(/\.[^.]+$/, '');
 }

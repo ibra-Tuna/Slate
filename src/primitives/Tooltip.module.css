@@ -2,7 +2,7 @@
   z-index: var(--z-tooltip);
   display: inline-flex; align-items: center; gap: var(--size-2);
   max-width: min(320px, calc(100vw - var(--size-3)));
-  padding: var(--size-1) var(--size-2); min-height: 26px;
+  padding: var(--size-1) var(--size-2); min-height: var(--control-h-sm);
   border: 1px solid var(--border-strong); border-radius: var(--radius-1);
   background: var(--surface-elevated); color: var(--text-primary);
   font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: var(--lh-tight);

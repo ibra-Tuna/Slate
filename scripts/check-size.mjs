@@ -48,6 +48,7 @@ if (bi > 0) {
   else {
     const size = statSync(path).size;
     console.log(`binary ${path}: ${(size / MB).toFixed(2)} MB`);
+    if (size < BUDGET.binaryMin) errors.push(`binary ${(size / MB).toFixed(2)} MB < ${BUDGET.binaryMin / MB} MB`);
     if (size > BUDGET.binaryMax) errors.push(`binary ${(size / MB).toFixed(2)} MB > ${BUDGET.binaryMax / MB} MB`);
   }
 }

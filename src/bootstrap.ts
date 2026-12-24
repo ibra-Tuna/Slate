@@ -1,7 +1,10 @@
 import { refreshModels } from './chat/models';
 import { seedAppearanceFromMirror } from './hooks/useAppearance';
-import { commands } from './shared/bindings';
+import { commands, type Conversation, type WorkspaceSnapshot } from './shared/bindings';
 import { createAppStore, type AppStore } from './store/createAppStore';
+import { attachPersistence, type PersistenceOptions } from './store/persistence';
+import { summaryFromConversation } from './store/slices/chat';
+import { makeTab } from './store/slices/workspace';
 
 /**
  * Startup (§5.13 INIT): the appearance mirror is already on <html> (public/appearance-mirror.js),
@@ -18,6 +21,10 @@ export async function bootstrap(): Promise<AppStore> {
       persistSettings: async settings => {
         try { await commands.updateSettings(settings); } catch (e) { console.warn('settings not saved', e); }
       },
+      persistWorkspace: async snapshot => { await commands.saveWorkspace(snapshot); },
+      saveConversation: async conversation => { await commands.conversationSave(conversation); },
+      loadConversation: id => commands.conversationLoad(id),
+      closeTab: async id => { await commands.closeTab(id); },
       secretSet: async (provider, secret) => { await commands.secretSet(provider, secret); },
       secretStatus: provider => commands.secretStatus(provider),
       secretDelete: async provider => { await commands.secretDelete(provider); },
@@ -34,7 +41,7 @@ export async function bootstrap(): Promise<AppStore> {
 }
 
 export interface Hydration {
-  /** Settles when settings (and any stored workspace) are applied. Boot gates on this. */
+  /** Settles when settings and any stored workspace are applied. Boot gates on this. */
   settings: Promise<void>;
   /** Settles when the Ollama probe answers or fails; boot prefetches it before clearing. */
   daemon: Promise<void>;
@@ -42,25 +49,96 @@ export interface Hydration {
   cloud: Promise<void>;
 }
 
+export interface HydrateOptions {
+  /** Persistence listener overrides for tests (default listens to blur/unload/FLUSH_REQUESTED). */
+  persist?: PersistenceOptions;
+}
+
+/**
+ * Applies `load_workspace`: settings, layout, drafts and either the saved workspace
+ * (`ui.startup = restoreLast`) or one fresh tab with history kept (`newSession`). Active
+ * conversation bodies load through `conversation_load` before the restored tabs are exposed so
+ * no tab opens on an empty transcript.
+ */
+async function applyWorkspaceSnapshot(store: AppStore, snapshot: WorkspaceSnapshot): Promise<void> {
+  store.getState().hydrateSettings(snapshot.settings);
+  store.getState().hydrateLayout();
+  for (const message of snapshot.notices ?? []) {
+    store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
+  }
+  store.getState().hydrateDrafts(snapshot.drafts ?? {});
+  const summaries = [...(snapshot.conversations ?? [])];
+
+  if (store.getState().settings.ui.startup === 'newSession') {
+    const tab = makeTab();
+    store.getState().hydrateWorkspace({
+      tabs: [tab], conversations: summaries, activeTabId: tab.id, unavailableTabs: [],
+    });
+    return;
+  }
+
+  const seen = new Set<string>();
+  const tabs = (snapshot.tabs ?? []).map(t => makeTab(t)).filter(t => !seen.has(t.id) && seen.add(t.id));
+  const activeIds = [...new Set(tabs.map(t => t.activeConversationId).filter((id): id is string => !!id))];
+  const load = store.backend.loadConversation ?? ((id: string) => commands.conversationLoad(id));
+  const loaded = new Map<string, Conversation>();
+  await Promise.all(activeIds.map(async id => {
+    try {
+      const c = await load(id);
+      if (c) loaded.set(id, c);
+    } catch (e) {
+      console.warn('conversation not restored', id, e);
+    }
+  }));
+
+  let dropped = false;
+  const restoredTabs = tabs.map(t => {
+    if (t.activeConversationId && !loaded.has(t.activeConversationId)) {
+      dropped = true;
+      return { ...t, activeConversationId: null };
+    }
+    return t;
+  });
+  if (dropped) {
+    store.getState().pushToast({
+      message: 'A saved conversation could not be loaded, so its tab opened without it.',
+      tone: 'danger', ms: 8000,
+    });
+  }
+
+  const known = new Set(summaries.map(c => c.id));
+  for (const c of loaded.values()) {
+    store.getState().hydrateConversation(c);
+    if (!known.has(c.id)) {
+      summaries.push(summaryFromConversation(c));
+      known.add(c.id);
+    }
+  }
+  const activeTabId = snapshot.activeTabId && restoredTabs.some(t => t.id === snapshot.activeTabId)
+    ? snapshot.activeTabId
+    : null;
+  const unavailableTabs = (snapshot.unavailableTabs ?? []).filter(id => restoredTabs.some(t => t.id === id));
+  store.getState().hydrateWorkspace({
+    tabs: restoredTabs, conversations: summaries, activeTabId, unavailableTabs,
+  });
+}
+
 /** Backend hydration started alongside the hidden React shell; boot awaits the tracked parts. */
-export function hydrate(store: AppStore): Hydration {
+export function hydrate(store: AppStore, options: HydrateOptions = {}): Hydration {
   const settings = (async () => {
     try {
       // `load_workspace` is the canonical boot snapshot; `get_settings` is the fallback.
-      // Tabs and conversations are not hydrated yet: their message bodies need
-      // `conversation_load`, so restoring a tab now would open an empty transcript.
-      // That restore lands with the chat phase (UI-REVAMP P3).
-      const snapshot = await commands.loadWorkspace();
-      store.getState().hydrateSettings(snapshot.settings);
-      store.getState().hydrateLayout();
-      for (const message of snapshot.notices) {
-        store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
-      }
+      // Settings arrive already migrated (v3) and are normalized again in the store, so old
+      // files keep safe defaults for thinking/model roles/context safety/voice.
+      await applyWorkspaceSnapshot(store, await commands.loadWorkspace());
     } catch {
       try {
         store.getState().hydrateSettings(await commands.getSettings());
         store.getState().hydrateLayout();
       } catch { /* defaults stand */ }
+    } finally {
+      if (store.getState().tabs.length === 0) store.getState().addTab({ title: 'New project' });
+      attachPersistence(store, options.persist);
     }
   })();
 

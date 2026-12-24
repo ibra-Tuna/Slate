@@ -22,12 +22,14 @@
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
+    "installer:build": "node scripts/build-installer.mjs",
+    "installer:build:stub": "cargo build --manifest-path installer/Cargo.toml",
+    "installer:test": "cargo test --manifest-path installer/Cargo.toml",
     "build:mock": "tsc -b && vite build --mode mock"
   },
   "dependencies": {
     "@floating-ui/react-dom": "^2.1.9",
     "@fontsource-variable/inter": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@formkit/auto-animate": "^0.11.0",
     "@lezer/css": "^1.3.9",
     "@lezer/highlight": "^1.2.5",

@@ -8,8 +8,15 @@ import { rememberThemeOrigin } from '../../design/applyAppearance';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
-import { cloudModelId, type CloudProvider } from '../../store/slices/cloud';
+import { cloudModelId, parseCloudModel, type CloudProvider } from '../../store/slices/cloud';
 import { openExternal } from '../../lib/openExternal';
+import { assessContext, contextCapSummary, contextTierLabel } from '../../chat/telemetry';
+import { contextByModelFromCatalog, isLoopbackUrl, providerMaxContextFor } from '../../chat/providerContext';
+import { commands, type CloudProviderInput, type ModelRoles, type VoiceDevice, type VoiceOption } from '../../shared/bindings';
+import { openVoiceStage } from '../../voice/voiceActions';
+import { ctxLabel } from '../models/format';
+import { thinkingSettingOf, thinkingSupport } from '../../chat/thinking';
+import { MIN_CONTEXT_LENGTH, MAX_CONTEXT_LENGTH } from '../../store/defaults';
 import { PROVIDER_GUIDE, PROVIDER_GUIDE_VERIFIED } from './providerGuide';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { Button } from '../../primitives/Button';
@@ -20,6 +27,8 @@ import { Toggle } from '../../primitives/Toggle';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { refreshOllamaVersion, useModelsRuntime } from '../models/modelsRuntime';
 import { DEFAULT_MODEL_ROOT } from '../models/ModelsView';
+import { sameModel } from '../telemetry/useRuntimeInfo';
+import { useTelemetry, useTelemetryPolling } from '../telemetry/telemetryStore';
 import { rowDomId, searchSettingRows, SETTINGS_SECTIONS } from './registry';
 import { SettingRow } from './SettingRow';
 import { useMainView } from './viewStore';
@@ -28,7 +37,8 @@ const CLOUD_PRESETS = [
   { id: 'openai', name: 'OpenAI', kind: 'openai' as const, baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o'] },
   { id: 'anthropic', name: 'Anthropic', kind: 'anthropic' as const, baseUrl: 'https://api.anthropic.com/v1', models: ['claude-sonnet-4-5', 'claude-haiku-4-5'] },
   { id: 'openrouter', name: 'OpenRouter', kind: 'openai' as const, baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini'] },
-  { id: 'groq', name: 'Groq', kind: 'openai' as const, baseUrl: 'https://api.groq.com/openai/v1', models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'] },
+  { id: 'groq', name: 'Groq', kind: 'openai' as const, baseUrl: 'https://api.groq.com/openai/v1', models: ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'openai/gpt-oss-safeguard-20b', 'qwen/qwen3.8-27b'] },
+  { id: 'xai', name: 'xAI', kind: 'openai' as const, baseUrl: 'https://api.x.ai/v1', models: [] },
   { id: 'custom', name: 'Custom endpoint', kind: 'openai' as const, baseUrl: '', models: [] },
 ];
 const KEEP_ALIVE_OPTIONS = [
@@ -38,6 +48,11 @@ const KEEP_ALIVE_OPTIONS = [
   { value: '-1', label: 'Keep loaded forever' },
   { value: '0', label: 'Unload right after each reply' },
 ];
+const THINKING_OPTIONS = [
+  { value: 'off', label: 'Off (fastest)' },
+  { value: 'default', label: 'Model default' },
+  { value: 'on', label: 'On' },
+] as const;
 const CONTEXT_SIZES = [4096, 8192, 16384, 32768, 65536, 131072];
 const FONT_SIZES = [13, 14, 15, 16].map(n => ({ value: n, label: `${n}px` }));
 const DENSITIES = [{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }] as const;
@@ -49,27 +64,90 @@ const SECTION_HINTS: Record<string, string> = {
   agent: 'Permission and safety policy for tool calls made during agent runs.',
   interface: 'Send key, startup behaviour, confirmations and language.',
   profiles: 'Saved looks and default models. Switch or manage profiles here.',
-  voice: 'Voice mode visualizer and startup behaviour.',
+  voice: 'Local voice capture, speech recognition and Piper playback. Everything runs on this machine; models come from the model folder.',
   about: 'Version and runtime details for this build.',
 };
 
 const MOTIONS = [{ value: 'system', label: 'System' }, { value: 'full', label: 'Full' }, { value: 'reduce', label: 'Reduced' }] as const;
 const ALIGNS = [{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }] as const;
-const MONOS = [{ value: 'JetBrains Mono', label: 'JetBrains Mono' }, { value: 'System', label: 'System mono' }] as const;
+
+function ollamaUrlProblem(rawInput: string, allowRemote: boolean): string | null {
+  const raw = rawInput.trim();
+  if (!raw) return 'Enter the Ollama address, for example http://localhost:11434.';
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'Ollama address must start with http:// or https://.';
+  } catch {
+    return 'Enter a full http(s) address.';
+  }
+  if (!allowRemote && !isLoopbackUrl(raw)) return 'Remote addresses need "Allow remote Ollama" turned on; saving this address will be rejected.';
+  return null;
+}
 
 
 function General() {
   const store = useAppStoreApi();
-  const { models, providers, defaultModel, modelRoot, contextLength, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
-    models: st.models, providers: st.cloud.providers, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
-    contextLength: st.settings.contextLength, keepAlive: st.settings.keepAlive,
+  const { models, providers, capabilities, defaultModel, modelRoot, contextLength, contextSafety, thinkingSetting, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
+    models: st.models, providers: st.cloud.providers, capabilities: st.capabilities, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
+    contextLength: st.settings.contextLength, contextSafety: st.settings.contextSafety,
+    thinkingSetting: thinkingSettingOf(st.settings), keepAlive: st.settings.keepAlive,
     baseUrl: st.settings.ollamaBaseUrl, allowRemote: st.settings.allowRemoteOllama,
   })));
+  const runningModels = useTelemetry(t => t.running);
+  const gpu = useTelemetry(t => t.gpu);
+  useTelemetryPolling(true);
   const update = store.getState().updateSettings;
-  const ctxOptions = CONTEXT_SIZES.includes(contextLength) ? CONTEXT_SIZES : [...CONTEXT_SIZES, contextLength].sort((a, b) => a - b);
+  const [urlDraft, setUrlDraft] = useState(baseUrl);
+  useEffect(() => { setUrlDraft(baseUrl); }, [baseUrl]);
+  const ctxOptions = [...new Set([...CONTEXT_SIZES, contextLength])]
+    .filter(n => n >= MIN_CONTEXT_LENGTH && n <= MAX_CONTEXT_LENGTH)
+    .sort((a, b) => a - b);
   const names = models.map(m => m.name);
   const cloudModels = providers.filter(p => p.hasKey).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} \u00b7 ${m}` })));
   const known = new Set([...names, ...cloudModels.map(c => c.id)]);
+  const activeModel = defaultModel || names[0] || null;
+  const parsedCloud = parseCloudModel(activeModel);
+  const cloudProvider = parsedCloud ? providers.find(p => p.id === parsedCloud.providerId) : undefined;
+  const caps = activeModel && !parsedCloud ? capabilities[activeModel] : undefined;
+  const providerMax = parsedCloud && cloudProvider ? providerMaxContextFor(cloudProvider, parsedCloud.model) : null;
+  const running = activeModel ? runningModels.find(r => sameModel(r.name, activeModel)) ?? null : null;
+  const assessment = assessContext({
+    requested: contextLength,
+    modelMax: caps?.maxContextLength,
+    providerMax,
+    fit: caps?.fitContext,
+    safety: contextSafety,
+    running,
+    gpu,
+    cloud: !!parsedCloud,
+    verifyGpu: !parsedCloud && isLoopbackUrl(baseUrl),
+  });
+  const support = thinkingSupport(caps);
+  const thinkingNote = parsedCloud
+    ? 'Cloud models follow the provider\u2019s own reasoning behaviour.'
+    : caps
+      ? !support.supported
+        ? 'This model does not support thinking; Off sends no reasoning request.'
+        : support.namedLevels.length > 0
+          ? `Accepted levels: ${support.namedLevels.join(', ')}${support.canDisable ? ' \u00b7 Off supported' : ' \u00b7 Off falls back to the model default'}${support.defaultLabel ? ` \u00b7 default ${support.defaultLabel}` : ''}.`
+          : support.canDisable
+            ? `This model accepts thinking on/off${support.defaultLabel ? ` \u00b7 default ${support.defaultLabel}` : ''}.`
+            : `This model only enables thinking; Off falls back to its default${support.defaultLabel ? ` (${support.defaultLabel})` : ''}.`
+      : null;
+  const defaultLabel = support.defaultLabel ? ` (${support.defaultLabel})` : '';
+  const urlProblem = ollamaUrlProblem(urlDraft, allowRemote);
+  const commitUrl = () => {
+    if (urlProblem) return false;
+    const next = urlDraft.trim();
+    setUrlDraft(next);
+    if (next !== baseUrl) update({ ollamaBaseUrl: next });
+    return true;
+  };
+  const toggleRemote = (allow: boolean) => {
+    const raw = urlDraft.trim();
+    const commit = allow && !ollamaUrlProblem(raw, true) && raw !== baseUrl;
+    update(commit ? { allowRemoteOllama: allow, ollamaBaseUrl: raw } : { allowRemoteOllama: allow });
+  };
   return (
     <>
       <SettingRow setting="general.defaultModel" htmlFor="set-default-model">
@@ -82,11 +160,15 @@ function General() {
       </SettingRow>
       <SettingRow wide setting="general.ollamaAddress" htmlFor="set-ollama-url">
         <input
-          id="set-ollama-url" className={s.input} value={baseUrl} spellCheck={false} autoComplete="off"
-          onChange={e => update({ ollamaBaseUrl: e.target.value })}
+          id="set-ollama-url" className={s.input} value={urlDraft} spellCheck={false} autoComplete="off"
+          aria-invalid={urlProblem ? true : undefined}
+          onChange={e => setUrlDraft(e.target.value)}
+          onBlur={commitUrl}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitUrl(); } }}
         />
-        <Toggle checked={allowRemote} onChange={v => update({ allowRemoteOllama: v })} label="Allow a remote Ollama address" />
+        <Toggle checked={allowRemote} onChange={toggleRemote} label="Allow a remote Ollama address" />
         <span className={s.value}>Allow remote</span>
+        {urlProblem && <p className={s.rowWarn} role="status" data-testid="ollama-url-warning">{urlProblem}</p>}
       </SettingRow>
       <SettingRow wide setting="general.modelRoot" htmlFor="set-model-root">
         <input
@@ -99,6 +181,20 @@ function General() {
         <select id="set-context" className={s.select} value={contextLength} onChange={e => update({ contextLength: Number(e.target.value) })}>
           {ctxOptions.map(n => <option key={n} value={n}>{n.toLocaleString('en-US')} tokens</option>)}
         </select>
+        <span className={s.rowMeta} data-testid="context-effective">{contextCapSummary(assessment.cap)}</span>
+        {assessment.tier !== 'safe' && (
+          <span className={s.rowMeta} data-testid="context-tier">{contextTierLabel(assessment.tier)}</span>
+        )}
+        {assessment.warnings.length > 0 && (
+          <p className={s.rowWarn} role="status" data-testid="context-warning">{assessment.warnings.join(' ')}</p>
+        )}
+      </SettingRow>
+      <SettingRow setting="general.thinking" htmlFor="set-thinking">
+        <select id="set-thinking" className={s.select} value={thinkingSetting} onChange={e => update({ thinkingSetting: e.target.value })}>
+          {!THINKING_OPTIONS.some(o => o.value === thinkingSetting) && <option value={thinkingSetting}>{thinkingSetting}</option>}
+          {THINKING_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.value === 'default' ? `Model default${defaultLabel}` : o.label}</option>)}
+        </select>
+        {thinkingNote && <span className={s.rowMeta} data-testid="thinking-model-note">{thinkingNote}</span>}
       </SettingRow>
       <SettingRow setting="general.keepAlive" htmlFor="set-keepalive">
         <select id="set-keepalive" className={s.select} value={keepAlive} onChange={e => update({ keepAlive: e.target.value })}>
@@ -120,7 +216,7 @@ function Models() {
     <>
       <SettingRow setting="models.installed">
         <span className={s.value}>{models.length === 0 ? 'None installed' : `${models.length} installed`}</span>
-        <Chip font="sans" icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>
+        <Chip icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>
           {health === 'ok' ? 'Ollama running' : health === 'down' ? 'Ollama not running' : 'Checking Ollama'}
         </Chip>
       </SettingRow>
@@ -135,11 +231,14 @@ function Models() {
 }
 
 function Cloud() {
+  const store = useAppStoreApi();
   const providers = useAppStore(st => st.cloud.providers);
   const addProvider = useAppStore(st => st.addCloudProvider);
+  const updateProvider = useAppStore(st => st.updateCloudProvider);
   const [presetId, setPresetId] = useState('openai');
   const [guideOpen, setGuideOpen] = useState(false);
   const count = useRef(providers.length);
+  const synced = useRef('');
   useEffect(() => {
     if (providers.length > count.current) {
       const inputs = document.querySelectorAll<HTMLInputElement>('[data-provider-name]');
@@ -147,6 +246,35 @@ function Cloud() {
     }
     count.current = providers.length;
   }, [providers.length]);
+  useEffect(() => {
+    if (providers.length === 0) return;
+    const snapshot = new Map(providers.map(p => [p.id, `${p.kind}\u0000${p.baseUrl}\u0000${p.models.join('\u0001')}`]));
+    const sig = providers.map(p => `${p.id}\u0000${snapshot.get(p.id)}`).join('\u0002');
+    if (synced.current === sig) return;
+    synced.current = sig;
+    const inputs: CloudProviderInput[] = providers.map(p => ({
+      id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models, discover: false,
+    }));
+    let live = true;
+    void commands.providerCatalog(inputs).then(res => {
+      if (!live) return;
+      for (const cp of res.providers) {
+        if (cp.kind === 'ollama') continue;
+        const contextByModel = contextByModelFromCatalog(cp);
+        if (Object.keys(contextByModel).length === 0) continue;
+        // Ignore metadata for a provider whose endpoint, kind or model list changed while resolving.
+        const current = store.getState().cloud.providers.find(p => p.id === cp.id);
+        if (!current) continue;
+        const currentSig = `${current.kind}\u0000${current.baseUrl}\u0000${current.models.join('\u0001')}`;
+        if (snapshot.get(cp.id) !== currentSig) continue;
+        const prev = current.contextByModel ?? {};
+        const same = Object.keys(contextByModel).length === Object.keys(prev).length
+          && Object.entries(contextByModel).every(([model, max]) => prev[model] === max);
+        if (!same) updateProvider(cp.id, { contextByModel });
+      }
+    }).catch(() => { /* metadata is optional; fetching models still works */ });
+    return () => { live = false; };
+  }, [providers, updateProvider, store]);
   return (
     <>
       <SettingRow wide setting="cloud.add">
@@ -192,7 +320,7 @@ function Cloud() {
         </Foldout>
       </div>
       <SettingRow setting="cloud.tools">
-        <Chip font="sans" icon="cloud" tone="warn">Text only</Chip>
+        <Chip icon="cloud" tone="warn">Text only</Chip>
       </SettingRow>
     </>
   );
@@ -203,6 +331,8 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   const remove = useAppStore(st => st.removeCloudProvider);
   const setCloudKey = useAppStore(st => st.setCloudKey);
   const [models, setModels] = useState(p.models.join('\n'));
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
   const [key, setKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -246,27 +376,46 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
   };
   const fetchModels = async () => {
     if (!p.hasKey || fetching) return;
-    const fn = api.backend.providerModels;
-    if (!fn) { setNote({ ok: false, text: 'Model discovery is unavailable in this build.' }); return; }
     setFetching(true);
     setNote(null);
+    const startKind = p.kind;
+    const startUrl = p.baseUrl;
+    const startProviderModels = p.models.join('\n');
+    const startText = modelsRef.current;
+    const failureText = (kind?: string, message?: string) => {
+      const lower = (message ?? '').toLowerCase();
+      if (lower.includes('no api key')) return 'Save a key first';
+      if (kind === 'Secret') return 'Key rejected by the provider';
+      if (kind === 'Config') return 'No model list at this endpoint';
+      if (kind === 'PermissionDenied') return 'This endpoint needs https';
+      if (lower.includes('rejected') || lower.includes('api key')) return 'Key rejected by the provider';
+      if (lower.includes('no model list') || lower.includes('no such endpoint')) return 'No model list at this endpoint';
+      if (lower.includes('https')) return 'This endpoint needs https';
+      return 'Could not reach the provider';
+    };
     try {
-      const list = await fn(p.id, p.kind, p.baseUrl);
-      patch({ models: list });
+      const input: CloudProviderInput = {
+        id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: [], discover: true,
+      };
+      const catalog = await commands.providerCatalog([input]);
+      const provider = catalog.providers.find(x => x.id === p.id);
+      if (provider?.error) {
+        setNote({ ok: false, text: failureText(undefined, provider.error) });
+        return;
+      }
+      const models = provider?.models ?? [];
+      const list = models.map(m => m.providerModelId);
+      const contextByModel = provider ? contextByModelFromCatalog(provider) : {};
+      // Discard a response whose endpoint/kind/models changed while the request was in flight.
+      const current = api.getState().cloud.providers.find(x => x.id === p.id);
+      if (!current || current.kind !== startKind || current.baseUrl !== startUrl
+        || current.models.join('\n') !== startProviderModels || modelsRef.current !== startText) return;
+      patch({ models: list, contextByModel });
       setModels(list.join('\n'));
       setNote({ ok: true, text: list.length === 1 ? '1 model fetched' : `${list.length} models fetched` });
     } catch (e) {
-      const kind = (e as { kind?: string } | null)?.kind;
-      setNote({
-        ok: false,
-        text: kind === 'Secret'
-          ? 'Key rejected by the provider'
-          : kind === 'Config'
-            ? 'No model list at this endpoint'
-            : kind === 'PermissionDenied'
-              ? 'This endpoint needs https'
-              : 'Could not reach the provider',
-      });
+      const err = e as { kind?: string; message?: string } | null;
+      setNote({ ok: false, text: failureText(err?.kind, err?.message) });
     } finally {
       setFetching(false);
     }
@@ -275,7 +424,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
     <div className={s.cloudCard}>
       <div className={s.cloudHead}>
         <input data-provider-name className={s.input} value={p.name} aria-label="Provider name" onChange={e => patch({ name: e.target.value })} />
-        <select className={s.select} value={p.kind} aria-label="Provider API" onChange={e => patch({ kind: e.target.value === 'anthropic' ? 'anthropic' : 'openai' })}>
+        <select className={s.select} value={p.kind} aria-label="Provider API" onChange={e => patch({ kind: e.target.value === 'anthropic' ? 'anthropic' : 'openai', contextByModel: undefined })}>
           <option value="openai">OpenAI-compatible</option>
           <option value="anthropic">Anthropic</option>
         </select>
@@ -284,8 +433,8 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         <span className={s.cloudLabel}>
           API key{' '}
           {p.hasKey
-            ? <Chip font="sans" iconNode={<AnimatedIcon name="status-done" size={12} play={1} />} tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
-            : <Chip font="sans" icon="cloud-off" tone="warn">Missing</Chip>}
+            ? <Chip iconNode={<AnimatedIcon name="status-done" size={12} play={1} />} tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
+            : <Chip icon="cloud-off" tone="warn">Missing</Chip>}
         </span>
         <div className={s.inline}>
           <input
@@ -309,7 +458,7 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
         <input
           className={s.input} value={p.baseUrl} spellCheck={false} autoComplete="off"
           placeholder="https://api.openai.com/v1"
-          onChange={e => { patch({ baseUrl: e.target.value }); setNote(null); }}
+          onChange={e => { patch({ baseUrl: e.target.value, contextByModel: undefined }); setNote(null); }}
         />
       </label>
       <div className={s.cloudField}>
@@ -328,6 +477,18 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
           onBlur={() => patch({ models: models.split('\n').map(v => v.trim()).filter(Boolean) })}
           aria-label={`${p.name} models`}
         />
+        {(() => {
+          const known = p.models
+            .map(model => ({ model, max: providerMaxContextFor(p, model) }))
+            .filter((item): item is { model: string; max: number } => typeof item.max === 'number');
+          if (known.length === 0) return null;
+          const shown = known.slice(0, 3).map(item => `${item.model} ${ctxLabel(item.max)}`).join(' \u00b7 ');
+          return (
+            <span className={s.cloudHint} data-testid="cloud-model-context">
+              Max context: {shown}{known.length > 3 ? ` \u00b7 +${known.length - 3} more` : ''}
+            </span>
+          );
+        })()}
         {note && <p className={s.cloudNote} role={note.ok ? undefined : 'alert'}>{note.text}</p>}
       </div>
       <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
@@ -349,13 +510,34 @@ function Appearance() {
   const resolved = a.followSystem ? painted : (a.theme as typeof painted);
   const resolvedLabel = THEMES.find(t => t.id === resolved)?.label ?? resolved;
   const set = store.getState().setAppearance;
+  const themeRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const activeThemeIndex = Math.max(0, THEMES.findIndex(t => t.id === resolved));
+  const moveTheme = (to: number) => {
+    const n = (to + THEMES.length) % THEMES.length;
+    const next = THEMES[n]!;
+    set({ theme: next.id, followSystem: false });
+    themeRefs.current[n]?.focus();
+  };
+  const onThemesKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const map: Record<string, number> = {
+      ArrowRight: activeThemeIndex + 1, ArrowDown: activeThemeIndex + 1,
+      ArrowLeft: activeThemeIndex - 1, ArrowUp: activeThemeIndex - 1,
+      Home: 0, End: THEMES.length - 1,
+    };
+    const to = map[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    moveTheme(to);
+  };
   return (
     <>
       <SettingRow setting="appearance.theme">
-        <div className={s.themes} role="radiogroup" aria-label="Theme">
-          {THEMES.map(t => (
+        <div className={s.themes} role="radiogroup" aria-label="Theme" onKeyDown={onThemesKeyDown}>
+          {THEMES.map((t, i) => (
             <button
               key={t.id} type="button" role="radio" aria-checked={resolved === t.id} className={s.theme}
+              ref={el => { themeRefs.current[i] = el; }}
+              tabIndex={resolved === t.id ? 0 : -1}
               data-tone={t.tone} onClick={e => { rememberThemeOrigin(e.currentTarget); set({ theme: t.id, followSystem: false }); }}
               style={{ '--sw-canvas': t.swatch.canvas, '--sw-sidebar': t.swatch.sidebar, '--sw-rail': t.swatch.rail, '--sw-ink': t.swatch.ink, '--sw-line': t.swatch.line } as React.CSSProperties}
             >
@@ -381,21 +563,34 @@ function Appearance() {
       <SettingRow setting="appearance.align">
         <Segmented label="Message alignment" value={a.userAlign as 'right' | 'left'} options={ALIGNS} onChange={v => set({ userAlign: v })} />
       </SettingRow>
-      <SettingRow setting="appearance.mono">
-        <Segmented label="Code font" value={a.monoFont} options={MONOS} onChange={v => set({ monoFont: v })} />
-      </SettingRow>
     </>
   );
 }
 
+const AGENT_ROLE_FIELDS: readonly { key: 'chat' | 'tool' | 'router' | 'vision' | 'embeddings'; label: string; auto: string }[] = [
+  { key: 'chat', label: 'Chat role', auto: 'Active chat model' },
+  { key: 'tool', label: 'Tool caller role', auto: 'Auto (tools-capable or slate-tool)' },
+  { key: 'router', label: 'Router role', auto: 'Auto (slate-router when installed)' },
+  { key: 'vision', label: 'Vision role', auto: 'Auto (slate-vision or vision model)' },
+  { key: 'embeddings', label: 'Embeddings role', auto: 'Auto (embedding model)' },
+];
+const DEFAULT_AGENT_ROLES: ModelRoles = { mode: 'auto', chat: null, tool: null, router: null, vision: null, embeddings: null };
+
 function Agent() {
   const store = useAppStoreApi();
-  const { reads, edits, shell, allowlist, outside, steps } = useAppStore(useShallow(st => ({
+  const { reads, edits, shell, allowlist, outside, steps, modelRoles } = useAppStore(useShallow(st => ({
     reads: st.settings.autoApproveReads, edits: st.settings.autoApproveEdits, shell: st.settings.autoApproveShell,
     allowlist: st.settings.shellAllowlist, outside: st.settings.allowOutsideWorkspace, steps: st.settings.maxToolSteps,
+    modelRoles: st.settings.modelRoles ?? null,
   })));
+  const models = useAppStore(st => st.models);
   const update = store.getState().updateSettings;
   const [list, setList] = useState(allowlist.join('\n'));
+  const roles = modelRoles ?? DEFAULT_AGENT_ROLES;
+  const roleNames = Array.from(new Set(models.map(m => m.name)));
+  const setRoles = (patch: Partial<ModelRoles>) => update({ modelRoles: { ...roles, ...patch } });
+  const setRole = (key: typeof AGENT_ROLE_FIELDS[number]['key'], value: string) =>
+    setRoles({ [key]: value.trim() ? value : null } as Partial<ModelRoles>);
   return (
     <>
       <SettingRow setting="agent.reads">
@@ -423,6 +618,39 @@ function Agent() {
           id="set-steps" className={s.input} type="number" min={1} max={200} value={steps}
           onChange={e => update({ maxToolSteps: Math.max(1, Math.min(200, Number(e.target.value) || 1)) })}
         />
+      </SettingRow>
+      <SettingRow wide setting="agent.modelRoles">
+        <div className={s.inline}>
+          <Segmented
+            label="Model roles mode" value={roles.mode}
+            options={[{ value: 'auto', label: 'Auto' }, { value: 'manual', label: 'Manual' }] as const}
+            onChange={v => setRoles({ mode: v })}
+          />
+          <span className={s.rowMeta}>
+            {roles.mode === 'auto'
+              ? 'Installed models are matched to each role; explicit slots apply in Manual.'
+              : 'Only the assigned slots are used; empty helper slots stay off.'}
+          </span>
+        </div>
+        <div className={s.inline}>
+          {AGENT_ROLE_FIELDS.map(field => {
+            const value = roles[field.key] ?? '';
+            const known = !value || roleNames.includes(value);
+            return (
+              <label key={field.key} className={s.inline} style={{ width: 'auto' }}>
+                <span className={s.value}>{field.label}</span>
+                <select
+                  className={s.select} aria-label={field.label} value={value}
+                  onChange={e => setRole(field.key, e.target.value)}
+                >
+                  <option value="">{field.auto}</option>
+                  {!known && <option value={value}>{value} (not installed)</option>}
+                  {roleNames.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </label>
+            );
+          })}
+        </div>
       </SettingRow>
     </>
   );
@@ -497,17 +725,179 @@ function Profiles() {
   );
 }
 
+const VOICE_STT_ENGINES = [{ value: 'whisper', label: 'Local Whisper (whisper.cpp)' }] as const;
+const VOICE_TTS_ENGINES = [{ value: 'piper', label: 'Local Piper ONNX' }] as const;
+const VOICE_STYLES = [{ value: 'orb', label: 'Orb' }, { value: 'wave', label: 'Wave' }, { value: 'pillars', label: 'Pillars' }] as const;
+
 function Voice() {
   const store = useAppStoreApi();
   const v = useAppStore(st => st.settings.voice);
   const update = store.getState().updateSettings;
+  const [inputs, setInputs] = useState<VoiceDevice[] | null>(null);
+  const [outputs, setOutputs] = useState<VoiceDevice[] | null>(null);
+  const [devicesFailed, setDevicesFailed] = useState(false);
+  const [voices, setVoices] = useState<VoiceOption[] | null>(null);
+  const [voicesFailed, setVoicesFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.allSettled([commands.voiceListInputDevices(), commands.voiceListOutputDevices()]).then(([nextInputs, nextOutputs]) => {
+      if (cancelled) return;
+      if (nextInputs.status === 'fulfilled') setInputs(nextInputs.value);
+      else { setInputs([]); setDevicesFailed(true); }
+      if (nextOutputs.status === 'fulfilled') setOutputs(nextOutputs.value);
+      else { setOutputs([]); setDevicesFailed(true); }
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setVoices(null);
+    setVoicesFailed(false);
+    void commands.voiceListVoices(v.ttsEngine).then(
+      list => { if (!cancelled) setVoices(list); },
+      () => { if (!cancelled) { setVoices([]); setVoicesFailed(true); } },
+    );
+    return () => { cancelled = true; };
+  }, [v.ttsEngine]);
+
+  const gain = Math.min(4, Math.max(0, v.micGain ?? 1));
+  const sensitivity = Math.min(1, Math.max(0, v.vadSensitivity ?? 0.5));
+  const inputList = inputs ?? [];
+  const outputList = outputs ?? [];
+  const inputKnown = inputList.some(d => d.id === (v.inputDeviceId ?? ''));
+  const outputKnown = outputList.some(d => d.id === (v.outputDeviceId ?? ''));
+  const voiceList = voices ?? [];
+  const voiceKnown = voiceList.some(o => o.id === (v.voiceId ?? ''));
+
+  const deviceMeta = (list: VoiceDevice[] | null, kind: 'input' | 'output') => {
+    if (list === null) return 'Loading audio devices…';
+    if (list.length === 0) {
+      return devicesFailed
+        ? 'Could not list audio devices; system default will be used.'
+        : `No ${kind === 'input' ? 'microphones' : 'speakers'} found; system default will be used.`;
+    }
+    const noun = kind === 'input' ? 'microphone' : 'speaker';
+    return `${list.length} ${noun}${list.length === 1 ? '' : 's'} available.`;
+  };
+
   return (
     <>
-      <SettingRow setting="voice.mode">{null}</SettingRow>
+      <SettingRow wide setting="voice.mode">
+        <div className={s.inline}>
+          <Button size="sm" variant="primary" icon="mic" onClick={() => openVoiceStage(store)}>Open voice mode</Button>
+          <span className={s.value}>Ctrl+M</span>
+        </div>
+      </SettingRow>
+      <SettingRow wide setting="voice.inputDevice" htmlFor="set-voice-input">
+        <select
+          id="set-voice-input" className={s.select} value={v.inputDeviceId ?? ''}
+          onChange={e => update({ voice: { inputDeviceId: e.target.value || null } })}
+        >
+          <option value="">System default</option>
+          {inputList.map(d => <option key={d.id} value={d.id}>{`${d.name}${d.isDefault ? ' (default)' : ''}`}</option>)}
+          {v.inputDeviceId && !inputKnown && <option value={v.inputDeviceId}>{`${v.inputDeviceId} (unavailable)`}</option>}
+        </select>
+        <span className={s.rowMeta}>{deviceMeta(inputs, 'input')}</span>
+      </SettingRow>
+      <SettingRow wide setting="voice.outputDevice" htmlFor="set-voice-output">
+        <select
+          id="set-voice-output" className={s.select} value={v.outputDeviceId ?? ''}
+          onChange={e => update({ voice: { outputDeviceId: e.target.value || null } })}
+        >
+          <option value="">System default</option>
+          {outputList.map(d => <option key={d.id} value={d.id}>{`${d.name}${d.isDefault ? ' (default)' : ''}`}</option>)}
+          {v.outputDeviceId && !outputKnown && <option value={v.outputDeviceId}>{`${v.outputDeviceId} (unavailable)`}</option>}
+        </select>
+        <span className={s.rowMeta}>{deviceMeta(outputs, 'output')}</span>
+      </SettingRow>
+      <SettingRow setting="voice.micGain" htmlFor="set-voice-gain">
+        <div className={s.rangeWrap}>
+          <input
+            id="set-voice-gain" className={s.range} type="range" min={0} max={4} step={0.1} value={gain}
+            onChange={e => update({ voice: { micGain: Number(e.target.value) } })}
+          />
+          <span className={s.value}>{`${gain.toFixed(1)}×`}</span>
+        </div>
+      </SettingRow>
+      <SettingRow setting="voice.sttEngine" htmlFor="set-voice-stt-engine">
+        <select
+          id="set-voice-stt-engine" className={s.select} value={v.sttEngine}
+          onChange={e => update({ voice: { sttEngine: e.target.value } })}
+        >
+          {!VOICE_STT_ENGINES.some(o => o.value === v.sttEngine.trim().toLowerCase()) && (
+            <option value={v.sttEngine}>{`${v.sttEngine || 'Empty'} (unsupported)`}</option>
+          )}
+          {VOICE_STT_ENGINES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </SettingRow>
+      <SettingRow wide setting="voice.sttModel" htmlFor="set-voice-stt-model">
+        <input
+          id="set-voice-stt-model" className={s.input} value={v.sttModel ?? ''} spellCheck={false} autoComplete="off"
+          placeholder="Auto (first ggml-*.bin under stt/)"
+          onChange={e => update({ voice: { sttModel: e.target.value || null } })}
+        />
+      </SettingRow>
+      <SettingRow setting="voice.ttsEngine" htmlFor="set-voice-tts-engine">
+        <select
+          id="set-voice-tts-engine" className={s.select} value={v.ttsEngine}
+          onChange={e => update({ voice: { ttsEngine: e.target.value } })}
+        >
+          {!VOICE_TTS_ENGINES.some(o => o.value === v.ttsEngine.trim().toLowerCase()) && (
+            <option value={v.ttsEngine}>{`${v.ttsEngine || 'Empty'} (unsupported)`}</option>
+          )}
+          {VOICE_TTS_ENGINES.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+        </select>
+      </SettingRow>
+      <SettingRow wide setting="voice.voiceId" htmlFor="set-voice-voice">
+        <select
+          id="set-voice-voice" className={s.select} value={v.voiceId ?? ''}
+          onChange={e => update({ voice: { voiceId: e.target.value || null } })}
+        >
+          <option value="">Engine default</option>
+          {voiceList.map(o => (
+            <option key={o.id} value={o.id}>{`${o.name}${o.language ? ` · ${o.language}` : ''}`}</option>
+          ))}
+          {v.voiceId && !voiceKnown && <option value={v.voiceId}>{`${v.voiceId} (not found)`}</option>}
+        </select>
+        <span className={s.rowMeta}>
+          {voices === null
+            ? 'Scanning local Piper voices…'
+            : voiceList.length === 0
+              ? (voicesFailed ? 'Could not list local voices.' : 'No Piper voices found under the model folder\u2019s tts directory.')
+              : `${voiceList.length} voice${voiceList.length === 1 ? '' : 's'} found.`}
+        </span>
+      </SettingRow>
+      <SettingRow setting="voice.ttsRate">
+        <span className={s.value}>Model default</span>
+      </SettingRow>
+      <SettingRow setting="voice.vadEnabled">
+        <Toggle checked={v.vadEnabled} onChange={vadEnabled => update({ voice: { vadEnabled } })} label="Voice activity detection" />
+      </SettingRow>
+      <SettingRow setting="voice.vadSensitivity" htmlFor="set-voice-vad-sensitivity">
+        <div className={s.rangeWrap}>
+          <input
+            id="set-voice-vad-sensitivity" className={s.range} type="range" min={0} max={1} step={0.05} value={sensitivity}
+            onChange={e => update({ voice: { vadSensitivity: Number(e.target.value) } })}
+          />
+          <span className={s.value}>{`${Math.round(sensitivity * 100)}%`}</span>
+        </div>
+      </SettingRow>
+      <SettingRow setting="voice.autoSpeak">
+        <Toggle
+          checked={v.autoSpeak}
+          onChange={autoSpeak => update({ voice: { autoSpeak } })}
+          label="Speak replies automatically"
+        />
+      </SettingRow>
+      <SettingRow setting="voice.pushToTalk">
+        <Toggle checked={v.pushToTalk} onChange={pushToTalk => update({ voice: { pushToTalk } })} label="Push to talk" />
+      </SettingRow>
       <SettingRow setting="voice.visualizer">
         <Segmented
           label="Voice visualizer" value={v.style as 'orb' | 'wave' | 'pillars'}
-          options={[{ value: 'orb', label: 'Orb' }, { value: 'wave', label: 'Wave' }, { value: 'pillars', label: 'Pillars' }] as const}
+          options={VOICE_STYLES}
           onChange={style => update({ voice: { style } })}
         />
       </SettingRow>
@@ -528,7 +918,7 @@ function About() {
       <SettingRow setting="about.slate"><span className={s.value}>Version {pkg.version}</span></SettingRow>
       <SettingRow setting="about.ollama">
         <span className={s.value}>{version ? `Version ${version}` : 'Version unknown'}</span>
-        <Chip font="sans" icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>{`Daemon: ${status}`}</Chip>
+        <Chip icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>{`Daemon: ${status}`}</Chip>
       </SettingRow>
       <SettingRow setting="about.license"><span className={s.value}>MIT</span></SettingRow>
     </>

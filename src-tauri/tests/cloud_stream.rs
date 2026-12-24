@@ -47,6 +47,7 @@ fn request(base_url: &str) -> ChatRequest {
             kind: ProviderKind::Openai,
             base_url: base_url.to_string(),
             model: "test-model".into(),
+            provider_max_context: None,
         }),
     }
 }

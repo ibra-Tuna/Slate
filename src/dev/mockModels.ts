@@ -18,7 +18,7 @@ const capsByName: Record<string, ModelCapabilities> = {
   'slate-vision': caps('slate-vision', ['completion', 'vision'], 128000, 8192),
 };
 let running: RunningModel[] = [
-  { name: 'slate-chat', sizeBytes: 3_100_000_000, sizeVramBytes: 3_100_000_000, contextLength: 16384, expiresAt: '2026-12-12T12:00:00Z', fullyOnGpu: true },
+  { name: 'slate-chat', sizeBytes: 3_100_000_000, sizeVramBytes: 3_100_000_000, contextLength: 16384, expiresAt: '2026-12-12T12:00:00Z', fullyOnGpu: true, offloadBytes: 0, fitsVram: true },
 ];
 const pulls = new Map<string, { timers: ReturnType<typeof setTimeout>[]; reject: (e: unknown) => void }>();
 

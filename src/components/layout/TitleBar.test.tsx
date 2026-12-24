@@ -1,6 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { buildCommands } from '../../lib/commands';
 import { CommandsProvider } from '../../lib/CommandsContext';
+import { DISPLAY_TITLE_MAX } from '../../lib/sessionTitle';
 import { createAppStore } from '../../store/createAppStore';
 import { mockBackend } from '../../test/ipc';
 import { renderWithStore } from '../../test/render';
@@ -66,6 +67,74 @@ describe('TitleBar', () => {
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map(t => t.textContent)).toEqual(['alpha', 'betafeat/x']);
     expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('normalizes single-line tab titles, keeps full tooltips and shrinks the worktree badge safely', () => {
+    mockBackend();
+    const store = createAppStore();
+    store.getState().addTab({ title: '  Project\nAlpha  ', workspaceRoot: '/repo/a' });
+    store.getState().addTab({ title: '   ', workspaceRoot: '/repo/b' });
+    const longTitle = 'x'.repeat(DISPLAY_TITLE_MAX + 20);
+    store.getState().addTab({ title: longTitle, isWorktree: true, worktreeBranch: 'feature/a-very-long-branch-name' });
+    renderWithStore(
+      <CommandsProvider commands={buildCommands({ store })}>
+        <TitleBar mac={false} />
+      </CommandsProvider>,
+      { store },
+    );
+    const alpha = screen.getByRole('tab', { name: 'Project Alpha' });
+    expect(alpha).toHaveAttribute('title', 'Project Alpha — /repo/a');
+    expect(screen.getByRole('tab', { name: 'New project' })).toHaveAttribute('title', 'New project — /repo/b');
+
+    const longTab = screen.getByRole('tab', { name: /^x{20}/ });
+    expect(longTab).toHaveAttribute('title', longTitle);
+    expect(Array.from(longTab.querySelector('[class*="title"]')!.textContent ?? '')).toHaveLength(DISPLAY_TITLE_MAX);
+    const branch = longTab.querySelector('[class*="wtBranch"]')!;
+    expect(branch.textContent?.endsWith('…')).toBe(true);
+    expect(branch.parentElement).toHaveAttribute('title', 'feature/a-very-long-branch-name');
+  });
+
+  it('title menus use a ~50ms safe-corridor hover intent instead of diagonal-exit closing', () => {
+    vi.useFakeTimers();
+    try {
+      setup();
+      const file = screen.getByRole('menuitem', { name: 'File' });
+      fireEvent.pointerEnter(file, { pointerType: 'mouse', clientX: 10, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(49); });
+      expect(screen.queryByRole('menu')).toBeNull();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByRole('menuitem', { name: /New project tab/ })).toBeInTheDocument();
+
+      // Diagonal move from the trigger into the menu content stays inside the corridor.
+      const content = document.querySelector<HTMLElement>('[role="menu"]')!;
+      vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({
+        x: 10, y: 44, left: 10, top: 44, right: 210, bottom: 194, width: 200, height: 150, toJSON: () => ({}),
+      });
+      fireEvent.pointerLeave(file, { pointerType: 'mouse', clientX: 10, clientY: 40 });
+      fireEvent.pointerMove(document.body, { pointerType: 'mouse', clientX: 15, clientY: 60 });
+      act(() => { vi.advanceTimersByTime(120); });
+      expect(screen.getByRole('menuitem', { name: /New project tab/ })).toBeInTheDocument();
+
+      // Leaving the corridor schedules the close intent (~50ms).
+      fireEvent.pointerMove(document.body, { pointerType: 'mouse', clientX: 500, clientY: 500 });
+      act(() => { vi.advanceTimersByTime(49); });
+      expect(screen.queryByRole('menu')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.queryByRole('menu')).toBeNull();
+
+      // Hover-switching to another top-level menu waits for the intent delay too.
+      fireEvent.pointerEnter(file, { pointerType: 'mouse', clientX: 10, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(50); });
+      const view = screen.getByRole('menuitem', { name: 'View' });
+      fireEvent.pointerLeave(file, { pointerType: 'mouse', clientX: 10, clientY: 10 });
+      fireEvent.pointerEnter(view, { pointerType: 'mouse', clientX: 80, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(49); });
+      expect(screen.getByRole('menuitem', { name: /New project tab/ })).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(screen.getByRole('menuitem', { name: /Toggle inspector/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('A11Y-9: the tab strip owns tabs only; the close affordance is pointer-only', () => {

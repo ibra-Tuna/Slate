@@ -1,5 +1,5 @@
 import type { Appearance, AppSettings, UiPrefs, VoicePrefs } from '../../shared/bindings';
-import { defaultSettings } from '../defaults';
+import { defaultSettings, normalizeSettings } from '../defaults';
 import type { SliceCreator, StoreBackend } from '../types';
 
 export type SettingsPatch = Partial<Omit<AppSettings, 'appearance' | 'ui' | 'voice'>> & {
@@ -15,17 +15,21 @@ export interface SettingsSlice {
   setAppearance: (patch: Partial<Appearance>) => void;
   /** Replace settings from Rust (`load_workspace`); does not persist back. */
   hydrateSettings: (settings: AppSettings) => void;
+  /** Writes a pending debounced settings change immediately (close/blur flush). */
+  flushSettings: () => Promise<void>;
 }
 
 export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSettings {
   const { appearance, ui, voice, ...rest } = patch;
-  return {
+  const merged: AppSettings = {
     ...base,
     ...rest,
     appearance: appearance ? { ...base.appearance, ...appearance } : base.appearance,
     ui: ui ? { ...base.ui, ...ui } : base.ui,
     voice: voice ? { ...base.voice, ...voice } : base.voice,
   };
+  // Clamp context ceilings and safety bounds on every update, matching the load path.
+  return normalizeSettings(merged);
 }
 
 export function createSettingsSlice(backend: StoreBackend): SliceCreator<SettingsSlice> {
@@ -36,7 +40,7 @@ export function createSettingsSlice(backend: StoreBackend): SliceCreator<Setting
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
-        void backend.persistSettings?.(get().settings);
+        if (backend.persistSettings) void Promise.resolve(backend.persistSettings(get().settings)).catch(e => console.warn('settings not saved', e));
       }, backend.persistDelayMs ?? 300);
     };
     return {
@@ -46,7 +50,18 @@ export function createSettingsSlice(backend: StoreBackend): SliceCreator<Setting
         schedule();
       },
       setAppearance: patch => get().updateSettings({ appearance: patch }),
-      hydrateSettings: settings => set({ settings }),
+      hydrateSettings: settings => set({ settings: normalizeSettings(settings) }),
+      flushSettings: () => {
+        if (!timer) return Promise.resolve();
+        clearTimeout(timer);
+        timer = null;
+        const persist = backend.persistSettings;
+        if (!persist) return Promise.resolve();
+        return Promise.resolve().then(() => persist(get().settings)).then(
+          () => undefined,
+          e => { console.warn('settings not saved', e); },
+        );
+      },
     };
   };
 }

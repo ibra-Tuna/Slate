@@ -27,15 +27,14 @@ pub async fn agent_run(
     request: AgentRunRequest,
     channel: Channel<AgentEvent>,
 ) -> Result<String, AppError> {
-    if state.has_agent_run(&request.tab_id) {
-        return Err(AppError::Busy("this tab already has an agent run".into()));
-    }
     let sandbox = store.sandbox_for_tab(&request.tab_id)?;
     let settings = store.settings();
     let snaps = snaps.inner().clone();
     let run_id = uuid::Uuid::new_v4().to_string();
+    if !state.try_register_agent_run(&request.tab_id, &run_id) {
+        return Err(AppError::Busy("this tab already has an agent run".into()));
+    }
     let token = state.begin(run_id.clone());
-    state.register_agent_run(&request.tab_id, &run_id);
     let id = run_id.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
@@ -74,9 +73,10 @@ pub async fn agent_resolve_approval(
 }
 
 /// Stops a run: the stream is cancelled, pending approvals are dropped, partial text is kept
-/// and the channel ends with `finished{status:"stopped"}`. Idempotent.
+/// and the channel ends with `finished{status:"stopped"}`. Idempotent. The tab's agent slot is
+/// freed immediately so a follow-up message is not rejected as Busy while the old run unwinds.
 #[tauri::command]
 pub async fn agent_abort(state: State<'_, AppState>, run_id: String) -> Result<(), AppError> {
-    state.cancel(&run_id);
+    state.abort_agent_run(&run_id);
     Ok(())
 }

@@ -15,10 +15,13 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
-use crate::models::{ChatRequest, CloudTarget, OllamaStreamChunk, TokenUsage};
+use crate::models::{ChatRequest, CloudTarget, ContextSafety, OllamaStreamChunk, TokenUsage};
 use crate::services::ollama_meta::map_error_status;
 use crate::services::provider::{self, CloudStreamState, SseDecoder};
-use crate::services::request_builder::{AttachmentSource, BuildOptions, build_payload};
+use crate::services::request_builder::{
+    AttachmentSource, BuildOptions, build_payload, context_cap_warning, history_budget,
+    history_start, resolve_context_cap,
+};
 use crate::state::AppState;
 
 const THINK_OPEN: &str = "<think>";
@@ -254,6 +257,21 @@ pub async fn stream_chat_turn(
     stream_chat_turn_with(state, request, false, None, cancel, sink).await
 }
 
+/// Extra tuning for internal deterministic turns (router / directed tool caller). Never used
+/// for the user-visible chat or agent executor turns.
+#[derive(Clone, Debug, Default)]
+pub struct TurnTuning {
+    pub system_prompt: Option<&'static str>,
+    pub temperature: Option<f32>,
+    pub format: Option<Value>,
+}
+
+impl TurnTuning {
+    pub fn is_default(&self) -> bool {
+        self.system_prompt.is_none() && self.temperature.is_none() && self.format.is_none()
+    }
+}
+
 /// Like [`stream_chat_turn`] for agent runs: `tools` sends the frozen built-in tool schemas and
 /// `dynamic_context` is appended to the latest user message only.
 pub async fn stream_chat_turn_with(
@@ -264,7 +282,40 @@ pub async fn stream_chat_turn_with(
     cancel: &CancellationToken,
     sink: ChunkSink<'_>,
 ) -> Result<(), AppError> {
-    match run_turn(state, request, tools, dynamic_context, cancel, &mut *sink).await {
+    stream_chat_turn_with_tuning(
+        state,
+        request,
+        tools,
+        dynamic_context,
+        TurnTuning::default(),
+        cancel,
+        sink,
+    )
+    .await
+}
+
+/// Agent loop entry point with optional internal-turn tuning (fixed override prompt,
+/// temperature and structured-output schema). Local only: the cloud path rejects tuning.
+pub async fn stream_chat_turn_with_tuning(
+    state: &AppState,
+    request: &ChatRequest,
+    tools: bool,
+    dynamic_context: Option<String>,
+    tuning: TurnTuning,
+    cancel: &CancellationToken,
+    sink: ChunkSink<'_>,
+) -> Result<(), AppError> {
+    match run_turn(
+        state,
+        request,
+        tools,
+        dynamic_context,
+        tuning,
+        cancel,
+        &mut *sink,
+    )
+    .await
+    {
         Ok(()) => Ok(()),
         Err(TurnError::Aborted) => Err(AppError::StreamAborted("stream cancelled".into())),
         Err(TurnError::Sink(e)) => Err(e),
@@ -289,6 +340,7 @@ async fn run_turn(
     request: &ChatRequest,
     tools: bool,
     dynamic_context: Option<String>,
+    tuning: TurnTuning,
     cancel: &CancellationToken,
     sink: ChunkSink<'_>,
 ) -> Result<(), TurnError> {
@@ -297,8 +349,17 @@ async fn run_turn(
     }
     // A cloud target bypasses Ollama entirely (Task 5.3): same chunks, different transport.
     if let Some(target) = request.cloud.as_ref() {
+        if !tuning.is_default() {
+            return Err(AppError::Config(
+                "internal router/tool turns require a local model".into(),
+            )
+            .into());
+        }
         return run_cloud_turn(state, request, target, tools, cancel, sink).await;
     }
+    // GPU-only execution policy: allow full GPU / GPU+RAM offload (warn), block CPU-only
+    // and would-be-CPU-only local loads before any model work starts.
+    let _placement = crate::services::placement::preflight(state, request).await?;
     let caps = or_cancelled(cancel, state.model_capabilities(&request.model)).await??;
     let opts = BuildOptions {
         tools,
@@ -307,6 +368,9 @@ async fn run_turn(
             .attachments()
             .map(|a| a as std::sync::Arc<dyn AttachmentSource>),
         keep_alive: Some(state.keep_alive()).filter(|k| !k.is_empty()),
+        system_prompt: tuning.system_prompt,
+        temperature: tuning.temperature,
+        format: tuning.format,
         ..BuildOptions::default()
     };
     let payload = build_payload(request, &caps, &opts)?;
@@ -373,13 +437,28 @@ async fn run_cloud_turn(
     let provider = provider::for_kind(target.kind);
     let secrets = state.secrets.clone();
     let provider_id = target.provider_id.clone();
+    // Cloud requests never send num_ctx, so apply the same cap to the history we forward:
+    // requested ceiling, provider max and the reply/history budget.
+    let safety = ContextSafety::default();
+    let cap = resolve_context_cap(
+        request.context_length,
+        None,
+        target.provider_max_context,
+        None,
+        Some(&safety),
+    );
+    if let Some(warning) = context_cap_warning(&cap) {
+        tracing::warn!("{warning}");
+    }
+    let budget = history_budget(cap.effective, false);
+    let start = history_start(&request.messages, budget, None);
     let key = or_cancelled(
         cancel,
         tokio::task::spawn_blocking(move || secrets.get(&provider_id)),
     )
     .await?
     .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))??;
-    let built = provider.build(target, &request.messages, &key)?;
+    let built = provider.build(target, &request.messages[start..], &key)?;
 
     let mut egress = (*state.ollama.egress()).clone();
     egress.allow_provider(&target.base_url)?;

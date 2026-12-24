@@ -18,11 +18,11 @@
       /* Static chrome before React: the window's title bar is visible from the first frame. */
       #slate-titlebar {
         position: fixed; top: 0; left: 0; right: 0; height: var(--title-h, 44px); z-index: 1001;
-        display: flex; align-items: center; gap: 12px; padding: 0 8px 0 12px;
+        display: flex; align-items: center; gap: 12px; padding: 0 8px 0 0;
         background: var(--bg-page, #09090b); color: var(--ink, #fafafa);
       }
       html[data-tone="light"] #slate-titlebar { background: var(--bg-page, #f4f4f5); color: var(--ink, #18181b); }
-      #slate-titlebar .stb-brand { display: grid; place-items: center; width: 36px; height: 36px; flex: none; }
+      #slate-titlebar .stb-brand { display: grid; place-items: center; width: var(--rail-w, 44px); height: var(--title-h, 44px); flex: none; }
       #slate-titlebar .stb-brand svg { display: block; width: 20px; height: auto; fill: currentColor; overflow: visible; }
       #slate-titlebar .stb-drag { flex: 1 1 auto; align-self: stretch; }
       #slate-titlebar .stb-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: color-mix(in srgb, currentColor 18%, transparent); }

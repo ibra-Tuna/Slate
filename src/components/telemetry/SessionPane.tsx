@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { contextLevel, formatMib, formatPercent, formatTokens } from '../../chat/telemetry';
+import { contextCapWarning, contextLevel, contextTierLabel, formatPercent, formatTokens, formatVramBytes, gpuAdapterLabel, gpuMemoryLabel } from '../../chat/telemetry';
 import { Icon } from '../../design/icons/Icon';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { Odometer } from '../../primitives/Odometer';
 import type { SpillEvent } from '../../shared/bindings';
+import { useAppStore } from '../../store/StoreProvider';
 import { ContextRing } from './ContextRing';
 import { LoadedRow } from './RuntimeChip';
 import { addSpill, useTelemetry, useTelemetryPolling } from './telemetryStore';
@@ -13,14 +14,23 @@ import { SpillRows } from './SpillRows';
 import s from './Telemetry.module.css';
 
 const Stat = ({ k, v }: { k: string; v: ReactNode }) => (
-  <div className={s.stat}><dt>{k}</dt><dd className={s.mono}>{v}</dd></div>
+  <div className={s.stat}><dt>{k}</dt><dd className={s.num}>{v}</dd></div>
 );
+
+const ROUTE_LABEL: Record<string, string> = { chat: 'Chat', tool: 'Tool', vision: 'Vision', codeEdit: 'Code edit' };
+
+function gpuPolicyLabel(gpu: { gpuOnly: boolean; ramFallbackAllowed: boolean; cpuFallbackAllowed: boolean }): string {
+  if (gpu.cpuFallbackAllowed) return 'CPU fallback allowed';
+  if (gpu.gpuOnly) return gpu.ramFallbackAllowed ? 'GPU only · RAM offload allowed' : 'GPU only';
+  return 'GPU preferred';
+}
 
 /** Inspector Session pane. `visible` gates the 2 s poll (Activity keeps hidden panes mounted). */
 export function SessionPane({ visible }: { visible: boolean }) {
   useTelemetryPolling(visible);
   useTauriEvent<SpillEvent>('GPU_SPILL', e => addSpill(e.payload));
   const info = useRuntimeInfo();
+  const route = useAppStore(st => st.routes[st.activeTabId ?? ''] ?? null);
   const gpu = useTelemetry(t => t.gpu);
   const unavailable = useTelemetry(t => t.unavailable);
   const loaded = useTelemetry(t => t.loaded);
@@ -38,9 +48,10 @@ export function SessionPane({ visible }: { visible: boolean }) {
   }
   const f = info.meter.limit > 0 ? Math.min(1, info.meter.used / info.meter.limit) : 0;
   const level = contextLevel(f);
+  const capWarn = contextCapWarning(info.cap);
   return (
     <div className={`${s.pane} ${s.reveal}`} data-testid="session-pane">
-      <h3 className={s.paneTitle}><span className={s.mono}>{info.model}</span></h3>
+      <h3 className={s.paneTitle}><span className={s.num}>{info.model}</span></h3>
       <div
         className={s.contextHero}
         role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={info.meter.limit || 1}
@@ -60,6 +71,7 @@ export function SessionPane({ visible }: { visible: boolean }) {
           <div className={s.meterWarn} role="status">{level === 'danger' ? 'Context almost full. Compact or start a new thread.' : 'Context filling up.'}</div>
         )}
       </div>
+      {capWarn && <div className={s.row} role="status"><Icon name="alert" size={13} /><span>{capWarn}</span></div>}
       <LoadedRow info={info} />
       {unavailable && <div className={s.row} role="status"><Icon name="alert" size={13} /><span>Could not reach Ollama. Stats may be out of date.</span></div>}
       <dl className={s.stats}>
@@ -69,8 +81,22 @@ export function SessionPane({ visible }: { visible: boolean }) {
         <Stat k="Generated tokens" v={u ? <Odometer value={u.evalCount} /> : '—'} />
         <Stat k="Total time" v={u ? <><Odometer value={u.totalDurationNs / 1e9} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} /> s</> : '—'} />
         <Stat k="Context window" v={`${formatTokens(info.limit)} tokens`} />
-        <Stat k="GPU memory" v={gpu && gpu.budgetMib > 0 ? `${formatMib(gpu.usedMib)} / ${formatMib(gpu.budgetMib)}` : 'Unavailable'} />
+        <Stat k="Context tier" v={contextTierLabel(info.tier)} />
+        <Stat k="GPU memory" v={gpu ? gpuMemoryLabel(gpu) ?? 'Unavailable' : 'Unavailable'} />
+        {gpu && gpu.adapterName && <Stat k="GPU adapter" v={gpuAdapterLabel(gpu)} />}
+        {gpu && gpu.source && gpu.source !== 'unavailable' && <Stat k="GPU probe" v={gpu.source} />}
+        {gpu?.sharedMemoryBytes != null && gpu.sharedMemoryBytes > 0 && <Stat k="Shared memory" v={formatVramBytes(gpu.sharedMemoryBytes)} />}
+        {gpu && <Stat k="GPU policy" v={gpuPolicyLabel(gpu)} />}
         {gpu?.ep && <Stat k="Execution provider" v={gpu.ep} />}
+        {route && (
+          <>
+            <Stat k="Route" v={`${ROUTE_LABEL[route.route] ?? route.route} · ${route.source}`} />
+            <Stat k="Executor" v={`${route.executor} · ${route.mode}`} />
+            <Stat k="Tools" v={route.toolMode === 'disabled' ? 'Off' : `${route.toolMode}${route.toolModel ? ` (${route.toolModel})` : ''}`} />
+            {route.routerModel && <Stat k="Router model" v={route.routerModel} />}
+            <Stat k="Thinking" v={route.thinking} />
+          </>
+        )}
       </dl>
       <SpillRows />
     </div>

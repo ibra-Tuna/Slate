@@ -36,17 +36,19 @@ export function ProfileMenu() {
   return (
     <>
       <Tooltip label={`Profile: ${active.name}`} side="right">
-        <Menu
-          label="Profiles"
-          side="right"
-          align="end"
-          trigger={
-            <button type="button" className={s.avatar} aria-label={`Profile: ${active.name}`} data-initial={active.name.slice(0, 1).toUpperCase()}>
-              <span aria-hidden="true">{active.name.slice(0, 1).toUpperCase()}</span>
-            </button>
-          }
-          items={items}
-        />
+        <span className={s.avatarWrap}>
+          <Menu
+            label="Profiles"
+            side="right"
+            align="end"
+            trigger={
+              <button type="button" className={s.avatar} aria-label={`Profile: ${active.name}`} data-initial={active.name.slice(0, 1).toUpperCase()}>
+                <span aria-hidden="true">{active.name.slice(0, 1).toUpperCase()}</span>
+              </button>
+            }
+            items={items}
+          />
+        </span>
       </Tooltip>
       <Dialog
         open={creating}

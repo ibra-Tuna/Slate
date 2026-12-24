@@ -11,12 +11,19 @@ import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { IMPORT_SCRIPT } from '../chat/blocks/ErrorBlock';
 import { CommandSnippet } from '../chat/CommandSnippet';
 import { useMainView } from '../settings/viewStore';
+import { formatVramBytes, gpuAdapterLabel, gpuMemoryLabel, offloadBytesOf, residencyOf } from '../../chat/telemetry';
 import { modelsApi, toView, friendlyError } from './api';
 import { ctxLabel, gb, isLocalImport, modelCategory } from './format';
 import { cancelPull, deleteModel, percentOf, pullModel, refreshAll, unloadModel, useModelsRuntime, validModelName, type PullState } from './modelsRuntime';
+import { detectOs } from '../../lib/platform';
 import s from './ModelsView.module.css';
 
-export const DEFAULT_MODEL_ROOT = 'C:\\Users\\you\\Documents\\Slate-Models\\models';
+const MODEL_ROOT_OS = detectOs();
+export const DEFAULT_MODEL_ROOT = MODEL_ROOT_OS === 'windows'
+  ? 'C:\\Users\\you\\Documents\\Slate-Models\\models'
+  : MODEL_ROOT_OS === 'mac'
+    ? '/Users/you/Documents/Slate-Models/models'
+    : '/home/you/Documents/Slate-Models/models';
 
 function CapList({ caps }: { caps: ModelCapabilities | undefined }) {
   if (!caps) return null;
@@ -121,10 +128,25 @@ function ModelRow({ model: m, caps, running, isDefault, busy, onDefault, onUnloa
   const local = isLocalImport(m.name);
   const category = modelCategory(m.name, caps?.capabilities);
   const detail = [m.details.family, m.details.parameterSize, m.details.quantizationLevel, gb(m.sizeBytes)].filter(Boolean).join(' · ');
-  const statusText = running
-    ? (running.fullyOnGpu ? `Loaded · ${gb(running.sizeVramBytes)} VRAM` : `Loaded · partly on CPU (${gb(running.sizeVramBytes)} VRAM)`)
-    : 'Available';
-  const statusState = running ? (running.fullyOnGpu ? 'ok' : 'warn') : 'idle';
+  const residency = running ? residencyOf(running) : null;
+  const statusText = !running
+    ? 'Available'
+    : residency === 'full_gpu'
+      ? `Loaded · Fully on GPU · ${gb(running.sizeVramBytes)} in VRAM`
+      : residency === 'gpu_ram_offload'
+        ? `Loaded · GPU+RAM offload (slower) · ${gb(offloadBytesOf(running))} in RAM`
+        : residency === 'cpu_only'
+          ? 'Blocked · CPU-only inference is disabled'
+          : 'Loaded · residency unknown';
+  const statusState = !running
+    ? 'idle'
+    : residency === 'full_gpu'
+      ? 'ok'
+      : residency === 'gpu_ram_offload'
+        ? 'warn'
+        : residency === 'cpu_only'
+          ? 'error'
+          : 'idle';
   return (
     <li className={s.row} data-model={m.name} data-status={statusState}>
       <div className={s.rowMain}>
@@ -164,7 +186,7 @@ export function ModelsView() {
   const loading = useAppStore(st => st.modelsLoading);
   const defaultModel = useAppStore(st => st.settings.defaultModel ?? st.models[0]?.name ?? null);
   const modelRoot = useAppStore(st => st.settings.modelRoot);
-  const { running, busy, pulls, lastDone, error } = useModelsRuntime();
+  const { running, gpu, busy, pulls, lastDone, error } = useModelsRuntime();
   const closeView = useMainView(v => v.closeView);
   const [name, setName] = useState('');
   const [doneModel, setDoneModel] = useState<string | null>(null);
@@ -192,6 +214,14 @@ export function ModelsView() {
     if (doneModel) setDoneModel(null);
   };
   const healthState = health === 'ok' ? 'ok' : health === 'down' ? 'error' : 'pending';
+  const gpuMem = gpu ? gpuMemoryLabel(gpu) : null;
+  const gpuLine = !gpu
+    ? 'GPU: checking…'
+    : gpuMem
+      ? `GPU: ${gpuAdapterLabel(gpu)} · ${gpuMem} device VRAM${gpu.sharedMemoryBytes ? ` · ${formatVramBytes(gpu.sharedMemoryBytes)} shared` : ''} · ${gpu.source}`
+      : gpu.source === 'unavailable'
+        ? 'GPU: Unavailable (GPU-only mode)'
+        : `GPU: ${gpuAdapterLabel(gpu)}${gpu.sharedMemoryBytes ? ` · ${formatVramBytes(gpu.sharedMemoryBytes)} shared` : ''} · ${gpu.source}`;
 
   return (
     <section className={s.view} aria-label="Models">
@@ -200,6 +230,7 @@ export function ModelsView() {
         <div className={s.headText}>
           <h1 className={s.title}>Models</h1>
           <p className={s.subtitle}>Installed Ollama models, downloads and local manifest checks.</p>
+          <p className={s.subtitle} data-testid="models-gpu">{gpuLine}</p>
         </div>
         <div className={s.headActions}>
           <span className={s.health} data-state={healthState}>

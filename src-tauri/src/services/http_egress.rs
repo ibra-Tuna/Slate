@@ -40,9 +40,13 @@ impl HttpEgress {
                 display_url(&base)
             )));
         }
-        let mut builder = Client::builder()
+        let builder = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
+            // Never follow redirects: `client_for` authorizes the exact URL before sending,
+            // and a redirect could otherwise reach a host that was never allowlisted.
+            .redirect(reqwest::redirect::Policy::none())
             .user_agent(concat!("slate/", env!("CARGO_PKG_VERSION")));
+        let mut builder = builder;
         if is_loopback(&base) {
             // Never route loopback traffic through a system/corporate proxy.
             builder = builder.no_proxy();
@@ -59,6 +63,11 @@ impl HttpEgress {
 
     pub fn from_settings(settings: &AppSettings) -> Result<Self, AppError> {
         Self::new(&settings.ollama_base_url, settings.allow_remote_ollama)
+    }
+
+    /// Whether the Ollama endpoint is loopback (local GPU probes describe the host).
+    pub fn ollama_is_loopback(&self) -> bool {
+        is_loopback(&self.ollama_base)
     }
 
     /// Allow an enabled provider endpoint (Task 5.3). Requests must stay under its path.

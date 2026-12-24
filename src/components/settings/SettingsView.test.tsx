@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import pkg from '../../../package.json';
+import type { CatalogModel, CloudProviderInput, ProviderCatalog } from '../../shared/bindings';
 import { mockBackend } from '../../test/ipc';
 import { createAppStore } from '../../store/createAppStore';
+import { fireEvent } from '@testing-library/react';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from '../models/modelsRuntime';
+import { DEFAULT_MODEL_ROOT } from '../models/ModelsView';
+import { useTelemetry } from '../telemetry/telemetryStore';
 import { rowDomId, SETTING_ROWS, type SettingRowSpec } from './registry';
 import { SettingsView } from './SettingsView';
 import { useMainView } from './viewStore';
@@ -11,29 +15,109 @@ import { useMainView } from './viewStore';
 beforeEach(() => {
   useMainView.setState({ view: 'settings', section: 'general' });
   useModelsRuntime.setState({ ollamaVersion: null });
+  useTelemetry.setState({ running: [], gpu: null, spills: [], unavailable: false, loaded: false });
   mockBackend({ ollama_version: () => '0.13.2' });
 });
 
 describe('settings view', () => {
-  it('general: default model, context size and keep-alive persist through updateSettings', async () => {
+  it('general: default model, context size, thinking and keep-alive persist through updateSettings', async () => {
     const persisted: unknown[] = [];
     const store = createAppStore({ backend: { persistSettings: s => { persisted.push(s); }, persistDelayMs: 5 } });
     store.getState().setModels([{ name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } }, { name: 'slate-vision', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
     const { user } = renderWithStore(<SettingsView />, { store });
     await user.selectOptions(screen.getByLabelText('Default model'), 'slate-vision');
     await user.selectOptions(screen.getByLabelText('Context size'), '16384');
+    await user.selectOptions(screen.getByLabelText('Thinking'), 'on');
     await user.selectOptions(screen.getByLabelText('Keep model loaded'), '30m');
     const s = store.getState().settings;
-    expect([s.defaultModel, s.contextLength, s.keepAlive]).toEqual(['slate-vision', 16384, '30m']);
+    expect([s.defaultModel, s.contextLength, s.thinkingSetting, s.keepAlive]).toEqual(['slate-vision', 16384, 'on', '30m']);
     await waitFor(() => expect(persisted.length).toBeGreaterThan(0));
+  });
+
+  it('defaults thinking to explicit off and shows the selected model support', async () => {
+    const store = createAppStore();
+    store.getState().setModels([{ name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
+    store.getState().setCapabilities({
+      name: 'slate-chat', capabilities: ['completion', 'thinking'], thinkingValues: [false, true], thinkingDefault: true,
+      maxContextLength: 131072, fitContext: 16384, parameterSize: null, quantizationLevel: null,
+    });
+    renderWithStore(<SettingsView />, { store });
+    expect(screen.getByLabelText('Thinking')).toHaveValue('off');
+    expect(await screen.findByTestId('thinking-model-note')).toHaveTextContent(/thinking on\/off/);
+    expect(screen.getByTestId('thinking-model-note')).toHaveTextContent(/default on/);
+  });
+
+  it('context row shows effective/max and a warning when the model or fit lowers the ceiling', async () => {
+    const store = createAppStore();
+    store.getState().setModels([{ name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
+    store.getState().setCapabilities({
+      name: 'slate-chat', capabilities: ['completion'], thinkingValues: [], thinkingDefault: null,
+      maxContextLength: 131072, fitContext: 16384, parameterSize: null, quantizationLevel: null,
+    });
+    store.getState().updateSettings({ contextLength: 65536 });
+    renderWithStore(<SettingsView />, { store });
+    expect(screen.getByTestId('context-effective')).toHaveTextContent('Effective 16,384 tokens');
+    expect(screen.getByTestId('context-effective')).toHaveTextContent('model max 131,072');
+    expect(screen.getByTestId('context-effective')).toHaveTextContent('VRAM fit 16,384');
+    expect(screen.getByTestId('context-tier')).toHaveTextContent('Context tight');
+    expect(screen.getByTestId('context-warning')).toHaveTextContent(/VRAM fit/);
+  });
+
+  it('warns when a loaded model is CPU-only (GPU-only policy)', async () => {
+    useTelemetry.setState({
+      running: [{ name: 'slate-chat', sizeBytes: 3e9, sizeVramBytes: 0, contextLength: 8192, expiresAt: '', fullyOnGpu: false, offloadBytes: 3e9, fitsVram: false }],
+      gpu: null, spills: [], unavailable: false, loaded: true,
+    });
+    try {
+      const store = createAppStore();
+      store.getState().setModels([{ name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
+      renderWithStore(<SettingsView />, { store });
+      expect(screen.getByTestId('context-tier')).toHaveTextContent('CPU-only blocked');
+      expect(screen.getByTestId('context-warning')).toHaveTextContent(/GPU-only policy/);
+    } finally {
+      useTelemetry.setState({ running: [], gpu: null, spills: [], unavailable: false, loaded: false });
+    }
+  });
+
+  it('warns before a remote Ollama address is saved without allowing remote', async () => {
+    const { user } = renderWithStore(<SettingsView />);
+    const input = screen.getByLabelText('Ollama address');
+    await user.clear(input);
+    await user.type(input, 'http://10.0.0.5:11434');
+    expect(await screen.findByTestId('ollama-url-warning')).toHaveTextContent('Allow remote Ollama');
+    await user.clear(input);
+    await user.type(input, 'ftp://example.com');
+    expect(screen.getByTestId('ollama-url-warning')).toHaveTextContent('http:// or https://');
+    await user.clear(input);
+    await user.type(input, 'not a url');
+    expect(screen.getByTestId('ollama-url-warning')).toHaveTextContent('Enter a full');
   });
 
   it('model folder is editable and offers the default path verbatim', async () => {
     const { user, store } = renderWithStore(<SettingsView />);
     const input = screen.getByLabelText('Model folder');
-    expect(input).toHaveAttribute('placeholder', 'C:\\Users\\you\\Documents\\Slate-Models\\models');
+    expect(input).toHaveAttribute('placeholder', DEFAULT_MODEL_ROOT);
     await user.click(screen.getByRole('button', { name: 'Use default path' }));
-    expect(store.getState().settings.modelRoot).toBe('C:\\Users\\you\\Documents\\Slate-Models\\models');
+    expect(store.getState().settings.modelRoot).toBe(DEFAULT_MODEL_ROOT);
+  });
+
+  it('invalid Ollama URLs stay local until committed; valid URLs persist', async () => {
+    const persisted: unknown[] = [];
+    const store = createAppStore({ backend: { persistSettings: s => { persisted.push(s); }, persistDelayMs: 5 } });
+    const { user } = renderWithStore(<SettingsView />, { store });
+    const input = screen.getByLabelText('Ollama address');
+    await user.clear(input);
+    await user.type(input, 'http://10.0.0.5:11434');
+    expect(store.getState().settings.ollamaBaseUrl).toBe('http://localhost:11434');
+    expect(await screen.findByTestId('ollama-url-warning')).toHaveTextContent('Allow remote Ollama');
+    await user.click(screen.getByRole('switch', { name: 'Allow a remote Ollama address' }));
+    expect(store.getState().settings.ollamaBaseUrl).toBe('http://10.0.0.5:11434');
+    await user.clear(input);
+    await user.type(input, 'not a url');
+    await user.tab();
+    expect(store.getState().settings.ollamaBaseUrl).toBe('http://10.0.0.5:11434');
+    await waitFor(() => expect(persisted.length).toBeGreaterThan(0));
+    expect((persisted.at(-1) as { ollamaBaseUrl: string }).ollamaBaseUrl).toBe('http://10.0.0.5:11434');
   });
 
   it('models: summarises the installed models and opens the model manager', async () => {
@@ -51,6 +135,31 @@ describe('settings view', () => {
     expect(useMainView.getState().view).toBe('models');
   });
 
+  it('agent: model roles picker switches auto/manual and persists slots', async () => {
+    useMainView.setState({ section: 'agent' });
+    const store = createAppStore();
+    store.getState().setModels([
+      { name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+      { name: 'slate-tool', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+      { name: 'slate-router', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+    ]);
+    const { user } = renderWithStore(<SettingsView />, { store });
+    expect(store.getState().settings.modelRoles).toEqual({ mode: 'auto', chat: null, tool: null, router: null, vision: null, embeddings: null });
+    expect(screen.getByLabelText('Router role')).toBeEnabled();
+    await user.selectOptions(screen.getByLabelText('Router role'), 'slate-router');
+    expect(store.getState().settings.modelRoles?.mode).toBe('auto');
+    await user.click(screen.getByRole('radio', { name: 'Manual' }));
+    expect(store.getState().settings.modelRoles?.mode).toBe('manual');
+    expect(store.getState().settings.modelRoles?.router).toBe('slate-router');
+    await user.selectOptions(screen.getByLabelText('Router role'), 'slate-router');
+    await user.selectOptions(screen.getByLabelText('Tool caller role'), 'slate-tool');
+    expect(store.getState().settings.modelRoles).toEqual({
+      mode: 'manual', chat: null, tool: 'slate-tool', router: 'slate-router', vision: null, embeddings: null,
+    });
+    await user.selectOptions(screen.getByLabelText('Router role'), '');
+    expect(store.getState().settings.modelRoles?.router).toBeNull();
+  });
+
   it('appearance: 12 themes, font size and density update the store', async () => {
     useMainView.setState({ section: 'appearance' });
     const { user, store } = renderWithStore(<SettingsView />);
@@ -62,6 +171,21 @@ describe('settings view', () => {
     const a = store.getState().settings.appearance;
     expect([a.fontSize, a.density]).toEqual([16, 'compact']);
     expect(screen.getByRole('radio', { name: 'Sand' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('appearance: theme radio group supports arrow-key selection', async () => {
+    useMainView.setState({ section: 'appearance' });
+    const { user, store } = renderWithStore(<SettingsView />);
+    const dark = screen.getByRole('radio', { name: 'Dark' });
+    dark.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(store.getState().settings.appearance.theme).toBe('oled');
+    expect(screen.getByRole('radio', { name: 'OLED' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(store.getState().settings.appearance.theme).toBe('lavender');
+    expect(screen.getByRole('radio', { name: 'Lavender' })).toHaveFocus();
+    await user.keyboard('{Home}');
+    expect(store.getState().settings.appearance.theme).toBe('dark');
   });
 
   it('about: Slate version, Ollama version and daemon status', async () => {
@@ -87,14 +211,41 @@ describe('settings view', () => {
       store.getState().addCloudProvider({ name: 'Groq', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', models });
     };
 
-    const renderCloud = async (opts: { models?: string[]; hasKey?: boolean; fetch?: (id: string, kind: 'openai' | 'anthropic', base: string) => Promise<string[]> }) => {
+    const catalogModel = (providerId: string, id: string, contextMax: number | null = null): CatalogModel => ({
+      id: `cloud:${providerId}:${id}`, providerModelId: id, displayName: id, providerId,
+      contextMax, maxInputTokens: contextMax, maxOutputTokens: null,
+      capabilities: { completion: true, tools: true, vision: false, thinking: true, embeddings: false },
+      thinkingValues: [], thinkingDefault: null, fitContext: null, residency: null, metadataError: null,
+    });
+
+    const catalogFor = (inputs: CloudProviderInput[], models: CatalogModel[]): ProviderCatalog => ({
+      providers: inputs.map(input => ({
+        id: input.id, name: input.name, kind: input.kind, baseUrl: input.baseUrl,
+        auth: input.kind === 'anthropic' ? 'xApiKey' : 'bearer', remote: true, local: false,
+        enabled: true, hasKey: true, error: null,
+        models: input.discover ? models : input.models.map(id => catalogModel(input.id, id, 131072)),
+      })),
+      diagnostics: [], generatedAt: '',
+    });
+
+    const renderCloud = async (opts: { models?: string[]; hasKey?: boolean; fetch?: (id: string, kind: 'openai' | 'anthropic', base: string) => Promise<Array<string | CatalogModel>> }) => {
       useMainView.setState({ section: 'cloud' });
       const store = createAppStore({ backend: {
         secretStatus: async () => (opts.hasKey === false ? { stored: false, hint: null } : { stored: true, hint: 'oss0' }),
-        providerModels: opts.fetch,
       } });
       addGroq(store, opts.models ?? ['openai/gpt-oss-20b']);
       await store.getState().refreshCloudKeys();
+      mockBackend({
+        ollama_version: () => '0.13.2',
+        provider_catalog: args => {
+          const inputs = (args.providers ?? []) as CloudProviderInput[];
+          const input = inputs[0];
+          if (!input) return { providers: [], diagnostics: [], generatedAt: '' } satisfies ProviderCatalog;
+          if (!input.discover || !opts.fetch) return catalogFor(inputs, []);
+          return Promise.resolve().then(() => opts.fetch!(input.id, input.kind, input.baseUrl)).then(list =>
+            catalogFor(inputs, list.map(m => typeof m === 'string' ? catalogModel(input.id, m) : m)));
+        },
+      });
       return renderWithStore(<SettingsView />, { store });
     };
 
@@ -157,8 +308,43 @@ describe('settings view', () => {
       await user.selectOptions(screen.getByLabelText('Provider preset'), 'groq');
       await user.click(screen.getByRole('button', { name: 'Add' }));
       const box = screen.getByLabelText('Groq models');
-      expect(box).toHaveValue('openai/gpt-oss-20b\nopenai/gpt-oss-120b\nqwen/qwen3.8-27b');
+      expect(box).toHaveValue('openai/gpt-oss-20b\nopenai/gpt-oss-120b\nopenai/gpt-oss-safeguard-20b\nqwen/qwen3.8-27b');
       expect((box as HTMLTextAreaElement).value).not.toContain('llama-3');
+    });
+
+    it('stores catalog context limits and shows them on the provider card', async () => {
+      const { user, store } = await renderCloud({
+        fetch: async id => [catalogModel(id, 'openai/gpt-oss-safeguard-20b', 131072)],
+      });
+      await user.click(screen.getByRole('button', { name: 'Fetch models from provider' }));
+      expect(await screen.findByTestId('cloud-model-context')).toHaveTextContent('128k');
+      expect(store.getState().cloud.providers[0]?.contextByModel?.['openai/gpt-oss-safeguard-20b']).toBe(131072);
+    });
+
+    it('ignores stale provider catalog metadata after the endpoint changes', async () => {
+      useMainView.setState({ section: 'cloud' });
+      const store = createAppStore({ backend: {
+        secretStatus: async () => ({ stored: true, hint: 'oss0' }),
+      } });
+      store.getState().addCloudProvider({ name: 'Groq', kind: 'openai', baseUrl: 'https://old.example/v1', models: ['old-model'] });
+      await store.getState().refreshCloudKeys();
+      let releaseFirst!: (catalog: ProviderCatalog) => void;
+      let calls = 0;
+      mockBackend({
+        ollama_version: () => '0.13.2',
+        provider_catalog: () => {
+          calls += 1;
+          if (calls === 1) return new Promise<ProviderCatalog>(resolve => { releaseFirst = resolve; });
+          return { providers: [], diagnostics: [], generatedAt: '' };
+        },
+      });
+      renderWithStore(<SettingsView />, { store });
+      await waitFor(() => expect(releaseFirst).toBeTypeOf('function'));
+      fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'https://new.example/v1' } });
+      const p = store.getState().cloud.providers[0]!;
+      releaseFirst(catalogFor([{ id: p.id, name: p.name, kind: p.kind, baseUrl: 'https://old.example/v1', models: ['old-model'], discover: false }], []));
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(store.getState().cloud.providers[0]?.contextByModel).toBeUndefined();
     });
   });
 
@@ -205,22 +391,62 @@ describe('settings view', () => {
       }
     });
 
-    it('gates the startup and voice controls with a reason and a disabled fieldset', () => {
+    it('keeps the interface startup control live', async () => {
       useMainView.setState({ section: 'interface' });
       const first = renderWithStore(<SettingsView />);
       const startup = document.getElementById(rowDomId('interface.startup'))!;
-      expect(within(startup).getByText('Not available yet')).toBeInTheDocument();
-      expect(within(startup).getByText(/workspace restore is not in this build/i)).toBeInTheDocument();
-      expect(within(startup).getByRole('radio', { name: 'Restore last' })).toBeDisabled();
-      first.unmount();
+      expect(within(startup).queryByText('Not available yet')).not.toBeInTheDocument();
+      const restore = within(startup).getByRole('radio', { name: 'Restore last' });
+      expect(restore).toBeEnabled();
+      await first.user.click(within(startup).getByRole('radio', { name: 'New session' }));
+      expect(first.store.getState().settings.ui.startup).toBe('newSession');
+    });
 
+    it('voice: controls are ungated and persist devices, gain, VAD, models and modes', async () => {
       useMainView.setState({ section: 'voice' });
+      mockBackend({
+        ollama_version: () => '0.13.2',
+        voice_list_input_devices: () => [{ id: 'mic-1', name: 'Studio mic', kind: 'input', isDefault: true, channels: 1, sampleRate: 48000 }],
+        voice_list_output_devices: () => [{ id: 'spk-1', name: 'Desk speakers', kind: 'output', isDefault: true, channels: 2, sampleRate: 48000 }],
+        voice_list_voices: () => [{ id: 'en_US-amy', name: 'Amy', engine: 'piper', language: 'en_US', sampleRate: 22050 }],
+      });
+      const { user, store } = renderWithStore(<SettingsView />);
+      expect(screen.queryByText('Not available yet')).not.toBeInTheDocument();
+      expect(document.getElementById(rowDomId('voice.mode'))).toHaveTextContent('Local microphone capture');
+      expect(screen.getByRole('radio', { name: 'Orb' })).toBeEnabled();
+
+      await screen.findByRole('option', { name: 'Studio mic (default)' });
+      await user.selectOptions(screen.getByLabelText('Input device'), 'mic-1');
+      await user.selectOptions(screen.getByLabelText('Output device'), 'spk-1');
+      fireEvent.change(screen.getByLabelText('Microphone gain'), { target: { value: '2.5' } });
+      await screen.findByRole('option', { name: 'Amy · en_US' });
+      await user.selectOptions(screen.getByLabelText('Voice', { selector: 'select' }), 'en_US-amy');
+      await user.type(screen.getByLabelText('Speech model'), 'ggml-base.en.bin');
+      fireEvent.change(screen.getByLabelText('VAD sensitivity'), { target: { value: '0.8' } });
+      await user.click(screen.getByRole('switch', { name: 'Voice activity detection' }));
+      await user.click(screen.getByRole('switch', { name: 'Speak replies automatically' }));
+      await user.click(screen.getByRole('switch', { name: 'Push to talk' }));
+      await user.click(screen.getByRole('switch', { name: 'Start voice minimized' }));
+      await user.click(screen.getByRole('radio', { name: 'Wave' }));
+
+      expect(store.getState().settings.voice).toMatchObject({
+        inputDeviceId: 'mic-1', outputDeviceId: 'spk-1', micGain: 2.5, voiceId: 'en_US-amy',
+        sttModel: 'ggml-base.en.bin', vadSensitivity: 0.8, vadEnabled: false, autoSpeak: false,
+        pushToTalk: true, startMinimized: true, style: 'wave',
+      });
+      expect(document.getElementById(rowDomId('voice.ttsRate'))).toHaveTextContent('Model default');
+      await user.selectOptions(screen.getByLabelText('Speech recognition engine'), 'whisper');
+      await user.selectOptions(screen.getByLabelText('Speech engine'), 'piper');
+      expect(store.getState().settings.voice.sttEngine).toBe('whisper');
+      expect(store.getState().settings.voice.ttsEngine).toBe('piper');
+    });
+
+    it('voice: names unavailable device/voice discovery honestly', async () => {
+      useMainView.setState({ section: 'voice' });
+      mockBackend({ ollama_version: () => '0.13.2' });
       renderWithStore(<SettingsView />);
-      const mode = document.getElementById(rowDomId('voice.mode'))!;
-      expect(within(mode).getByText(/not in this release/i)).toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Orb' })).toBeDisabled();
-      expect(screen.getByRole('radio', { name: 'Wave' })).toBeDisabled();
-      expect(screen.getByRole('switch', { name: 'Start voice minimized' })).toBeDisabled();
+      expect((await screen.findAllByText('Could not list audio devices; system default will be used.')).length).toBeGreaterThan(0);
+      expect(await screen.findByText('Could not list local voices.')).toBeInTheDocument();
     });
 
     it('search crosses sections, then clears and focuses the found row', async () => {

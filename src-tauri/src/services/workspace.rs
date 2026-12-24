@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use crate::error::AppError;
-use crate::models::{AppSettings, ProjectTabState, RightDrawerTab, WorkspaceSnapshot};
+use crate::models::{
+    AppSettings, MAX_CONTEXT_LENGTH, ProjectTabState, RightDrawerTab, WorkspaceSnapshot,
+};
 use crate::services::migrations::{FileKind, current_version};
 use crate::services::persistence::{Persistence, validate_id};
 
@@ -18,6 +20,7 @@ pub struct WorkspaceStore {
     persistence: Arc<Persistence>,
     settings: RwLock<AppSettings>,
     tabs: RwLock<Vec<ProjectTabState>>,
+    active_tab_id: RwLock<Option<String>>,
     /// Signalled after every `save_workspace` (flush-on-close waits for it).
     saved: tokio::sync::Notify,
 }
@@ -33,12 +36,16 @@ impl std::fmt::Debug for WorkspaceStore {
 impl WorkspaceStore {
     /// Loads settings and tabs from disk (migrating / quarantining as needed).
     pub fn load(persistence: Arc<Persistence>) -> Self {
+        persistence.check_newer_versions();
         let settings = persistence.load_settings();
-        let tabs = sanitize_loaded_tabs(persistence.load_tabs().tabs);
+        let file = persistence.load_tabs();
+        let tabs = sanitize_loaded_tabs(file.tabs);
+        let active_tab_id = pick_active_tab(file.active_tab_id.as_deref(), None, &tabs);
         Self {
             persistence,
             settings: RwLock::new(settings),
             tabs: RwLock::new(tabs),
+            active_tab_id: RwLock::new(active_tab_id),
             saved: tokio::sync::Notify::new(),
         }
     }
@@ -67,6 +74,13 @@ impl WorkspaceStore {
         self.tabs.read().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
+    pub fn active_tab_id(&self) -> Option<String> {
+        self.active_tab_id
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
     /// The canonical workspace root of `tab_id` (`None` for unknown or root-less tabs).
     pub fn tab_root(&self, tab_id: &str) -> Option<PathBuf> {
         self.tabs
@@ -79,26 +93,42 @@ impl WorkspaceStore {
 
     /// Everything the webview needs at start. Drains queued notices.
     pub fn snapshot(&self) -> WorkspaceSnapshot {
+        let tabs = self.tabs();
+        let unavailable_tabs = tabs
+            .iter()
+            .filter(|t| !t.workspace_root.is_empty() && !Path::new(&t.workspace_root).is_dir())
+            .map(|t| t.id.clone())
+            .collect();
         WorkspaceSnapshot {
             schema_version: current_version(FileKind::Tabs),
-            tabs: self.tabs(),
+            tabs,
+            active_tab_id: self.active_tab_id(),
             settings: self.settings(),
             drafts: self.persistence.load_drafts(),
             conversations: self.persistence.list_conversations(None),
+            unavailable_tabs,
             notices: self.persistence.take_notices(),
         }
     }
 
-    /// Persists tabs (UI fields only for rooted tabs) and drafts. `snapshot.settings` and
-    /// `snapshot.conversations` are ignored: use `update_settings` / `conversation_save`.
+    /// Persists tabs (UI fields only for rooted tabs), the active tab and drafts.
+    /// `snapshot.settings` and `snapshot.conversations` are ignored: use `update_settings` /
+    /// `conversation_save`.
     pub fn save(&self, snapshot: &WorkspaceSnapshot) -> Result<(), AppError> {
-        let merged = {
-            let current = self.tabs.read().unwrap_or_else(|p| p.into_inner());
-            merge_tabs(&current, &snapshot.tabs)?
-        };
-        self.persistence.save_tabs(&merged)?;
+        let mut tabs = self.tabs.write().unwrap_or_else(|p| p.into_inner());
+        let merged = merge_tabs(&tabs, &snapshot.tabs)?;
+        let active = pick_active_tab(
+            snapshot.active_tab_id.as_deref(),
+            self.active_tab_id().as_deref(),
+            &merged,
+        );
+        self.persistence.save_tabs(&merged, active.as_deref())?;
         self.persistence.save_drafts(&snapshot.drafts)?;
-        *self.tabs.write().unwrap_or_else(|p| p.into_inner()) = merged;
+        *tabs = merged;
+        *self
+            .active_tab_id
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = active;
         Ok(())
     }
 
@@ -118,8 +148,13 @@ impl WorkspaceStore {
         self.refuse_app_dirs(&root)?;
         let root_str = root.to_string_lossy().into_owned();
         let mut tabs = self.tabs.write().unwrap_or_else(|p| p.into_inner());
-        if let Some(existing) = tabs.iter().find(|t| t.workspace_root == root_str) {
-            return Ok(existing.clone());
+        if let Some(existing) = tabs.iter().find(|t| t.workspace_root == root_str).cloned() {
+            self.persistence.save_tabs(&tabs, Some(&existing.id))?;
+            *self
+                .active_tab_id
+                .write()
+                .unwrap_or_else(|p| p.into_inner()) = Some(existing.id.clone());
+            return Ok(existing);
         }
         let tab = ProjectTabState {
             id: uuid::Uuid::new_v4().to_string(),
@@ -137,7 +172,11 @@ impl WorkspaceStore {
         };
         let mut next = tabs.clone();
         next.push(tab.clone());
-        self.persistence.save_tabs(&next)?;
+        self.persistence.save_tabs(&next, Some(&tab.id))?;
+        *self
+            .active_tab_id
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = Some(tab.id.clone());
         *tabs = next;
         Ok(tab)
     }
@@ -146,12 +185,25 @@ impl WorkspaceStore {
     pub fn close_tab(&self, tab_id: &str) -> Result<(), AppError> {
         crate::services::file_watcher::unwatch(tab_id);
         let mut tabs = self.tabs.write().unwrap_or_else(|p| p.into_inner());
-        if !tabs.iter().any(|t| t.id == tab_id) {
+        let Some(idx) = tabs.iter().position(|t| t.id == tab_id) else {
             return Ok(());
-        }
+        };
         let next: Vec<_> = tabs.iter().filter(|t| t.id != tab_id).cloned().collect();
-        self.persistence.save_tabs(&next)?;
+        let current_active = self.active_tab_id();
+        let next_active = if current_active.as_deref() == Some(tab_id) {
+            next.get(idx)
+                .or_else(|| idx.checked_sub(1).and_then(|i| next.get(i)))
+                .or_else(|| next.first())
+                .map(|t| t.id.clone())
+        } else {
+            pick_active_tab(None, current_active.as_deref(), &next)
+        };
+        self.persistence.save_tabs(&next, next_active.as_deref())?;
         *tabs = next;
+        *self
+            .active_tab_id
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = next_active;
         drop(tabs);
         // Drop the tab's draft as well.
         let mut drafts = self.persistence.load_drafts();
@@ -179,6 +231,21 @@ fn sanitize_loaded_tabs(tabs: Vec<ProjectTabState>) -> Vec<ProjectTabState> {
     tabs.into_iter()
         .filter(|t| validate_id(&t.id).is_ok() && seen.insert(t.id.clone()))
         .collect()
+}
+
+/// First candidate id that still names a tab in `tabs` (incoming wins over current), else the
+/// first tab, else `None`.
+fn pick_active_tab(
+    incoming: Option<&str>,
+    current: Option<&str>,
+    tabs: &[ProjectTabState],
+) -> Option<String> {
+    for candidate in [incoming, current].into_iter().flatten() {
+        if tabs.iter().any(|t| t.id == candidate) {
+            return Some(candidate.to_owned());
+        }
+    }
+    tabs.first().map(|t| t.id.clone())
 }
 
 /// Applies the webview's tab list to Rust's: order and UI fields come from `incoming`; roots,
@@ -257,21 +324,63 @@ pub fn validate_settings(s: &AppSettings) -> Result<(), AppError> {
             s.max_tool_steps
         )));
     }
+    if let Some(safety) = &s.context_safety {
+        if !safety.warn_ratio.is_finite() || !(0.05..=1.0).contains(&safety.warn_ratio) {
+            return Err(AppError::Config(format!(
+                "context warn ratio {} is out of range (0.05–1.0)",
+                safety.warn_ratio
+            )));
+        }
+        if safety.reserve_tokens > MAX_CONTEXT_LENGTH {
+            return Err(AppError::Config(format!(
+                "context reserve {} is out of range (0–{MAX_CONTEXT_LENGTH})",
+                safety.reserve_tokens
+            )));
+        }
+    }
     validate_keep_alive(&s.keep_alive)?;
     Ok(())
 }
 
-/// `"0"`, `"-1"` or a Go duration such as `"5m"`, `"1h30m"`, `"300s"`.
+/// `"0"`, `"-1"` or a Go-style duration such as `"5m"`, `"1h30m"`, `"1.5h"`, `"300s"`.
 pub fn validate_keep_alive(v: &str) -> Result<(), AppError> {
-    let ok = !v.is_empty()
-        && v.len() <= 32
-        && (v == "-1"
-            || v.bytes().all(|b| b.is_ascii_digit())
-            || (v
-                .bytes()
-                .all(|b| b.is_ascii_digit() || matches!(b, b'h' | b'm' | b's'))
-                && v.as_bytes()[0].is_ascii_digit()
-                && v.as_bytes()[v.len() - 1].is_ascii_alphabetic()));
+    let numeric = v == "-1" || (!v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()));
+    let mut rest = v;
+    let mut any_segment = false;
+    let mut duration_ok = !v.is_empty() && v.len() <= 32;
+    while duration_ok && !rest.is_empty() {
+        let bytes = rest.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i == 0 {
+            duration_ok = false;
+            break;
+        }
+        if i < bytes.len() && bytes[i] == b'.' {
+            i += 1;
+            let frac_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i == frac_start {
+                duration_ok = false;
+                break;
+            }
+        }
+        let tail = &rest[i..];
+        let Some(unit) = ["ns", "us", "ms", "s", "m", "h"]
+            .iter()
+            .find(|u| tail.starts_with(**u))
+        else {
+            duration_ok = false;
+            break;
+        };
+        rest = &tail[unit.len()..];
+        any_segment = true;
+    }
+    let ok = !v.is_empty() && v.len() <= 32 && (numeric || (duration_ok && any_segment));
     if ok {
         Ok(())
     } else {
@@ -860,11 +969,12 @@ pub fn list_directory(sb: &Sandbox, dir: &Resolved, depth: u32) -> Result<Vec<Fi
             is_dir,
         ));
     }
-    let base = dir
-        .rel
-        .as_ref()
-        .map(|r| r.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_default();
+    let base = match &dir.rel {
+        Some(r) => r.to_string_lossy().replace('\\', "/"),
+        // With `allowOutsideWorkspace`, an absolute folder outside the root has no relative
+        // path; use its canonical absolute path as the listing base so children still match.
+        None => dir.abs.to_string_lossy().replace('\\', "/"),
+    };
     Ok(build_nodes(&flat, &base, depth))
 }
 

@@ -52,10 +52,13 @@ export function SessionChanges() {
   const revertAll = async () => {
     if (!conversationId) return;
     const ok = await store.getState().requestConfirm({ title: 'Revert all changes?', body: `${list.length} ${list.length === 1 ? 'file' : 'files'} will be restored to how they were before Slate edited them. Slate saves a checkpoint of the current files first, so you can bring them back from History.`, confirmLabel: 'Revert all', danger: true });
-    if (ok) {
-      if (tabId) await createCheckpointQuiet(tabId, 'before revert all');
-      await revertAllChanges(store, conversationId);
+    if (!ok) return;
+    const safety = tabId ? await createCheckpointQuiet(tabId, 'before revert all') : null;
+    if (!safety) {
+      store.getState().pushToast({ message: 'Could not save a safety checkpoint, so nothing was reverted.', tone: 'danger' });
+      return;
     }
+    await revertAllChanges(store, conversationId);
   };
 
   const allApproved = list.length > 0 && list.every(c => approved.has(c.id));

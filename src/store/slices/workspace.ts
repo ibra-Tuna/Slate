@@ -1,10 +1,13 @@
 import type { ConversationSummary, ProjectTabState, RightDrawerTab, WorkspaceSnapshot } from '../../shared/bindings';
 import type { SliceCreator } from '../types';
+import { EMPTY_COMPOSER } from './composer';
 
 export interface WorkspaceSlice {
   tabs: ProjectTabState[];
   activeTabId: string | null;
   conversations: ConversationSummary[];
+  /** Tabs whose saved workspace folder is missing; value is the missing root path. */
+  unavailableTabs: Record<string, string>;
   setActiveTab: (id: string) => void;
   /** Adds a project tab, makes it active and returns its id. */
   addTab: (init?: Partial<ProjectTabState>) => string;
@@ -12,7 +15,13 @@ export interface WorkspaceSlice {
   closeTab: (id: string) => void;
   cycleTab: (dir: 1 | -1) => void;
   setRightDrawerTab: (pane: RightDrawerTab, tabId?: string) => void;
-  hydrateWorkspace: (snapshot: Pick<WorkspaceSnapshot, 'tabs' | 'conversations'>) => void;
+  /** Replaces a tab that was just repaired with a folder (keeps its session/draft state). */
+  replaceTab: (oldId: string, next: ProjectTabState) => void;
+  hydrateWorkspace: (snapshot: Pick<WorkspaceSnapshot, 'tabs' | 'conversations'> & {
+    activeTabId?: string | null;
+    unavailableTabs?: string[];
+  }) => void;
+  setTabUnavailable: (tabId: string, unavailable: boolean) => void;
 }
 
 let seq = 0;
@@ -37,6 +46,7 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
   tabs: [],
   activeTabId: null,
   conversations: [],
+  unavailableTabs: {},
   setActiveTab: id => {
     if (get().tabs.some(t => t.id === id)) set({ activeTabId: id });
   },
@@ -50,13 +60,17 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     const idx = tabs.findIndex(t => t.id === id);
     if (idx < 0) return;
     const rest = tabs.filter(t => t.id !== id);
+    const unavailableTabs = { ...get().unavailableTabs };
+    delete unavailableTabs[id];
+    const composers = { ...get().composers };
+    delete composers[id];
     if (rest.length === 0) {
       const fresh = makeTab();
-      set({ tabs: [fresh], activeTabId: fresh.id });
+      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers });
       return;
     }
     const nextActive = activeTabId === id ? (rest[idx] ?? rest[idx - 1] ?? rest[0]!).id : activeTabId;
-    set({ tabs: rest, activeTabId: nextActive });
+    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers });
   },
   cycleTab: dir => {
     const { tabs, activeTabId } = get();
@@ -68,9 +82,61 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     const target = tabId ?? get().activeTabId;
     set(s => ({ tabs: s.tabs.map(t => (t.id === target ? { ...t, rightDrawerTab: pane } : t)) }));
   },
+  replaceTab: (oldId, next) => {
+    const s = get();
+    const prev = s.tabs.find(t => t.id === oldId);
+    if (!prev) return;
+    // Keep the repaired tab's session/drawer state; the folder root is the only thing that changed.
+    const tab = makeTab({
+      ...next,
+      activeConversationId: prev.activeConversationId ?? next.activeConversationId ?? null,
+      openFilePath: prev.openFilePath ?? next.openFilePath ?? null,
+      rightDrawerTab: prev.rightDrawerTab ?? next.rightDrawerTab,
+      bottomTerminalOpen: prev.bottomTerminalOpen ?? next.bottomTerminalOpen,
+    });
+    const tabs = s.tabs.map(t => (t.id === oldId ? tab : t));
+    const unavailableTabs = { ...s.unavailableTabs };
+    delete unavailableTabs[oldId];
+    delete unavailableTabs[tab.id];
+    const composers = { ...s.composers };
+    const oldComposer = composers[oldId];
+    if (oldId !== tab.id) {
+      delete composers[oldId];
+      if (oldComposer) composers[tab.id] = { ...(composers[tab.id] ?? EMPTY_COMPOSER), draft: oldComposer.draft || (composers[tab.id]?.draft ?? '') };
+    }
+    const conversations = s.conversations.map(c => (c.tabId === oldId ? { ...c, tabId: tab.id } : c));
+    const convMeta = Object.fromEntries(
+      Object.entries(s.convMeta).map(([id, meta]) => [id, meta.tabId === oldId ? { ...meta, tabId: tab.id } : meta]),
+    ) as typeof s.convMeta;
+    set({
+      tabs,
+      activeTabId: s.activeTabId === oldId ? tab.id : s.activeTabId,
+      unavailableTabs,
+      composers,
+      conversations,
+      convMeta,
+    });
+  },
   hydrateWorkspace: snapshot => {
-    const tabs = snapshot.tabs.length ? snapshot.tabs : [makeTab()];
-    const keep = tabs.some(t => t.id === get().activeTabId) ? get().activeTabId : tabs[0]!.id;
-    set({ tabs, conversations: snapshot.conversations, activeTabId: keep });
+    const seen = new Set<string>();
+    const restored = (snapshot.tabs ?? [])
+      .filter(t => t && typeof t.id === 'string' && t.id && !seen.has(t.id) && seen.add(t.id))
+      .map(t => makeTab(t));
+    const tabs = restored.length ? restored : [makeTab()];
+    const keep = snapshot.activeTabId && tabs.some(t => t.id === snapshot.activeTabId)
+      ? snapshot.activeTabId
+      : tabs.some(t => t.id === get().activeTabId) ? get().activeTabId! : tabs[0]!.id;
+    const unavailableIds = new Set(snapshot.unavailableTabs ?? []);
+    const unavailableTabs: Record<string, string> = {};
+    for (const t of tabs) if (unavailableIds.has(t.id) && t.workspaceRoot) unavailableTabs[t.id] = t.workspaceRoot;
+    set({ tabs, conversations: snapshot.conversations ?? [], activeTabId: keep, unavailableTabs });
+  },
+  setTabUnavailable: (tabId, unavailable) => {
+    const tab = get().tabs.find(t => t.id === tabId);
+    if (!tab) return;
+    const next = { ...get().unavailableTabs };
+    if (unavailable && tab.workspaceRoot) next[tabId] = tab.workspaceRoot;
+    else delete next[tabId];
+    set({ unavailableTabs: next });
   },
 });

@@ -3,16 +3,15 @@ import type { AppState, SliceCreator } from '../types';
 
 /** §5.1: ≤1060px the drawer and inspector become overlays above a scrim. */
 export const OVERLAY_BREAKPOINT = 1060;
-export const RAIL_W = 48;
-export const SPLITTER_W = 5;
+/** Mirrors --rail-w in tokens.css; Shell grid and title-bar brand slot share that token. */
+export const RAIL_W = 44;
 export const CENTER_MIN = 420;
-/** Mirrors --space-2: `.main` has four gaps and `.shell` pads its right edge by one. */
-export const SHELL_GAP = 8;
 /**
- * Everything that is not a panel: rail, shell padding, four flex gaps and the chat minimum.
- * Splitters are 5px wide with -2.5px side margins, so they add 0 to the flex line.
+ * Everything that is not a panel: the left rail and the chat minimum. The docked shell is flush
+ * (`.main` gap 0, `.shell` padding 0) and the splitter tracks are 0-wide, so drawer and
+ * inspector widths add directly; keep this in sync with tokens.css (--rail-w, --center-min).
  */
-const DOCKED_CHROME = RAIL_W + 5 * SHELL_GAP + CENTER_MIN;
+const DOCKED_CHROME = RAIL_W + CENTER_MIN;
 export const LIMITS = {
   drawer: { min: 240, max: 420 },
   inspector: { min: 300, max: 480 },
@@ -166,6 +165,11 @@ export const createLayoutSlice: SliceCreator<LayoutSlice> = (set, get) => {
         inspectorWidth: u.inspectorWidth === RUST_DEFAULT_WIDTH.inspector ? null : clamp(u.inspectorWidth, LIMITS.inspector.min, LIMITS.inspector.max),
         terminalHeight: clamp(u.terminalHeight, LIMITS.terminal.min, LIMITS.terminal.max),
       });
+      // Restored widths can squeeze the centre below its minimum even when the window never resized.
+      const s = get();
+      if (panelMode(s) === 'docked' && s.settings.ui.drawerOpen && s.settings.ui.inspectorOpen && !dockedFitsBoth(s)) {
+        ui({ drawerOpen: false });
+      }
     },
   };
 };

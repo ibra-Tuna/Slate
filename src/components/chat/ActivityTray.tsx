@@ -3,6 +3,7 @@ import { AnimatePresence, m } from 'motion/react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Button } from '../../primitives/Button';
 import { Kbd } from '../../primitives/Kbd';
+import { matches } from '../../lib/shortcuts';
 import { useAppStore } from '../../store/StoreProvider';
 import { approvalKey } from './ToolApprovalCard';
 import s from './Tools.module.css';
@@ -22,7 +23,8 @@ export function ActivityTray() {
   const first = list[0];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'a' && first) { e.preventDefault(); focusOldest(first); }
+      if (e.defaultPrevented || e.isComposing || !first) return;
+      if (matches(e, 'Mod+Shift+A')) { e.preventDefault(); focusOldest(first); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

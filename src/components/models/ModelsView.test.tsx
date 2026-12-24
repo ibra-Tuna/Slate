@@ -6,17 +6,25 @@ import { ConfirmDialog } from '../../overlays/ConfirmDialog';
 import { emitToChannel, mockBackend } from '../../test/ipc';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from './modelsRuntime';
-import { ModelsView } from './ModelsView';
+import { ModelsView, DEFAULT_MODEL_ROOT } from './ModelsView';
 
 const model = (name: string): ModelSummary => ({ name, modifiedAt: '', sizeBytes: 2_700_000_000, details: { format: 'gguf', family: 'q', families: ['q'], parameterSize: '4B', quantizationLevel: 'Q4' } });
 const caps = (name: string, capabilities: string[]) => ({ name, capabilities, thinkingValues: [], thinkingDefault: null, fitContext: 32768 });
-const running = (name: string) => ({ name, sizeBytes: 3e9, sizeVramBytes: 3e9, contextLength: 8192, expiresAt: '', fullyOnGpu: true });
+const running = (name: string) => ({ name, sizeBytes: 3e9, sizeVramBytes: 3e9, contextLength: 8192, expiresAt: '', fullyOnGpu: true, offloadBytes: 0, fitsVram: true });
+const MIB = 1024 * 1024;
+const gpu = {
+  adapterName: 'Test Radeon', vendor: 'amd',
+  vramTotalBytes: 8192 * MIB, vramUsedBytes: 3412 * MIB, vramFreeBytes: 4780 * MIB,
+  sharedMemoryBytes: null, source: 'dxgi', gpuOnly: true, ramFallbackAllowed: true, cpuFallbackAllowed: false,
+  sampledAt: '2026-12-12T12:00:00Z', tenants: ['slate-chat'], lastSpill: null, ep: null,
+};
 
 function setup(handlers: Parameters<typeof mockBackend>[0] = {}, runningNames: string[] = []) {
   const calls = mockBackend({
     list_models: () => [model('slate-chat'), model('other')],
     show_model: a => (a.model === 'slate-chat' ? caps('slate-chat', ['completion', 'tools', 'thinking']) : caps('other', ['completion', 'vision'])),
     list_running_models: () => runningNames.map(running),
+    gpu_status: () => gpu,
     ollama_version: () => '0.13.2',
     ...handlers,
   });
@@ -24,13 +32,14 @@ function setup(handlers: Parameters<typeof mockBackend>[0] = {}, runningNames: s
   return { calls, ...r };
 }
 
-beforeEach(() => useModelsRuntime.setState({ running: [], busy: {}, pulls: {}, lastDone: null, error: null, ollamaVersion: null }));
+beforeEach(() => useModelsRuntime.setState({ running: [], gpu: null, busy: {}, pulls: {}, lastDone: null, error: null, ollamaVersion: null }));
 
 describe('models view', () => {
   it('lists models with size, capability badges, default and loaded state', async () => {
     setup({}, ['slate-chat']);
     const row = await screen.findByText('slate-chat').then(el => el.closest('li')!);
-    await waitFor(() => expect(within(row).getByText(/Loaded · 3.0 GB VRAM/)).toBeInTheDocument());
+    await waitFor(() => expect(within(row).getByText(/Loaded · Fully on GPU · 3\.0 GB in VRAM/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('models-gpu')).toHaveTextContent(/GPU: Test Radeon · amd · 3\.3 GB \/ 8\.0 GB device VRAM · dxgi/));
     expect(within(row).getByText('Tools')).toBeInTheDocument();
     expect(within(row).getByText('Thinking')).toBeInTheDocument();
     expect(within(row).getByText('Default')).toBeInTheDocument();
@@ -39,6 +48,20 @@ describe('models view', () => {
     const other = screen.getByText('other').closest('li')!;
     expect(within(other).getByText('Vision')).toBeInTheDocument();
     expect(within(other).queryByRole('button', { name: /Unload/ })).toBeNull();
+  });
+
+  it('shows GPU+RAM offload and blocked CPU-only residency per row', async () => {
+    setup({
+      list_running_models: () => [
+        { ...running('slate-chat'), sizeVramBytes: 1e9, offloadBytes: 2e9, fullyOnGpu: false, fitsVram: false },
+        { ...running('other'), sizeVramBytes: 0, offloadBytes: 3e9, fullyOnGpu: false, fitsVram: false },
+      ],
+    });
+    const chat = await screen.findByText('slate-chat').then(el => el.closest('li')!);
+    const other = screen.getByText('other').closest('li')!;
+    await waitFor(() => expect(within(chat).getByText(/GPU\+RAM offload \(slower\) · 2\.0 GB in RAM/)).toBeInTheDocument());
+    expect(within(other).getByText(/Blocked · CPU-only inference is disabled/)).toBeInTheDocument();
+    expect(other).toHaveAttribute('data-status', 'error');
   });
 
   it('PULL-1: progressbar shows percent and Cancel calls cancel_pull and returns the row to idle', async () => {
@@ -77,6 +100,14 @@ describe('models view', () => {
     expect(await screen.findByRole('button', { name: 'Pull' })).toBeInTheDocument();
   });
 
+  it('a failed pull with a daemon reason names the reason instead of blaming the network', async () => {
+    const { user } = setup({ pull_model: () => Promise.reject({ kind: 'Http', message: 'pull model manifest: file does not exist' }) });
+    await screen.findByText('other');
+    await user.type(screen.getByRole('textbox', { name: 'Model name' }), 'missing-model');
+    await user.click(screen.getByRole('button', { name: 'Pull' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('pull model manifest: file does not exist');
+  });
+
   it('a failed pull shows plain words and can be dismissed', async () => {
     const { user } = setup({ pull_model: () => Promise.reject({ kind: 'Http', message: 'connection reset' }) });
     await screen.findByText('other');
@@ -94,7 +125,8 @@ describe('models view', () => {
     expect(calls.some(c => c.cmd === 'delete_model')).toBe(false);
     const dialog = await screen.findByRole('dialog');
     const button = within(dialog).getByRole('button', { name: 'Delete' });
-    expect(button).toHaveAccessibleDescription('Hold to confirm');
+    expect(screen.getByTestId('hold-hint-sweep')).toBeInTheDocument();
+    expect(screen.queryByText('Hold to confirm')).not.toBeInTheDocument();
     await user.click(button);
     expect(calls.some(c => c.cmd === 'delete_model')).toBe(false);
     fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
@@ -131,7 +163,7 @@ describe('models view', () => {
   it('shows the import hint with the script and the verbatim model folder', async () => {
     setup();
     expect(await screen.findByText('scripts/import-local-models.ps1')).toBeInTheDocument();
-    expect(screen.getByText('C:\\Users\\you\\Documents\\Slate-Models\\models')).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_MODEL_ROOT)).toBeInTheDocument();
   });
 
   it('shows a skeleton while loading and reveals the installed list on handoff', async () => {

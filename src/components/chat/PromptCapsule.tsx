@@ -13,6 +13,8 @@ import { Icon } from '../../design/icons/Icon';
 import { composerOf } from '../../store/slices/composer';
 import { isBusy, streamOf } from '../../store/slices/stream';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { toggleVoiceStage } from '../../voice/voiceActions';
+import { useVoiceStore } from '../../voice/voiceStore';
 import { AttachmentChips } from './composer/AttachmentChips';
 import { DropOverlay } from './composer/DropOverlay';
 import { QueuedChip } from './composer/QueuedChip';
@@ -34,6 +36,7 @@ export function PromptCapsule() {
   const queued = useAppStore(st => composerOf(st, st.activeTabId).queued);
   const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   const sendKey = useAppStore(st => st.settings.ui.sendKey);
+  const voiceOpen = useVoiceStore(st => st.open);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [capsule, setCapsule] = useState<HTMLDivElement | null>(null);
@@ -44,8 +47,12 @@ export function PromptCapsule() {
   const [active, setActive] = useState(0);
   const [files, setFiles] = useState<MentionCandidate[] | null>(null);
   const [skills, setSkills] = useState<SkillInfo[] | null>(null);
+  const [skillsUnavailable, setSkillsUnavailable] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState('');
+  const tabIdRef = useRef(tabId);
+  tabIdRef.current = tabId;
+  const requestSeq = useRef(0);
 
   useEffect(() => {
     const el = ref.current;
@@ -54,31 +61,63 @@ export function PromptCapsule() {
     el.style.height = `${el.scrollHeight}px`;
   }, [draft]);
 
+  // Menus are cached per project tab; clearing the cache also drops any stale in-flight reply.
+  useEffect(() => {
+    requestSeq.current += 1;
+    setFiles(null);
+    setSkills(null);
+    setSkillsUnavailable(false);
+    setTrigger(null);
+    setDismissed(null);
+    setActive(0);
+  }, [tabId]);
+
   // Lazy-load menu sources the first time their trigger opens.
   useEffect(() => {
-    if (!tabId || !trigger) return;
-    if (trigger.kind === '@' && files === null) void listMentionCandidates(tabId).then(setFiles);
-    if (trigger.kind === '/' && skills === null) void listSkills().then(setSkills);
-  }, [trigger, tabId, files, skills]);
+    if (!tabId || !trigger) {
+      if (!trigger) setSkillsUnavailable(false);
+      return;
+    }
+    const seq = requestSeq.current;
+    if (trigger.kind === '@' && files === null) {
+      void listMentionCandidates(tabId).then(list => {
+        if (seq === requestSeq.current && tabIdRef.current === tabId) setFiles(list);
+      });
+    }
+    if (trigger.kind === '/' && skills === null && !skillsUnavailable) {
+      void listSkills().then(list => {
+        if (seq !== requestSeq.current) return;
+        if (list === null) setSkillsUnavailable(true);
+        else setSkills(list);
+      });
+    }
+  }, [trigger, tabId, files, skills, skillsUnavailable]);
 
   // Drag-drop over the window shows the overlay; drop attaches.
   useEffect(() => {
     if (!tabId) return;
     let depth = 0;
+    setDragging(false);
+    const reset = () => { depth = 0; setDragging(false); };
     const enter = (e: DragEvent) => { if (hasFiles(e)) { depth++; setDragging(true); } };
-    const leave = (e: DragEvent) => { if (hasFiles(e) && --depth <= 0) { depth = 0; setDragging(false); } };
+    const leave = () => { if (depth > 0 && --depth === 0) setDragging(false); };
     const over = (e: DragEvent) => { if (hasFiles(e)) e.preventDefault(); };
     const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault(); depth = 0; setDragging(false);
+      const filesDrag = hasFiles(e);
+      reset();
+      if (!filesDrag) return;
+      e.preventDefault();
       const list = Array.from(e.dataTransfer?.files ?? []);
       if (list.length) void attachFiles(store, tabId, list);
     };
+    const dragend = () => reset();
     window.addEventListener('dragenter', enter); window.addEventListener('dragleave', leave);
     window.addEventListener('dragover', over); window.addEventListener('drop', drop);
+    window.addEventListener('dragend', dragend);
     return () => {
       window.removeEventListener('dragenter', enter); window.removeEventListener('dragleave', leave);
       window.removeEventListener('dragover', over); window.removeEventListener('drop', drop);
+      window.removeEventListener('dragend', dragend);
     };
   }, [store, tabId]);
 
@@ -190,7 +229,17 @@ export function PromptCapsule() {
           </div>
           <div className={s.barRight}>
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
-            <button type="button" className={s.voiceBtn} aria-label="Voice input (not available yet)" disabled><Icon name="mic" size={16} /></button>
+            <button
+              type="button"
+              className={s.voiceBtn}
+              aria-label="Voice mode"
+              aria-pressed={voiceOpen}
+              aria-keyshortcuts="Control+M Meta+M"
+              title={voiceOpen ? 'Close voice mode (Ctrl M)' : 'Voice mode (Ctrl M)'}
+              onClick={() => toggleVoiceStage(store)}
+            >
+              <AnimatedIcon name={voiceOpen ? 'voice-wave' : 'voice-orb'} size={16} paused={!voiceOpen} />
+            </button>
             <m.button
               type="button"
               className={s.send}
@@ -210,7 +259,7 @@ export function PromptCapsule() {
           <TriggerMenu
             id={MENU_ID} anchor={capsule} items={items} activeIndex={active}
             label={trigger!.kind === '@' ? 'Files' : 'Slash commands'}
-            empty={trigger!.kind === '@' ? (files === null ? 'Loading files…' : 'No matching files') : (skills === null ? 'Loading…' : 'No matching commands')}
+            empty={trigger!.kind === '@' ? (files === null ? 'Loading files…' : 'No matching files') : (skillsUnavailable ? 'Skills unavailable' : skills === null ? 'Loading…' : 'No matching commands')}
             onHover={setActive} onPick={pick}
           />
         )}

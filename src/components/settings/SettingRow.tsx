@@ -36,7 +36,7 @@ export function SettingRow(props: RowProps) {
         {hint && <p className={s.setHint}>{hint}</p>}
         {reason && (
           <div className={s.setGate}>
-            <Chip font="sans" icon="lock" tone="warn">Not available yet</Chip>
+            <Chip icon="lock" tone="warn">Not available yet</Chip>
             <p className={s.setReason}>{reason}</p>
           </div>
         )}

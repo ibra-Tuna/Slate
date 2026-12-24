@@ -19,8 +19,10 @@ function Bad([string]$m)  { Write-Host "[FAIL] $m" -ForegroundColor Red; $script
 # node
 if (Get-Command node -ErrorAction SilentlyContinue) {
   $nv = (& node --version).TrimStart('v')
-  if ([int]($nv.Split('.')[0]) -ge 22) { Ok "node $nv" } else { Bad "node $nv is too old, need >= 22 (https://nodejs.org)" }
-} else { Bad 'node not found on PATH (need >= 22)' }
+  $np = $nv.Split('.')
+  $nodeOk = ([int]$np[0] -gt 22) -or ([int]$np[0] -eq 22 -and [int]$np[1] -ge 12)
+  if ($nodeOk) { Ok "node $nv" } else { Bad "node $nv is too old, need >= 22.12 (https://nodejs.org)" }
+} else { Bad 'node not found on PATH (need >= 22.12)' }
 
 # rust
 if ((Get-Command rustc -ErrorAction SilentlyContinue) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {

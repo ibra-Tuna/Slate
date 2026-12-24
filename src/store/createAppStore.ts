@@ -10,6 +10,7 @@ import { createStreamSlice } from './slices/stream';
 import { createSettingsSlice } from './slices/settings';
 import { createToastsSlice } from './slices/toasts';
 import { createWorkspaceSlice } from './slices/workspace';
+import { attachAttachmentUrlCleanup } from './attachmentUrlCleanup';
 import type { AppState, StoreBackend } from './types';
 
 export type AppStore = StoreApi<AppState> & {
@@ -44,6 +45,7 @@ export function createAppStore({ state, backend = {} }: CreateAppStoreOptions = 
   ) as AppStore;
   store.backend = backend;
   if (state) store.setState(state);
+  attachAttachmentUrlCleanup(store);
   return store;
 }
 

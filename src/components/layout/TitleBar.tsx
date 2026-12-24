@@ -5,6 +5,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { inspectorVisible } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
 import { BrandMark } from '../brand/BrandMark';
+import { VoicePill } from '../voice/VoicePill';
 import { BranchPill } from './BranchPill';
 import { ProjectTabs } from './ProjectTabs';
 import { TitleMenus } from './TitleMenus';
@@ -23,14 +24,14 @@ export function TitleBar({ mac = isMac }: { mac?: boolean }) {
   return (
     <header className={[s.bar, mac ? s.mac : ''].filter(Boolean).join(' ')} data-tauri-drag-region data-testid="titlebar">
       <div className={s.left}>
-        <BrandMark />
+        <span className={s.brandSlot}><BrandMark /></span>
         <TitleMenus value={menu} onValueChange={setMenu} />
         <BranchPill />
       </div>
       <ProjectTabs />
       <div className={s.drag} data-tauri-drag-region data-testid="drag-fill" />
       <div className={s.right}>
-        <div className={s.voice} data-slot="voice-pill" />
+        <div className={s.voice} data-slot="voice-pill"><VoicePill /></div>
         <InspectorToggle />
         <span className={s.divider} aria-hidden="true" />
         {mac ? <div className={s.noControls} /> : <WindowControls />}

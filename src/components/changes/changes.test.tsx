@@ -48,6 +48,24 @@ describe('SessionChanges (CHG-1)', () => {
     expect(yes.calls.map(c => c.cmd).filter(c => c === 'create_checkpoint' || c === 'revert_session')).toEqual(['create_checkpoint', 'revert_session']);
   });
 
+  it('Revert all aborts when the safety checkpoint cannot be saved', async () => {
+    const store = createAppStore({ state: { requestConfirm: async () => true } });
+    const tabId = store.getState().addTab({ id: 't1', title: 'T' } as never);
+    const cid = store.getState().ensureConversation(tabId);
+    const list = [rec('one')].map(r => ({ ...r, tabId, conversationId: cid }));
+    store.getState().setChanges(tabId, list);
+    const calls = mockBackend({
+      list_changes: () => list,
+      create_checkpoint: () => Promise.reject({ kind: 'Io', message: 'disk full' }),
+      revert_session: () => null,
+    });
+    const { user } = renderWithStore(<SessionChanges />, { store });
+    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(store.getState().toasts.some(t => t.tone === 'danger')).toBe(true));
+    expect(store.getState().toasts[0]?.message).toMatch(/safety checkpoint/i);
+    expect(calls.some(c => c.cmd === 'revert_session')).toBe(false);
+  });
+
   it('unified/split toggle is kept in the store', async () => {
     const h = setup();
     const { user } = renderWithStore(<SessionChanges />, { store: h.store });

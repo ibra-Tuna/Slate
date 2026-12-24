@@ -1,4 +1,5 @@
 /* Local profile switcher. Tokens only. */
+.avatarWrap { display: inline-flex; }
 .avatar {
   display: grid; place-items: center; flex: none;
   width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-1);

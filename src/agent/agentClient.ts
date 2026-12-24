@@ -153,6 +153,8 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
     settled = true;
     ctl.dispose();
     if (id) S().clearApprovals(id);
+    // The run id can resolve after an early `finished` frame; clear any cards tied to it.
+    void runIdP.then(r => S().clearApprovals(r)).catch(() => {});
     p.onSettle(status, error);
   };
 
@@ -162,6 +164,7 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
     ctl.flush();
     patch(m => applyAgentEvent(m, ev));
     switch (ev.type) {
+      case 'route': S().setRoute(p.tabId, ev.data); break;
       case 'approvalRequired': {
         const d = ev.data;
         void runIdP.then(runId => {
@@ -181,7 +184,8 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
 
   const channel = deps.makeChannel();
   channel.onmessage = handle;
-  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: [], think: p.think ?? null };
+  const think = p.think == null || p.think === '' ? 'off' : p.think;
+  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: [], think };
   const runIdP = deps.run(request, channel).then(r => { id = r; return r; });
   runIdP.catch(err => { const e = toErr(err); finish(e.kind === 'StreamAborted' ? 'stopped' : 'error', e.kind === 'StreamAborted' ? null : e); });
   // `agent_run` that resolves without a `finished` frame still ends the turn.
@@ -190,8 +194,15 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
   return {
     runId: runIdP,
     cancel() {
-      void runIdP.then(r => deps.cancel(r)).catch(() => {});
+      // Suppress late channel frames/approvals immediately; chatController settles the reply
+      // itself, so onSettle must not fire again after a user Stop.
+      settled = true;
+      ctl.dispose();
       if (id) S().clearApprovals(id);
+      void runIdP.then(r => {
+        S().clearApprovals(r);
+        return deps.cancel(r);
+      }).catch(() => {});
     },
   };
 }

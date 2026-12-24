@@ -7,14 +7,16 @@ import { SkeletonRows } from '../../primitives/Skeleton';
 import type { LeftPane } from '../../shared/uiTypes';
 import { drawerVisible, leftPaneOf, panelMode, resolvedDrawerWidth } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
-import { ThreadsPane } from '../threads/ThreadsPane';
 import { usePanelPresence } from './usePanelPresence';
 import s from './Shell.module.css';
 
+const ThreadsPaneLazy = lazyPreload(() => import('../threads/ThreadsPane').then(m => ({ default: m.ThreadsPane })));
 const FilesPaneLazy = lazyPreload(() => import('../files/FilesPane').then(m => ({ default: m.FilesPane })));
 const HistoryPaneLazy = lazyPreload(() => import('../history/HistoryPane').then(m => ({ default: m.HistoryPane })));
+const ThreadsPane = ThreadsPaneLazy.Component;
 const FilesPane = FilesPaneLazy.Component;
 const HistoryPane = HistoryPaneLazy.Component;
+export const preloadThreadsPane = ThreadsPaneLazy.preload;
 export const preloadFilesPane = FilesPaneLazy.preload;
 export const preloadHistoryPane = HistoryPaneLazy.preload;
 
@@ -52,7 +54,9 @@ export function LeftDrawer() {
       <div className={s.panelInner}>
         <Activity mode={pane === 'threads' ? 'visible' : 'hidden'}>
           <div className={s.leftPane}>
-            {seen.has('threads') && <ThreadsPane />}
+            {seen.has('threads') && (
+              <Suspense fallback={<SkeletonRows label="Loading threads" count={6} rowHeight={56} />}><ThreadsPane /></Suspense>
+            )}
           </div>
         </Activity>
         <Activity mode={pane === 'history' ? 'visible' : 'hidden'}>

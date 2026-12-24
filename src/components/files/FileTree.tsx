@@ -11,7 +11,7 @@ import { parentOf, useFileTree } from './useFileTree';
 const CODE = /\.(tsx?|jsx?|css|json|html|rs|toml|ya?ml|md|sh|py|go|c|h|cpp)$/i;
 const fileIcon = (name: string): IconName => (CODE.test(name) ? 'file-code' : 'file');
 
-/** `.row` height (24px) + the 2px gap; the absolute offsets below are measured in this stride. */
+/** `.row` height (22px) + the 4px gap; the absolute offsets below are measured in this 26px stride. */
 const ROW_H = 26;
 /** Breathing room above the first row (`--space-2`), included in the scroll offsets. */
 const PAD = 8;

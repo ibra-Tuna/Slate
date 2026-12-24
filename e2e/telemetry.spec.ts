@@ -20,7 +20,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760,
       await expect(chip).toContainText('% ctx');
       await chip.click();
       await expect(page.getByRole('meter', { name: 'Context used' })).toBeVisible();
-      await expect(page.getByText(/On GPU/)).toBeVisible();
+      await expect(page.getByText(/Fully on GPU/)).toBeVisible();
       await page.screenshot({ path: shotPath(`telemetry-popover-${w}-${theme}`) });
       await page.keyboard.press('Escape');
       await page.keyboard.press('Control+i');

@@ -87,5 +87,6 @@ pub async fn close_tab(
 ) -> Result<(), AppError> {
     crate::services::pty::global().kill(&tab_id);
     state.cancel(&tab_id);
+    state.abort_agent_run_for_tab(&tab_id);
     store.close_tab(&tab_id)
 }

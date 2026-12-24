@@ -1,5 +1,6 @@
 import type { CloudTarget } from '../shared/bindings';
 import { parseCloudModel, type CloudProvider } from '../store/slices/cloud';
+import { providerMaxContextFor } from './providerContext';
 
 export interface CloudTargetInfo {
   provider: CloudProvider;
@@ -25,5 +26,6 @@ export function toCloudTarget(target: CloudTargetInfo): CloudTarget {
     kind: target.provider.kind,
     baseUrl: target.provider.baseUrl,
     model: target.model,
+    providerMaxContext: providerMaxContextFor(target.provider, target.model),
   };
 }

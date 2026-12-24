@@ -5,7 +5,7 @@
   --tc-8: var(--text-faint); --tc-9: var(--status-danger); --tc-10: var(--status-ok); --tc-11: var(--status-warn);
   --tc-12: var(--text-primary); --tc-13: var(--text-secondary); --tc-14: var(--text-primary); --tc-15: var(--text-primary);
   position: relative; height: 100%; min-height: 0;
-  font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code);
   color: var(--text-secondary); background: var(--surface-inset);
 }
 .root[hidden] { display: none; }

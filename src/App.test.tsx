@@ -106,13 +106,29 @@ describe('App shell', () => {
   it('typing "?" in a text field does not open the shortcuts sheet; outside it does', async () => {
     const store = createAppStore();
     const { user } = renderApp(<App store={store} />);
-    await user.click(screen.getByRole('button', { name: 'Filter threads' }));
+    await user.click(await screen.findByRole('button', { name: 'Filter threads' }, { timeout: 5000 }));
     await user.click(screen.getByRole('textbox', { name: 'Search threads' }));
     await user.keyboard('?');
     expect(store.getState().shortcutsOpen).toBe(false);
     (document.activeElement as HTMLElement).blur();
     await user.keyboard('?');
     expect(store.getState().shortcutsOpen).toBe(true);
-    expect(await screen.findByRole('textbox', { name: 'Filter shortcuts' })).toHaveFocus();
+    expect(await screen.findByRole('textbox', { name: 'Filter shortcuts' }, { timeout: 5000 })).toHaveFocus();
+  });
+
+  it('global shortcuts and Ctrl+` ignore an open modal layer', async () => {
+    const store = createAppStore({ state: { viewportWidth: 1440 } });
+    const { user } = renderApp(<App store={store} />);
+    await screen.findByRole('button', { name: 'Filter threads' }, { timeout: 5000 });
+    act(() => store.getState().setShortcutsOpen(true));
+    await screen.findByRole('textbox', { name: 'Filter shortcuts' }, { timeout: 5000 });
+    expect(store.getState().shortcutsOpen).toBe(true);
+    const drawerBefore = store.getState().settings.ui.drawerOpen;
+    await user.keyboard('{Control>}b{/Control}');
+    expect(store.getState().settings.ui.drawerOpen).toBe(drawerBefore);
+    await user.keyboard('{Control>}`{/Control}');
+    expect(store.getState().settings.ui.terminalOpen).toBe(false);
+    await user.keyboard('{Escape}');
+    await screen.findByRole('button', { name: 'Filter threads' });
   });
 });

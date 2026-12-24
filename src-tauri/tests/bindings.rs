@@ -44,6 +44,18 @@ fn export_bindings() {
         "secretStatus: (provider: string,",
         "secretDelete: (provider: string,",
         "providerModels: (provider: string, kind: ProviderKind, baseUrl: string",
+        "export type VoiceDevice",
+        "export type VoiceOption",
+        "export type VoiceMode",
+        "export type VoiceEvent",
+        "voiceListInputDevices",
+        "voiceListOutputDevices",
+        "voiceListVoices: (engine: string | null",
+        "voiceStart: (request: VoiceSessionRequest, channel: Channel<VoiceEvent>",
+        "voiceStop: (sessionId: string",
+        "voiceCancel: (sessionId: string",
+        "voiceSpeak: (sessionId: string, text: string, voiceId: string | null",
+        "voiceSetMode: (sessionId: string, mode: VoiceMode",
     ] {
         assert!(ts.contains(needle), "bindings.ts is missing `{needle}`");
     }

@@ -23,16 +23,16 @@
 .termToggle {
   display: flex; align-items: center; gap: var(--size-2); min-width: 0; height: var(--hit-min);
   padding: 0 var(--size-1); border-radius: var(--radius-1);
-  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro);
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro);
 }
 .termToggle:hover { color: var(--text-primary); }
 .termLabel { letter-spacing: var(--ls-label); font-weight: var(--fw-semibold); }
-.termMeta { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--ls-mono); }
+.termMeta { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--ls-code); }
 .termMeta[data-terminal-state="running"] { color: var(--text-muted); }
 .termMeta[data-terminal-state="error"] { color: var(--status-danger); }
 .termFill { flex: 1; align-self: stretch; cursor: pointer; }
 .termActions { display: flex; align-items: center; gap: var(--size-1); flex: none; }
-.termActions button { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
+.termActions button { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
 .termBody { min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface-inset); }
 /* Fixed-height content inside the 0fr/1fr row: the grid item itself stays auto-height so the
    row can collapse, while the fill keeps the PTY surface at --term-open-h and clips evenly. */
@@ -41,14 +41,14 @@
   flex: none; display: flex; align-items: center; gap: var(--size-2);
   padding: var(--size-2) var(--size-3);
   border-bottom: 1px solid var(--status-danger);
-  color: var(--status-danger); font-family: var(--font-mono); font-size: var(--fs-meta);
+  color: var(--status-danger); font-family: var(--font-sans); font-size: var(--fs-meta);
 }
 .termError > svg { flex: none; }
 .termErrorText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .termBodyInner {
   height: 100%; padding: var(--size-3);
   display: grid; place-items: center;
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-meta);
+  color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-meta);
 }
 .termViews { position: relative; flex: 1; min-height: 0; padding: var(--size-2) 0; background: var(--surface-inset); }
 .termSkeleton { padding: 0 var(--size-3); }

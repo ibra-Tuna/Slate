@@ -8,7 +8,10 @@
  * `stream_chat` with `StreamAborted`, like the Rust bridge (Task 1.3).
  */
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { CheckpointRecord, ChatRequest, FileNode, ModelCapabilities, ModelSummary, OllamaStreamChunk, RunningModel, SkillInfo } from '../shared/bindings';
+import type {
+  AppSettings, AudioChunk, ChatRequest, CheckpointRecord, Conversation, ConversationSummary, FileNode, ModelCapabilities, ModelSummary,
+  OllamaStreamChunk, ProjectTabState, RunningModel, SkillInfo, VoiceDevice, VoiceEvent, VoiceOption, WorkspaceSnapshot,
+} from '../shared/bindings';
 import { defaultSettings } from '../store/defaults';
 import { modelMockHandlers } from './mockModels';
 import { approxTokens, planFor } from './mockStreams';
@@ -102,16 +105,64 @@ function abortStream(args: Record<string, unknown>) {
 
 const SECRETS = new Map<string, string>();
 
+/* ---------------- in-memory workspace persistence (dev/e2e) ---------------- */
+const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+let mockSettings: AppSettings = defaultSettings();
+let mockTabs: ProjectTabState[] = [];
+let mockActiveTabId: string | null = null;
+let mockDrafts: Record<string, string> = {};
+const mockConversations = new Map<string, Conversation>();
+let mockTabSeq = 0;
+
+function mockSummary(c: Conversation): ConversationSummary {
+  const last = c.messages.at(-1);
+  const text = last?.blocks.filter((b): b is { type: 'text'; id: string; content: string } => b.type === 'text').map(b => b.content).join(' ').trim() ?? '';
+  return {
+    id: c.id, tabId: c.tabId, title: c.title, updatedAt: c.updatedAt, pinned: c.pinned,
+    preview: text.replace(/\s+/g, ' ').slice(0, 140), status: last ? (last.status === 'complete' ? null : last.status) : null,
+  };
+}
+function mockConversationList(tabId?: string): ConversationSummary[] {
+  return [...mockConversations.values()]
+    .filter(c => !tabId || c.tabId === tabId)
+    .map(mockSummary)
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
+}
+function mockWorkspace(): WorkspaceSnapshot {
+  return clone({
+    schemaVersion: 1, tabs: mockTabs, activeTabId: mockActiveTabId, settings: mockSettings,
+    drafts: mockDrafts, conversations: mockConversationList(), unavailableTabs: [], notices: [],
+  });
+}
+
 export const mockHandlers: Record<string, Handler> = {
   health_check: () => true,
-  get_settings: () => defaultSettings(),
-  // Empty tabs: the App keeps the tab it already created. Settings are the real defaults.
-  load_workspace: () => ({ schemaVersion: 1, tabs: [], settings: defaultSettings(), drafts: {}, conversations: [], notices: [] }),
-  update_settings: () => null,
+  get_settings: () => clone(mockSettings),
+  load_workspace: () => mockWorkspace(),
+  save_workspace: args => {
+    const snap = (args.snapshot ?? {}) as WorkspaceSnapshot;
+    mockTabs = clone(snap.tabs ?? []);
+    mockActiveTabId = snap.activeTabId && mockTabs.some(t => t.id === snap.activeTabId) ? snap.activeTabId : (mockTabs[0]?.id ?? null);
+    mockDrafts = clone(snap.drafts ?? {});
+    return null;
+  },
+  update_settings: args => { mockSettings = clone(args.settings as AppSettings); return null; },
+  close_tab: args => {
+    const id = String(args.tabId);
+    mockTabs = mockTabs.filter(t => t.id !== id);
+    delete mockDrafts[id];
+    if (mockActiveTabId === id) mockActiveTabId = mockTabs[0]?.id ?? null;
+    return null;
+  },
   list_models: () => MODELS,
   show_model: args => CAPS[String(args.model)] ?? Promise.reject({ kind: 'ModelNotFound', message: `model "${String(args.model)}" not found` }),
   list_running_models: () => RUNNING,
-  gpu_status: () => ({ budgetMib: 8192, usedMib: 3412, tenants: ['slate-chat'], lastSpill: null, ep: 'CUDA 12' }),
+  gpu_status: () => ({
+    adapterName: 'Mock Radeon RX 7800', vendor: 'amd',
+    vramTotalBytes: 8192 * 1024 * 1024, vramUsedBytes: 3412 * 1024 * 1024, vramFreeBytes: 4780 * 1024 * 1024,
+    sharedMemoryBytes: null, source: 'dxgi', gpuOnly: true, ramFallbackAllowed: true, cpuFallbackAllowed: false,
+    sampledAt: '2026-12-12T12:00:00Z', tenants: ['slate-chat'], lastSpill: null, ep: 'CUDA 12',
+  }),
   unload_model: () => null,
   stream_chat: streamChat,
   abort_stream: abortStream,
@@ -125,9 +176,68 @@ export const mockHandlers: Record<string, Handler> = {
     if (base.includes('nolist')) throw { kind: 'Config', message: 'this endpoint has no model list; type model ids instead' };
     return ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
   },
+  provider_catalog: args => {
+    const inputs = ((args.providers ?? []) as Array<{
+      id: string; name: string; kind: 'openai' | 'anthropic'; baseUrl: string; models: string[]; discover?: boolean | null;
+    }>);
+    const known: Record<string, number> = {
+      'gpt-4o': 128000, 'gpt-4o-mini': 128000,
+      'claude-sonnet-4-5': 200000, 'claude-haiku-4-5': 200000,
+      'openai/gpt-oss-20b': 131072,
+      'openai/gpt-oss-120b': 131072, 'openai/gpt-oss-safeguard-20b': 131072,
+      'qwen/qwen3.8-27b': 131072,
+    };
+    const local = {
+      id: 'ollama', name: 'Ollama', kind: 'ollama' as const, baseUrl: 'http://localhost:11434',
+      auth: 'none' as const, remote: false, local: true, enabled: true, hasKey: false, error: null,
+      models: MODELS.map(m => {
+        const caps = CAPS[m.name];
+        const list = caps?.capabilities ?? ['completion'];
+        return {
+          id: m.name, providerModelId: m.name, displayName: m.name, providerId: 'ollama',
+          contextMax: caps?.maxContextLength ?? null, maxInputTokens: caps?.maxContextLength ?? null, maxOutputTokens: null,
+          capabilities: {
+            completion: list.includes('completion'), tools: list.includes('tools'), vision: list.includes('vision'),
+            thinking: list.includes('thinking'), embeddings: list.includes('embeddings'),
+          },
+          thinkingValues: caps?.thinkingValues ?? [], thinkingDefault: caps?.thinkingDefault ?? null,
+          fitContext: caps?.fitContext ?? null, residency: null, metadataError: null,
+        };
+      }),
+    };
+    const providers = inputs.map(input => {
+      const ids = input.discover
+        ? ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'openai/gpt-oss-safeguard-20b', 'qwen/qwen3.8-27b']
+        : input.models;
+      return {
+        id: input.id, name: input.name, kind: input.kind, baseUrl: input.baseUrl,
+        auth: input.kind === 'anthropic' ? 'xApiKey' as const : 'bearer' as const,
+        remote: true, local: false, enabled: true, hasKey: true, error: null,
+        models: ids.map(id => ({
+          id: `cloud:${input.id}:${id}`, providerModelId: id, displayName: id, providerId: input.id,
+          contextMax: known[id] ?? null, maxInputTokens: known[id] ?? null, maxOutputTokens: null,
+          capabilities: { completion: true, tools: true, vision: false, thinking: true, embeddings: false },
+          thinkingValues: [false, true], thinkingDefault: null, fitContext: null, residency: null, metadataError: null,
+        })),
+      };
+    });
+    return { providers: [local, ...providers], diagnostics: [], generatedAt: new Date().toISOString() };
+  },
   list_skills: () => SKILLS,
   read_directory: () => TREE,
-  conversation_save: () => null,
+  conversation_list: args => clone(mockConversationList(String(args.tabId))),
+  conversation_load: args => {
+    const c = mockConversations.get(String(args.id));
+    if (!c) return Promise.reject({ kind: 'Io', message: `conversation ${String(args.id)} not found` });
+    return clone(c);
+  },
+  conversation_save: args => {
+    const c = clone(args.conversation as Conversation);
+    c.schemaVersion = 1;
+    mockConversations.set(c.id, c);
+    return null;
+  },
+  conversation_delete: args => { mockConversations.delete(String(args.id)); return null; },
   attachment_put: args => { const n = Math.random().toString(36).slice(2, 8); return { id: `att_mock_${n}`, fileName: `upload-${n}`, mimeType: 'application/octet-stream', relativePath: `attachments/${n}`, sizeBytes: (args as unknown as { byteLength?: number }).byteLength ?? 0 }; },
   remove_attachment: () => null,
   // window plugin calls from the title bar
@@ -174,10 +284,19 @@ function mockListDir(path: string): FileNode[] {
 }
 mockHandlers.read_directory = args => mockListDir(String(args.path ?? ''));
 mockHandlers['plugin:dialog|open'] = () => MOCK_ROOT;
-mockHandlers.open_workspace_tab = () => ({
-  id: 'mock-tab-1', title: 'slate-demo', workspaceRoot: MOCK_ROOT, isWorktree: false, worktreeBranch: null,
-  activeConversationId: null, openFilePath: null, rightDrawerTab: 'changes', bottomTerminalOpen: false,
-});
+mockHandlers.open_workspace_tab = args => {
+  const root = String(args.path ?? '') || MOCK_ROOT;
+  const existing = mockTabs.find(t => t.workspaceRoot === root);
+  if (existing) { mockActiveTabId = existing.id; return clone(existing); }
+  const tab: ProjectTabState = {
+    id: `mock-tab-${++mockTabSeq}`, title: root.split(/[\\/]/).filter(Boolean).pop() ?? 'project', workspaceRoot: root,
+    isWorktree: false, worktreeBranch: null, activeConversationId: null, openFilePath: null,
+    rightDrawerTab: 'changes', bottomTerminalOpen: false,
+  };
+  mockTabs = [...mockTabs, tab];
+  mockActiveTabId = tab.id;
+  return clone(tab);
+};
 mockHandlers.watch_workspace = () => null;
 mockHandlers.unwatch_workspace = () => null;
 
@@ -250,6 +369,7 @@ function mockEditRecord(tabId: string, conversationId: string): FileChangeRecord
 async function runScript(runId: string, req: { tabId: string; conversationId: string; userMessage: { content: string } }, send: (ev: AgentEvent) => void) {
   const dead = () => cancelled.has(runId);
   const stop = () => { send({ type: 'finished', data: { status: 'stopped', usage: null } }); };
+  send({ type: 'route', data: { route: 'codeEdit', source: 'heuristic', mode: 'auto', routerModel: null, executor: 'slate-chat', toolModel: null, toolMode: 'native', tools: true, thinking: 'off' } });
   send({ type: 'stream', data: { type: 'thinkingDelta', data: 'Read the component first, then rename the state.' } });
   await sleep(250);
   for (const tok of ["I'll ", 'rename ', 'the ', 'counter ', 'state ', 'in ', 'App.tsx.']) { if (dead()) return stop(); send({ type: 'stream', data: { type: 'textDelta', data: tok } }); await sleep(30); }
@@ -336,4 +456,69 @@ mockHandlers.restore_checkpoint = args => {
   const rec: CheckpointRecord = { id: `cp${++mockCpSeq}`, tabId: String(args.tabId), commitSha: `c${mockCpSeq}`, treeSha: `t${mockCpSeq}`, refName: `refs/slate/cp${mockCpSeq}`, createdAt: new Date().toISOString(), label: 'pre-restore', isPreRestore: true };
   MOCK_CHECKPOINTS.unshift(rec);
   return rec;
+};
+
+/* ---------------- voice (Session 7 backend surface, simulated for mock mode) ---------------- */
+const MOCK_INPUTS: VoiceDevice[] = [
+  { id: 'mock-mic-default', name: 'Mock microphone', kind: 'input', isDefault: true, channels: 1, sampleRate: 16000 },
+];
+const MOCK_OUTPUTS: VoiceDevice[] = [
+  { id: 'mock-speaker-default', name: 'Mock speakers', kind: 'output', isDefault: true, channels: 2, sampleRate: 48000 },
+];
+const MOCK_VOICES: VoiceOption[] = [
+  { id: 'mock-piper-voice', name: 'Mock Piper voice', engine: 'piper', language: 'en_US', sampleRate: 22050 },
+];
+let mockVoiceSeq = 0;
+const mockVoiceSessions = new Map<string, (event: VoiceEvent) => void>();
+function voiceChannelSender(channel: unknown) {
+  const id = (channel as { id?: number } | null)?.id;
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { runCallback: (id: number, data: unknown) => void } }).__TAURI_INTERNALS__;
+  let index = 0;
+  return (event: VoiceEvent) => { if (typeof id === 'number') internals.runCallback(id, { index: index++, message: event }); };
+}
+mockHandlers.voice_list_input_devices = () => MOCK_INPUTS;
+mockHandlers.voice_list_output_devices = () => MOCK_OUTPUTS;
+mockHandlers.voice_list_voices = () => MOCK_VOICES;
+mockHandlers.voice_start = args => {
+  const id = `voice_mock_${++mockVoiceSeq}`;
+  const send = voiceChannelSender(args.channel);
+  mockVoiceSessions.set(id, send);
+  setTimeout(() => {
+    if (!mockVoiceSessions.has(id)) return;
+    send({ type: 'state', data: 'listening' });
+    send({ type: 'audioLevel', data: Array.from({ length: 24 }, (_, i) => 0.08 + 0.06 * Math.abs(Math.sin(i / 3))) });
+  }, 0);
+  return id;
+};
+mockHandlers.voice_stop = args => {
+  const id = String(args.sessionId ?? '');
+  const send = mockVoiceSessions.get(id);
+  mockVoiceSessions.delete(id);
+  send?.({ type: 'state', data: 'idle' });
+  return null;
+};
+mockHandlers.voice_cancel = args => {
+  mockVoiceSessions.get(String(args.sessionId ?? ''))?.({ type: 'state', data: 'listening' });
+  return null;
+};
+mockHandlers.voice_set_mode = args => {
+  const mode = String(args.mode ?? '').toLowerCase();
+  mockVoiceSessions.get(String(args.sessionId ?? ''))?.({ type: 'state', data: mode === 'muted' ? 'idle' : 'listening' });
+  return null;
+};
+mockHandlers.voice_speak = args => {
+  const send = mockVoiceSessions.get(String(args.sessionId ?? ''));
+  if (!send) return null;
+  const pcm = new Int16Array(2400);
+  for (let i = 0; i < pcm.length; i += 1) pcm[i] = Math.round(Math.sin((i / 24000) * Math.PI * 2 * 220) * 6000);
+  let binary = '';
+  for (const byte of new Uint8Array(pcm.buffer)) binary += String.fromCharCode(byte);
+  const payload = btoa(binary);
+  send({ type: 'state', data: 'talking' });
+  setTimeout(() => {
+    const chunk: AudioChunk = { seq: 0, pcmBase64: payload, sampleRate: 24000, channels: 1, isLast: true };
+    send({ type: 'speechAudioChunk', data: chunk });
+  }, 0);
+  setTimeout(() => { send({ type: 'state', data: 'listening' }); }, 1200);
+  return null;
 };

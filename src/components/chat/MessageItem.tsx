@@ -46,6 +46,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
     ? <VariantSwitcher index={m.activeVariant} count={variantCount(m)} noun={m.role === 'user' ? 'Message' : 'Reply'} disabled={busy || streaming} onSelect={i => onVariant(m.id, i)} />
     : null;
   if (m.role === 'user') {
+    const attachments = m.blocks.filter((b): b is Extract<MessageBlock, { type: 'imageAttachment' }> => b.type === 'imageAttachment');
     return (
       <M.article
         className={`${s.msg} ${s.user}`}
@@ -59,7 +60,21 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
       >
         {editing && onSaveEdit && onCancelEdit
           ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
-          : <div className={s.userBubble}>{text}</div>}
+          : (
+            <div className={s.userBubble}>
+              {attachments.length > 0 && (
+                <div className={s.attachments} aria-label="Attachments">
+                  {attachments.map(a => (
+                    <span key={a.id} className={s.attachmentChip} title={a.fileName}>
+                      <Icon name="paperclip" size={12} />
+                      <span className={s.attachmentName}>{a.fileName}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {text}
+            </div>
+          )}
         {!editing && (
           <div className={`${s.actions} ${s.actionsUser}`}>
             {versions}
@@ -111,7 +126,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
         {m.status === 'stopped' && <span className={s.status} data-state="stopped">Stopped</span>}
         {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} />}
       </div>
-      {(versions || (!streaming && (text || m.status === 'stopped'))) && (
+      {(versions || (!streaming && (text || m.status === 'stopped' || m.status === 'complete'))) && (
         <div className={`${s.actions} ${s.actionChips}`} role="group" aria-label="Reply actions">
           {versions}
           {!streaming && text && <CopyButton text={() => text} label="Copy reply" compact />}

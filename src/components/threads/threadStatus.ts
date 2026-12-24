@@ -8,10 +8,10 @@ export interface ThreadStatus { kind: ThreadStatusKind; text: string }
 /** Derives a thread's status line from the agent run state (stream, approvals, file changes, last message). */
 export function threadStatusOf(st: AppState, c: ConversationSummary): ThreadStatus {
   const stream = st.streams[c.tabId];
+  const approval = st.approvals.some(a => a.tabId === c.tabId && a.conversationId === c.id);
+  if (approval) return { kind: 'approval', text: 'needs approval' };
   const live = stream && stream.conversationId === c.id && (stream.status === 'streaming' || stream.status === 'stopping');
   if (live) {
-    const approval = st.approvals.some(a => a.runId === stream.runId);
-    if (approval) return { kind: 'approval', text: 'needs approval' };
     const n = (st.changes[c.tabId] ?? []).length;
     return { kind: 'running', text: n > 0 ? `running · ${n} file${n === 1 ? '' : 's'}` : 'running' };
   }

@@ -6,6 +6,7 @@ import { lazyPreload } from '../../lib/lazyPreload';
 import { ariaKeys } from '../../lib/shortcuts';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
+import { useLayerStack } from '../../primitives/LayerStackProvider';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
@@ -38,6 +39,7 @@ export function BottomTerminal() {
     open: st.settings.ui.terminalOpen, height: st.terminalHeight, toggle: st.toggleTerminal, tabs: st.tabs, activeTabId: st.activeTabId,
   })));
   const [visited, setVisited] = useState<string[]>([]);
+  const stack = useLayerStack();
   const presence = usePanelPresence(open, true);
   const bodyVisible = open || presence.phase === 'closing';
   const active = tabs.find(t => t.id === activeTabId) ?? null;
@@ -59,9 +61,10 @@ export function BottomTerminal() {
     setVisited(v => v.filter(id => live.has(id)));
   }, [tabs, visited]);
 
-  // Ctrl+` toggles from anywhere (also while the terminal has focus).
+  // Ctrl+` toggles from anywhere (also while the terminal has focus), unless a layer is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || stack.size > 0) return;
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '`' || e.code === 'Backquote')) {
         e.preventDefault();
         toggle();
@@ -69,7 +72,7 @@ export function BottomTerminal() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [toggle]);
+  }, [toggle, stack]);
 
   // Focus the shell when the terminal opens or the tab changes.
   useEffect(() => {

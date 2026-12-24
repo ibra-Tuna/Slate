@@ -128,6 +128,55 @@ fn migration_test() {
 }
 
 #[test]
+fn settings_v2_loads_with_v3_contract_defaults() {
+    let (_d, p) = setup();
+    let v2 = json!({
+        "schemaVersion": 2,
+        "thinkingSetting": null,
+        "appearance": { "theme": "nord", "monoFont": "System" },
+        "voice": { "style": "pillars", "micGain": 0.5 }
+    });
+    fs::write(p.settings_path(), serde_json::to_vec(&v2).unwrap()).unwrap();
+
+    let s = p.load_settings();
+    assert_eq!(s.schema_version, SETTINGS_SCHEMA_VERSION);
+    assert_eq!(s.appearance.theme, "nord");
+    assert_eq!(s.thinking_setting.as_deref(), Some("off"));
+    assert_eq!(s.model_roles, Some(ModelRoles::default()));
+    assert_eq!(s.context_safety, Some(ContextSafety::default()));
+    assert_eq!(s.voice.style, "pillars");
+    assert!((s.voice.mic_gain - 0.5).abs() < 1e-6);
+    assert_eq!(s.voice.stt_engine, "whisper");
+    assert!(s.voice.vad_enabled);
+
+    let disk: serde_json::Value =
+        serde_json::from_slice(&fs::read(p.settings_path()).unwrap()).unwrap();
+    assert_eq!(disk["schemaVersion"], json!(SETTINGS_SCHEMA_VERSION));
+    assert!(disk["appearance"].get("monoFont").is_none());
+    assert_eq!(disk["thinkingSetting"], json!("off"));
+    assert!(p.config_dir().join("settings.json.bak-v2").exists());
+}
+
+#[test]
+fn persisted_over_max_context_and_unset_thinking_are_repaired_on_load() {
+    let (_d, p) = setup();
+    let v3 = json!({
+        "schemaVersion": SETTINGS_SCHEMA_VERSION,
+        "contextLength": 99_999_999,
+        "thinkingSetting": null,
+        "contextSafety": { "warnRatio": 9.0, "reserveTokens": 99_999_999, "dropOldestTurn": true }
+    });
+    fs::write(p.settings_path(), serde_json::to_vec(&v3).unwrap()).unwrap();
+
+    let s = p.load_settings();
+    assert_eq!(s.context_length, MAX_CONTEXT_LENGTH);
+    assert_eq!(s.thinking_setting.as_deref(), Some("off"));
+    let safety = s.context_safety.expect("defaults fill safety");
+    assert!((safety.warn_ratio - 1.0).abs() < 1e-6);
+    assert_eq!(safety.reserve_tokens, MAX_CONTEXT_LENGTH);
+}
+
+#[test]
 fn corrupt_file_test() {
     let (_d, p) = setup();
     fs::write(p.tabs_path(), b"{ this is not json").unwrap();
@@ -193,6 +242,50 @@ fn newer_schema_test() {
     let disk: serde_json::Value =
         serde_json::from_slice(&fs::read(p.settings_path()).unwrap()).unwrap();
     assert_eq!(disk, future);
+}
+
+#[test]
+fn newer_incompatible_tabs_are_not_quarantined() {
+    let (_d, p) = setup();
+    let future = json!({
+        "schemaVersion": SETTINGS_SCHEMA_VERSION + 5,
+        "tabs": [{
+            "id": "t1",
+            "title": "future",
+            "workspaceRoot": "",
+            "isWorktree": false,
+            "worktreeBranch": null,
+            "activeConversationId": null,
+            "openFilePath": null,
+            "rightDrawerTab": "futureTabNotInThisBuild",
+            "bottomTerminalOpen": false
+        }],
+        "activeTabId": "t1",
+        "newField": true
+    });
+    fs::write(p.tabs_path(), serde_json::to_vec(&future).unwrap()).unwrap();
+
+    let store = WorkspaceStore::load(p.clone());
+    assert!(p.is_read_only());
+    assert!(
+        store.tabs().is_empty(),
+        "defaults load when the newer shape is unknown"
+    );
+    // The original file must stay in place for the newer Slate to read after updating.
+    assert!(p.tabs_path().exists());
+    let disk: serde_json::Value =
+        serde_json::from_slice(&fs::read(p.tabs_path()).unwrap()).unwrap();
+    assert_eq!(disk, future);
+    let corrupt = fs::read_dir(p.data_dir())
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("tabs.json.corrupt-")
+        })
+        .count();
+    assert_eq!(corrupt, 0, "a newer schema file must never be quarantined");
 }
 
 #[test]
@@ -397,6 +490,51 @@ fn save_workspace_persists_tabs_and_drafts() {
     assert_eq!(again.drafts.len(), 1, "empty drafts are not stored");
     assert_eq!(again.drafts["tab-1"], "half a prompt");
     assert_eq!(again.schema_version, WORKSPACE_SCHEMA_VERSION);
+}
+
+#[test]
+fn active_tab_roundtrips_and_missing_roots_are_flagged() {
+    let (d, p) = setup();
+    let project = d.path().join("proj");
+    fs::create_dir_all(&project).unwrap();
+    let store = WorkspaceStore::load(p.clone());
+    let rooted = store.open_tab(project.to_str().unwrap()).unwrap();
+    let mut snap = store.snapshot();
+    assert_eq!(snap.active_tab_id.as_deref(), Some(rooted.id.as_str()));
+    assert!(snap.unavailable_tabs.is_empty());
+
+    snap.tabs.push(tab("tab-2", ""));
+    snap.active_tab_id = Some("tab-2".into());
+    snap.drafts
+        .insert("tab-2".to_string(), "kept draft".to_string());
+    store.save(&snap).unwrap();
+
+    let reloaded = WorkspaceStore::load(p.clone());
+    assert_eq!(reloaded.active_tab_id().as_deref(), Some("tab-2"));
+    let snap2 = reloaded.snapshot();
+    assert_eq!(snap2.tabs.len(), 2);
+    assert_eq!(snap2.drafts["tab-2"], "kept draft");
+
+    // A saved old active id that no longer exists falls back to the previous active tab.
+    let mut fallback = snap2.clone();
+    fallback.active_tab_id = Some("gone".into());
+    reloaded.save(&fallback).unwrap();
+    assert_eq!(
+        WorkspaceStore::load(p.clone()).active_tab_id().as_deref(),
+        Some("tab-2")
+    );
+
+    // Removing the folder flags the tab unavailable instead of crashing.
+    fs::remove_dir_all(&project).unwrap();
+    let after = WorkspaceStore::load(p.clone()).snapshot();
+    assert_eq!(after.unavailable_tabs, vec![rooted.id.clone()]);
+
+    // Older tabs.json without activeTabId still loads cleanly.
+    let old = json!({"schemaVersion": 1, "tabs": []});
+    fs::write(p.tabs_path(), serde_json::to_vec(&old).unwrap()).unwrap();
+    let legacy = p.load_tabs();
+    assert!(legacy.tabs.is_empty());
+    assert!(legacy.active_tab_id.is_none());
 }
 
 // --- logging ---------------------------------------------------------------------------------

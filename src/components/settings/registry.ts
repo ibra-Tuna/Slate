@@ -56,8 +56,13 @@ export const SETTING_ROWS = [
   },
   {
     id: 'general.context', section: 'general', label: 'Context size',
-    hint: "Upper limit in tokens. The model's own maximum and your VRAM can lower it.",
+    hint: "Upper limit in tokens. The model's own maximum, provider limit and your VRAM can lower it.",
     keys: ['contextLength'], keywords: 'tokens window vram',
+  },
+  {
+    id: 'general.thinking', section: 'general', label: 'Thinking',
+    hint: 'Off replies fastest. Model default uses the model\u2019s own setting; On asks reasoning models to think first.',
+    keys: ['thinkingSetting'], keywords: 'reasoning think off on default latency fast',
   },
   {
     id: 'general.keepAlive', section: 'general', label: 'Keep model loaded',
@@ -122,10 +127,6 @@ export const SETTING_ROWS = [
     keys: ['appearance.userAlign'], keywords: 'alignment left right transcript',
   },
   {
-    id: 'appearance.mono', section: 'appearance', label: 'Code font',
-    keys: ['appearance.monoFont'], keywords: 'mono jetbrains system code',
-  },
-  {
     id: 'agent.reads', section: 'agent', label: 'Auto-approve reads',
     hint: 'Let the agent read files in the workspace without asking.',
     keys: ['autoApproveReads'], keywords: 'approval permission read',
@@ -156,20 +157,24 @@ export const SETTING_ROWS = [
     keys: ['maxToolSteps'], keywords: 'tools limit loop',
   },
   {
+    id: 'agent.modelRoles', section: 'agent', label: 'Model roles',
+    hint: 'Auto matches installed models to chat, tool-calling, router, vision and embeddings. Manual uses only the slots you assign; router and tool-caller turns stay local.',
+    keys: ['modelRoles'], keywords: 'router tool vision embeddings auto manual chat role slate-router slate-tool',
+  },
+  {
     id: 'interface.sendKey', section: 'interface', label: 'Send key',
     hint: 'Enter sends and Shift+Enter adds a line, or the other way round.',
     keys: ['ui.sendKey'], keywords: 'enter composer shortcut',
   },
   {
     id: 'interface.startup', section: 'interface', label: 'On startup',
-    hint: 'Which session Slate opens when it starts.',
+    hint: 'Reopens saved tabs, active threads and drafts, or starts with one fresh tab while keeping history.',
     keys: ['ui.startup'], keywords: 'restore last new session launch',
-    gate: { reason: 'Workspace restore is not in this build, so Slate always starts on a fresh tab.' },
   },
   {
     id: 'interface.confirm', section: 'interface', label: 'Confirm destructive actions',
-    hint: 'Ask before deleting, reverting or overwriting.',
-    keys: ['ui.confirmDestructive'], keywords: 'delete revert overwrite dialog',
+    hint: 'Ask before clearing or rewinding a thread. Actions without an undo always confirm.',
+    keys: ['ui.confirmDestructive'], keywords: 'delete revert overwrite dialog undo',
   },
   {
     id: 'interface.hints', section: 'interface', label: 'Show hints',
@@ -178,7 +183,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'interface.language', section: 'interface', label: 'Language',
-    hint: 'Sets the document language for screen readers and spell-check.',
+    hint: 'Sets the document language for screen readers and spell-check; interface copy stays English.',
     keys: ['ui.language'], keywords: 'lang locale spellcheck screen reader',
   },
   {
@@ -188,17 +193,78 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.mode', section: 'voice', label: 'Voice mode',
-    hint: 'Microphone input and speech playback.',
-    keys: [], keywords: 'microphone speech audio', gate: { capability: 'voice' },
+    hint: 'Local microphone capture, Whisper speech recognition and Piper speech playback. Open the stage from the composer voice button or Ctrl+M.',
+    keys: [], keywords: 'microphone speech audio stage start',
+  },
+  {
+    id: 'voice.inputDevice', section: 'voice', label: 'Input device',
+    hint: 'Microphone used for voice capture. System default follows the operating system setting.',
+    keys: ['voice.inputDeviceId'], keywords: 'microphone mic capture',
+  },
+  {
+    id: 'voice.outputDevice', section: 'voice', label: 'Output device',
+    hint: 'Speaker used for spoken replies. When playback is unavailable, audio still reaches the stage.',
+    keys: ['voice.outputDeviceId'], keywords: 'speaker headphones playback output',
+  },
+  {
+    id: 'voice.micGain', section: 'voice', label: 'Microphone gain',
+    hint: 'Applied to capture before voice activity detection.',
+    keys: ['voice.micGain'], keywords: 'volume input level boost',
+  },
+  {
+    id: 'voice.sttEngine', section: 'voice', label: 'Speech recognition engine',
+    hint: 'Only local Whisper (whisper.cpp) is wired in this build; cloud STT engines are refused.',
+    keys: ['voice.sttEngine'], keywords: 'stt whisper transcribe speech',
+  },
+  {
+    id: 'voice.sttModel', section: 'voice', label: 'Speech model',
+    hint: 'Whisper ggml model file relative to the model folder. Empty picks the first ggml-*.bin under stt/.',
+    keys: ['voice.sttModel'], keywords: 'whisper ggml bin stt',
+  },
+  {
+    id: 'voice.ttsEngine', section: 'voice', label: 'Speech engine',
+    hint: 'Only local Piper ONNX voices are wired in this build; cloud TTS engines are refused.',
+    keys: ['voice.ttsEngine'], keywords: 'tts piper speak synthesis',
+  },
+  {
+    id: 'voice.voiceId', section: 'voice', label: 'Voice',
+    hint: 'Piper voice discovered under the model folder\u2019s tts directory. Engine default uses the first available voice.',
+    keys: ['voice.voiceId'], keywords: 'tts piper onnx speaker voice',
+  },
+  {
+    id: 'voice.ttsRate', section: 'voice', label: 'Playback rate',
+    hint: 'Piper renders at the voice model\u2019s own pace. Adjustable playback speed is not available in this build.',
+    keys: [], keywords: 'speed rate tts tempo',
+  },
+  {
+    id: 'voice.vadEnabled', section: 'voice', label: 'Voice activity detection',
+    hint: 'Sends a phrase automatically when you pause. Off records fixed segments instead.',
+    keys: ['voice.vadEnabled'], keywords: 'vad silence auto send',
+  },
+  {
+    id: 'voice.vadSensitivity', section: 'voice', label: 'VAD sensitivity',
+    hint: 'Higher detects quieter speech and picks up more background noise; lower ignores more background.',
+    keys: ['voice.vadSensitivity'], keywords: 'threshold noise silence sensitivity',
+  },
+  {
+    id: 'voice.autoSpeak', section: 'voice', label: 'Speak replies',
+    hint: 'Reads completed assistant replies aloud through voice_speak while the voice stage is open.',
+    keys: ['voice.autoSpeak'], keywords: 'tts auto read aloud autoSpeak',
+  },
+  {
+    id: 'voice.pushToTalk', section: 'voice', label: 'Push to talk',
+    hint: 'Hold the stage talk button to capture instead of hands-free listening.',
+    keys: ['voice.pushToTalk'], keywords: 'ptt hold manual push',
   },
   {
     id: 'voice.visualizer', section: 'voice', label: 'Visualizer',
     hint: 'Style used by the voice stage.',
-    keys: ['voice.style'], keywords: 'orb wave pillars style', gate: { capability: 'voice' },
+    keys: ['voice.style'], keywords: 'orb wave pillars style',
   },
   {
     id: 'voice.startMinimized', section: 'voice', label: 'Start minimized',
-    keys: ['voice.startMinimized'], keywords: 'collapsed composer', gate: { capability: 'voice' },
+    hint: 'Opens the voice stage as a compact title-bar pill; expand it when you need the canvas.',
+    keys: ['voice.startMinimized'], keywords: 'collapsed composer pill',
   },
   {
     id: 'about.slate', section: 'about', label: 'Slate', keys: [], keywords: 'version',
@@ -254,7 +320,7 @@ export function searchSettingRows(query: string): SettingRowSpec[] {
  */
 export const NON_ROW_KEYS: Readonly<Record<string, string>> = {
   schemaVersion: 'Written by the Rust core when it migrates the settings file.',
-  thinkingSetting: 'Read when a turn starts; no control writes it yet (key-level gap, UI-REVAMP §3).',
+  contextSafety: 'Persisted warning/reserve policy; the live context warning/tightness uses it, with no separate control.',
   shortcuts: 'No keybinding editor in this release; overrides persist for when it lands.',
   enabledSkills: 'Skill enablement is gated by the skills flag; no editor ships yet.',
   'ui.drawerOpen': 'Driven by the shell (Ctrl+B) and persisted by the layout slice.',
@@ -264,7 +330,4 @@ export const NON_ROW_KEYS: Readonly<Record<string, string>> = {
   'ui.inspectorWidth': 'Driven by the inspector splitter and persisted by the layout slice.',
   'ui.terminalOpen': 'Driven by the shell (Ctrl+J) and persisted by the layout slice.',
   'ui.terminalHeight': 'Driven by the terminal splitter and persisted by the layout slice.',
-  'voice.inputDeviceId': 'No capture pipeline; the voice stage will own device selection.',
-  'voice.outputDeviceId': 'No playback pipeline; the voice stage will own device selection.',
-  'voice.micGain': 'No capture pipeline; the voice stage will own gain.',
 };

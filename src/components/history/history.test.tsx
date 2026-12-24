@@ -80,4 +80,25 @@ describe('HistoryPane (CP-1)', () => {
     await user.click(await screen.findByRole('button', { name: /Save checkpoint/ }));
     await waitFor(() => expect(calls.some(c => c.cmd === 'create_checkpoint')).toBe(true));
   });
+
+  it('a fast tab switch ignores the previous tab response', async () => {
+    const store = createAppStore();
+    store.getState().addTab({ id: 't1', title: 'One', workspaceRoot: '/one' } as never);
+    store.getState().addTab({ id: 't2', title: 'Two', workspaceRoot: '/two' } as never);
+    store.getState().setActiveTab('t1');
+    let releaseFirst!: (list: CheckpointRecord[]) => void;
+    mockBackend({
+      git_status: () => ({ isRepo: true, branch: 'main', changedFiles: [] }),
+      list_checkpoints: a => (a.tabId === 't1'
+        ? new Promise<CheckpointRecord[]>(resolve => { releaseFirst = resolve; })
+        : [cp('b', 'second tab checkpoint')]),
+    });
+    renderWithStore(<HistoryPane />, { store });
+    await waitFor(() => expect(releaseFirst).toBeTypeOf('function'));
+    act(() => store.getState().setActiveTab('t2'));
+    expect(await screen.findByText('second tab checkpoint')).toBeInTheDocument();
+    await act(async () => { releaseFirst([cp('a', 'old tab checkpoint')]); await Promise.resolve(); });
+    expect(screen.queryByText('old tab checkpoint')).toBeNull();
+    expect(screen.getByText('second tab checkpoint')).toBeInTheDocument();
+  });
 });
