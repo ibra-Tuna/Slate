@@ -97,9 +97,18 @@ function speakCompletedReply(store: AppStore, conversationId: string, messageId:
 }
 
 function sendVoiceTranscript(store: AppStore, text: string): void {
-  let tabId = store.getState().activeTabId;
+  const voice = useVoiceStore.getState();
+  let tabId = voice.ownerTabId ?? store.getState().activeTabId;
   if (!tabId) tabId = store.getState().addTab();
   if (!tabId) return;
+  if (voice.dictating) {
+    // Dictation inserts into the composer draft; it never auto-sends. Cancel leaves the draft alone.
+    const st = store.getState();
+    const current = st.composers[tabId]?.draft ?? '';
+    const next = current.trim().length === 0 ? text : `${current}${/\s$/.test(current) ? '' : ' '}${text}`;
+    st.setDraft(tabId, next);
+    return;
+  }
   chatControllerFor(store).send(tabId, { text, source: 'voice' });
 }
 
@@ -171,6 +180,7 @@ function handleVoiceEvent(store: AppStore, event: VoiceEvent, token: number): vo
         backendState: 'idle',
         playbackActive: false,
         muted: true,
+        dictating: false,
         partial: '',
         error: message,
       });
@@ -188,8 +198,10 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
   const token = ++sessionToken;
   clearPlaybackTimer();
   resetVoiceLevels();
+  const dictating = current.dictating;
   useVoiceStore.setState({
-    open: true,
+    // Dictation keeps the stage closed; it only drives the composer microphone button.
+    open: !dictating,
     status: 'starting',
     sessionId: null,
     backendState: 'idle',
@@ -249,6 +261,7 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
       backendState: 'idle',
       muted: false,
       playbackActive: false,
+      dictating: false,
       error: messageOf(error, 'Could not start the voice session.'),
     });
   }
@@ -266,7 +279,8 @@ function stopSessionInternal(sessionId?: string | null): void {
 export function openVoiceStage(store: AppStore): void {
   const { sessionId, status } = useVoiceStore.getState();
   const startMinimized = store.getState().settings.voice.startMinimized;
-  useVoiceStore.setState({ open: true, minimized: startMinimized });
+  // Opening the full stage from an active dictation converts the same session into voice mode.
+  useVoiceStore.setState({ open: true, minimized: startMinimized, dictating: false, ownerTabId: null });
   if (!sessionId && status !== 'starting') void startVoiceSession(store);
   else {
     attachRuntime(store);
@@ -277,6 +291,18 @@ export function openVoiceStage(store: AppStore): void {
 export function closeVoiceStage(_store?: AppStore, sessionId?: string | null): void {
   stopSessionInternal(sessionId);
   useVoiceStore.setState({ ...initialVoiceState });
+}
+
+/** Composer dictation: stops any live session synchronously, then starts insert-only capture. */
+export async function openDictation(store: AppStore): Promise<void> {
+  const current = useVoiceStore.getState();
+  if (current.sessionId) stopSessionInternal(current.sessionId);
+  clearPlaybackTimer();
+  resetVoiceLevels();
+  useVoiceStore.setState({ ...initialVoiceState, dictating: true, ownerTabId: current.ownerTabId });
+  activeStore = store;
+  attachRuntime(store);
+  await startVoiceSession(store);
 }
 
 export function retryVoiceSession(store: AppStore): void {

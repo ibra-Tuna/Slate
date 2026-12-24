@@ -7,17 +7,19 @@
 //! The run always ends with exactly one `AgentEvent::Finished`.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use serde_json::Value;
 
 use super::approvals::APPROVAL_TIMEOUT;
+use super::env_context::env_context;
 use super::policy::{PolicyInput, Verdict, classify};
 use super::registry::{Target, category_of, resolve_target};
 use super::repair::{detect_repeated_call, parses_clean, repair_tool_json};
 use super::router::{self, DirectedDecision, ModelTurnError, RouterOutput};
-use super::tools::{ToolOutput, fs, shell, wrap_untrusted};
+use super::tools::{ToolOutput, fs, shell, system, wrap_untrusted};
 use crate::error::AppError;
 use crate::models::{
     AgentEvent, AgentRunRequest, ApiMessage, ApiToolCall, ApiToolFunction, AppSettings,
@@ -45,6 +47,21 @@ pub struct AgentDeps<'a> {
     pub cancel: RunToken,
     /// Used for the automatic "before agent run" checkpoint; `None` skips it.
     pub git: Option<Arc<GitService>>,
+    /// `Some` when the tab has a project folder; `None` = home/system-assistant mode.
+    pub workspace_root: Option<PathBuf>,
+}
+
+/// Built-in tools that need an open project folder.
+fn workspace_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "read_file"
+            | "list_directory"
+            | "grep_search"
+            | "write_file"
+            | "edit_file"
+            | "run_terminal_command"
+    )
 }
 
 const MAX_MENTION_CHARS: usize = 20_000;
@@ -175,7 +192,12 @@ impl Run<'_, '_> {
         let deps = self.deps;
         let max_steps = deps.settings.max_tool_steps.max(1);
         let mentions: HashSet<String> = req.mentions.iter().map(|m| norm(m)).collect();
-        let dynamic = mention_context(&deps.sandbox, &req.mentions);
+        let mut dynamic = env_context(deps.workspace_root.as_deref());
+        if let Some(mentions) = mention_context(&deps.sandbox, &req.mentions) {
+            dynamic.push_str("\n\n");
+            dynamic.push_str(&mentions);
+        }
+        let dynamic = Some(dynamic);
         let mut messages = req.history.clone();
         messages.push(req.user_message.clone());
         let mut call_history: Vec<(String, String)> = Vec::new();
@@ -193,7 +215,7 @@ impl Run<'_, '_> {
         let user_think = router::user_thinking_setting(req.think.as_ref(), &deps.settings);
         let heuristic = router::heuristic_route(&req.user_message.content, has_images);
         let router_candidate = resolved.router.clone().filter(|m| !is_cloud_model(m));
-        let (decision, source, used_router): (RouterOutput, &'static str, Option<String>) =
+        let (mut decision, mut source, used_router): (RouterOutput, &'static str, Option<String>) =
             if let Some(router_model) = router_candidate {
                 let router_ctx = deps.settings.context_length.clamp(2048, 4096);
                 match router::run_router_turn(
@@ -222,6 +244,19 @@ impl Run<'_, '_> {
             } else {
                 (heuristic.clone(), "heuristic", None)
             };
+
+        // Guardrails: a text-only request is never a Vision turn, and explicit OS/file actions
+        // cannot have tools stripped by router uncertainty.
+        if !has_images && decision.route == RouteKind::Vision {
+            decision = heuristic.clone();
+            source = "heuristic";
+        }
+        if router::is_action_intent(&req.user_message.content) && !decision.tools {
+            decision.route = RouteKind::Tool;
+            decision.tools = true;
+            decision.executor = "chat".into();
+            source = "heuristic+action-guard";
+        }
 
         let mut executor = resolved
             .chat
@@ -567,6 +602,14 @@ impl Run<'_, '_> {
                 format!("unknown tool `{name}`"),
             );
         };
+        if workspace_tool(name) && deps.workspace_root.is_none() {
+            return err_result(
+                self,
+                category,
+                &Target::default(),
+                "No project folder is open, so project file/shell tools are unavailable. Open a folder to use them; OS actions (create_folder, open_app, open_path, run_shell) work without a folder.".to_string(),
+            );
+        }
         let shell_inv = if name == "run_terminal_command" {
             match parse_invocation(args) {
                 Ok(i) => Some(i),
@@ -575,7 +618,8 @@ impl Run<'_, '_> {
         } else {
             None
         };
-        let target = match resolve_target(&deps.sandbox, name, args) {
+        let target = match resolve_target(&deps.sandbox, deps.workspace_root.as_deref(), name, args)
+        {
             Ok(t) => t,
             Err(e) => {
                 return err_result(
@@ -586,7 +630,29 @@ impl Run<'_, '_> {
                 );
             }
         };
-        let class = if let Some(inv) = &shell_inv {
+        // Persistent "always" memory applies only to safe open actions and create_folder inside
+        // the open workspace; never to run_shell or mutations outside the workspace. System
+        // actions also key on the exact action+target/argv so one approval never covers another
+        // app/command/path.
+        let action_key = action_key_for(name, &target);
+        let persistent = can_always_allow(name, &target, deps.workspace_root.as_deref());
+        let always_allowed =
+            persistent && deps.state.approvals.is_always_allowed(name, &action_key);
+        let session_allowed = if category == ToolCategory::System {
+            deps.state
+                .approvals
+                .is_session_allowed_target(&req.tab_id, name, category, &action_key)
+        } else {
+            deps.state
+                .approvals
+                .is_session_allowed(&req.tab_id, name, category)
+        };
+        let class = if always_allowed {
+            super::policy::Classification {
+                verdict: Verdict::Auto,
+                tainted: false,
+            }
+        } else if let Some(inv) = &shell_inv {
             shell_assess(&deps.settings, inv, tainted, Some(deps.sandbox.root())).classification
         } else {
             classify(&PolicyInput {
@@ -595,11 +661,7 @@ impl Run<'_, '_> {
                 sensitive: target.sensitive,
                 tainted,
                 target_mentioned: target.rel.as_deref().is_some_and(|r| mentions.contains(r)),
-                session_allowed: deps.state.approvals.is_session_allowed(
-                    &req.tab_id,
-                    name,
-                    category,
-                ),
+                session_allowed,
             })
         };
         if class.verdict == Verdict::Ask {
@@ -618,7 +680,10 @@ impl Run<'_, '_> {
                 category,
                 arguments_json: args_json.clone(),
                 resolved_target: target.abs.clone(),
-                argv: shell_inv.as_ref().map(|i| i.exec_argv.clone()),
+                argv: shell_inv
+                    .as_ref()
+                    .map(|i| i.exec_argv.clone())
+                    .or_else(|| target.argv.clone()),
                 tainted: class.tainted,
             });
             let decision = tokio::select! {
@@ -635,9 +700,35 @@ impl Run<'_, '_> {
             match decision {
                 Some(ApprovalDecision::AllowOnce) => {}
                 Some(ApprovalDecision::AllowSession) => {
-                    deps.state
-                        .approvals
-                        .allow_session(&req.tab_id, name, category);
+                    if category == ToolCategory::System {
+                        deps.state.approvals.allow_session_target(
+                            &req.tab_id,
+                            name,
+                            category,
+                            &action_key,
+                        );
+                    } else {
+                        deps.state
+                            .approvals
+                            .allow_session(&req.tab_id, name, category);
+                    }
+                }
+                Some(ApprovalDecision::AllowAlways) => {
+                    if persistent {
+                        deps.state.approvals.allow_always(name, &action_key);
+                    } else if category == ToolCategory::System {
+                        // Shell and outside-workspace mutations never get persistent consent.
+                        deps.state.approvals.allow_session_target(
+                            &req.tab_id,
+                            name,
+                            category,
+                            &action_key,
+                        );
+                    } else {
+                        deps.state
+                            .approvals
+                            .allow_session(&req.tab_id, name, category);
+                    }
                 }
                 Some(ApprovalDecision::Deny) | None => {
                     let why = if decision.is_none() {
@@ -684,8 +775,63 @@ impl Run<'_, '_> {
         self.tool_result(call_id, &out);
         CallEnd::Result {
             text: wrap_untrusted(name, &out.text),
-            untrusted: matches!(category, ToolCategory::Read | ToolCategory::Shell),
+            untrusted: matches!(
+                category,
+                ToolCategory::Read | ToolCategory::Shell | ToolCategory::System
+            ),
         }
+    }
+}
+
+fn path_in_workspace(abs: &str, workspace_root: &std::path::Path) -> bool {
+    let norm = |p: &str| {
+        p.replace('\\', "/")
+            .trim_end_matches('/')
+            .to_ascii_lowercase()
+    };
+    let abs = norm(abs);
+    let ws = norm(&workspace_root.to_string_lossy());
+    !ws.is_empty() && (abs == ws || abs.starts_with(&format!("{ws}/")))
+}
+
+fn action_key_for(name: &str, target: &Target) -> String {
+    let norm_path = |p: &str| {
+        let s = p.replace('\\', "/");
+        if cfg!(windows) {
+            s.to_ascii_lowercase()
+        } else {
+            s
+        }
+    };
+    match name {
+        "open_app" => {
+            serde_json::to_string(target.argv.as_deref().unwrap_or(&[])).unwrap_or_default()
+        }
+        "run_shell" => format!(
+            "{}\u{1e}{}",
+            norm_path(target.abs.as_deref().unwrap_or("")),
+            serde_json::to_string(target.argv.as_deref().unwrap_or(&[])).unwrap_or_default()
+        ),
+        _ => norm_path(target.abs.as_deref().unwrap_or("")),
+    }
+}
+
+/// Safe open actions and `create_folder` inside the open workspace may remember "Always"; shell
+/// and mutations outside the workspace are session-only. `open_app` with launch arguments is
+/// session-only so arbitrary argument combinations cannot persist.
+fn can_always_allow(name: &str, target: &Target, workspace_root: Option<&std::path::Path>) -> bool {
+    match name {
+        "open_app" => target.argv.as_ref().is_none_or(|argv| argv.len() <= 1),
+        "open_path" => target
+            .abs
+            .as_deref()
+            .is_some_and(|abs| !system::is_risky_path(std::path::Path::new(abs))),
+        "create_folder" => target
+            .abs
+            .as_deref()
+            .zip(workspace_root)
+            .is_some_and(|(abs, ws)| path_in_workspace(abs, ws)),
+        _ => false,
     }
 }
 
@@ -698,6 +844,20 @@ async fn execute(
 ) -> ToolOutput {
     if name == "run_terminal_command" {
         return shell::run(&deps.sandbox, args, &deps.cancel).await;
+    }
+    if name == "run_shell" {
+        return system::run_shell(args, deps.workspace_root.as_deref(), &deps.cancel).await;
+    }
+    if matches!(name, "create_folder" | "open_path" | "open_app") {
+        let (name, args, ws) = (name.to_string(), args.clone(), deps.workspace_root.clone());
+        let joined = tokio::task::spawn_blocking(move || match name.as_str() {
+            "create_folder" => system::create_folder(&args, ws.as_deref()),
+            "open_path" => system::open_path(&args, ws.as_deref()),
+            "open_app" => system::open_app(&args, ws.as_deref()),
+            _ => unreachable!(),
+        })
+        .await;
+        return joined.unwrap_or_else(|e| ToolOutput::error(format!("system action crashed: {e}")));
     }
     let sb = deps.sandbox.clone();
     let snaps = deps.snaps.clone();
@@ -717,4 +877,95 @@ async fn execute(
     })
     .await;
     joined.unwrap_or_else(|e| ToolOutput::error(format!("tool crashed: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn persistent_open_app_key_uses_canonical_argv_json_and_no_args_rule() {
+        let base = Target {
+            abs: Some(r"C:\Windows\notepad.exe".into()),
+            argv: Some(vec![r"C:\Windows\notepad.exe".into()]),
+            ..Target::default()
+        };
+        let with_args = Target {
+            abs: Some(r"C:\Windows\notepad.exe".into()),
+            argv: Some(vec![
+                r"C:\Windows\notepad.exe".into(),
+                "-Command".into(),
+                "calc".into(),
+            ]),
+            ..Target::default()
+        };
+        let crafted = Target {
+            abs: Some(r"C:\Windows\notepad.exe".into()),
+            argv: Some(vec![r"C:\Windows\notepad.exe".into(), "a\u{1f}b".into()]),
+            ..Target::default()
+        };
+        let split = Target {
+            abs: Some(r"C:\Windows\notepad.exe".into()),
+            argv: Some(vec![
+                r"C:\Windows\notepad.exe".into(),
+                "a".into(),
+                "b".into(),
+            ]),
+            ..Target::default()
+        };
+        let upper = Target {
+            abs: Some(r"C:\Windows\notepad.exe".into()),
+            argv: Some(vec![r"C:\Windows\notepad.exe".into(), "-COMMAND".into()]),
+            ..Target::default()
+        };
+        assert_eq!(
+            action_key_for("open_app", &base),
+            r#"["C:\\Windows\\notepad.exe"]"#
+        );
+        assert_ne!(
+            action_key_for("open_app", &base),
+            action_key_for("open_app", &with_args)
+        );
+        assert_ne!(
+            action_key_for("open_app", &crafted),
+            action_key_for("open_app", &split)
+        );
+        assert_ne!(
+            action_key_for("open_app", &upper),
+            action_key_for("open_app", &with_args)
+        );
+        // Persistent "Always" only for no-argument app launches and safe opens.
+        assert!(can_always_allow("open_app", &base, None));
+        assert!(!can_always_allow("open_app", &with_args, None));
+        let safe_path = Target {
+            abs: Some(r"C:\Users\Test\Documents\note.pdf".into()),
+            ..Target::default()
+        };
+        assert!(can_always_allow("open_path", &safe_path, None));
+        assert!(!can_always_allow("run_shell", &base, None));
+        let exe = Target {
+            abs: Some(r"C:\Users\Test\Downloads\setup.exe".into()),
+            ..Target::default()
+        };
+        assert!(!can_always_allow("open_path", &exe, None));
+        assert!(!can_always_allow("open_path", &base, None)); // executable: not persistent-always
+        let outside = Target {
+            abs: Some(r"C:\Users\Test\Documents\new".into()),
+            ..Target::default()
+        };
+        assert!(!can_always_allow(
+            "create_folder",
+            &outside,
+            Some(std::path::Path::new(r"C:\Users\Test\Project"))
+        ));
+        let inside = Target {
+            abs: Some(r"C:\Users\Test\Project\new".into()),
+            ..Target::default()
+        };
+        assert!(can_always_allow(
+            "create_folder",
+            &inside,
+            Some(std::path::Path::new(r"C:\Users\Test\Project"))
+        ));
+    }
 }

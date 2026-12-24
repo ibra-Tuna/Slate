@@ -196,17 +196,22 @@ export const commands = {
 	 */
 	providerCatalog: (providers: CloudProviderInput[], options?: InvokeOptions) => __TAURI_INVOKE<ProviderCatalog>("provider_catalog", { providers }, options),
 	/**
+	 * Scan the configured model folder and Ollama store. `verify` hashes files listed in per-model
+	 * checksum manifests (slow for large ONNX graphs; pass false for quick listing).
+	 */
+	modelCatalog: (verify: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<ModelCatalog>("model_catalog", { verify }, options),
+	/**
 	 * Capture devices available on the host (default device first). Empty when no audio stack is
 	 * present; never an error for a missing microphone.
 	 */
 	voiceListInputDevices: (options?: InvokeOptions) => __TAURI_INVOKE<VoiceDevice[]>("voice_list_input_devices", undefined, options),
 	/** Playback devices available on the host (default device first). */
 	voiceListOutputDevices: (options?: InvokeOptions) => __TAURI_INVOKE<VoiceDevice[]>("voice_list_output_devices", undefined, options),
-	/** Local Piper voices discovered under `<modelRoot>/tts` (`*.onnx` + adjacent `.onnx.json`). */
+	/** Local Chatterbox ONNX models discovered under `<modelRoot>/tts` (catalog ids `tts-<folder>`). */
 	voiceListVoices: (engine: string | null, options?: InvokeOptions) => __TAURI_INVOKE<VoiceOption[]>("voice_list_voices", { engine }, options),
 	/**
-	 * Start a local voice session: cpal microphone capture → VAD → local whisper.cpp (+ local
-	 * Piper TTS when `voice_speak` is called). Returns the session id used by the other commands;
+	 * Start a local voice session: cpal microphone capture → VAD → local Parakeet Ultra ONNX STT
+	 * (+ local Chatterbox ONNX TTS when `voice_speak` is called). Returns the session id used by the other commands;
 	 * the returned channel receives `VoiceEvent`s until `voice_stop`.
 	 */
 	voiceStart: (request: VoiceSessionRequest, channel: Channel<VoiceEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("voice_start", { request, channel }, options),
@@ -424,7 +429,9 @@ export type Appearance = {
 	userAlign: string,
 };
 
-export type ApprovalDecision = "allowOnce" | "allowSession" | "deny";
+export type ApprovalDecision = "allowOnce" | "allowSession" | 
+/**  Remember this safe action + target across app restarts (never for shell/external writes). */
+"allowAlways" | "deny";
 
 export type AttachmentMeta = {
 	id: string,
@@ -791,6 +798,34 @@ export type GrepResult = {
 	filesSearched: number,
 };
 
+/**  Runtime adapter for a local model in the catalog. */
+export type LocalEngineKind = "ollama" | "openAiLocal" | "parakeetOnnx" | "chatterboxOnnx";
+
+/**  One discovered local model (adapter-based catalog; read-only scan of modelRoot/Ollama). */
+export type LocalModelDescriptor = {
+	id: string,
+	name: string,
+	engine: LocalEngineKind,
+	roles: string[],
+	folder?: string | null,
+	files: LocalModelFileInfo[],
+	capabilities: string[],
+	contextLength?: number | null,
+	sampleRate?: number | null,
+	license?: string | null,
+	attribution?: string | null,
+	/**  `ready` | `missingFiles` | `invalid` */
+	status: string,
+	detail?: string | null,
+};
+
+export type LocalModelFileInfo = {
+	name: string,
+	bytes: number,
+	sha256?: string | null,
+	verified?: boolean | null,
+};
+
 /**  One row of `verify_model_manifest`. `path` is relative to the model root (`/`-separated). */
 export type ManifestFileStatus = {
 	path: string,
@@ -841,6 +876,13 @@ export type ModelCapabilities = {
 	fitContext?: number | null,
 	parameterSize?: string | null,
 	quantizationLevel?: string | null,
+};
+
+export type ModelCatalog = {
+	modelRoot: string,
+	rootExists: boolean,
+	models: LocalModelDescriptor[],
+	errors: string[],
 };
 
 /**  Mirrors Ollama's `/api/tags` `details` object (unspecified in §3.2). */
@@ -1036,7 +1078,9 @@ export type ToolCallStatus = "pendingApproval" | "running" | "completed" | "deni
  */
 export type ToolCallingMode = "native" | "directed" | "disabled" | "unsupported";
 
-export type ToolCategory = "read" | "edit" | "shell" | "mcp";
+export type ToolCategory = "read" | "edit" | "shell" | "mcp" | 
+/**  OS actions (folder creation, app/path launch, platform shell) with their own approval memory. */
+"system";
 
 export type UiPrefs = {
 	drawerOpen: boolean,
@@ -1103,13 +1147,13 @@ export type VoicePrefs = {
 	/**  orb|wave|pillars (visualizer style for the voice stage). */
 	style: string,
 	startMinimized: boolean,
-	/**  STT engine id, e.g. `whisper` (local) or a configured cloud engine. */
+	/**  STT engine id, e.g. `parakeet` (local Parakeet Ultra ONNX). */
 	sttEngine: string,
-	/**  STT model id; `None` = engine default. */
+	/**  STT model id from the local catalog; `None` = first ready Parakeet under `<modelRoot>/stt`. */
 	sttModel?: string | null,
-	/**  TTS engine id, e.g. `piper` (local) or a configured cloud engine. */
+	/**  TTS engine id, e.g. `chatterbox` (local Chatterbox ONNX). */
 	ttsEngine: string,
-	/**  Selected TTS voice id; `None` = engine default. */
+	/**  Selected chatterbox model id; `None` = first ready Chatterbox under `<modelRoot>/tts`. */
 	voiceId?: string | null,
 	/**  Voice activity detection enabled. */
 	vadEnabled: boolean,

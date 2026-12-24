@@ -110,7 +110,7 @@ manual checks are run and recorded.
 | Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | **Real-unverified** | In the `npm run tauri:dev` app, pick `slate-chat`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
 | Router alias (`slate-router`) | Runner in the app runtime: model roles can assign `slate-router`; the router turn returns a constrained JSON route that selects route/executor/tool/thinking before the agent or chat turn | Wired and unit-tested; smoke-tested on owner's machine with `slate-chat`/`slate-router` | Assign Router model = `slate-router` in settings, send a prompt and check the Session pane Route (source `router`) and router model. |
 | Tool caller | Agent loop and approval UI; native Ollama tools on the chat model plus directed tool-call fallback through the assigned tool role; route and tool mode are shown in the Session pane | Verified with `slate-chat` native tool calls on the owner's machine (read/list tools) | Ask for a task that needs a tool in an open workspace folder; confirm the tool row, approval flow for edits/commands, and that the assistant answers after the tool result. |
-| TTS / STT (voice) | Local whisper.cpp STT (`whisper-cli`) and Piper TTS (`piper`) with model/voice settings, voice stage (orb/wave/pillars), push-to-talk/VAD and local-only engine checks | Implemented; graceful "Voice unavailable" error verified on the owner's machine without voice binaries/models | Install the executables and models (docs/SETUP.md), open `Ctrl+M` voice mode, verify microphone capture, local transcription and playback. |
+| TTS / STT (voice) | Parakeet Ultra ONNX STT + Chatterbox Nano v2 ONNX TTS in Rust `ort`/DirectML, catalog-driven Settings pickers, composer dictation, voice stage (orb/wave/pillars), push-to-talk/VAD; no Python/CLI/cloud fallback | Live Rust round-trip verified on the owner machine (`SLATE_LIVE=1 cargo test --test voice_onnx_live`): Parakeet transcribed generated speech on DirectML (RTF ≈ 0.07 in debug), TTS generated 24 kHz audio with the embedded default voice | Open `Ctrl+M` or the composer mic button, confirm mic capture, transcript, dictation insert, audible reply and cancel; check `model_catalog` lists Parakeet + Chatterbox ready. |
 
 Non-automatable / external items: Windows PowerShell script execution, real Ollama daemon state
 (adopted vs spawned, restart/keep-alive, `OLLAMA_MODELS` environment), GPU/VRAM placement (`ollama ps`
@@ -119,8 +119,24 @@ microphone/audio devices. Record results here or in `docs/RELEASE-PLAN.md` when 
 
 ## Voice assets (separate from Ollama)
 
-Voice mode does not use Ollama models. It runs local whisper.cpp (`whisper-cli`) for speech-to-text
-and Piper (`piper`) for text-to-speech, configured under **Settings → Voice** (or via
-`SLATE_WHISPER_BIN` / `SLATE_WHISPER_MODEL` / `SLATE_PIPER_BIN` / `SLATE_PIPER_MODEL`). Put local
-executables in `<modelRoot>/bin` or on `PATH` and voices under `<modelRoot>/tts`. Older Parakeet /
-Chatterbox ONNX notes are historical; the shipping local engines are whisper.cpp and Piper.
+Voice mode does not use Ollama models. Slate scans the configured Model folder (**Settings → General → Model folder**, `modelRoot`) **read-only** via the `model_catalog` command and runs the two local ONNX engines in Rust through ONNX Runtime's DirectML execution provider:
+
+- **Parakeet Ultra ONNX (STT):** `<modelRoot>/stt/<folder>/` with `encoder-model*.onnx` (the installed `encoder-model.fp16.onnx` is accepted), `decoder_joint-model*.onnx`, `vocab.txt`, `config.json`. 16 kHz mono input; long recordings are split on silence into 15–24 s segments with ~2 s overlap. Licence CC-BY-4.0 (NVIDIA Parakeet TDT / moondream / Olicorne / re-host attribution is shown by the catalog and About).
+- **Chatterbox Nano v2 ONNX (TTS):** `<modelRoot>/tts/<folder>/` with `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `conditional_decoder.onnx_data`, `tokenizer.json`, `tokenizer_config.json` (plus `manifest.json`/`SHA256SUMS` for optional verification). Four FP32 graphs run on DirectML (12 KV heads / head_dim 64 for Nano), output 24 kHz mono PCM. Default voice is the embedded MIT reference clip from `onnx-community/chatterbox-ONNX` (see `src-tauri/assets/voice/NOTICE.md`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in v0.5.0.
+- **No old engines:** whisper.cpp/Piper CLIs, `SLATE_WHISPER_*` / `SLATE_PIPER_*` env overrides and their engine ids were removed in v0.5.0. Settings from v0.4.x containing `whisper`/`piper` migrate to `parakeet`/`chatterbox` on load; there is no explicit CPU engine or cloud engine (ORT DirectML registration failure is a typed error; a few control/pre-post nodes may run on the default CPU EP).
+
+### Catalog adapters and custom descriptors
+
+`model_catalog` scans `modelRoot` without writing to it and returns `LocalModelDescriptor` rows with engine, roles, files, capabilities, licence, sample rate and status/health:
+
+| Adapter | Discovery |
+|---|---|
+| Ollama GGUF | Existing `/api/tags` list; role hints from model names (`router`, `vision`, chat/tool). |
+| Parakeet-TDT ONNX | Any folder under `stt/` matching the file shape above (id `stt-<folder>`). |
+| Chatterbox ONNX | Any folder under `tts/` matching the 4-graph + tokenizer shape (id `tts-<folder>`). Pass `verify=true` to hash files against `SHA256SUMS` (slow for multi-GB graphs). |
+| Local OpenAI-compatible | `<modelRoot>/local-servers.json`: `[{"id":"lmstudio","name":"LM Studio","baseUrl":"http://127.0.0.1:1234/v1","roles":["chat","tool"],"capabilities":["completion"],"models":["optional-fallback-id"]}]`. Only loopback URLs are probed; `GET <baseUrl>/models` discovers ids with a 2 s timeout, configured `models` are shown as `unavailable` when the server is down. |
+| Custom schema folder | Any role folder containing `slate-model.json`: `{"id":"...","name":"...","engine":"parakeetOnnx|chatterboxOnnx|openAiLocal|ollama","roles":["stt"],"capabilities":["..."],"contextLength":32768,"sampleRate":16000,"license":"...","attribution":"...","status":"ready"}`. Custom models are selectable when they match a supported engine schema. |
+
+On the owner's machine `modelRoot` is persisted as `E:\Local Models\models` in Slate settings; the code default remains portable and no machine path is compiled into the source.
+
+> **v0.4.1 errata:** v0.4.1 documentation described whisper.cpp/Piper CLI engines. That placeholder path is retired; the shipping local engines are Parakeet Ultra ONNX and Chatterbox Nano v2 ONNX as documented above.

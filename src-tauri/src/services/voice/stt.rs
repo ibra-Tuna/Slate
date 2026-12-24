@@ -1,29 +1,33 @@
-//! Speech-to-text backend (Session 7).
+//! Local speech-to-text (Parakeet Ultra ONNX).
 //!
-//! Everything here is local-only:
+//! Everything here is local-only and runs on the GPU through ONNX Runtime's DirectML execution
+//! provider (compiled with `ort`):
 //! - [`LinearResampler`] converts arbitrary device rates to 16 kHz mono;
 //! - [`VadSegmenter`] is a lightweight energy gate with pre-roll + hangover (no cloud VAD);
-//! - [`WhisperCppStt`] drives a local whisper.cpp CLI (`whisper-cli` / `main`) with a
-//!   capability-probed GPU first and a deterministic CPU retry (`-ng`) when GPU startup fails.
+//! - [`ParakeetStt`] loads a Parakeet-TDT ONNX folder (`encoder-model*.onnx`,
+//!   `decoder_joint-model*.onnx`, `vocab.txt`) with `parakeet-rs` and transcribes 16 kHz mono
+//!   PCM, splitting long recordings on silence into 15-24 s windows with ~2 s overlap.
 //!
-//! The model adapter is isolated behind [`SttBackend`] so a `whisper-rs`/native binding can be
-//! swapped in later without touching capture, VAD, or the session actor.
+//! No whisper.cpp / Whisper CLI / Python path exists in this module.
 
 use std::collections::VecDeque;
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
+
+#[cfg(windows)]
+use parakeet_rs::ExecutionProvider;
+use parakeet_rs::{ExecutionConfig, ParakeetTDT, TimestampMode, Transcriber};
+use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
-use crate::services::voice::{
-    AccelBackend, AccelCapabilities, VoiceConfig, collect_files, env_override_path,
-    find_executable, safe_join,
-};
+use crate::services::voice::ort_env;
+use crate::services::voice::{VoiceConfig, safe_join};
 
 pub const SAMPLE_RATE_16K: u32 = 16_000;
-const WHISPER_TIMEOUT: Duration = Duration::from_secs(90);
+/// Longest clip sent to a single TDT decode (24 s) and preferred split target (18 s).
+pub const MAX_CLIP_SAMPLES: usize = 24 * SAMPLE_RATE_16K as usize;
+pub const TARGET_CLIP_SAMPLES: usize = 18 * SAMPLE_RATE_16K as usize;
+pub const CHUNK_OVERLAP_SAMPLES: usize = 2 * SAMPLE_RATE_16K as usize;
 
 /// A local STT backend. Implementations must be thread-safe: the session runs each
 /// transcription on a blocking worker thread.
@@ -32,243 +36,344 @@ pub trait SttBackend: Send + Sync {
     /// timestamps; an empty string means silence/no speech.
     fn transcribe(&self, pcm_16k: &[f32]) -> Result<String, AppError>;
 
+    /// Cancellation-aware variant used by the session actor; engines check the token between
+    /// chunks/segments and return `StreamAborted`.
+    fn transcribe_cancellable(
+        &self,
+        pcm_16k: &[f32],
+        cancel: &CancellationToken,
+    ) -> Result<String, AppError> {
+        if cancel.is_cancelled() {
+            return Err(AppError::StreamAborted("voice cancelled".into()));
+        }
+        self.transcribe(pcm_16k)
+    }
+
     fn description(&self) -> String;
 }
 
-/// Accept the local whisper family of engine ids; cloud engines are intentionally refused.
+/// Accept the local Parakeet ONNX engine ids; cloud engines and retired CLI engines are refused.
 pub fn validate_engine(engine: &str) -> Result<(), AppError> {
     let normalized = engine.trim().to_ascii_lowercase();
     if matches!(
         normalized.as_str(),
-        "whisper" | "whisper.cpp" | "whisper-cpp" | "whisper-cli" | "local-whisper"
+        "parakeet"
+            | "parakeet-ultra"
+            | "parakeet-tdt"
+            | "parakeet-onnx"
+            | "parakeet_onnx"
+            | "local-parakeet"
+            | "onnx-parakeet"
     ) {
         Ok(())
     } else {
         Err(AppError::Config(format!(
-            "unsupported STT engine `{engine}`; only local Whisper (whisper.cpp) is available"
+            "unsupported STT engine `{engine}`; only local Parakeet Ultra ONNX (Rust/ort) is available"
         )))
     }
 }
 
-/// Resolve the whisper.cpp model file. Precedence: `SLATE_WHISPER_MODEL`, explicit
-/// `voice.sttModel` (relative to the configured model root), then the first `ggml-*.bin`
-/// under `<modelRoot>/stt/whisper` or `<modelRoot>/stt`.
-pub fn resolve_whisper_model(config: &VoiceConfig) -> Result<PathBuf, AppError> {
-    if let Some(path) = env_override_path("SLATE_WHISPER_MODEL") {
-        if path.is_file() {
-            return Ok(path);
-        }
-        return Err(AppError::Config(format!(
-            "SLATE_WHISPER_MODEL does not point to a file: {}",
-            path.display()
-        )));
+/// Structural check for a Parakeet-TDT ONNX model folder. Returns missing pieces when invalid.
+pub fn parakeet_folder_problems(dir: &Path) -> Vec<String> {
+    let mut problems = Vec::new();
+    let names: Vec<String> = std::fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter_map(|e| e.file_name().into_string().ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    if names.is_empty() {
+        return vec![format!(
+            "model folder is missing or empty: {}",
+            dir.display()
+        )];
     }
+    let has_encoder = names
+        .iter()
+        .any(|n| n.starts_with("encoder") && n.ends_with(".onnx") && !n.contains(".int8."));
+    let has_decoder = names
+        .iter()
+        .any(|n| n.starts_with("decoder_joint") && n.ends_with(".onnx") && !n.contains(".int8."))
+        || names
+            .iter()
+            .any(|n| n.starts_with("decoder-model") && n.ends_with(".onnx"));
+    if !has_encoder {
+        problems.push("missing encoder-model*.onnx".into());
+    }
+    if !has_decoder {
+        problems.push("missing decoder_joint-model*.onnx".into());
+    }
+    if !names.iter().any(|n| n == "vocab.txt") {
+        problems.push("missing vocab.txt".into());
+    }
+    if !names.iter().any(|n| n == "config.json") {
+        problems.push("missing config.json".into());
+    }
+    problems
+}
+
+fn is_parakeet_dir(dir: &Path) -> bool {
+    dir.is_dir() && parakeet_folder_problems(dir).is_empty()
+}
+
+/// Resolve the Parakeet Ultra model folder under `modelRoot`.
+///
+/// Precedence: explicit `voice.sttModel` (catalog id `stt-<folder>`, folder name, or a path
+/// relative to `modelRoot` / `modelRoot/stt`), otherwise the first valid Parakeet folder under
+/// `<modelRoot>/stt` (depth 2, deterministic order). Paths are confined to `modelRoot`.
+pub fn resolve_parakeet_model_dir(config: &VoiceConfig) -> Result<PathBuf, AppError> {
     let root = config.model_root.as_ref().ok_or_else(|| {
         AppError::Config(
-            "no model root is configured; set Settings -> Models folder (modelRoot) or \
-             SLATE_MODEL_ROOT, or point SLATE_WHISPER_MODEL at a ggml model"
+            "no model root is configured; set Settings -> General -> Model folder (modelRoot) or \
+             SLATE_MODEL_ROOT"
                 .into(),
         )
     })?;
-    if let Some(id) = config
-        .stt_model
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        let id_path = Path::new(id);
-        let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(rel) = safe_join(root, id_path) {
-            candidates.push(rel);
-        }
-        if let Some(rel) = safe_join(root, &Path::new("stt").join(id_path)) {
-            candidates.push(rel);
-        }
-        if let Some(rel) = safe_join(root, &Path::new("stt").join("whisper").join(id_path)) {
-            candidates.push(rel);
-        }
-        let mut with_ext = candidates.clone();
-        for c in candidates {
-            if c.extension().is_none() {
-                with_ext.push(c.with_extension("bin"));
-            } else {
-                with_ext.push(c);
-            }
-        }
-        // Preserve candidate order; prefer exact paths before the `.bin` suffix guesses.
-        for c in with_ext {
-            if c.is_file() {
-                return Ok(c);
-            }
-        }
+    if !root.is_dir() {
         return Err(AppError::Config(format!(
-            "STT model `{id}` was not found under the configured model root ({})",
+            "model folder does not exist: {}",
             root.display()
         )));
     }
-    for dir in [root.join("stt").join("whisper"), root.join("stt")] {
-        if let Some(found) = collect_files(&dir, 3)
+    let selected = config
+        .stt_model
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+
+    if let Some(id) = selected {
+        let folder = id.strip_prefix("stt-").unwrap_or(id);
+        let rel = Path::new(folder);
+        let mut candidates: Vec<PathBuf> = Vec::new();
+        if let Some(p) = safe_join(root, &Path::new("stt").join(rel)) {
+            candidates.push(p);
+        }
+        if let Some(p) = safe_join(root, rel) {
+            candidates.push(p);
+        }
+        for candidate in &candidates {
+            if is_parakeet_dir(candidate) {
+                return Ok(candidate.clone());
+            }
+        }
+        // Catalog ids use the folder basename; locate nested installs under stt/ by name.
+        let wanted = rel.file_name().and_then(|n| n.to_str()).unwrap_or(folder);
+        let mut nested = collect_files_dirs(&root.join("stt"), 3);
+        nested.sort();
+        if let Some(found) = nested
             .into_iter()
-            .find(|p| {
-                p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bin"))
-                    && p.file_name()
-                        .map(|n| n.to_string_lossy().to_ascii_lowercase().contains("ggml"))
-                        .unwrap_or(false)
-            })
-            .or_else(|| {
-                collect_files(&dir, 3)
-                    .into_iter()
-                    .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("bin")))
-            })
+            .find(|d| d.file_name().and_then(|n| n.to_str()) == Some(wanted) && is_parakeet_dir(d))
         {
             return Ok(found);
         }
+        if let Some(candidate) = candidates.iter().find(|p| p.is_dir()) {
+            let problems = parakeet_folder_problems(candidate);
+            return Err(AppError::Config(format!(
+                "Parakeet model `{id}` at {} is not ready: {}",
+                candidate.display(),
+                problems.join("; ")
+            )));
+        }
+        return Err(AppError::Config(format!(
+            "Parakeet ONNX model `{id}` was not found under {}\\stt",
+            root.display()
+        )));
     }
-    Err(AppError::Config(
-        "no whisper.cpp model (*.bin) found under <modelRoot>/stt; set voice.sttModel or \
-         SLATE_WHISPER_MODEL"
-            .into(),
-    ))
+
+    let stt_root = root.join("stt");
+    let mut dirs: Vec<PathBuf> = collect_files_dirs(&stt_root, 2);
+    dirs.sort();
+    // Prefer a folder whose name mentions parakeet when several valid installs exist.
+    dirs.sort_by_key(|d| {
+        let name = d
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        !name.contains("parakeet")
+    });
+    if let Some(found) = dirs.into_iter().find(|d| is_parakeet_dir(d)) {
+        return Ok(found);
+    }
+    Err(AppError::Config(format!(
+        "no Parakeet Ultra ONNX model (encoder-model*.onnx + decoder_joint-model*.onnx + vocab.txt) \
+         found under {}; add one or pick it in Settings -> Voice",
+        stt_root.display()
+    )))
 }
 
-/// Resolve the local whisper.cpp executable (`SLATE_WHISPER_BIN`, `<modelRoot>/bin`, PATH).
-pub fn resolve_whisper_binary(config: &VoiceConfig) -> Result<PathBuf, AppError> {
-    find_executable(
-        "SLATE_WHISPER_BIN",
-        &["whisper-cli.exe", "whisper-cli", "main.exe", "main"],
-        config.model_root.as_deref(),
-    )
-    .ok_or_else(|| {
-        AppError::Config(
-            "whisper.cpp executable not found; install `whisper-cli` on PATH, place it in \
-             <modelRoot>/bin, or set SLATE_WHISPER_BIN"
-                .into(),
-        )
-    })
+fn collect_files_dirs(root: &Path, max_depth: usize) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let path = entry.path();
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_dir() {
+                out.push(path.clone());
+                if depth < max_depth {
+                    walk(&path, depth + 1, max_depth, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, 0, max_depth, &mut out);
+    out
 }
 
-/// Production STT backend backed by a local whisper.cpp CLI.
-pub struct WhisperCppStt {
-    binary: PathBuf,
-    model: PathBuf,
-    acceleration: AccelBackend,
-    timeout: Duration,
+/// Production STT backend backed by Parakeet Ultra ONNX through `parakeet-rs`/`ort` (DirectML).
+pub struct ParakeetStt {
+    model_dir: PathBuf,
+    model: Mutex<ParakeetTDT>,
 }
 
-impl WhisperCppStt {
+impl ParakeetStt {
     pub fn resolve(config: &VoiceConfig) -> Result<Self, AppError> {
         validate_engine(&config.stt_engine)?;
-        let binary = resolve_whisper_binary(config)?;
-        let model = resolve_whisper_model(config)?;
-        let acceleration = AccelCapabilities::probe().preferred_stt();
+        let model_dir = resolve_parakeet_model_dir(config)?;
+        Self::load(model_dir)
+    }
+
+    pub fn load(model_dir: PathBuf) -> Result<Self, AppError> {
+        let env = ort_env::environment()?;
+        let mut exec = ExecutionConfig::default();
+        #[cfg(windows)]
+        {
+            exec.execution_provider = ExecutionProvider::DirectML;
+            exec.environment = Some(env);
+            // parakeet-rs's DirectML preset registers DirectML + CPU fallback; the preset does
+            // not expose error_on_failure for DirectML. Model compute runs on DirectML; if
+            // DirectML cannot initialize the model load fails in `from_pretrained`.
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (&env, &mut exec);
+            return Err(AppError::Config(
+                "Parakeet Ultra ONNX voice requires the DirectML execution provider, which is only available in the Windows build".into(),
+            ));
+        }
+        let model = ParakeetTDT::from_pretrained(&model_dir, Some(exec)).map_err(|e| {
+            AppError::Config(format!(
+                "failed to load Parakeet Ultra ONNX from {} on the DirectML GPU: {e}",
+                model_dir.display()
+            ))
+        })?;
         Ok(Self {
-            binary,
-            model,
-            acceleration,
-            timeout: WHISPER_TIMEOUT,
+            model_dir,
+            model: Mutex::new(model),
         })
     }
 
-    pub fn from_paths(binary: PathBuf, model: PathBuf, acceleration: AccelBackend) -> Self {
-        Self {
-            binary,
-            model,
-            acceleration,
-            timeout: WHISPER_TIMEOUT,
-        }
+    pub fn model_dir(&self) -> &Path {
+        &self.model_dir
     }
 
-    fn run_once(&self, wav: &Path, use_gpu: bool) -> Result<String, AppError> {
-        let mut args = vec![
-            "-m".to_string(),
-            self.model.to_string_lossy().into_owned(),
-            "-f".to_string(),
-            wav.to_string_lossy().into_owned(),
-            "-nt".to_string(),
-            "-l".to_string(),
-            "en".to_string(),
-        ];
-        if !use_gpu {
-            // whisper.cpp's explicit CPU-only switch; also the safe fallback path.
-            args.push("-ng".to_string());
-        }
-        let output = run_process_capture(&self.binary, &args, self.timeout, "whisper.cpp")?;
-        if !output.status_success {
-            return Err(AppError::Internal(format!(
-                "whisper.cpp exited with {}: {}",
-                output.status,
-                tail(&output.stderr, &output.stdout, 400)
-            )));
-        }
-        Ok(parse_whisper_output(&output.stdout))
-    }
-}
-
-impl SttBackend for WhisperCppStt {
-    fn transcribe(&self, pcm_16k: &[f32]) -> Result<String, AppError> {
+    fn transcribe_inner(
+        &self,
+        pcm_16k: &[f32],
+        cancel: Option<&CancellationToken>,
+    ) -> Result<String, AppError> {
         if pcm_16k.is_empty() {
             return Ok(String::new());
         }
-        // The whisper.cpp CLI takes a WAV path. Keep the scratch file in the OS temp dir and
-        // delete it immediately after the process exits (never in app data/conversation dirs).
-        let mut file = tempfile::Builder::new()
-            .prefix("slate-voice-stt-")
-            .suffix(".wav")
-            .tempfile()
-            .map_err(|e| AppError::Io(format!("create voice temp file: {e}")))?;
-        write_wav_pcm16(&mut file, pcm_16k, SAMPLE_RATE_16K)?;
-        file.flush()?;
-        let path = file.path().to_path_buf();
-
-        let use_gpu = !matches!(self.acceleration, AccelBackend::Cpu);
-        let first = self.run_once(&path, use_gpu);
-        let result = match first {
-            Ok(text) => Ok(text),
-            Err(err) if use_gpu => {
-                log::warn!("whisper.cpp GPU attempt failed ({err}); retrying on CPU without GPU");
-                self.run_once(&path, false)
+        let chunks = speech_chunk_ranges(pcm_16k);
+        let mut parts: Vec<String> = Vec::new();
+        let mut guard = self.model.lock().unwrap_or_else(|p| p.into_inner());
+        for (start, end) in chunks {
+            if let Some(token) = cancel
+                && token.is_cancelled()
+            {
+                return Err(AppError::StreamAborted("voice cancelled".into()));
             }
-            Err(err) => Err(err),
-        };
-        drop(file);
-        result
+            let audio = pcm_16k[start..end].to_vec();
+            let result = guard
+                .transcribe_samples(audio, SAMPLE_RATE_16K, 1, Some(TimestampMode::Sentences))
+                .map_err(|e| AppError::Internal(format!("Parakeet transcription failed: {e}")))?;
+            let text = result.text.trim();
+            if !text.is_empty() {
+                parts.push(text.to_string());
+            }
+        }
+        Ok(parts.join(" ").trim().to_string())
+    }
+}
+
+impl SttBackend for ParakeetStt {
+    fn transcribe(&self, pcm_16k: &[f32]) -> Result<String, AppError> {
+        self.transcribe_inner(pcm_16k, None)
+    }
+
+    fn transcribe_cancellable(
+        &self,
+        pcm_16k: &[f32],
+        cancel: &CancellationToken,
+    ) -> Result<String, AppError> {
+        self.transcribe_inner(pcm_16k, Some(cancel))
     }
 
     fn description(&self) -> String {
         format!(
-            "whisper.cpp ({}, {})",
-            self.acceleration.as_str(),
-            self.model.display()
+            "Parakeet Ultra ONNX ({}, {})",
+            ort_env::ACCELERATION_LABEL,
+            self.model_dir.display()
         )
     }
 }
 
-/// Write a 16-bit mono RIFF/WAVE file from float PCM.
-pub fn write_wav_pcm16(
-    writer: &mut impl Write,
-    pcm: &[f32],
-    sample_rate: u32,
-) -> Result<(), AppError> {
-    let data_len = (pcm.len() * 2) as u32;
-    let riff_len = 36u32.saturating_add(data_len);
-    writer.write_all(b"RIFF")?;
-    writer.write_all(&riff_len.to_le_bytes())?;
-    writer.write_all(b"WAVE")?;
-    writer.write_all(b"fmt ")?;
-    writer.write_all(&16u32.to_le_bytes())?;
-    writer.write_all(&1u16.to_le_bytes())?; // PCM
-    writer.write_all(&1u16.to_le_bytes())?; // mono
-    writer.write_all(&sample_rate.to_le_bytes())?;
-    writer.write_all(&(sample_rate * 2).to_le_bytes())?; // byte rate
-    writer.write_all(&2u16.to_le_bytes())?; // block align
-    writer.write_all(&16u16.to_le_bytes())?; // bits per sample
-    writer.write_all(b"data")?;
-    writer.write_all(&data_len.to_le_bytes())?;
-    for &sample in pcm {
-        let s = f32_to_i16(sample);
-        writer.write_all(&s.to_le_bytes())?;
+/// Split 16 kHz mono PCM into silence-based 15–24 s segments with ~2 s overlap.
+///
+/// Clips shorter than [`MAX_CLIP_SAMPLES`] are returned whole. Longer recordings find the
+/// quietest 20 ms frame in the `18..24 s` window and cut there; the next clip starts ~2 s before
+/// the cut so words spanning the boundary are decoded twice rather than dropped.
+pub fn speech_chunk_ranges(pcm: &[f32]) -> Vec<(usize, usize)> {
+    if pcm.len() <= MAX_CLIP_SAMPLES {
+        return vec![(0, pcm.len())];
     }
-    Ok(())
+    const FRAME: usize = 320; // 20 ms at 16 kHz
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    while start < pcm.len() {
+        let remaining = pcm.len() - start;
+        if remaining <= MAX_CLIP_SAMPLES {
+            out.push((start, pcm.len()));
+            break;
+        }
+        let window_start = start + TARGET_CLIP_SAMPLES;
+        let window_end = (start + MAX_CLIP_SAMPLES).min(pcm.len());
+        let mut best_pos = window_start;
+        let mut best_energy = f32::INFINITY;
+        let mut pos = window_start;
+        while pos + FRAME <= window_end {
+            let energy: f64 = pcm[pos..pos + FRAME]
+                .iter()
+                .map(|&s| (s as f64) * (s as f64))
+                .sum();
+            if (energy as f32) < best_energy {
+                best_energy = energy as f32;
+                best_pos = pos;
+            }
+            pos += FRAME;
+        }
+        let cut = (best_pos + FRAME / 2).min(pcm.len());
+        out.push((start, cut));
+        let next_start = cut.saturating_sub(CHUNK_OVERLAP_SAMPLES);
+        if next_start <= start {
+            // Defensive: never loop on a pathological cut.
+            let fallback = (start + MAX_CLIP_SAMPLES).min(pcm.len());
+            out.push((start, fallback));
+            start = fallback;
+        } else {
+            start = next_start;
+        }
+    }
+    out
 }
 
 pub fn f32_to_i16(sample: f32) -> i16 {
@@ -276,44 +381,6 @@ pub fn f32_to_i16(sample: f32) -> i16 {
         return 0;
     }
     (sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16
-}
-
-/// Extract plain transcription text from whisper.cpp stdout, ignoring diagnostics and
-/// timestamp brackets. Keeps order and collapses whitespace.
-pub fn parse_whisper_output(stdout: &str) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for raw in stdout.lines() {
-        let mut line = raw.trim();
-        if line.is_empty() {
-            continue;
-        }
-        // Timestamped segments: `[00:00:00.000 --> 00:00:02.000]   hello`.
-        if line.starts_with('[') {
-            if let Some(end) = line.find(']') {
-                line = line[end + 1..].trim();
-            } else {
-                continue;
-            }
-        }
-        let lower = line.to_ascii_lowercase();
-        if lower.starts_with("whisper_")
-            || lower.starts_with("ggml_")
-            || lower.starts_with("main:")
-            || lower.starts_with("system_info")
-            || lower.starts_with("load_backend")
-            || lower.starts_with("error:")
-            || lower.starts_with("warning:")
-            || lower.starts_with("use ")
-            || lower.starts_with("output_txt")
-            || lower.starts_with("failed to")
-        {
-            continue;
-        }
-        if !line.is_empty() {
-            parts.push(line.split_whitespace().collect::<Vec<_>>().join(" "));
-        }
-    }
-    parts.join(" ").trim().to_string()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -557,100 +624,6 @@ pub fn rms(samples: &[f32]) -> f32 {
     (sum / samples.len() as f64).sqrt() as f32
 }
 
-// ---------------------------------------------------------------------------------------------
-// Subprocess helper
-// ---------------------------------------------------------------------------------------------
-
-struct ProcessOutput {
-    status_success: bool,
-    status: String,
-    stdout: String,
-    stderr: String,
-}
-
-fn run_process_capture(
-    program: &Path,
-    args: &[String],
-    timeout: Duration,
-    label: &str,
-) -> Result<ProcessOutput, AppError> {
-    let mut child = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            AppError::Config(format!(
-                "failed to launch {label} ({}): {e}",
-                program.display()
-            ))
-        })?;
-    let mut stdout_pipe = child
-        .stdout
-        .take()
-        .ok_or_else(|| AppError::Internal(format!("{label}: no stdout pipe")))?;
-    let mut stderr_pipe = child
-        .stderr
-        .take()
-        .ok_or_else(|| AppError::Internal(format!("{label}: no stderr pipe")))?;
-    let stdout_handle = thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stdout_pipe.read_to_string(&mut s);
-        s
-    });
-    let stderr_handle = thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stderr_pipe.read_to_string(&mut s);
-        s
-    });
-    let started = Instant::now();
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) => {
-                if started.elapsed() > timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(AppError::Internal(format!(
-                        "{label} timed out after {}s",
-                        timeout.as_secs()
-                    )));
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(e) => {
-                let _ = child.kill();
-                return Err(AppError::Internal(format!("{label} wait failed: {e}")));
-            }
-        }
-    };
-    let stdout = stdout_handle.join().unwrap_or_default();
-    let stderr = stderr_handle.join().unwrap_or_default();
-    Ok(ProcessOutput {
-        status_success: status.success(),
-        status: status.to_string(),
-        stdout,
-        stderr,
-    })
-}
-
-fn tail(stderr: &str, stdout: &str, max: usize) -> String {
-    let combined = if !stderr.trim().is_empty() {
-        stderr.trim()
-    } else {
-        stdout.trim()
-    };
-    if combined.len() <= max {
-        return combined.to_string();
-    }
-    let mut start = combined.len() - max;
-    while !combined.is_char_boundary(start) && start < combined.len() {
-        start += 1;
-    }
-    combined[start..].to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,9 +679,7 @@ mod tests {
         let mut vad = VadSegmenter::with_threshold(0.02);
         let silence = vec![0.0f32; 480];
         let speech = tone(300.0, 0.03, 0.3);
-        // 300 ms silence → no speech
         assert!(matches!(vad.feed(&silence), VadUpdate::Idle));
-        // A couple of voiced frames start speech.
         let mut started = false;
         for _ in 0..3 {
             if matches!(vad.feed(&speech), VadUpdate::SpeechStarted) {
@@ -718,7 +689,6 @@ mod tests {
         }
         assert!(started, "speech should start after debounce");
         assert!(vad.is_speaking());
-        // Keep talking briefly, then 700 ms silence ends the segment.
         for _ in 0..8 {
             assert!(matches!(vad.feed(&speech), VadUpdate::Ongoing));
         }
@@ -746,57 +716,69 @@ mod tests {
     }
 
     #[test]
-    fn writes_valid_wav_header() {
-        let mut bytes = Vec::new();
-        write_wav_pcm16(&mut bytes, &[0.0, 0.5, -0.5], 16_000).unwrap();
-        assert_eq!(&bytes[0..4], b"RIFF");
-        assert_eq!(&bytes[8..12], b"WAVE");
-        assert_eq!(&bytes[36..40], b"data");
-        assert_eq!(bytes.len(), 44 + 6);
-        let data_len = u32::from_le_bytes(bytes[40..44].try_into().unwrap());
-        assert_eq!(data_len, 6);
-    }
-
-    #[test]
-    fn parses_whisper_cli_stdout() {
-        let out = "whisper_init_from_file_with_params_no_state: loading\n\
-                   [00:00:00.000 --> 00:00:01.200]   Hello   world.\n\
-                   [00:00:01.200 --> 00:00:02.000] How are you?\n";
-        assert_eq!(parse_whisper_output(out), "Hello world. How are you?");
-        assert_eq!(parse_whisper_output("   \nwhisper_model_load: ok\n"), "");
-    }
-
-    #[test]
-    fn validates_local_stt_engines_only() {
-        assert!(validate_engine("whisper").is_ok());
-        assert!(validate_engine("Whisper-CPP").is_ok());
+    fn validates_local_parakeet_engines_only() {
+        assert!(validate_engine("parakeet").is_ok());
+        assert!(validate_engine("Parakeet-ONNX").is_ok());
         assert!(validate_engine("deepgram").is_err());
+        assert!(validate_engine("whisper").is_err());
         assert!(validate_engine("openai-whisper").is_err());
     }
 
     #[test]
-    fn safe_join_blocks_escape() {
-        let root = Path::new("root");
-        assert!(safe_join(root, Path::new("../secret.bin")).is_none());
-        assert!(safe_join(root, Path::new("stt/model.bin")).is_some());
+    fn chunker_returns_short_clip_whole_and_splits_long_with_overlap() {
+        let short = vec![0.1f32; 5 * SAMPLE_RATE_16K as usize];
+        assert_eq!(speech_chunk_ranges(&short), vec![(0, short.len())]);
+
+        // 50 s clip with a quiet gap near 20 s and 40 s.
+        let mut long = vec![0.2f32; 50 * SAMPLE_RATE_16K as usize];
+        for pos in [20 * SAMPLE_RATE_16K as usize, 40 * SAMPLE_RATE_16K as usize] {
+            for s in &mut long[pos - 1600..pos + 1600] {
+                *s = 0.0;
+            }
+        }
+        let ranges = speech_chunk_ranges(&long);
+        assert!(ranges.len() >= 3, "ranges {ranges:?}");
+        assert_eq!(ranges[0].0, 0);
+        assert!(ranges[0].1 <= MAX_CLIP_SAMPLES && ranges[0].1 >= TARGET_CLIP_SAMPLES);
+        assert_eq!(ranges.last().unwrap().1, long.len());
+        for pair in ranges.windows(2) {
+            assert!(pair[1].0 < pair[0].1, "expected overlap between chunks");
+            assert!(pair[0].1 - pair[1].0 <= CHUNK_OVERLAP_SAMPLES + 320);
+        }
+        // Split point landed in the quiet gap near 20 s.
+        let cut = ranges[0].1;
+        assert!(cut.abs_diff(20 * SAMPLE_RATE_16K as usize) <= SAMPLE_RATE_16K as usize);
     }
 
     #[test]
-    fn resolves_models_from_model_root() {
+    fn resolves_parakeet_folder_from_model_root() {
         let dir = tempfile::tempdir().unwrap();
-        let whisper = dir.path().join("stt").join("whisper");
-        fs::create_dir_all(&whisper).unwrap();
-        let model = whisper.join("ggml-base.en.bin");
-        fs::write(&model, b"not-a-real-model").unwrap();
+        let model = dir.path().join("stt").join("parakeet-ultra");
+        fs::create_dir_all(&model).unwrap();
+        for name in [
+            "encoder-model.fp16.onnx",
+            "decoder_joint-model.onnx",
+            "vocab.txt",
+            "config.json",
+        ] {
+            fs::write(model.join(name), b"fixture").unwrap();
+        }
         let cfg = VoiceConfig {
             model_root: Some(dir.path().to_path_buf()),
             ..VoiceConfig::default()
         };
-        assert_eq!(resolve_whisper_model(&cfg).unwrap(), model);
+        let found = resolve_parakeet_model_dir(&cfg).unwrap();
+        assert_eq!(found, model);
         let explicit = VoiceConfig {
-            stt_model: Some("stt/whisper/ggml-base.en.bin".into()),
+            stt_model: Some("stt-parakeet-ultra".into()),
+            ..cfg.clone()
+        };
+        assert_eq!(resolve_parakeet_model_dir(&explicit).unwrap(), model);
+        let escape = VoiceConfig {
+            stt_model: Some("../outside".into()),
             ..cfg
         };
-        assert_eq!(resolve_whisper_model(&explicit).unwrap(), model);
+        assert!(resolve_parakeet_model_dir(&escape).is_err());
+        assert!(safe_join(dir.path(), Path::new("stt/model.bin")).is_some());
     }
 }

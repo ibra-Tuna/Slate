@@ -12,9 +12,9 @@ use windows::core::PCWSTR;
 use crate::detect::{installed_info, is_file_in_use};
 use crate::log::{local_date_compact, log};
 use crate::paths::{
-    APP_EXE, APP_NAME, APP_PATHS_SUBKEY, APP_PUBLISHER, APP_URL, ARP_SUBKEY, UNINSTALLER_EXE,
-    default_install_dir, desktop_shortcut_path, normalize_for_compare, path_is_under,
-    slate_user_data_dirs, start_menu_shortcut_path, validate_install_dir,
+    APP_EXE, APP_NAME, APP_PATHS_SUBKEY, APP_PUBLISHER, APP_URL, ARP_SUBKEY, DIRECTML_DLL,
+    UNINSTALLER_EXE, default_install_dir, desktop_shortcut_path, normalize_for_compare,
+    path_is_under, slate_user_data_dirs, start_menu_shortcut_path, validate_install_dir,
 };
 use crate::registry;
 use crate::shortcuts::{create_shortcut, remove_shortcut};
@@ -131,6 +131,12 @@ pub fn install(
                 .to_string(),
         );
     }
+    if !crate::payload::directml_valid() {
+        return Err(
+            "This SlateSetup.exe was built without the DirectML runtime (DirectML.dll) required by local ONNX voice. Build it with `npm run installer:build`."
+                .to_string(),
+        );
+    }
     validate_install_dir(&opts.dir)?;
 
     log(&format!(
@@ -158,7 +164,8 @@ pub fn install(
 
     report(0.04, "Preparing install folder…");
     let target_exe = opts.dir.join(APP_EXE);
-    if is_file_in_use(&target_exe) {
+    let target_directml = opts.dir.join(DIRECTML_DLL);
+    if is_file_in_use(&target_exe) || is_file_in_use(&target_directml) {
         let msg = "Slate is currently running. Close Slate and try again.".to_string();
         log(&format!("Install failed: {msg}"));
         return Err(msg);
@@ -176,6 +183,16 @@ pub fn install(
     }
 
     report(0.28, "Installing Slate application files…");
+    // Write the DirectML runtime first; an old slate.exe can load a newer DirectML.dll, while a
+    // failed DLL swap after replacing slate.exe would leave a mixed install.
+    if let Err(e) = write_file_atomic(
+        &target_directml,
+        crate::payload::DIRECTML,
+        "DirectML.dll.new",
+    ) {
+        log(&format!("Install failed: {e}"));
+        return Err(e);
+    }
     if let Err(e) = write_file_atomic(&target_exe, payload, "slate.exe.new") {
         log(&format!("Install failed: {e}"));
         return Err(e);
@@ -248,6 +265,7 @@ pub fn install(
     let uninstall_str = uninstall_command(&uninstaller, false);
     let quiet_uninstall_str = uninstall_command(&uninstaller, true);
     let installed_bytes = payload.len() as u64
+        + crate::payload::DIRECTML.len() as u64
         + std::fs::metadata(&uninstaller)
             .map(|m| m.len())
             .unwrap_or(0);
@@ -292,7 +310,7 @@ pub fn install(
     {
         // Leave old folder in place if it still contains user files; only remove a
         // stale duplicate slate.exe/uninstall.exe if it is clearly an old Slate dir.
-        for name in [APP_EXE, UNINSTALLER_EXE] {
+        for name in [APP_EXE, DIRECTML_DLL, UNINSTALLER_EXE] {
             let stale = old_dir.join(name);
             if stale.is_file() && !is_file_in_use(&stale) && std::fs::remove_file(&stale).is_ok() {
                 log(&format!("Removed old file {}", stale.display()));
@@ -473,8 +491,10 @@ pub fn uninstall(
 
     for name in [
         APP_EXE,
+        DIRECTML_DLL,
         UNINSTALLER_EXE,
         "slate.exe.new",
+        "DirectML.dll.new",
         "uninstall.exe.new",
     ] {
         let p = dir.join(name);

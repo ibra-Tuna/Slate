@@ -44,7 +44,7 @@ export function defaultSettings(): AppSettings {
     },
     voice: {
       inputDeviceId: null, outputDeviceId: null, micGain: 1, style: 'orb', startMinimized: false,
-      sttEngine: 'whisper', sttModel: null, ttsEngine: 'piper', voiceId: null,
+      sttEngine: 'parakeet', sttModel: null, ttsEngine: 'chatterbox', voiceId: null,
       vadEnabled: true, vadSensitivity: 0.5, autoSpeak: true, pushToTalk: false,
     },
   };
@@ -112,6 +112,12 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
     contextSafety: { ...rawSafety, warnRatio, reserveTokens },
     appearance,
     ui: { ...d.ui, ...(s.ui ?? {}) },
-    voice: { ...d.voice, ...(s.voice ?? {}) },
+    voice: (() => {
+      const v = { ...d.voice, ...(s.voice ?? {}) };
+      // v0.4.x shipped CLI placeholders; map them onto the ONNX engine ids and drop old model picks.
+      if (v.sttEngine === 'whisper') { v.sttEngine = 'parakeet'; v.sttModel = null; }
+      if (v.ttsEngine === 'piper') { v.ttsEngine = 'chatterbox'; v.voiceId = null; }
+      return v;
+    })(),
   };
 }

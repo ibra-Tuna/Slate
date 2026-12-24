@@ -41,7 +41,7 @@ until the backend proves them.
 |---|---|---|
 | `cloud` | keychain + provider adapters shipped | Settings → Cloud (true in 0.2.0) |
 | `cloudTools` | cloud turns carry tools | the "Text only" chip, cloud tool rows |
-| `voice` | capture + playback pipeline exists | Settings → Voice, voice stage |
+| `voice` | capture + playback pipeline exists (true in 0.5.0: Parakeet/Chatterbox ONNX via Rust/ort DirectML) | Settings → Voice, voice stage, composer dictation |
 | `devServer` | a preview/proxy command exists | inspector → Run tab |
 | `skills` | skill discovery/enable commands exist | skill menu, `enabledSkills` |
 | `mcp` | MCP server commands exist | MCP section, approval rows |
@@ -49,7 +49,7 @@ until the backend proves them.
 | `fileTreePaging` | `read_directory` accepts `cursor`/`limit` | paged tree rendering |
 
 Every flag that is `false` must have a visible, non-interactive state with a reason
-("Not available yet"), never a silent no-op. Current gaps: `devServer`, `voice`, `skills`,
+("Not available yet"), never a silent no-op. Current gaps: `cloudTools`, `devServer`, `skills`,
 `mcp`, `worktrees`, `fileTreePaging`.
 
 The frontend side lives in `src/lib/capabilities.ts`: one `CAPABILITIES` record with
@@ -100,7 +100,7 @@ Missing, required by the revamp (UI must gate until they exist):
 2. **Diff hunks** — `list_changes` must return hunks with stable ids for partial revert at
    1024 px; today the UI derives hunks from full text.
 3. **Dev server** — start/stop/status + URL for the inspector Run tab (`capabilities.devServer`).
-4. **Voice** — device list, capture start/stop, level stream (`capabilities.voice`).
+4. **Voice** — shipped in 0.5.0: device list, capture start/stop, level stream, ONNX STT/TTS and composer dictation (`capabilities.voice = true`).
 5. **Skills** — list/enable/disable (`capabilities.skills`).
 6. **Boot timing** — no backend command; the UI owns `performance.mark`. Core must answer
    `load_workspace` within 800 ms (settings gate) and `health_check`/`list_models` within

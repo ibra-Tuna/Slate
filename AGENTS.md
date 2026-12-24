@@ -39,3 +39,11 @@ Visual decisions are governed by `DESIGN.md`. Read `DESIGN.md` before any UI cha
 - **Never animate streaming tokens:** never animate individual streaming text chunks from Ollama; animate only the outer message or tool-card container on mount. Never animate `width`, `height`, `top`, `left`, or `margin` directly in motion/react.
 - **Auto-animate:** call `@formkit/auto-animate/react` `useAutoAnimate({ duration: 150, easing: "ease-out" })` directly on non-virtualized dynamic lists (models, history, threads, attachments, selectors, change queues). Do not attach it to windowed file-tree rows or frame-batched terminal/streaming rows; those have dedicated perf gates.
 - **Verification:** after UI changes run `npm run typecheck`, `npm run check:tokens`, `npm run check:icons`, `npm run check:size`, `npm test -- --run`, and `npm run build`. Keep entry JS gzip ≤ 240 KB.
+
+## Secrets and API keys (hard rule)
+
+- Never publish, commit, print, log, screenshot, paste into chat/findings/issues/PRs/release notes, or send API keys, tokens, passwords or certificates to reviewers/agents. This includes `.env*`, `*.pem`, `*.pfx`, credential stores and keychain dumps.
+- Keys live in the OS keychain and are read only inside Rust; the webview may see only stored/hint. Cloud requests use per-call egress allowlists.
+- Do not run shell commands that dump the environment or credentials (`env`, `set`, `echo $KEY`, `Get-ChildItem Env:`).
+- Pre-commit hook + CI block secrets: `git config core.hooksPath .githooks` (or `npm run hooks:install`), `npm run check:secrets`, and the `secrets` CI job. Test fixtures that resemble keys must be clearly fake and allowlisted in `scripts/scan-secrets.mjs`.
+- If a real secret is ever exposed, rotate it immediately; deleting a commit is not sufficient.

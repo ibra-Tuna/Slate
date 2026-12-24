@@ -42,6 +42,34 @@ describe('ToolApprovalCard', () => {
     setAgentDeps(null);
   });
 
+  it('offers Always only for safe opens and create_folder inside the workspace', () => {
+    const store = createAppStore();
+    const tabId = store.getState().addTab({ title: 'T', workspaceRoot: 'C:\\ws' });
+    const open = renderWithStore(
+      <ToolApprovalCard approval={approval('open', { tabId, toolName: 'open_path', category: 'system', resolvedTarget: 'C:\\Users\\dev\\a.txt', argv: null })} />,
+      { store },
+    );
+    expect(screen.getByRole('button', { name: 'Always' })).toBeInTheDocument();
+    open.unmount();
+    const shell = renderWithStore(
+      <ToolApprovalCard approval={approval('shell', { tabId, toolName: 'run_shell', category: 'system' })} />,
+      { store },
+    );
+    expect(screen.queryByRole('button', { name: 'Always' })).toBeNull();
+    shell.unmount();
+    const outside = renderWithStore(
+      <ToolApprovalCard approval={approval('out', { tabId, toolName: 'create_folder', category: 'system', resolvedTarget: 'C:\\Users\\dev\\Documents\\new', argv: null })} />,
+      { store },
+    );
+    expect(screen.queryByRole('button', { name: 'Always' })).toBeNull();
+    outside.unmount();
+    renderWithStore(
+      <ToolApprovalCard approval={approval('in', { tabId, toolName: 'create_folder', category: 'system', resolvedTarget: 'C:\\ws\\new', argv: null })} />,
+      { store },
+    );
+    expect(screen.getByRole('button', { name: 'Always' })).toBeInTheDocument();
+  });
+
   it('Enter in the composer is not captured by the card', () => {
     const respond = vi.fn(async () => null);
     setAgentDeps({ respond });

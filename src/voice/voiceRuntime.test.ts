@@ -7,6 +7,7 @@ import {
   beginPushToTalk, closeVoiceStage, endPushToTalk, interruptVoice, openVoiceStage, resetVoiceRuntime,
   setVoiceMuted,
 } from './voiceRuntime';
+import { toggleDictation } from './voiceActions';
 import { resolveVoiceVisualState, useVoiceStore, voiceLevels } from './voiceStore';
 
 const DONE = { type: 'done', data: { promptEvalCount: 1, evalCount: 1, totalDurationNs: 1, evalDurationNs: 1 } };
@@ -67,7 +68,7 @@ describe('voice runtime', () => {
   it('starts with persisted VoicePrefs, streams levels, and stops cleanly', async () => {
     const { calls, store, channel } = setup();
     store.getState().updateSettings({
-      voice: { sttModel: 'ggml-base.bin', micGain: 1.5, vadSensitivity: 0.7, voiceId: 'amy', inputDeviceId: 'mic-1' },
+      voice: { sttModel: 'parakeet-ultra', micGain: 1.5, vadSensitivity: 0.7, voiceId: 'chatterbox-nano-v2', inputDeviceId: 'mic-1' },
     });
     openVoiceStage(store);
     await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
@@ -75,7 +76,7 @@ describe('voice runtime', () => {
 
     const start = calls.find(c => c.cmd === 'voice_start')!;
     expect(start.args.request).toEqual({
-      sttEngine: 'whisper', sttModel: 'ggml-base.bin', ttsEngine: 'piper', voiceId: 'amy',
+      sttEngine: 'parakeet', sttModel: 'parakeet-ultra', ttsEngine: 'chatterbox', voiceId: 'chatterbox-nano-v2',
       inputDeviceId: 'mic-1', outputDeviceId: null, micGain: 1.5, vadEnabled: true, vadSensitivity: 0.7,
       autoSpeak: true,
     });
@@ -95,8 +96,8 @@ describe('voice runtime', () => {
       resolveVoiceVisualState({ ...useVoiceStore.getState(), chatBusy: false }),
     ).toBe('thinking');
 
-    emit(channel(), [{ type: 'error', data: { kind: 'Config', message: 'bad whisper model' } }]);
-    expect(useVoiceStore.getState().error).toBe('bad whisper model');
+    emit(channel(), [{ type: 'error', data: { kind: 'Config', message: 'bad parakeet model' } }]);
+    expect(useVoiceStore.getState().error).toBe('bad parakeet model');
 
     closeVoiceStage(store);
     await waitFor(() => expect(calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-1')).toBe(true));
@@ -195,6 +196,53 @@ describe('voice runtime', () => {
     await waitFor(() => expect(useVoiceStore.getState().muted).toBe(true));
     expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'muted')).toBe(true);
     expect(useVoiceStore.getState().backendState).toBe('idle');
+  });
+
+  it('dictation inserts finalized transcripts into the composer and cancel leaves the draft untouched', async () => {
+    const { calls, store, channel } = setup();
+    const tabId = store.getState().activeTabId!;
+    store.getState().setDraft(tabId, 'existing');
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    expect(useVoiceStore.getState().open).toBe(false);
+    expect(useVoiceStore.getState().dictating).toBe(true);
+    emit(channel(), [{ type: 'transcriptFinal', data: 'dictated words' }]);
+    expect(store.getState().composers[tabId]?.draft).toBe('existing dictated words');
+    expect(calls.some(c => c.cmd === 'stream_chat' || c.cmd === 'agent_run')).toBe(false);
+    toggleDictation(store);
+    expect(useVoiceStore.getState().dictating).toBe(false);
+    expect(useVoiceStore.getState().sessionId).toBeNull();
+    // A late transcript after cancel must not touch the draft.
+    emit(channel(), [{ type: 'transcriptFinal', data: 'late words' }]);
+    expect(store.getState().composers[tabId]?.draft).toBe('existing dictated words');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-1')).toBe(true));
+  });
+
+  it('switching from a live voice stage to dictation inserts without sending', async () => {
+    const { calls, store, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().dictating).toBe(true));
+    await waitFor(() => expect(useVoiceStore.getState().open).toBe(false));
+    await waitFor(() => expect(useVoiceStore.getState().status).toBe('live'));
+    expect(calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-1')).toBe(true);
+    const tabId = store.getState().activeTabId!;
+    emit(channel(), [{ type: 'transcriptFinal', data: 'spoken into draft' }]);
+    expect(store.getState().composers[tabId]?.draft).toBe('spoken into draft');
+    expect(calls.some(c => c.cmd === 'stream_chat' || c.cmd === 'agent_run')).toBe(false);
+  });
+
+  it('dictation inserts into its owner tab after switching tabs', async () => {
+    const { store, channel } = setup();
+    const tabA = store.getState().activeTabId!;
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const tabB = store.getState().addTab({ title: 'B' });
+    expect(store.getState().activeTabId).toBe(tabB);
+    emit(channel(), [{ type: 'transcriptFinal', data: 'belongs to A' }]);
+    expect(store.getState().composers[tabA]?.draft).toBe('belongs to A');
+    expect(store.getState().composers[tabB]?.draft ?? '').toBe('');
   });
 
   it('surfaces start failures with an honest error and stays closed', async () => {

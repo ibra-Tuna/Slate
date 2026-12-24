@@ -1,6 +1,7 @@
 import { act } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { ModelSummary, OllamaStreamChunk } from '../../shared/bindings';
+import { isOsActionText } from '../../chat/chatController';
 import { refreshModels } from '../../chat/models';
 import { createAppStore } from '../../store/createAppStore';
 import { emitToChannel, mockBackend } from '../../test/ipc';
@@ -35,6 +36,15 @@ describe('chat screen', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'What are you building?' });
     expect(heading).toHaveClass('sr-only');
     expect(screen.queryByText('Ask Slate to explain, edit or test your project.')).toBeNull();
+  });
+
+  it('routes imperative OS actions to the agent but keeps ordinary questions as chat', () => {
+    expect(isOsActionText('open notepad')).toBe(true);
+    expect(isOsActionText('Create a folder called notes in Documents')).toBe(true);
+    expect(isOsActionText('run a PowerShell command to check the date')).toBe(true);
+    expect(isOsActionText('How do I start a timer in React?')).toBe(false);
+    expect(isOsActionText('Explain what open() does')).toBe(false);
+    expect(isOsActionText('How do I copy an array?')).toBe(false);
   });
 
   it('composer Send uses the authored send-stop icon for both send and stop states', async () => {

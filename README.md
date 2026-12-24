@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><strong>Download Slate 0.4.1</strong></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><strong>Download Slate 0.5.0</strong></a>
   &nbsp;·&nbsp; <a href="docs/SETUP.md">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
 </p>
@@ -49,7 +49,9 @@
 | **Truthful runtime telemetry** | GPU adapter, dedicated/free VRAM, probe source, and whether a model is fully on GPU, offloaded to RAM or CPU-only; no invented VRAM figures |
 | **Model manager** | Capability badges (tools, thinking, vision), context size, load / unload, default model, and provider-normalized metadata |
 | **Optional cloud models** | OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint; keys stay in the OS keychain and are proxied by the Rust core |
-| **Local voice mode** | whisper.cpp speech-to-text and Piper text-to-speech with device/voice pickers, a voice pill and an orb / wave / pillars stage (install the local voice engines to use it) |
+| **Local voice mode and dictation** | Parakeet Ultra ONNX speech-to-text and Chatterbox Nano v2 ONNX text-to-speech through Rust `ort`/DirectML, with device/model pickers, composer dictation (`Dictate into message`), a voice pill and an orb / wave / pillars stage |
+| **OS-aware actions** | Dynamic `<env>` context (OS, shell, workspace, allowed roots), safe `create_folder` / `open_app` / `open_path`, and an approval-gated PowerShell/cmd `run_shell`, with once/session/always approvals where appropriate |
+| **Adapter-based model catalog** | Read-only `modelRoot` scan for Parakeet/Chatterbox ONNX, custom `slate-model.json` folders, local OpenAI-compatible servers and Ollama models |
 | **Workspace tools** | Windowed file tree, read-only code / Markdown / image preview, sandboxed grep, and one-click recovery for missing folders |
 | **Real PTY terminal** | Docked or collapsed, with splitter resize |
 | **Single universal font and twelve themes** | Dark, OLED, tinted darks, and light tones; density, font size, motion presets |
@@ -65,7 +67,9 @@
 
 Already have GGUF files? Import them into Ollama with `scripts\import-local-models.ps1 -DryRun` (then without `-DryRun`) to create the `slate-chat`, `slate-router`, `slate-tool`, and `slate-vision` aliases from `modelfiles/`. See [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md).
 
-Voice mode is optional and fully local: install whisper.cpp (`whisper-cli`) and Piper (`piper`) and point Slate at their models in Settings → Voice; without them Slate reports the missing engine instead of falling back to a cloud service. See [docs/SETUP.md](docs/SETUP.md).
+Voice mode is optional and fully local: point **Settings → General → Model folder** (`modelRoot`) at a folder containing `stt/<parakeet folder>` (Parakeet Ultra ONNX: `encoder-model*.onnx`, `decoder_joint-model*.onnx`, `vocab.txt`, `config.json`) and `tts/<chatterbox folder>` (Chatterbox Nano v2 ONNX: four `onnx/*.onnx` graphs + `onnx_data` + `tokenizer.json`). Slate runs both engines in Rust via ONNX Runtime DirectML (the installer ships `DirectML.dll`) with no Python, CLI engine or cloud fallback. `Ctrl+M` opens the voice stage; the composer mic button dictates into the message without sending. See [docs/SETUP.md](docs/SETUP.md) and [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md).
+
+> **v0.4.1 errata:** v0.4.1 shipped a placeholder whisper.cpp / Piper CLI path. Those engines were never the intended stack and are removed in v0.5.0; use the Parakeet Ultra ONNX + Chatterbox Nano v2 ONNX model folders above. Voice stays gated with a typed error if the model folder, ONNX runtime or DirectML runtime is missing.
 
 <details>
 <summary>Build from source</summary>
@@ -93,6 +97,7 @@ Tauri v2 (Rust, `src-tauri/`) owns the process boundary, Ollama client, agent to
 | [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) — GGUF import | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [IPC.md](IPC.md) — architecture & IPC contract |
 | [docs/PERF.md](docs/PERF.md) — performance | [docs/UI-CONTRACT.md](docs/UI-CONTRACT.md) — UI & accessibility contract |
 | [docs/PLAN.md](docs/PLAN.md) · [docs/ROADMAP.md](docs/ROADMAP.md) — status & roadmap | [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) — releases & contributing |
+| [docs/OPENCODE-GAP-MATRIX.md](docs/OPENCODE-GAP-MATRIX.md) — OpenCode comparison | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — implementation notes |
 
 ## Development
 
@@ -105,7 +110,9 @@ npm run test:e2e
 npm run build
 ```
 
-Quality gates: `npm run check:tokens`, `npm run check:icons`, `npm run check:size`.
+Quality gates: `npm run check:tokens`, `npm run check:icons`, `npm run check:size`, `npm run check:secrets`.
+
+> **v0.4.1 voice errata:** the v0.4.1 notes mentioned whisper.cpp/Piper placeholders. v0.5.0 removes them and ships only Parakeet Ultra ONNX + Chatterbox Nano v2 ONNX (Rust `ort`/DirectML) with an adapter-based local model catalog, OS-aware actions and the OpenCode gap matrix in [docs/OPENCODE-GAP-MATRIX.md](docs/OPENCODE-GAP-MATRIX.md).
 
 Windows is the primary target. Linux bundles are configured but not regularly tested; macOS is untested.
 

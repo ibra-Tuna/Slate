@@ -161,6 +161,24 @@ impl AppSettings {
             safety.warn_ratio = safety.warn_ratio.clamp(0.05, 1.0);
             safety.reserve_tokens = safety.reserve_tokens.min(MAX_CONTEXT_LENGTH);
         }
+        // v0.4.x shipped CLI placeholders; map them onto the ONNX engine ids and drop the old
+        // whisper/Piper model picks so voice falls back to the first catalog model.
+        if self.voice.stt_engine == "whisper" {
+            self.voice.stt_engine = "parakeet".into();
+            self.voice.stt_model = None;
+        }
+        if self.voice.tts_engine == "piper" {
+            self.voice.tts_engine = "chatterbox".into();
+            self.voice.voice_id = None;
+        }
+        if !self.voice.vad_sensitivity.is_finite() {
+            self.voice.vad_sensitivity = 0.5;
+        }
+        self.voice.vad_sensitivity = self.voice.vad_sensitivity.clamp(0.0, 1.0);
+        if !self.voice.mic_gain.is_finite() {
+            self.voice.mic_gain = 1.0;
+        }
+        self.voice.mic_gain = self.voice.mic_gain.clamp(0.0, 4.0);
     }
 }
 
@@ -323,6 +341,54 @@ pub struct ContextCap {
     pub tight: bool,
 }
 
+/// Runtime adapter for a local model in the catalog.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum LocalEngineKind {
+    Ollama,
+    OpenAiLocal,
+    ParakeetOnnx,
+    ChatterboxOnnx,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalModelFileInfo {
+    pub name: String,
+    pub bytes: u64,
+    pub sha256: Option<String>,
+    pub verified: Option<bool>,
+}
+
+/// One discovered local model (adapter-based catalog; read-only scan of modelRoot/Ollama).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalModelDescriptor {
+    pub id: String,
+    pub name: String,
+    pub engine: LocalEngineKind,
+    pub roles: Vec<String>,
+    pub folder: Option<String>,
+    pub files: Vec<LocalModelFileInfo>,
+    pub capabilities: Vec<String>,
+    pub context_length: Option<u32>,
+    pub sample_rate: Option<u32>,
+    pub license: Option<String>,
+    pub attribution: Option<String>,
+    /// `ready` | `missingFiles` | `invalid`
+    pub status: String,
+    pub detail: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCatalog {
+    pub model_root: String,
+    pub root_exists: bool,
+    pub models: Vec<LocalModelDescriptor>,
+    pub errors: Vec<String>,
+}
+
 /// Voice preferences (STT + TTS, device selection, VAD and voice choice). Existing keys
 /// are preserved so older settings migrate without loss.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -334,13 +400,13 @@ pub struct VoicePrefs {
     /// orb|wave|pillars (visualizer style for the voice stage).
     pub style: String,
     pub start_minimized: bool,
-    /// STT engine id, e.g. `whisper` (local) or a configured cloud engine.
+    /// STT engine id, e.g. `parakeet` (local Parakeet Ultra ONNX).
     pub stt_engine: String,
-    /// STT model id; `None` = engine default.
+    /// STT model id from the local catalog; `None` = first ready Parakeet under `<modelRoot>/stt`.
     pub stt_model: Option<String>,
-    /// TTS engine id, e.g. `piper` (local) or a configured cloud engine.
+    /// TTS engine id, e.g. `chatterbox` (local Chatterbox ONNX).
     pub tts_engine: String,
-    /// Selected TTS voice id; `None` = engine default.
+    /// Selected chatterbox model id; `None` = first ready Chatterbox under `<modelRoot>/tts`.
     pub voice_id: Option<String>,
     /// Voice activity detection enabled.
     pub vad_enabled: bool,
@@ -360,9 +426,9 @@ impl Default for VoicePrefs {
             mic_gain: 1.0,
             style: "orb".into(),
             start_minimized: false,
-            stt_engine: "whisper".into(),
+            stt_engine: "parakeet".into(),
             stt_model: None,
-            tts_engine: "piper".into(),
+            tts_engine: "chatterbox".into(),
             voice_id: None,
             vad_enabled: true,
             vad_sensitivity: 0.5,
@@ -551,6 +617,8 @@ pub enum ToolCategory {
     Edit,
     Shell,
     Mcp,
+    /// OS actions (folder creation, app/path launch, platform shell) with their own approval memory.
+    System,
 }
 
 /// One block of a message. Internally tagged: `{ "type": "text", "id": ..., "content": ... }`.
@@ -856,6 +924,8 @@ pub enum AgentEvent {
 pub enum ApprovalDecision {
     AllowOnce,
     AllowSession,
+    /// Remember this safe action + target across app restarts (never for shell/external writes).
+    AllowAlways,
     Deny,
 }
 
@@ -1366,8 +1436,17 @@ mod tests {
         assert_eq!(s.appearance.font_size, 14);
         assert_eq!(s.model_roles, Some(ModelRoles::default()));
         assert_eq!(s.context_safety, Some(ContextSafety::default()));
-        assert_eq!(s.voice.stt_engine, "whisper");
-        assert_eq!(s.voice.tts_engine, "piper");
+        assert_eq!(s.voice.stt_engine, "parakeet");
+        assert_eq!(s.voice.tts_engine, "chatterbox");
+        let mut legacy = AppSettings::default();
+        legacy.voice.stt_engine = "whisper".into();
+        legacy.voice.stt_model = Some("ggml-base.en.bin".into());
+        legacy.voice.tts_engine = "piper".into();
+        legacy.voice.voice_id = Some("en_US-amy".into());
+        legacy.sanitize_loaded();
+        assert_eq!(legacy.voice.stt_engine, "parakeet");
+        assert_eq!(legacy.voice.tts_engine, "chatterbox");
+        assert!(legacy.voice.stt_model.is_none() && legacy.voice.voice_id.is_none());
         assert!(s.voice.vad_enabled);
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["schemaVersion"], json!(SETTINGS_SCHEMA_VERSION));

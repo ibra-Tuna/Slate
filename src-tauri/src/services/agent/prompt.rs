@@ -19,6 +19,11 @@ code blocks with a language tag for code. If you are not sure, say so instead of
 Do not invent file contents, command output, APIs or citations.
 
 When tools are available:
+- Use them to perform actions the user asked for (create a folder, open an app or path, inspect or run
+  things) instead of printing instructions or code for the user to run. Only print code as an answer
+  when the user asked for code or no tool can perform the request.
+- An <env> block at the end of the latest user message gives the real platform, shell, workspace
+  state and allowed paths. Never guess the OS; follow that block.
 - Use them to look things up instead of assuming. Read a file before you edit it.
 - Make the smallest change that solves the task, and explain what you changed and why.
 - Shell commands and file edits may need the user's approval; if one is denied, do not retry \
@@ -38,7 +43,11 @@ pub const TOOLS_JSON: &str = r#"[
 {"type":"function","function":{"name":"grep_search","description":"Search workspace files for a regular expression. Returns matching lines with paths and line numbers.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"Regular expression (Rust regex syntax)."},"path":{"type":"string","description":"Limit the search to this file or directory (optional)."}},"required":["query"]}}},
 {"type":"function","function":{"name":"write_file","description":"Create a file or replace its whole content. Prefer edit_file for changes to existing files. Needs approval unless auto-approved.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"Path relative to the workspace root."},"content":{"type":"string","description":"The complete new file content."}},"required":["path","content"]}}},
 {"type":"function","function":{"name":"edit_file","description":"Replace one exact occurrence of old_string with new_string in a file. old_string must match the file exactly, including whitespace, and be unique. Needs approval unless auto-approved.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"Path relative to the workspace root."},"old_string":{"type":"string","description":"Exact text to replace (unique in the file)."},"new_string":{"type":"string","description":"Replacement text."}},"required":["path","old_string","new_string"]}}},
-{"type":"function","function":{"name":"run_terminal_command","description":"Run a program in the workspace root without a shell (no pipes, globbing or redirection). Returns exit code, stdout and stderr (truncated). Needs approval unless the command is allow-listed.","parameters":{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"description":"Program and arguments, e.g. [\"npm\", \"test\"]."},"cwd":{"type":"string","description":"Working directory inside the workspace (default: the root)."},"timeout_secs":{"type":"integer","description":"Kill the command after this many seconds (default 120, max 600)."}},"required":["argv"]}}}
+{"type":"function","function":{"name":"run_terminal_command","description":"Run a program in the workspace root without a shell (no pipes, globbing or redirection). Returns exit code, stdout and stderr (truncated). Needs approval unless the command is allow-listed.","parameters":{"type":"object","properties":{"argv":{"type":"array","items":{"type":"string"},"description":"Program and arguments, e.g. [\"npm\", \"test\"]."},"cwd":{"type":"string","description":"Working directory inside the workspace (default: the root)."},"timeout_secs":{"type":"integer","description":"Kill the command after this many seconds (default 120, max 600)."}},"required":["argv"]}}},
+{"type":"function","function":{"name":"create_folder","description":"Create a folder in the user's home folders (home, Documents, Desktop, Downloads) or the open workspace. Needs approval; show the exact absolute path.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"Folder path to create (absolute or ~-relative)."}},"required":["path"]}}},
+{"type":"function","function":{"name":"open_app","description":"Launch an installed application by name or an explicit executable path. Needs approval. Use this instead of printing a command when the user asks to open an app.","parameters":{"type":"object","properties":{"app":{"type":"string","description":"Application name (e.g. notepad, explorer) or executable path."},"args":{"type":"array","items":{"type":"string"},"description":"Optional arguments."}},"required":["app"]}}},
+{"type":"function","function":{"name":"open_path","description":"Open a folder or file with the operating system's default handler. Allowed under the user's home folders or the workspace. Needs approval.","parameters":{"type":"object","properties":{"path":{"type":"string","description":"Path to open (absolute or ~-relative)."}},"required":["path"]}}},
+{"type":"function","function":{"name":"run_shell","description":"Run a shell command line in PowerShell on Windows (pwsh/Windows PowerShell, cmd fallback) or the system shell elsewhere. Use the shell named in the <env> block. Needs explicit approval per exact command; external working directories need approval.","parameters":{"type":"object","properties":{"command":{"type":"string","description":"Shell command line."},"cwd":{"type":"string","description":"Working directory under allowed roots (default: workspace root or home). Optional."},"timeout_secs":{"type":"integer","description":"Kill the command after this many seconds (default 120, max 600)."}},"required":["command"]}}}
 ]"#;
 
 /// `TOOLS_JSON` parsed once. Serialising it again is deterministic (serde_json maps are
@@ -55,6 +64,10 @@ pub fn builtin_tool_names() -> Vec<&'static str> {
         "write_file",
         "edit_file",
         "run_terminal_command",
+        "create_folder",
+        "open_app",
+        "open_path",
+        "run_shell",
     ]
 }
 

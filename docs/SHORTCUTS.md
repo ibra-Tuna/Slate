@@ -54,12 +54,12 @@ the same command registry and contextual key table as this page).
   tabs, links and selections.
 
 ## Voice stage
-
 `Ctrl+M` opens the local voice stage. Inside it: `M` mutes/unmutes in hands-free mode, `Space`
-interrupts, `Esc` closes the stage, and `Ctrl+Shift+E` ends a live voice session. Voice needs local
-whisper.cpp and Piper executables/models (see [SETUP.md](SETUP.md)); without them the stage reports
-the missing engine and offers Retry / Voice settings instead of starting.
-
+interrupts, `Esc` closes the stage, and `Ctrl+Shift+E` ends a live voice session. The composer
+microphone button (`Dictate into message`) starts dictation: finalized speech appends to the draft
+and never auto-sends; click `Stop dictation` to cancel without changing the draft. Voice needs local
+Parakeet Ultra ONNX (STT) and Chatterbox Nano v2 ONNX (TTS) models in the Model folder (see
+[SETUP.md](SETUP.md)); missing DirectML or models show a typed error with Retry / Voice settings.
 ## Unavailable (shown in the palette as "Coming soon")
 
 These have entries in the command registry but no working action in v0.4.1: `New session`

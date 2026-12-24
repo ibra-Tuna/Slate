@@ -193,7 +193,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.mode', section: 'voice', label: 'Voice mode',
-    hint: 'Local microphone capture, Whisper speech recognition and Piper speech playback. Open the stage from the composer voice button or Ctrl+M.',
+    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Dictate from the composer mic button; open the stage with Ctrl+M.',
     keys: [], keywords: 'microphone speech audio stage start',
   },
   {
@@ -213,27 +213,27 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.sttEngine', section: 'voice', label: 'Speech recognition engine',
-    hint: 'Only local Whisper (whisper.cpp) is wired in this build; cloud STT engines are refused.',
-    keys: ['voice.sttEngine'], keywords: 'stt whisper transcribe speech',
+    hint: 'Only local Parakeet Ultra ONNX (Rust ort) is wired in this build; cloud STT engines are refused.',
+    keys: ['voice.sttEngine'], keywords: 'stt parakeet transcribe speech',
   },
   {
     id: 'voice.sttModel', section: 'voice', label: 'Speech model',
-    hint: 'Whisper ggml model file relative to the model folder. Empty picks the first ggml-*.bin under stt/.',
-    keys: ['voice.sttModel'], keywords: 'whisper ggml bin stt',
+    hint: 'Parakeet Ultra ONNX model folder under the model folder’s stt directory. Empty picks the first valid Parakeet ONNX folder under stt/.',
+    keys: ['voice.sttModel'], keywords: 'parakeet onnx stt speech model',
   },
   {
     id: 'voice.ttsEngine', section: 'voice', label: 'Speech engine',
-    hint: 'Only local Piper ONNX voices are wired in this build; cloud TTS engines are refused.',
-    keys: ['voice.ttsEngine'], keywords: 'tts piper speak synthesis',
+    hint: 'Only local Chatterbox ONNX (Rust ort) is wired in this build; cloud TTS engines are refused.',
+    keys: ['voice.ttsEngine'], keywords: 'tts chatterbox speak synthesis',
   },
   {
     id: 'voice.voiceId', section: 'voice', label: 'Voice',
-    hint: 'Piper voice discovered under the model folder\u2019s tts directory. Engine default uses the first available voice.',
-    keys: ['voice.voiceId'], keywords: 'tts piper onnx speaker voice',
+    hint: 'Chatterbox ONNX model folder under the model folder’s tts directory. Engine default uses the first available model/voice.',
+    keys: ['voice.voiceId'], keywords: 'tts chatterbox onnx speaker voice',
   },
   {
     id: 'voice.ttsRate', section: 'voice', label: 'Playback rate',
-    hint: 'Piper renders at the voice model\u2019s own pace. Adjustable playback speed is not available in this build.',
+    hint: 'Chatterbox renders at the model’s own pace. Adjustable playback speed is not available in this build.',
     keys: [], keywords: 'speed rate tts tempo',
   },
   {

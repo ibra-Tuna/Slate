@@ -89,6 +89,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::secrets::secret_delete,
             commands::providers::provider_models,
             commands::providers::provider_catalog,
+            commands::model_catalog::model_catalog,
             commands::voice::voice_list_input_devices,
             commands::voice::voice_list_output_devices,
             commands::voice::voice_list_voices,
@@ -142,6 +143,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<CatalogProvider>()
         .typ::<CatalogDiagnostic>()
         .typ::<ProviderCatalog>()
+        .typ::<LocalEngineKind>()
+        .typ::<LocalModelFileInfo>()
+        .typ::<LocalModelDescriptor>()
+        .typ::<ModelCatalog>()
         .typ::<CloudProviderInput>()
         .typ::<ModelImportReport>()
         .typ::<GpuStatus>()
@@ -244,6 +249,7 @@ pub fn run() {
                 state.set_attachments(Arc::new(services::attachments::AttachmentStore::new(
                     data_dir.join("attachments"),
                 )?));
+                state.approvals.load_store(&data_dir.join("approvals.json"));
             }
             app.manage(Arc::new(services::snapshots::SnapshotStore::new(
                 data_dir.join("snapshots"),

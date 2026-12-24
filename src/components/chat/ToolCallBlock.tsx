@@ -1,11 +1,15 @@
 import { useState } from 'react';
+import { Suspense } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { Foldout } from '../../primitives/Foldout';
 import type { ApprovalDecision, MessageBlock, ToolCallStatus } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
-import { ToolApprovalCard } from './ToolApprovalCard';
 import s from './Tools.module.css';
+
+const ToolApprovalCardLazy = lazyPreload(() => import('./ToolApprovalCard').then(m => ({ default: m.ToolApprovalCard })));
+export const preloadToolApprovalCard = ToolApprovalCardLazy.preload;
 
 type CallBlock = Extract<MessageBlock, { type: 'toolCall' }>;
 type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
@@ -41,7 +45,11 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
         {hasResult && <AnimatedIcon name="chevron-toggle" size={12} className={s.chev} state={expanded ? 'expanded' : 'collapsed'} />}
       </button>
       <AnimatePresence initial={false}>
-        {approval && <ToolApprovalCard key="approval" approval={approval} onDecide={setDecision} />}
+        {approval && (
+          <Suspense fallback={<div className={s.decision} role="status">Loading approval…</div>}>
+            <ToolApprovalCardLazy.Component key="approval" approval={approval} onDecide={setDecision} />
+          </Suspense>
+        )}
         {!approval && decision && (
           <m.div
             key="decision"
@@ -52,7 +60,7 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
             exit={{ opacity: 0, scale: 0.98 }}
           >
             {decision === 'deny' ? <AnimatedIcon name="x-draw" size={12} play={1} /> : <AnimatedIcon name="approved" size={12} play={1} />}
-            <span>{decision === 'deny' ? 'Rejected' : decision === 'allowSession' ? 'Always allowed' : 'Approved'}</span>
+            <span>{decision === 'deny' ? 'Rejected' : decision === 'allowAlways' ? 'Always allowed' : decision === 'allowSession' ? 'Allowed for session' : 'Approved'}</span>
             <code>{callSummary(call)}</code>
           </m.div>
         )}

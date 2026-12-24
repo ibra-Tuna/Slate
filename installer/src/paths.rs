@@ -15,6 +15,7 @@ pub const APP_IDENTIFIER: &str = "dev.slate.workspace";
 pub const APP_PUBLISHER: &str = "Slate contributors";
 pub const APP_URL: &str = "https://github.com/ibra-Tuna/Slate";
 pub const APP_EXE: &str = "slate.exe";
+pub const DIRECTML_DLL: &str = "DirectML.dll";
 pub const UNINSTALLER_EXE: &str = "uninstall.exe";
 pub const SHORTCUT_NAME: &str = "Slate.lnk";
 pub const ARP_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Slate";

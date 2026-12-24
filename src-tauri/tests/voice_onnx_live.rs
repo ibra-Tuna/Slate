@@ -1,0 +1,186 @@
+//! Owner-machine live proof that Slate's real Parakeet Ultra STT and Chatterbox Nano v2 TTS
+//! backends load and run through Rust `ort` on the DirectML GPU execution provider.
+//!
+//! Run with:
+//!   $env:SLATE_LIVE = "1"; $env:SLATE_MODEL_ROOT = "E:\Local Models\models"
+//!   cargo test --manifest-path src-tauri/Cargo.toml --test voice_onnx_live -- --nocapture
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use slate_lib::services::voice::{LocalEngineProvider, VoiceConfig, VoiceEngineProvider};
+use tokio_util::sync::CancellationToken;
+
+fn live_root() -> Option<PathBuf> {
+    if std::env::var("SLATE_LIVE").as_deref() != Ok("1") {
+        return None;
+    }
+    let root = std::env::var("SLATE_MODEL_ROOT").ok()?;
+    let root = PathBuf::from(root);
+    root.is_dir().then_some(root)
+}
+
+fn read_wav_mono_16k(path: &Path) -> (Vec<f32>, u32) {
+    let mut reader = hound::WavReader::open(path).expect("open wav");
+    let spec = reader.spec();
+    let samples: Vec<f32> = match (spec.sample_format, spec.bits_per_sample) {
+        (hound::SampleFormat::Float, 32) => reader
+            .samples::<f32>()
+            .map(|s| s.expect("sample"))
+            .collect(),
+        (hound::SampleFormat::Int, 16) => reader
+            .samples::<i16>()
+            .map(|s| s.expect("sample") as f32 / 32768.0)
+            .collect(),
+        (hound::SampleFormat::Int, 32) => reader
+            .samples::<i32>()
+            .map(|s| s.expect("sample") as f32 / 2147483648.0)
+            .collect(),
+        (fmt, bits) => panic!("unsupported wav format {fmt:?} {bits}"),
+    };
+    let channels = spec.channels.max(1) as usize;
+    let mono: Vec<f32> = samples
+        .chunks_exact(channels)
+        .map(|frame| frame.iter().sum::<f32>() / channels as f32)
+        .collect();
+    if spec.sample_rate == 16_000 {
+        return (mono, 16_000);
+    }
+    // Linear resample is plenty for a live smoke fixture.
+    let ratio = spec.sample_rate as f64 / 16_000.0;
+    let out_len = (mono.len() as f64 / ratio).floor() as usize;
+    let mut out = Vec::with_capacity(out_len);
+    for i in 0..out_len {
+        let src = i as f64 * ratio;
+        let idx = src.floor() as usize;
+        let frac = (src - idx as f64) as f32;
+        let a = mono.get(idx).copied().unwrap_or(0.0);
+        let b = mono.get(idx + 1).copied().unwrap_or(a);
+        out.push(a + (b - a) * frac);
+    }
+    (out, 16_000)
+}
+
+#[test]
+fn real_voice_engines_roundtrip_on_directml() {
+    let Some(root) = live_root() else {
+        eprintln!("SKIP: set SLATE_LIVE=1 and SLATE_MODEL_ROOT to run the ONNX voice smoke");
+        return;
+    };
+    // The adapter catalog must discover the real Parakeet/Chatterbox folders on disk.
+    let configured = root.to_string_lossy().into_owned();
+    let (catalog_root, exists, models, errors) =
+        slate_lib::services::model_catalog::scan_model_root(&configured, false);
+    let ids: Vec<&str> = models.iter().map(|m| m.id.as_str()).collect();
+    eprintln!("SLATE_VOICE catalog_root={catalog_root} models={ids:?} errors={errors:?}");
+    assert!(exists);
+    assert!(ids.contains(&"stt-parakeet-ultra"), "{ids:?}");
+    assert!(ids.contains(&"tts-chatterbox-nano-v2"), "{ids:?}");
+    assert!(
+        models
+            .iter()
+            .filter(|m| m.id.starts_with("stt-") || m.id.starts_with("tts-"))
+            .all(|m| m.status == "ready"),
+        "{:?}",
+        models
+            .iter()
+            .map(|m| (&m.id, &m.status, &m.detail))
+            .collect::<Vec<_>>()
+    );
+
+    let provider = Arc::new(LocalEngineProvider::new());
+    let config = VoiceConfig {
+        model_root: Some(root),
+        ..VoiceConfig::default()
+    };
+
+    let tts = provider.tts(&config).expect("resolve Chatterbox TTS");
+    eprintln!("SLATE_VOICE tts={}", tts.description());
+    let cancel = CancellationToken::new();
+    let started = Instant::now();
+    let mut pcm: Vec<i16> = Vec::new();
+    let mut first_chunk_ms: Option<u128> = None;
+    tts.speak(
+        "Hello. This is Slate speaking locally with Chatterbox Nano on the GPU.",
+        &cancel,
+        &mut |chunk| {
+            if first_chunk_ms.is_none() {
+                first_chunk_ms = Some(started.elapsed().as_millis());
+            }
+            pcm.extend_from_slice(chunk);
+            Ok(())
+        },
+    )
+    .expect("synthesize");
+    let total_ms = started.elapsed().as_millis();
+    let seconds = pcm.len() as f32 / 24_000.0;
+    eprintln!(
+        "SLATE_VOICE tts_first_chunk_ms={} tts_total_ms={total_ms} samples={} audio_s={seconds:.2} rtf={:.2}",
+        first_chunk_ms.unwrap_or(0),
+        pcm.len(),
+        total_ms as f32 / 1000.0 / seconds.max(0.01)
+    );
+    assert!(pcm.len() > 8_000, "TTS produced too little audio");
+    {
+        // Warm path: model graphs and default-voice conditioning are already cached.
+        let started = Instant::now();
+        let mut warm_pcm: Vec<i16> = Vec::new();
+        let mut warm_first: Option<u128> = None;
+        tts.speak(
+            "This is a warm reply from the built-in voice.",
+            &cancel,
+            &mut |chunk| {
+                if warm_first.is_none() {
+                    warm_first = Some(started.elapsed().as_millis());
+                }
+                warm_pcm.extend_from_slice(chunk);
+                Ok(())
+            },
+        )
+        .expect("warm synthesize");
+        let warm_total = started.elapsed().as_millis();
+        let warm_seconds = warm_pcm.len() as f32 / 24_000.0;
+        eprintln!(
+            "SLATE_VOICE tts_warm_first_chunk_ms={} tts_warm_total_ms={warm_total} samples={} audio_s={warm_seconds:.2} rtf={:.2}",
+            warm_first.unwrap_or(0),
+            warm_pcm.len(),
+            warm_total as f32 / 1000.0 / warm_seconds.max(0.01)
+        );
+    }
+
+    let out_dir = std::env::temp_dir().join("opencode");
+    let _ = std::fs::create_dir_all(&out_dir);
+    let out_wav = out_dir.join("slate_voice_roundtrip.wav");
+    {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 24_000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut w = hound::WavWriter::create(&out_wav, spec).expect("create wav");
+        for s in &pcm {
+            w.write_sample(*s).expect("write sample");
+        }
+        w.finalize().expect("finalize wav");
+    }
+    eprintln!("SLATE_VOICE wav={}", out_wav.display());
+    drop(tts);
+
+    let stt = provider.stt(&config).expect("resolve Parakeet STT");
+    eprintln!("SLATE_VOICE stt={}", stt.description());
+    let (audio, sr) = read_wav_mono_16k(&out_wav);
+    let started = Instant::now();
+    let text = stt.transcribe(&audio).expect("transcribe");
+    let ms = started.elapsed().as_millis();
+    let audio_seconds = audio.len() as f32 / sr as f32;
+    eprintln!(
+        "SLATE_VOICE stt_ms={ms} audio_s={audio_seconds:.2} rtf={:.2} text={text:?}",
+        ms as f32 / 1000.0 / audio_seconds.max(0.01)
+    );
+    assert!(
+        text.to_lowercase().contains("slate"),
+        "expected transcript to mention Slate, got {text:?}"
+    );
+}

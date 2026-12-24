@@ -21,7 +21,9 @@ installer/target/
 !.vscode/extensions.json
 *.swp
 *.log
-.opencode/
+# Keep reusable reviewer subagents tracked; the rest of .opencode/ stays local.
+.opencode/*
+!.opencode/agents/
 ref/
 
 # secrets

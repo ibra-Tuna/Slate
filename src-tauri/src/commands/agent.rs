@@ -12,9 +12,23 @@ use crate::error::AppError;
 use crate::models::{AgentEvent, AgentRunRequest, ApprovalDecision};
 use crate::services::agent::run::{AgentDeps, run_agent};
 use crate::services::git::GitService;
+use crate::services::persistence::Persistence;
 use crate::services::snapshots::SnapshotStore;
-use crate::services::workspace::WorkspaceStore;
+use crate::services::workspace::{Sandbox, WorkspaceStore};
 use crate::state::AppState;
+
+/// Home/system-assistant sandbox (no project folder): workspace tools stay gated off by
+/// `workspace_root: None` and this fallback never grants outside-workspace access.
+fn home_sandbox(home: std::path::PathBuf, persistence: &Persistence) -> Sandbox {
+    Sandbox::new(
+        home,
+        false,
+        vec![
+            persistence.config_dir().to_path_buf(),
+            persistence.data_dir().to_path_buf(),
+        ],
+    )
+}
 
 /// Starts an agent run for the tab and returns its `runId`. Frames follow on `channel` and the
 /// last one is always `finished`. A tab can have one run at a time.
@@ -27,7 +41,19 @@ pub async fn agent_run(
     request: AgentRunRequest,
     channel: Channel<AgentEvent>,
 ) -> Result<String, AppError> {
-    let sandbox = store.sandbox_for_tab(&request.tab_id)?;
+    // Only a successfully resolved project folder enables workspace tools. A missing/unavailable
+    // saved folder (or a root-less tab) falls back to home mode with `workspace_root: None`.
+    let (workspace_root, sandbox) = match store.sandbox_for_tab(&request.tab_id) {
+        Ok(sb) => (Some(sb.root().to_path_buf()), sb),
+        Err(_) => {
+            let home = std::env::var_os("USERPROFILE")
+                .or_else(|| std::env::var_os("HOME"))
+                .map(std::path::PathBuf::from)
+                .filter(|p| p.is_dir())
+                .unwrap_or_else(std::env::temp_dir);
+            (None, home_sandbox(home, store.persistence()))
+        }
+    };
     let settings = store.settings();
     let snaps = snaps.inner().clone();
     let run_id = uuid::Uuid::new_v4().to_string();
@@ -48,6 +74,7 @@ pub async fn agent_run(
             git: app
                 .try_state::<Arc<GitService>>()
                 .map(|g| g.inner().clone()),
+            workspace_root: workspace_root.clone(),
         };
         run_agent(&deps, request.clone(), &mut |ev| {
             channel.send(ev).map_err(AppError::from)

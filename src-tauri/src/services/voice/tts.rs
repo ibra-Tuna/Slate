@@ -1,41 +1,49 @@
-//! Text-to-speech backend (Session 7).
+//! Local text-to-speech (Chatterbox Nano v2 ONNX, Rust `ort` + DirectML).
 //!
-//! Local-first ONNX/Piper-class pipeline:
-//! - [`discover_voices`] scans `<modelRoot>/tts` for Piper `.onnx` voices + `.onnx.json` configs;
-//! - [`PiperTts`] runs a local Piper executable as a streaming child process (`--output_raw`,
-//!   capability-probed CUDA flag when available, CPU-safe fallback) and resamples its PCM16
-//!   stream to the 24 kHz mono contract;
-//! - [`AudioChunkEmitter`] turns that stream into `AudioChunk` frames ≤ 32 KB base64 payloads.
+//! - [`discover_voices`] lists ready Chatterbox model folders under `<modelRoot>/tts` as
+//!   selectable voice/model options (catalog ids `tts-<folder>`);
+//! - [`ChatterboxTts`] loads the four FP32 graphs (`speech_encoder`, `embed_tokens`,
+//!   `language_model`, `conditional_decoder`) + `tokenizer.json` with `chatterbox-rs` on the
+//!   DirectML GPU provider, conditioned with the built-in default reference voice;
+//! - text is synthesized sentence-by-sentence so audio starts earlier and cancellation is
+//!   checked between sentences;
+//! - [`AudioChunkEmitter`] turns the 24 kHz mono PCM stream into `AudioChunk` frames (≤ 32 KB
+//!   base64 payloads).
 //!
-//! No cloud TTS is reachable from this module. The backend is isolated behind [`TtsBackend`] so a
-//! native ONNX runner (Kokoro/Chatterbox) can replace the subprocess adapter later.
+//! No cloud TTS, Piper executable, Python runtime, or CPU inference path exists here.
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::Mutex;
 
 use base64::Engine as _;
+use chatterbox_rs::ort::environment::Environment;
+use chatterbox_rs::{
+    ChatterboxTurbo, GenerateOptions, LoadOptions, VoiceConditioning, conditional_decoder,
+    language_model, model, speech_encoder, token_embedder,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
 use crate::models::{AudioChunk, VoiceOption};
+use crate::services::voice::ort_env;
 use crate::services::voice::stt::{LinearResampler, f32_to_i16};
-use crate::services::voice::{
-    AccelBackend, AccelCapabilities, VoiceConfig, collect_files, env_override_path,
-    find_executable, safe_join,
-};
+use crate::services::voice::{VoiceConfig, safe_join};
 
 pub const SAMPLE_RATE_24K: u32 = 24_000;
 /// 12,000 mono i16 samples = 24 KB raw = exactly 32,000 base64 characters (≤ 32 KB payload).
 pub const MAX_CHUNK_SAMPLES: usize = 12_000;
 const DSP_CALLBACK_FRAMES: usize = 2_400; // 100 ms at 24 kHz
-const DEFAULT_PIPER_SAMPLE_RATE: u32 = 22_050;
-const TTS_TIMEOUT_BASE: Duration = Duration::from_secs(45);
+const MAX_TTS_CHARS: usize = 220;
+
+/// Built-in default reference voice (MIT, onnx-community/chatterbox-ONNX); see
+/// `src-tauri/assets/voice/NOTICE.md`. Voice cloning is not implemented in this build.
+const DEFAULT_VOICE_WAV: &[u8] = include_bytes!("../../../assets/voice/default_voice.wav");
+
+/// Serializes the process-global `chatterbox-rs` graph/tokenizer path configuration during load.
+static LOAD_LOCK: Mutex<()> = Mutex::new(());
 
 /// Local TTS backend. `speak` streams 24 kHz mono PCM16 to `on_pcm24` until complete or
 /// `cancel` is triggered.
@@ -50,17 +58,22 @@ pub trait TtsBackend: Send + Sync {
     fn description(&self) -> String;
 }
 
-/// Accept only local Piper-class engine ids; cloud TTS engines are refused.
+/// Accept only local Chatterbox ONNX engine ids; cloud and retired CLI engines are refused.
 pub fn validate_engine(engine: &str) -> Result<(), AppError> {
     let normalized = engine.trim().to_ascii_lowercase();
     if matches!(
         normalized.as_str(),
-        "piper" | "piper-onnx" | "onnx-piper" | "piper-cli" | "local-piper"
+        "chatterbox"
+            | "chatterbox-nano"
+            | "chatterbox-onnx"
+            | "chatterbox_onnx"
+            | "local-chatterbox"
+            | "onnx-chatterbox"
     ) {
         Ok(())
     } else {
         Err(AppError::Config(format!(
-            "unsupported TTS engine `{engine}`; only local Piper ONNX voices are available"
+            "unsupported TTS engine `{engine}`; only local Chatterbox ONNX (Rust/ort) is available"
         )))
     }
 }
@@ -130,43 +143,76 @@ impl Default for AudioChunkEmitter {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Voice discovery + path resolution
+// Model folder discovery + path resolution
 // ---------------------------------------------------------------------------------------------
 
-fn adjacent_config(model: &Path) -> Option<PathBuf> {
-    let mut os = model.as_os_str().to_os_string();
-    os.push(".json");
-    let with_json = PathBuf::from(os);
-    if with_json.is_file() {
-        return Some(with_json);
+fn chatterbox_onnx_dir(folder: &Path) -> PathBuf {
+    let onnx = folder.join("onnx");
+    if onnx.is_dir() {
+        onnx
+    } else {
+        folder.to_path_buf()
     }
-    let replaced = model.with_extension("json");
-    if replaced.is_file() {
-        return Some(replaced);
-    }
-    None
 }
 
-fn read_voice_metadata(config_path: &Path) -> (u32, Option<String>) {
-    let text = fs::read_to_string(config_path).unwrap_or_default();
-    let value: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}'))
-        .unwrap_or(serde_json::Value::Null);
-    let sample_rate = value
-        .pointer("/audio/sample_rate")
-        .and_then(|v| v.as_u64())
-        .map(|v| v.clamp(8_000, 96_000) as u32)
-        .unwrap_or(DEFAULT_PIPER_SAMPLE_RATE);
-    let language = value
-        .pointer("/language/code")
-        .and_then(|v| v.as_str())
-        .or_else(|| value.pointer("/espeak/voice").and_then(|v| v.as_str()))
-        .or_else(|| value.pointer("/espeak/language").and_then(|v| v.as_str()))
-        .map(str::to_string);
-    (sample_rate, language)
+/// Structural check for a Chatterbox 4-graph ONNX model folder.
+pub fn chatterbox_folder_problems(folder: &Path) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !folder.is_dir() {
+        return vec![format!("model folder is missing: {}", folder.display())];
+    }
+    let onnx = chatterbox_onnx_dir(folder);
+    let graphs = [
+        "speech_encoder.onnx",
+        "embed_tokens.onnx",
+        "language_model.onnx",
+        "conditional_decoder.onnx",
+    ];
+    for name in graphs {
+        if !onnx.join(name).is_file() {
+            problems.push(format!("missing {name}"));
+        }
+    }
+    if !onnx.join("conditional_decoder.onnx_data").is_file() {
+        problems.push("missing conditional_decoder.onnx_data".into());
+    }
+    if !folder.join("tokenizer.json").is_file() {
+        problems.push("missing tokenizer.json".into());
+    }
+    problems
 }
 
-/// Scan `<modelRoot>/tts` for local Piper voices (`.onnx` + adjacent `.json` config).
-/// Deterministic order by id. An absent root yields an empty list, never an error.
+fn is_chatterbox_dir(folder: &Path) -> bool {
+    folder.is_dir() && chatterbox_folder_problems(folder).is_empty()
+}
+
+fn list_tts_dirs(root: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = entries.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for entry in entries {
+            let path = entry.path();
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_dir() {
+                out.push(path.clone());
+                if depth < max_depth {
+                    walk(&path, depth + 1, max_depth, out);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, 0, 2, &mut out);
+    out
+}
+
+/// Scan `<modelRoot>/tts` for ready Chatterbox ONNX folders. Deterministic order by id. An
+/// absent root yields an empty list, never an error.
 pub fn discover_voices(root: Option<&Path>, engine_filter: Option<&str>) -> Vec<VoiceOption> {
     let Some(root) = root else {
         return Vec::new();
@@ -178,260 +224,280 @@ pub fn discover_voices(root: Option<&Path>, engine_filter: Option<&str>) -> Vec<
     }
     let tts_root = root.join("tts");
     let mut found: BTreeMap<String, VoiceOption> = BTreeMap::new();
-    for model in collect_files(&tts_root, 5) {
-        if !model
-            .extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("onnx"))
-        {
+    for folder in list_tts_dirs(&tts_root) {
+        if !is_chatterbox_dir(&folder) {
             continue;
         }
-        let Some(config) = adjacent_config(&model) else {
+        let Some(name) = folder.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             continue;
         };
-        let Ok(rel) = model.strip_prefix(&tts_root) else {
-            continue;
-        };
-        let id = rel.with_extension("").to_string_lossy().replace('\\', "/");
-        let name = model
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| id.clone());
-        let (sample_rate, language) = read_voice_metadata(&config);
+        let id = format!("tts-{name}");
         found.insert(
             id.clone(),
             VoiceOption {
                 id,
                 name,
-                engine: "piper".into(),
-                language,
-                sample_rate,
+                engine: "chatterbox".into(),
+                language: Some("en".into()),
+                sample_rate: SAMPLE_RATE_24K,
             },
         );
     }
     found.into_values().collect()
 }
 
-/// Resolve the local piper executable (`SLATE_PIPER_BIN`, `<modelRoot>/bin`, PATH).
-pub fn resolve_piper_binary(config: &VoiceConfig) -> Result<PathBuf, AppError> {
-    find_executable(
-        "SLATE_PIPER_BIN",
-        &["piper.exe", "piper", "piper-cli.exe", "piper-cli"],
-        config.model_root.as_deref(),
-    )
-    .ok_or_else(|| {
+/// Resolve the Chatterbox model folder under `modelRoot`.
+///
+/// Precedence: explicit `voice.voiceId` (catalog id `tts-<folder>`, folder name, or path
+/// relative to `modelRoot` / `modelRoot/tts`), otherwise the first valid Chatterbox folder under
+/// `<modelRoot>/tts`. Paths are confined to `modelRoot`; nothing is ever written into it.
+pub fn resolve_chatterbox_model_dir(config: &VoiceConfig) -> Result<PathBuf, AppError> {
+    let root = config.model_root.as_ref().ok_or_else(|| {
         AppError::Config(
-            "piper executable not found; install `piper` on PATH, place it in \
-             <modelRoot>/bin, or set SLATE_PIPER_BIN"
+            "no model root is configured; set Settings -> General -> Model folder (modelRoot) or \
+             SLATE_MODEL_ROOT"
                 .into(),
         )
-    })
-}
-
-fn first_onnx_in_dir(dir: &Path) -> Option<PathBuf> {
-    collect_files(dir, 1).into_iter().find(|p| {
-        p.extension()
-            .is_some_and(|e| e.eq_ignore_ascii_case("onnx"))
-    })
-}
-
-/// Resolve `(model.onnx, model.onnx.json)` for the selected voice. Never accepts absolute
-/// paths from settings; env overrides (`SLATE_PIPER_MODEL`/`SLATE_PIPER_CONFIG`) may.
-pub fn resolve_voice_files(config: &VoiceConfig) -> Result<(PathBuf, PathBuf), AppError> {
-    let root = config.model_root.as_ref();
+    })?;
+    if !root.is_dir() {
+        return Err(AppError::Config(format!(
+            "model folder does not exist: {}",
+            root.display()
+        )));
+    }
     let selected = config
         .voice_id
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
-
-    let model = if let Some(voice) = selected {
-        let root = root.ok_or_else(|| {
-            AppError::Config(
-                "no model root is configured; set Settings -> Models folder (modelRoot) or \
-                 SLATE_MODEL_ROOT"
-                    .into(),
-            )
-        })?;
+    if let Some(id) = selected {
+        let folder = id.strip_prefix("tts-").unwrap_or(id);
+        let rel = Path::new(folder);
         let mut candidates: Vec<PathBuf> = Vec::new();
-        if let Some(p) = safe_join(root, &Path::new("tts").join(voice)) {
+        if let Some(p) = safe_join(root, &Path::new("tts").join(rel)) {
             candidates.push(p);
         }
-        if let Some(p) = safe_join(root, Path::new(voice)) {
+        if let Some(p) = safe_join(root, rel) {
             candidates.push(p);
         }
-        let mut expanded = Vec::new();
-        for candidate in candidates {
-            if candidate.is_file() {
-                expanded.push(candidate.clone());
-            }
-            if !candidate
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("onnx"))
-            {
-                let with_ext = candidate.with_extension("onnx");
-                if with_ext.is_file() {
-                    expanded.push(with_ext);
-                }
-            }
-            if candidate.is_dir()
-                && let Some(inner) = first_onnx_in_dir(&candidate)
-            {
-                expanded.push(inner);
+        for candidate in &candidates {
+            if is_chatterbox_dir(candidate) {
+                return Ok(candidate.clone());
             }
         }
-        expanded.into_iter().find(|p| p.is_file()).ok_or_else(|| {
-            AppError::Config(format!(
-                "TTS voice `{voice}` was not found under the configured model root ({})",
-                root.display()
-            ))
-        })?
-    } else if let Some(path) = env_override_path("SLATE_PIPER_MODEL") {
-        if !path.is_file() {
+        let wanted = rel.file_name().and_then(|n| n.to_str()).unwrap_or(folder);
+        let mut nested = list_tts_dirs(&root.join("tts"));
+        nested.sort();
+        if let Some(found) = nested.into_iter().find(|d| {
+            d.file_name().and_then(|n| n.to_str()) == Some(wanted) && is_chatterbox_dir(d)
+        }) {
+            return Ok(found);
+        }
+        if let Some(candidate) = candidates.iter().find(|p| p.is_dir()) {
             return Err(AppError::Config(format!(
-                "SLATE_PIPER_MODEL does not point to a file: {}",
-                path.display()
+                "Chatterbox model `{id}` at {} is not ready: {}",
+                candidate.display(),
+                chatterbox_folder_problems(candidate).join("; ")
             )));
         }
-        path
-    } else {
-        let root = root.ok_or_else(|| {
-            AppError::Config(
-                "no model root is configured; set Settings -> Models folder (modelRoot) or \
-                 SLATE_MODEL_ROOT, or set SLATE_PIPER_MODEL"
-                    .into(),
-            )
-        })?;
-        discover_voices(Some(root), None)
-            .into_iter()
-            .find_map(|v| {
-                let p = root.join("tts").join(format!("{}.onnx", v.id));
-                if p.is_file() {
-                    Some(p)
-                } else {
-                    let p2 = root.join("tts").join(&v.id);
-                    p2.is_file().then_some(p2)
-                }
-            })
-            .ok_or_else(|| {
-                AppError::Config(
-                    "no local Piper voice (*.onnx + .onnx.json) found under <modelRoot>/tts; \
-                     add a voice or set SLATE_PIPER_MODEL"
-                        .into(),
-                )
-            })?
-    };
+        return Err(AppError::Config(format!(
+            "Chatterbox ONNX model `{id}` was not found under {}\\tts",
+            root.display()
+        )));
+    }
+    let tts_root = root.join("tts");
+    let mut dirs = list_tts_dirs(&tts_root);
+    dirs.sort();
+    dirs.sort_by_key(|d| {
+        let name = d
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        !name.contains("chatterbox")
+    });
+    if let Some(found) = dirs.into_iter().find(|d| is_chatterbox_dir(d)) {
+        return Ok(found);
+    }
+    Err(AppError::Config(format!(
+        "no Chatterbox ONNX model (4 graphs + tokenizer.json) found under {}; add one or pick it \
+         in Settings -> Voice",
+        tts_root.display()
+    )))
+}
 
-    let config_path = if let Some(explicit) = env_override_path("SLATE_PIPER_CONFIG") {
-        if !explicit.is_file() {
-            return Err(AppError::Config(format!(
-                "SLATE_PIPER_CONFIG does not point to a file: {}",
-                explicit.display()
-            )));
+/// Split text into sentence-sized synthesis chunks (≤ [`MAX_TTS_CHARS`]) without breaking
+/// words where avoidable. Each sentence is synthesized separately so playback can begin before
+/// the whole reply is rendered and cancellation is observed between sentences.
+pub fn split_text_for_tts(text: &str) -> Vec<String> {
+    fn push_piece(out: &mut Vec<String>, piece: &str) {
+        let piece = piece.trim();
+        if piece.is_empty() {
+            return;
         }
-        explicit
-    } else {
-        adjacent_config(&model).ok_or_else(|| {
-            AppError::Config(format!(
-                "Piper voice config is missing for {} (expected <model>.onnx.json)",
-                model.display()
-            ))
-        })?
-    };
-    Ok((model, config_path))
+        if piece.chars().count() <= MAX_TTS_CHARS {
+            out.push(piece.to_string());
+            return;
+        }
+        let mut chunk = String::new();
+        for word in piece.split_whitespace() {
+            if !chunk.is_empty() && chunk.chars().count() + word.chars().count() + 1 > MAX_TTS_CHARS
+            {
+                out.push(std::mem::take(&mut chunk));
+            }
+            if !chunk.is_empty() {
+                chunk.push(' ');
+            }
+            chunk.push_str(word);
+        }
+        if !chunk.is_empty() {
+            out.push(chunk);
+        }
+    }
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for paragraph in trimmed.split('\n') {
+        let mut buf = String::new();
+        let mut chars = paragraph.chars().peekable();
+        while let Some(c) = chars.next() {
+            buf.push(c);
+            if matches!(c, '.' | '!' | '?') && chars.peek().is_none_or(|n| n.is_whitespace()) {
+                push_piece(&mut out, &buf);
+                buf.clear();
+            }
+        }
+        push_piece(&mut out, &buf);
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------------------------
-// Piper adapter
+// Chatterbox Nano v2 ONNX adapter
 // ---------------------------------------------------------------------------------------------
 
-#[derive(Debug, Clone)]
-struct PiperCli {
-    output_raw_flag: String,
-    cuda_flag: Option<String>,
+struct LoadedTts {
+    model: ChatterboxTurbo<f32, f32, f32, f32>,
+    voice: VoiceConditioning,
 }
 
-pub struct PiperTts {
-    binary: PathBuf,
-    model: PathBuf,
-    config: PathBuf,
-    sample_rate: u32,
-    acceleration: AccelBackend,
-    cli: PiperCli,
+/// Production TTS backend backed by the four Chatterbox ONNX graphs on DirectML.
+pub struct ChatterboxTts {
+    model_dir: PathBuf,
+    state: Mutex<Option<LoadedTts>>,
 }
 
-impl PiperTts {
+impl ChatterboxTts {
     pub fn resolve(config: &VoiceConfig) -> Result<Self, AppError> {
         validate_engine(&config.tts_engine)?;
-        let binary = resolve_piper_binary(config)?;
-        let (model, voice_config) = resolve_voice_files(config)?;
-        let (sample_rate, _) = read_voice_metadata(&voice_config);
-        let capabilities = AccelCapabilities::probe();
-        let acceleration = capabilities.preferred_tts();
-        if matches!(acceleration, AccelBackend::DirectMl) {
-            // Piper's CLI exposes CUDA explicitly; DirectML is reported by the probe but the
-            // safe path is CPU/no-flag rather than passing an unsupported flag.
-            log::info!("voice: DirectML runtime detected; piper will use its default provider");
-        }
-        let cli = probe_piper_cli(&binary);
+        let model_dir = resolve_chatterbox_model_dir(config)?;
         Ok(Self {
-            binary,
-            model,
-            config: voice_config,
-            sample_rate,
-            acceleration,
-            cli,
+            model_dir,
+            state: Mutex::new(None),
         })
     }
 
-    pub fn from_paths(
-        binary: PathBuf,
-        model: PathBuf,
-        config: PathBuf,
-        sample_rate: u32,
-        acceleration: AccelBackend,
-        cli: Option<(String, Option<String>)>,
-    ) -> Self {
-        let cli = match cli {
-            Some((output_flag, cuda_flag)) => PiperCli {
-                output_raw_flag: output_flag,
-                cuda_flag,
-            },
-            None => PiperCli {
-                output_raw_flag: "--output_raw".into(),
-                cuda_flag: Some("--use_cuda".into()),
-            },
+    pub fn model_dir(&self) -> &Path {
+        &self.model_dir
+    }
+
+    fn load_options(env: &Environment) -> Result<LoadOptions<f32, f32, f32, f32>, AppError> {
+        let builder = |label: &str| -> Result<
+            chatterbox_rs::ort::session::builder::SessionBuilder,
+            AppError,
+        > {
+            ort_env::dml_session_builder(env)
+                .map_err(|e| AppError::Config(format!("Chatterbox {label}: {}", e.message())))
         };
-        Self {
-            binary,
-            model,
-            config,
-            sample_rate,
-            acceleration,
-            cli,
-        }
+        Ok(LoadOptions {
+            speech_encoder: speech_encoder::Metadata {
+                variant: model::Variant::<f32>::FP32,
+            },
+            speech_encoder_session_builder: Some(builder("speech_encoder")?),
+            token_embedder: token_embedder::Metadata {
+                variant: model::Variant::<f32>::FP32,
+            },
+            token_embedder_session_builder: Some(builder("embed_tokens")?),
+            language_model: language_model::Metadata {
+                variant: model::Variant::<f32>::FP32,
+            },
+            language_model_session_builder: Some(builder("language_model")?),
+            // FP32 graphs run on DirectML with the KV cache in host memory; Chatterbox Nano v2
+            // has 12 layers with 12 KV heads and head_dim 64.
+            language_model_kv_device: language_model::KvCacheDevice::Cpu,
+            conditional_decoder: conditional_decoder::Metadata {
+                variant: model::Variant::<f32>::FP32,
+            },
+            conditional_decoder_session_builder: Some(builder("conditional_decoder")?),
+            sample_rate: SAMPLE_RATE_24K,
+            num_kv_heads: 12,
+            head_dim: 64,
+        })
     }
 
-    fn args(&self, with_gpu: bool) -> Vec<String> {
-        let mut args = vec![
-            "--model".to_string(),
-            self.model.to_string_lossy().into_owned(),
-            "--config".to_string(),
-            self.config.to_string_lossy().into_owned(),
-            self.cli.output_raw_flag.clone(),
-        ];
-        if with_gpu && let Some(flag) = &self.cli.cuda_flag {
-            args.push(flag.clone());
+    fn load(&self) -> Result<LoadedTts, AppError> {
+        let problems = chatterbox_folder_problems(&self.model_dir);
+        if !problems.is_empty() {
+            return Err(AppError::Config(format!(
+                "Chatterbox model at {} is not ready: {}",
+                self.model_dir.display(),
+                problems.join("; ")
+            )));
         }
-        args
+        let onnx_dir = chatterbox_onnx_dir(&self.model_dir);
+        let tokenizer = self.model_dir.join("tokenizer.json");
+        let _guard = LOAD_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        {
+            let mut dir_lock = chatterbox_rs::config::ONNX_DIR
+                .write()
+                .unwrap_or_else(|p| p.into_inner());
+            *dir_lock = onnx_dir;
+            let mut tok_lock = chatterbox_rs::config::TOKENIZER_PATH
+                .write()
+                .unwrap_or_else(|p| p.into_inner());
+            *tok_lock = tokenizer;
+        }
+        let env = ort_env::environment()?;
+        let options = Self::load_options(&env)?;
+        let mut model =
+            ChatterboxTurbo::load_with_environment_and_options(&env, options).map_err(|e| {
+                AppError::Config(format!(
+                    "failed to load Chatterbox ONNX from {} on the DirectML GPU: {e}",
+                    self.model_dir.display()
+                ))
+            })?;
+        let reference_path = self.model_dir.join("default_voice.wav");
+        let reference = if reference_path.is_file() {
+            fs::read(&reference_path).map_err(|e| {
+                AppError::Config(format!(
+                    "could not read voice reference {}: {e}",
+                    reference_path.display()
+                ))
+            })?
+        } else {
+            DEFAULT_VOICE_WAV.to_vec()
+        };
+        let voice = model.prepare_voice(reference).map_err(|e| {
+            AppError::Internal(format!(
+                "could not prepare the default Chatterbox voice: {e}"
+            ))
+        })?;
+        Ok(LoadedTts { model, voice })
     }
 
-    fn timeout_for(&self, text: &str) -> Duration {
-        let extra = Duration::from_millis((text.chars().count() as u64).saturating_mul(80));
-        (TTS_TIMEOUT_BASE + extra).min(Duration::from_secs(180))
+    fn ensure_loaded<'a>(
+        &self,
+        guard: &'a mut Option<LoadedTts>,
+    ) -> Result<&'a mut LoadedTts, AppError> {
+        if guard.is_none() {
+            *guard = Some(self.load()?);
+        }
+        Ok(guard.as_mut().expect("loaded above"))
     }
 }
 
-impl TtsBackend for PiperTts {
+impl TtsBackend for ChatterboxTts {
     fn speak(
         &self,
         text: &str,
@@ -441,378 +507,64 @@ impl TtsBackend for PiperTts {
         if text.trim().is_empty() {
             return Ok(());
         }
-        let timeout = self.timeout_for(text);
-        let gpu_flag = if matches!(self.acceleration, AccelBackend::Cuda) {
-            self.cli.cuda_flag.as_ref()
-        } else {
-            None
-        };
-        if gpu_flag.is_some() {
-            let args = self.args(true);
-            let run = run_piper_stream(
-                &self.binary,
-                &args,
-                text,
-                cancel,
-                timeout,
-                self.sample_rate,
-                on_pcm24,
-            )?;
-            if run.success {
-                return Ok(());
-            }
+        if cancel.is_cancelled() {
+            return Err(AppError::StreamAborted("voice cancelled".into()));
+        }
+        let chunks = split_text_for_tts(text);
+        if chunks.is_empty() {
+            return Ok(());
+        }
+        let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let loaded = self.ensure_loaded(&mut guard)?;
+        let sample_rate = loaded.model.sample_rate;
+        for chunk in chunks {
             if cancel.is_cancelled() {
                 return Err(AppError::StreamAborted("voice cancelled".into()));
             }
-            if run.produced_audio {
-                return Err(AppError::Internal(format!(
-                    "piper failed after audio started ({}): {}",
-                    run.status,
-                    tail(&run.stderr, 400)
-                )));
+            let options = GenerateOptions {
+                max_new_tokens: NonZeroU32::new(1024).expect("non-zero"),
+                ..GenerateOptions::default()
+            };
+            let samples = loaded
+                .model
+                .generate_with_voice(&chunk, &loaded.voice, options)
+                .map_err(|e| AppError::Internal(format!("Chatterbox synthesis failed: {e}")))?;
+            if cancel.is_cancelled() {
+                return Err(AppError::StreamAborted("voice cancelled".into()));
             }
-            log::warn!(
-                "piper GPU attempt failed ({}); retrying on CPU: {}",
-                run.status,
-                tail(&run.stderr, 200)
+            if samples.is_empty() {
+                continue;
+            }
+            let peak =
+                samples.iter().fold(
+                    0.0f32,
+                    |acc, &s| if s.is_finite() { acc.max(s.abs()) } else { acc },
+                );
+            let scale = if peak > 0.98 { 0.98 / peak } else { 1.0 };
+            let mut resampler = LinearResampler::new(sample_rate, SAMPLE_RATE_24K);
+            let mut pcm: Vec<i16> = Vec::with_capacity(
+                samples.len() * SAMPLE_RATE_24K as usize / sample_rate.max(1) as usize + 8,
             );
+            resampler.process(&samples, |s| pcm.push(f32_to_i16(s * scale)));
+            resampler.flush(|s| pcm.push(f32_to_i16(s * scale)));
+            for frame in pcm.chunks(DSP_CALLBACK_FRAMES) {
+                if cancel.is_cancelled() {
+                    return Err(AppError::StreamAborted("voice cancelled".into()));
+                }
+                on_pcm24(frame)?;
+            }
         }
-        let args = self.args(false);
-        let run = run_piper_stream(
-            &self.binary,
-            &args,
-            text,
-            cancel,
-            timeout,
-            self.sample_rate,
-            on_pcm24,
-        )?;
-        if run.success {
-            Ok(())
-        } else {
-            Err(AppError::Internal(format!(
-                "piper exited with {}: {}",
-                run.status,
-                tail(&run.stderr, 400)
-            )))
-        }
+        Ok(())
     }
 
     fn description(&self) -> String {
         format!(
-            "piper ({}, {} Hz, {})",
-            self.acceleration.as_str(),
-            self.sample_rate,
-            self.model.display()
+            "Chatterbox Nano v2 ONNX ({}, {} Hz, {})",
+            ort_env::ACCELERATION_LABEL,
+            SAMPLE_RATE_24K,
+            self.model_dir.display()
         )
     }
-}
-
-fn tail(text: &str, max: usize) -> String {
-    let trimmed = text.trim();
-    if trimmed.len() <= max {
-        return trimmed.to_string();
-    }
-    let mut start = trimmed.len() - max;
-    while !trimmed.is_char_boundary(start) && start < trimmed.len() {
-        start += 1;
-    }
-    trimmed[start..].to_string()
-}
-
-fn run_help_text(binary: &Path) -> String {
-    let mut child = match Command::new(binary)
-        .arg("--help")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(_) => return String::new(),
-    };
-    let mut out_pipe = child.stdout.take();
-    let mut err_pipe = child.stderr.take();
-    let out_handle = thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(p) = out_pipe.as_mut() {
-            let _ = p.read_to_string(&mut s);
-        }
-        s
-    });
-    let err_handle = thread::spawn(move || {
-        let mut s = String::new();
-        if let Some(p) = err_pipe.as_mut() {
-            let _ = p.read_to_string(&mut s);
-        }
-        s
-    });
-    let started = Instant::now();
-    loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) => {
-                if started.elapsed() > Duration::from_secs(2) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    break;
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(_) => break,
-        }
-    }
-    let mut text = out_handle.join().unwrap_or_default();
-    text.push('\n');
-    text.push_str(&err_handle.join().unwrap_or_default());
-    text
-}
-
-fn probe_piper_cli(binary: &Path) -> PiperCli {
-    let help = run_help_text(binary).to_ascii_lowercase();
-    let output_raw_flag = if help.contains("--output-raw") {
-        "--output-raw".to_string()
-    } else {
-        // Classic rhasspy/piper flag; also the long-standing default when help is localized.
-        "--output_raw".to_string()
-    };
-    let cuda_flag = if help.contains("--cuda") {
-        Some("--cuda".to_string())
-    } else if help.contains("--use-cuda") {
-        Some("--use-cuda".to_string())
-    } else if help.contains("--use_cuda") {
-        Some("--use_cuda".to_string())
-    } else {
-        None
-    };
-    PiperCli {
-        output_raw_flag,
-        cuda_flag,
-    }
-}
-
-struct PiperStreamRun {
-    success: bool,
-    status: String,
-    stderr: String,
-    produced_audio: bool,
-}
-
-struct PcmStreamDecoder {
-    resampler: LinearResampler,
-    pending_byte: Option<u8>,
-    out: Vec<i16>,
-    emitted_any: bool,
-}
-
-impl PcmStreamDecoder {
-    fn new(source_rate: u32) -> Self {
-        Self {
-            resampler: LinearResampler::new(source_rate, SAMPLE_RATE_24K),
-            pending_byte: None,
-            out: Vec::with_capacity(DSP_CALLBACK_FRAMES * 2),
-            emitted_any: false,
-        }
-    }
-
-    fn push_bytes(
-        &mut self,
-        bytes: &[u8],
-        on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
-    ) -> Result<(), AppError> {
-        if bytes.is_empty() {
-            return Ok(());
-        }
-        let mut data = Vec::with_capacity(bytes.len() + 1);
-        if let Some(b) = self.pending_byte.take() {
-            data.push(b);
-        }
-        data.extend_from_slice(bytes);
-        if data.len() % 2 == 1 {
-            self.pending_byte = data.pop();
-        }
-        if data.is_empty() {
-            return Ok(());
-        }
-        let mut mono = Vec::with_capacity(data.len() / 2);
-        for pair in data.as_chunks::<2>().0 {
-            let s = i16::from_le_bytes([pair[0], pair[1]]);
-            mono.push(s as f32 / 32768.0);
-        }
-        let mut resampled = Vec::with_capacity(
-            mono.len() * SAMPLE_RATE_24K as usize / self.resampler.from_rate().max(1) as usize + 2,
-        );
-        self.resampler.process(&mono, |s| resampled.push(s));
-        for s in resampled {
-            self.out.push(f32_to_i16(s));
-        }
-        self.emit_full(on_pcm24)
-    }
-
-    fn emit_full(
-        &mut self,
-        on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
-    ) -> Result<(), AppError> {
-        while self.out.len() >= DSP_CALLBACK_FRAMES {
-            let chunk: Vec<i16> = self.out.drain(..DSP_CALLBACK_FRAMES).collect();
-            self.emitted_any = true;
-            on_pcm24(&chunk)?;
-        }
-        Ok(())
-    }
-
-    fn flush(
-        &mut self,
-        on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
-    ) -> Result<(), AppError> {
-        let mut tail = Vec::new();
-        self.resampler.flush(|s| tail.push(f32_to_i16(s)));
-        self.out.extend(tail);
-        if !self.out.is_empty() {
-            let chunk = std::mem::take(&mut self.out);
-            self.emitted_any = true;
-            on_pcm24(&chunk)?;
-        }
-        Ok(())
-    }
-
-    fn produced_audio(&self) -> bool {
-        self.emitted_any || !self.out.is_empty()
-    }
-}
-
-fn run_piper_stream(
-    binary: &Path,
-    args: &[String],
-    text: &str,
-    cancel: &CancellationToken,
-    timeout: Duration,
-    source_rate: u32,
-    on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
-) -> Result<PiperStreamRun, AppError> {
-    let mut child = Command::new(binary)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| {
-            AppError::Config(format!(
-                "failed to launch piper ({}): {e}",
-                binary.display()
-            ))
-        })?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(text.as_bytes());
-        let _ = stdin.write_all(b"\n");
-        // Dropping stdin closes the pipe so piper flushes and exits.
-    }
-    let mut stdout_pipe = child
-        .stdout
-        .take()
-        .ok_or_else(|| AppError::Internal("piper: no stdout pipe".into()))?;
-    let mut stderr_pipe = child
-        .stderr
-        .take()
-        .ok_or_else(|| AppError::Internal("piper: no stderr pipe".into()))?;
-    let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>();
-    let stdout_handle = thread::spawn(move || {
-        let mut buf = [0u8; 4096];
-        loop {
-            match stdout_pipe.read(&mut buf) {
-                Ok(0) => break,
-                Ok(n) => {
-                    if tx.send(Ok(buf[..n].to_vec())).is_err() {
-                        break;
-                    }
-                }
-                Err(e) => {
-                    let _ = tx.send(Err(e.to_string()));
-                    break;
-                }
-            }
-        }
-    });
-    let stderr_handle = thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stderr_pipe.read_to_string(&mut s);
-        s
-    });
-
-    let mut decoder = PcmStreamDecoder::new(source_rate);
-    let started = Instant::now();
-    let mut io_error: Option<String> = None;
-    loop {
-        if cancel.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = stdout_handle.join();
-            let _ = stderr_handle.join();
-            return Err(AppError::StreamAborted("voice cancelled".into()));
-        }
-        if started.elapsed() > timeout {
-            let _ = child.kill();
-            let _ = child.wait();
-            let _ = stdout_handle.join();
-            let _ = stderr_handle.join();
-            return Err(AppError::Internal(format!(
-                "piper timed out after {}s",
-                timeout.as_secs()
-            )));
-        }
-        match rx.recv_timeout(Duration::from_millis(40)) {
-            Ok(Ok(bytes)) => {
-                if let Err(e) = decoder.push_bytes(&bytes, on_pcm24) {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    let _ = stdout_handle.join();
-                    let _ = stderr_handle.join();
-                    return Err(e);
-                }
-            }
-            Ok(Err(e)) => {
-                io_error = Some(e);
-                let _ = child.kill();
-                break;
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
-        }
-    }
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break Some(status),
-            Ok(None) => {
-                if cancel.is_cancelled() || started.elapsed() > timeout {
-                    let _ = child.kill();
-                    break child.wait().ok();
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            Err(_) => break None,
-        }
-    };
-    let _ = stdout_handle.join();
-    let stderr = stderr_handle.join().unwrap_or_default();
-    if let Some(err) = io_error {
-        return Err(AppError::Io(format!("piper output stream failed: {err}")));
-    }
-    if cancel.is_cancelled() {
-        return Err(AppError::StreamAborted("voice cancelled".into()));
-    }
-    let produced_audio = decoder.produced_audio();
-    let success = status.as_ref().is_some_and(|s| s.success());
-    if success {
-        decoder.flush(on_pcm24)?;
-    }
-    Ok(PiperStreamRun {
-        success,
-        status: status
-            .map(|s| s.to_string())
-            .unwrap_or_else(|| "unknown status".into()),
-        stderr,
-        produced_audio,
-    })
 }
 
 #[cfg(test)]
@@ -856,83 +608,77 @@ mod tests {
         assert!(chunks[0].pcm_base64.is_empty());
     }
 
+    fn write_fake_chatterbox(folder: &Path) {
+        let onnx = folder.join("onnx");
+        fs::create_dir_all(&onnx).unwrap();
+        for name in [
+            "speech_encoder.onnx",
+            "embed_tokens.onnx",
+            "language_model.onnx",
+            "conditional_decoder.onnx",
+            "conditional_decoder.onnx_data",
+        ] {
+            fs::write(onnx.join(name), b"fixture").unwrap();
+        }
+        fs::write(folder.join("tokenizer.json"), b"{}").unwrap();
+    }
+
     #[test]
-    fn discovers_local_piper_voices() {
+    fn discovers_local_chatterbox_models() {
         let dir = tempfile::tempdir().unwrap();
-        let tts = dir.path().join("tts").join("piper");
-        fs::create_dir_all(&tts).unwrap();
-        let model = tts.join("en_US-test.onnx");
-        fs::write(&model, b"onnx").unwrap();
-        fs::write(
-            tts.join("en_US-test.onnx.json"),
-            r#"{"audio":{"sample_rate":22050},"language":{"code":"en_US"}}"#,
-        )
-        .unwrap();
-        let voices = discover_voices(Some(dir.path()), Some("piper"));
+        let model = dir.path().join("tts").join("chatterbox-nano-v2");
+        write_fake_chatterbox(&model);
+        let voices = discover_voices(Some(dir.path()), Some("chatterbox"));
         assert_eq!(voices.len(), 1);
-        assert_eq!(voices[0].id, "piper/en_US-test");
-        assert_eq!(voices[0].name, "en_US-test");
-        assert_eq!(voices[0].engine, "piper");
-        assert_eq!(voices[0].language.as_deref(), Some("en_US"));
-        assert_eq!(voices[0].sample_rate, 22_050);
+        assert_eq!(voices[0].id, "tts-chatterbox-nano-v2");
+        assert_eq!(voices[0].name, "chatterbox-nano-v2");
+        assert_eq!(voices[0].engine, "chatterbox");
+        assert_eq!(voices[0].sample_rate, 24_000);
         assert!(discover_voices(Some(dir.path()), Some("cloud")).is_empty());
+        assert!(discover_voices(Some(dir.path()), Some("piper")).is_empty());
         assert!(discover_voices(None, None).is_empty());
     }
 
     #[test]
-    fn resolves_voice_files() {
+    fn resolves_chatterbox_model_folder() {
         let dir = tempfile::tempdir().unwrap();
-        let piper_dir = dir.path().join("tts").join("en_US-test.onnx");
-        fs::create_dir_all(piper_dir.parent().unwrap()).unwrap();
-        fs::write(&piper_dir, b"onnx").unwrap();
-        fs::write(
-            piper_dir.with_file_name("en_US-test.onnx.json"),
-            r#"{"audio":{"sample_rate":22050}}"#,
-        )
-        .unwrap();
+        let model = dir.path().join("tts").join("chatterbox-nano-v2");
+        write_fake_chatterbox(&model);
         let cfg = VoiceConfig {
             model_root: Some(dir.path().to_path_buf()),
-            voice_id: Some("en_US-test".into()),
+            voice_id: Some("tts-chatterbox-nano-v2".into()),
             ..VoiceConfig::default()
         };
-        let (model, config) = resolve_voice_files(&cfg).unwrap();
-        assert_eq!(model, piper_dir);
-        assert_eq!(config, piper_dir.with_file_name("en_US-test.onnx.json"));
+        assert_eq!(resolve_chatterbox_model_dir(&cfg).unwrap(), model);
+        let auto = VoiceConfig {
+            model_root: Some(dir.path().to_path_buf()),
+            ..VoiceConfig::default()
+        };
+        assert_eq!(resolve_chatterbox_model_dir(&auto).unwrap(), model);
         let escape = VoiceConfig {
             voice_id: Some("../secret".into()),
             ..cfg
         };
-        assert!(resolve_voice_files(&escape).is_err());
+        assert!(resolve_chatterbox_model_dir(&escape).is_err());
     }
 
     #[test]
-    fn pcm_decoder_resamples_and_handles_odd_bytes() {
-        let mut decoder = PcmStreamDecoder::new(22_050);
-        let mut chunks = Vec::new();
-        let mut on_pcm = |pcm: &[i16]| -> Result<(), AppError> {
-            chunks.extend_from_slice(pcm);
-            Ok(())
-        };
-        // 0.2 s of 22050 Hz PCM16, fed in awkward byte chunks.
-        let samples: Vec<i16> = (0..4_410).map(|i| ((i * 37) % 20000) as i16).collect();
-        let mut bytes = Vec::new();
-        for s in samples {
-            bytes.extend_from_slice(&s.to_le_bytes());
-        }
-        for chunk in bytes.chunks(333) {
-            decoder.push_bytes(chunk, &mut on_pcm).unwrap();
-        }
-        decoder.flush(&mut on_pcm).unwrap();
-        let expected = (0.2 * 24_000.0) as usize;
-        let total = chunks.len();
-        assert!((total as i64 - expected as i64).abs() <= 8, "got {total}");
-        assert!(decoder.produced_audio());
+    fn splits_text_into_sentence_sized_chunks() {
+        assert!(split_text_for_tts("   ").is_empty());
+        let chunks = split_text_for_tts("Hello there. This is a second sentence! And a third?");
+        assert!(chunks.len() >= 2, "chunks {chunks:?}");
+        assert!(chunks.iter().all(|c| c.chars().count() <= MAX_TTS_CHARS));
+        let long = "word ".repeat(120);
+        let chunks = split_text_for_tts(&long);
+        assert!(chunks.len() >= 2);
+        assert!(chunks.iter().all(|c| c.chars().count() <= MAX_TTS_CHARS));
     }
 
     #[test]
-    fn rejects_cloud_tts_engines() {
-        assert!(validate_engine("piper").is_ok());
-        assert!(validate_engine("Piper-ONNX").is_ok());
+    fn rejects_cloud_and_retired_tts_engines() {
+        assert!(validate_engine("chatterbox").is_ok());
+        assert!(validate_engine("Chatterbox-ONNX").is_ok());
+        assert!(validate_engine("piper").is_err());
         assert!(validate_engine("elevenlabs").is_err());
         assert!(validate_engine("openai").is_err());
     }

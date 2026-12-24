@@ -6,6 +6,23 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
+The "reviewers, models, voice, OS actions" pass. v0.4.1's whisper.cpp/Piper voice placeholder is retired; the v0.4.1 tag and asset are unchanged.
+
+### Added
+
+- **Local voice on Rust/ort (DirectML).** Parakeet Ultra ONNX speech-to-text (`parakeet-rs`, FP16 encoder accepted, 15-24 s silence chunker with overlap) and Chatterbox Nano v2 ONNX text-to-speech (`chatterbox-rs`, four FP32 graphs, 12 KV heads, embedded MIT default voice) run in process on the DirectML GPU execution provider. `DirectML.dll` ships with the installer. Legacy whisper/piper settings migrate to parakeet/chatterbox; CLI engines and their env overrides are removed.
+- **Composer dictation.** The composer microphone button starts the same local voice session in insert-only mode: finalized transcripts append to the message draft without sending, with a Stop dictation control; cancelling leaves the draft untouched.
+- **Adapter-based local model catalog.** New `model_catalog` command scans `modelRoot` read-only for Parakeet-TDT ONNX, Chatterbox 4-graph ONNX, custom `slate-model.json` folders, loopback OpenAI-compatible servers declared in `local-servers.json` (`/v1/models`, 2 s timeout) and Ollama; optional SHA-256 verification against `SHA256SUMS`. Settings -> Voice pickers use catalog ids.
+- **OS-aware agent actions.** Dynamic `<env>` context (OS/version, arch, shell, home, workspace, git, allowed roots, date) reaches agent, router and plain chat prompts; no-folder action requests route to the agent. New `create_folder`, `open_app`, `open_path` and approval-gated `run_shell` tools enforce home/workspace allowed roots (Windows/Program Files/system folders blocked), resolve Windows App Paths, and show absolute targets/argv on approval cards. Approvals support once/session/always for safe opens and workspace folder creation; shell and outside-workspace mutations are session-only. Action-intent and vision guards prevent router misclassification.
+- **Reusable review subagents + secret protection.** Read-only `.opencode/agents/backend-reviewer.md` and `frontend-reviewer.md`; hard secret rule in `AGENTS.md`; `scripts/scan-secrets.mjs`, pre-commit hook, CI/release secret scans; GitHub secret scanning and push protection enabled.
+- **OpenCode gap matrix.** `docs/OPENCODE-GAP-MATRIX.md` compares OpenCode's env, shell, external-path approvals, tool registry, model/provider abstraction and deferred rows against Slate.
+
+### Changed
+
+- Settings -> Voice shows catalog-driven speech model and Chatterbox model pickers with readiness/error detail; live docs corrected for the v0.4.1 voice errata; installer embeds and installs/removes `DirectML.dll` with payload validation.
+
 ## [0.4.1] - 2026-12-24
 
 The "best-result" pass: truthful runtime telemetry, bounded context and thinking, session restore, model roles and local routing, provider/catalog normalization, local voice mode, and the custom branded Windows installer.

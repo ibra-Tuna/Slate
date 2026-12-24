@@ -95,4 +95,5 @@ pub const COMMANDS: &[&str] = &[
     // 5.3 provider catalog
     "provider_models",
     "provider_catalog",
+    "model_catalog",
 ];

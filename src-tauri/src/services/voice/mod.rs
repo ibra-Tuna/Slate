@@ -2,22 +2,23 @@
 //! per-session actor that drives `VoiceEvent`s.
 //!
 //! Design constraints:
-//! - no cloud dependency and no Python runtime; engines are local subprocess adapters behind
-//!   [`SttBackend`] / [`TtsBackend`];
-//! - model/binary locations come from `VoicePrefs`, `AppSettings::modelRoot` or documented
-//!   environment overrides — no machine-specific paths are compiled in;
-//! - capture/playback are real cpal streams ([`devices`]); GPU acceleration is capability-probed
-//!   (CUDA / Vulkan / DirectML runtime presence) with a CPU-safe retry and a single inference
-//!   permit so voice jobs do not pile onto Ollama's GPU at the same time;
+//! - no cloud dependency and no Python runtime; engines are in-process Rust ONNX adapters
+//!   ([`ParakeetStt`] / [`ChatterboxTts`]) behind [`SttBackend`] / [`TtsBackend`], running on the
+//!   DirectML GPU execution provider (Windows) with DirectML required (registration failures are typed errors; ORT may still place a few control/pre-post nodes on its default CPU EP);
+//! - model locations come from `VoicePrefs` and `AppSettings::modelRoot` (read-only catalog);
+//!   no machine-specific paths are compiled in and no CLI engine overrides are read;
+//! - capture/playback are real cpal streams ([`devices`]) and a single inference permit
+//!   serializes STT/TTS jobs so voice work does not stack on itself or Ollama's GPU;
 //! - `AudioLevel` always carries 24 normalized values; transcript deltas carry the full current
 //!   partial (replace, never append); audio chunks are ephemeral and never written to disk by
 //!   the session (TTS audio goes out over `Channel<VoiceEvent>` + cpal playback only).
 
 pub mod devices;
+pub mod ort_env;
 pub mod stt;
 pub mod tts;
 
-use std::ffi::{OsStr, OsString};
+#[cfg(test)]
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,8 +32,8 @@ use tokio_util::sync::CancellationToken;
 use crate::error::AppError;
 use crate::models::{AudioChunk, VoiceEvent, VoiceMode, VoicePrefs, VoiceSessionRequest};
 use crate::services::voice::devices::{CaptureHandle, CaptureMessage, PcmPlayer};
-use crate::services::voice::stt::{SttBackend, VadSegmenter, VadUpdate, WhisperCppStt, rms};
-use crate::services::voice::tts::{PiperTts, TtsBackend};
+use crate::services::voice::stt::{ParakeetStt, SttBackend, VadSegmenter, VadUpdate, rms};
+use crate::services::voice::tts::{ChatterboxTts, TtsBackend};
 
 pub use devices::{list_input_devices, list_output_devices};
 pub use tts::discover_voices;
@@ -178,19 +179,9 @@ pub(crate) fn env_non_empty(key: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-pub(crate) fn env_override_path(key: &str) -> Option<PathBuf> {
-    env_non_empty(key).map(PathBuf::from)
-}
-
-/// Resolve the local model root: saved `modelRoot` first, then `SLATE_VOICE_MODEL_ROOT` /
-/// `SLATE_MODEL_ROOT`. No implicit user-folder guess is hardcoded.
+/// Resolve the local model root: saved `modelRoot` first, then `SLATE_MODEL_ROOT`.
 pub fn resolve_model_root(configured: &str) -> Option<PathBuf> {
-    resolve_model_root_with(
-        configured,
-        env_non_empty("SLATE_VOICE_MODEL_ROOT")
-            .or_else(|| env_non_empty("SLATE_MODEL_ROOT"))
-            .as_deref(),
-    )
+    resolve_model_root_with(configured, env_non_empty("SLATE_MODEL_ROOT").as_deref())
 }
 
 pub fn resolve_model_root_with(configured: &str, env_value: Option<&str>) -> Option<PathBuf> {
@@ -221,6 +212,7 @@ pub(crate) fn safe_join(root: &Path, rel: &Path) -> Option<PathBuf> {
 }
 
 /// Sorted recursive file listing (symlinked directories are not followed).
+#[cfg(test)]
 pub(crate) fn collect_files(root: &Path, max_depth: usize) -> Vec<PathBuf> {
     fn walk(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>) {
         let Ok(entries) = fs::read_dir(dir) else {
@@ -245,185 +237,6 @@ pub(crate) fn collect_files(root: &Path, max_depth: usize) -> Vec<PathBuf> {
     let mut out = Vec::new();
     walk(root, 0, max_depth, &mut out);
     out
-}
-
-pub(crate) fn find_on_path(names: &[&str], path_env: &OsStr) -> Option<PathBuf> {
-    for dir in std::env::split_paths(path_env) {
-        for name in names {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-    None
-}
-
-/// Resolve a local tool binary: env override, `<modelRoot>/bin` / `<modelRoot>`, then PATH.
-pub(crate) fn find_executable(
-    env_key: &str,
-    names: &[&str],
-    root: Option<&Path>,
-) -> Option<PathBuf> {
-    if let Some(path) = env_override_path(env_key) {
-        return path.is_file().then_some(path);
-    }
-    if let Some(root) = root {
-        for name in names {
-            let in_bin = root.join("bin").join(name);
-            if in_bin.is_file() {
-                return Some(in_bin);
-            }
-            let direct = root.join(name);
-            if direct.is_file() {
-                return Some(direct);
-            }
-        }
-    }
-    let path_env: OsString = std::env::var_os("PATH")?;
-    find_on_path(names, &path_env)
-}
-
-// ---------------------------------------------------------------------------------------------
-// Acceleration capability probe
-// ---------------------------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccelBackend {
-    Cuda,
-    Vulkan,
-    DirectMl,
-    Cpu,
-}
-
-impl AccelBackend {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Cuda => "cuda",
-            Self::Vulkan => "vulkan",
-            Self::DirectMl => "directml",
-            Self::Cpu => "cpu",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct AccelCapabilities {
-    pub cuda: bool,
-    pub vulkan: bool,
-    pub directml: bool,
-}
-
-impl AccelCapabilities {
-    /// Probe installed runtime libraries. Safe fallback: absence yields all-false (CPU).
-    pub fn probe() -> Self {
-        if let Some(force) = env_non_empty("SLATE_VOICE_ACCEL") {
-            match force.to_ascii_lowercase().as_str() {
-                "cpu" | "none" | "off" => return Self::default(),
-                "cuda" => {
-                    return Self {
-                        cuda: true,
-                        ..Self::default()
-                    };
-                }
-                "vulkan" => {
-                    return Self {
-                        vulkan: true,
-                        ..Self::default()
-                    };
-                }
-                "directml" | "dml" => {
-                    return Self {
-                        directml: true,
-                        ..Self::default()
-                    };
-                }
-                _ => {}
-            }
-        }
-        if env_non_empty("SLATE_VOICE_DISABLE_GPU")
-            .is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
-        {
-            return Self::default();
-        }
-        Self::probe_in(&runtime_search_dirs())
-    }
-
-    /// Pure probe used by tests and `probe()`. Checks library filenames in the given dirs.
-    pub fn probe_in(dirs: &[PathBuf]) -> Self {
-        fn has(dirs: &[PathBuf], names: &[&str]) -> bool {
-            dirs.iter()
-                .any(|dir| names.iter().any(|name| dir.join(name).is_file()))
-        }
-        Self {
-            cuda: has(
-                dirs,
-                &["nvcuda.dll", "nvcuda.so", "libcuda.so.1", "libcuda.so"],
-            ),
-            vulkan: has(
-                dirs,
-                &[
-                    "vulkan-1.dll",
-                    "libvulkan.so.1",
-                    "libvulkan.so",
-                    "libvulkan.dylib",
-                ],
-            ),
-            directml: has(dirs, &["DirectML.dll", "libDirectML.so", "DirectML.so"]),
-        }
-    }
-
-    pub fn preferred_stt(&self) -> AccelBackend {
-        if self.cuda {
-            AccelBackend::Cuda
-        } else if self.vulkan {
-            AccelBackend::Vulkan
-        } else {
-            AccelBackend::Cpu
-        }
-    }
-
-    pub fn preferred_tts(&self) -> AccelBackend {
-        if self.cuda {
-            AccelBackend::Cuda
-        } else if self.directml {
-            AccelBackend::DirectMl
-        } else {
-            AccelBackend::Cpu
-        }
-    }
-}
-
-fn runtime_search_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Some(extra) = env_override_path("SLATE_VOICE_RUNTIME_DIR") {
-        dirs.push(extra);
-    }
-    if let Some(cuda) = env_override_path("CUDA_PATH") {
-        dirs.push(cuda.join("bin"));
-        dirs.push(cuda.join("lib64"));
-    }
-    #[cfg(target_os = "windows")]
-    {
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            dirs.push(PathBuf::from(root).join("System32"));
-        }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        for dir in [
-            "/usr/lib",
-            "/usr/lib64",
-            "/usr/local/lib",
-            "/usr/local/cuda/lib64",
-            "/usr/lib/x86_64-linux-gnu",
-            "/usr/lib/aarch64-linux-gnu",
-            "/opt/homebrew/lib",
-        ] {
-            dirs.push(PathBuf::from(dir));
-        }
-    }
-    dirs
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -540,16 +353,56 @@ pub trait VoiceEngineProvider: Send + Sync {
     fn tts(&self, config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError>;
 }
 
-/// Default local-only provider: whisper.cpp CLI STT + Piper CLI TTS.
-pub struct LocalEngineProvider;
+/// Default local-only provider: Parakeet Ultra ONNX STT + Chatterbox Nano ONNX TTS on DirectML.
+/// Loaded engines are cached per model folder so the 4-graph TTS model is not reloaded for
+/// every reply.
+pub struct LocalEngineProvider {
+    stt: Mutex<Option<(PathBuf, Arc<dyn SttBackend>)>>,
+    tts: Mutex<Option<(PathBuf, Arc<dyn TtsBackend>)>>,
+}
+
+impl Default for LocalEngineProvider {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LocalEngineProvider {
+    pub fn new() -> Self {
+        Self {
+            stt: Mutex::new(None),
+            tts: Mutex::new(None),
+        }
+    }
+}
 
 impl VoiceEngineProvider for LocalEngineProvider {
     fn stt(&self, config: &VoiceConfig) -> Result<Arc<dyn SttBackend>, AppError> {
-        Ok(Arc::new(WhisperCppStt::resolve(config)?))
+        stt::validate_engine(&config.stt_engine)?;
+        let dir = stt::resolve_parakeet_model_dir(config)?;
+        let mut cache = self.stt.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((cached_dir, backend)) = cache.as_ref()
+            && cached_dir == &dir
+        {
+            return Ok(backend.clone());
+        }
+        let backend: Arc<dyn SttBackend> = Arc::new(ParakeetStt::load(dir.clone())?);
+        *cache = Some((dir, backend.clone()));
+        Ok(backend)
     }
 
     fn tts(&self, config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError> {
-        Ok(Arc::new(PiperTts::resolve(config)?))
+        tts::validate_engine(&config.tts_engine)?;
+        let dir = tts::resolve_chatterbox_model_dir(config)?;
+        let mut cache = self.tts.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some((cached_dir, backend)) = cache.as_ref()
+            && cached_dir == &dir
+        {
+            return Ok(backend.clone());
+        }
+        let backend: Arc<dyn TtsBackend> = Arc::new(ChatterboxTts::resolve(config)?);
+        *cache = Some((dir, backend.clone()));
+        Ok(backend)
     }
 }
 
@@ -619,7 +472,7 @@ impl Default for VoiceService {
 
 impl VoiceService {
     pub fn new() -> Self {
-        Self::with_provider(Arc::new(LocalEngineProvider))
+        Self::with_provider(Arc::new(LocalEngineProvider::new()))
     }
 
     pub fn with_provider(provider: Arc<dyn VoiceEngineProvider>) -> Self {
@@ -636,8 +489,10 @@ impl VoiceService {
         // Engine names are rejected before touching any audio device (no cloud escape hatch).
         stt::validate_engine(&config.stt_engine)?;
         tts::validate_engine(&config.tts_engine)?;
-        // Resolve STT now so missing binary/model fails fast with an actionable Config error.
+        // Resolve both engines now so missing models/engines fail fast with an actionable Config
+        // error (TTS graphs still load lazily on first speak and stay cached).
         let stt_backend = self.provider.stt(&config)?;
+        let _tts_backend = self.provider.tts(&config)?;
 
         let (frame_tx, frame_rx) = mpsc::channel::<CaptureMessage>(256);
         let capture =
@@ -911,10 +766,17 @@ async fn run_session_actor(
                                 }
                                 PipelineSignal::Partial(audio) => {
                                     let stt = stt.clone();
+                                    let stt_cancel = cancel.clone();
+                                    let permit = tokio::select! {
+                                        _ = cancel.cancelled() => break 'session,
+                                        p = gate.clone().acquire_owned() => p,
+                                    };
+                                    let Ok(permit) = permit else { break 'session; };
                                     let result = tokio::select! {
                                         _ = cancel.cancelled() => break 'session,
                                         result = tokio::task::spawn_blocking(move || {
-                                            stt.transcribe(&audio)
+                                            let _permit = permit;
+                                            stt.transcribe_cancellable(&audio, &stt_cancel)
                                         }) => result,
                                     };
                                     match result {
@@ -937,10 +799,17 @@ async fn run_session_actor(
                                         emit_state(&sink, &mut current_state, "thinking");
                                     }
                                     let stt = stt.clone();
+                                    let stt_cancel = cancel.clone();
+                                    let permit = tokio::select! {
+                                        _ = cancel.cancelled() => break 'session,
+                                        p = gate.clone().acquire_owned() => p,
+                                    };
+                                    let Ok(permit) = permit else { break 'session; };
                                     let result = tokio::select! {
                                         _ = cancel.cancelled() => break 'session,
                                         result = tokio::task::spawn_blocking(move || {
-                                            stt.transcribe(&audio)
+                                            let _permit = permit;
+                                            stt.transcribe_cancellable(&audio, &stt_cancel)
                                         }) => result,
                                     };
                                     match result {
@@ -1031,13 +900,23 @@ async fn run_tts_job(
     text: String,
 ) -> Result<(), AppError> {
     let config = config.with_voice(voice_id.as_deref());
-    let permit = gate
-        .acquire_owned()
-        .await
-        .map_err(|_| AppError::Internal("voice inference gate closed".into()))?;
+    let permit = tokio::select! {
+        _ = cancel.cancelled() => return Err(AppError::StreamAborted("voice cancelled".into())),
+        p = gate.acquire_owned() => p.map_err(|_| AppError::Internal("voice inference gate closed".into()))?,
+    };
+    if cancel.is_cancelled() {
+        drop(permit);
+        return Err(AppError::StreamAborted("voice cancelled".into()));
+    }
     tokio::task::spawn_blocking(move || -> Result<(), AppError> {
         let _permit = permit;
+        if cancel.is_cancelled() {
+            return Err(AppError::StreamAborted("voice cancelled".into()));
+        }
         let backend = provider.tts(&config)?;
+        if cancel.is_cancelled() {
+            return Err(AppError::StreamAborted("voice cancelled".into()));
+        }
         let mut emitter = tts::AudioChunkEmitter::new();
         let chunk_sink = sink.clone();
         let mut on_pcm = |pcm: &[i16]| -> Result<(), AppError> {
@@ -1073,9 +952,9 @@ mod tests {
 
     fn request() -> VoiceSessionRequest {
         VoiceSessionRequest {
-            stt_engine: "whisper".into(),
+            stt_engine: "parakeet".into(),
             stt_model: None,
-            tts_engine: "piper".into(),
+            tts_engine: "chatterbox".into(),
             voice_id: None,
             input_device_id: None,
             output_device_id: None,
@@ -1092,8 +971,8 @@ mod tests {
             input_device_id: Some("alsa:mic-2".into()),
             output_device_id: Some("alsa:out-2".into()),
             mic_gain: 0.75,
-            stt_model: Some("ggml-base.en.bin".into()),
-            voice_id: Some("en_US-test".into()),
+            stt_model: Some("parakeet-ultra".into()),
+            voice_id: Some("chatterbox-nano-v2".into()),
             push_to_talk: true,
             ..VoicePrefs::default()
         };
@@ -1106,8 +985,8 @@ mod tests {
         let cfg = VoiceConfig::from_parts(&req, &prefs, Some(PathBuf::from("/models")));
         assert_eq!(cfg.input_device_id.as_deref(), Some("alsa:mic-2"));
         assert_eq!(cfg.output_device_id.as_deref(), Some("alsa:out-2"));
-        assert_eq!(cfg.stt_model.as_deref(), Some("ggml-base.en.bin"));
-        assert_eq!(cfg.voice_id.as_deref(), Some("en_US-test"));
+        assert_eq!(cfg.stt_model.as_deref(), Some("parakeet-ultra"));
+        assert_eq!(cfg.voice_id.as_deref(), Some("chatterbox-nano-v2"));
         assert_eq!(cfg.mic_gain, 0.75);
         assert_eq!(cfg.vad_sensitivity, 1.0);
         assert_eq!(cfg.mode(), VoiceMode::PushToTalk);
@@ -1122,7 +1001,8 @@ mod tests {
         let cfg2 = VoiceConfig::from_parts(&req2, &prefs, None);
         assert_eq!(cfg2.mic_gain, 0.2);
         assert_eq!(cfg2.vad_sensitivity, 0.3);
-        assert_eq!(cfg2.stt_engine, "whisper");
+        assert_eq!(cfg2.stt_engine, "parakeet");
+        assert_eq!(cfg2.tts_engine, "chatterbox");
         assert_eq!(cfg2.initial_mode(), VoiceMode::PushToTalk);
     }
 
@@ -1147,29 +1027,6 @@ mod tests {
     }
 
     #[test]
-    fn executable_lookup_uses_root_bin_and_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let bin_dir = dir.path().join("bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-        let fake = bin_dir.join("whisper-cli.exe");
-        fs::write(&fake, b"fake").unwrap();
-        assert_eq!(
-            find_executable(
-                "SLATE_TEST_UNSET_WHISPER_BIN",
-                &["whisper-cli.exe"],
-                Some(dir.path())
-            ),
-            Some(fake.clone())
-        );
-        // PATH lookup with an isolated PATH string.
-        let path_env = std::env::join_paths([bin_dir.as_path()]).unwrap();
-        assert_eq!(find_on_path(&["whisper-cli.exe"], &path_env), Some(fake));
-        let empty = tempfile::tempdir().unwrap();
-        let empty_path = std::env::join_paths([empty.path()]).unwrap();
-        assert_eq!(find_on_path(&["no-such-binary-xyz"], &empty_path), None);
-    }
-
-    #[test]
     fn collect_files_is_sorted_and_depth_limited() {
         let dir = tempfile::tempdir().unwrap();
         let nested = dir.path().join("b").join("c");
@@ -1184,30 +1041,6 @@ mod tests {
             .collect();
         assert_eq!(names, vec!["a.onnx", "deep.onnx", "z.onnx"]);
         assert!(collect_files(dir.path(), 0).len() == 2);
-    }
-
-    #[test]
-    fn acceleration_probe_prefers_gpu_with_safe_cpu_fallback() {
-        let empty = tempfile::tempdir().unwrap();
-        let caps = AccelCapabilities::probe_in(&[empty.path().to_path_buf()]);
-        assert_eq!(caps, AccelCapabilities::default());
-        assert_eq!(caps.preferred_stt(), AccelBackend::Cpu);
-        assert_eq!(caps.preferred_tts(), AccelBackend::Cpu);
-
-        let cuda_dir = tempfile::tempdir().unwrap();
-        fs::write(cuda_dir.path().join("nvcuda.dll"), b"").unwrap();
-        let caps = AccelCapabilities::probe_in(&[cuda_dir.path().to_path_buf()]);
-        assert!(caps.cuda);
-        assert_eq!(caps.preferred_stt(), AccelBackend::Cuda);
-        assert_eq!(caps.preferred_tts(), AccelBackend::Cuda);
-
-        let vk_dir = tempfile::tempdir().unwrap();
-        fs::write(vk_dir.path().join("vulkan-1.dll"), b"").unwrap();
-        fs::write(vk_dir.path().join("DirectML.dll"), b"").unwrap();
-        let caps = AccelCapabilities::probe_in(&[vk_dir.path().to_path_buf()]);
-        assert!(caps.vulkan && caps.directml && !caps.cuda);
-        assert_eq!(caps.preferred_stt(), AccelBackend::Vulkan);
-        assert_eq!(caps.preferred_tts(), AccelBackend::DirectMl);
     }
 
     #[test]
@@ -1334,7 +1167,7 @@ mod tests {
 
     impl SttBackend for FakeStt {
         fn transcribe(&self, _pcm_16k: &[f32]) -> Result<String, AppError> {
-            Ok("hello from local whisper".into())
+            Ok("hello from local parakeet".into())
         }
 
         fn description(&self) -> String {
@@ -1582,7 +1415,7 @@ mod tests {
 
     #[test]
     fn local_provider_rejects_cloud_engine_before_path_lookup() {
-        let provider = LocalEngineProvider;
+        let provider = LocalEngineProvider::new();
         let cfg = VoiceConfig {
             stt_engine: "deepgram".into(),
             ..VoiceConfig::default()

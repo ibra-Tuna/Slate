@@ -5,14 +5,19 @@ import { Button } from '../../primitives/Button';
 import { Kbd } from '../../primitives/Kbd';
 import { matches } from '../../lib/shortcuts';
 import { useAppStore } from '../../store/StoreProvider';
-import { approvalKey } from './ToolApprovalCard';
 import s from './Tools.module.css';
 
-function focusOldest(first: { runId: string; callId: string } | undefined) {
+const approvalKey = (a: { runId: string; callId: string }) => `${a.runId}:${a.callId}`;
+
+function focusOldest(first: { runId: string; callId: string } | undefined, tries = 3) {
   if (!first) return;
   const el = document.querySelector<HTMLElement>(`[data-approval="${CSS.escape(approvalKey(first))}"]`);
-  el?.scrollIntoView({ block: 'center' });
-  el?.focus();
+  if (!el) {
+    if (tries > 0) requestAnimationFrame(() => focusOldest(first, tries - 1));
+    return;
+  }
+  el.scrollIntoView({ block: 'center' });
+  el.focus();
 }
 
 /** Strip above the composer: "2 approvals · Review". Ctrl+Shift+A focuses the oldest card. */

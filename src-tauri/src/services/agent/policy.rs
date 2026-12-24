@@ -43,6 +43,9 @@ pub fn classify(i: &PolicyInput<'_>) -> Classification {
         ToolCategory::Edit => i.settings.auto_approve_edits || i.session_allowed,
         ToolCategory::Shell => i.settings.auto_approve_shell || i.session_allowed,
         ToolCategory::Mcp => false,
+        // OS actions are never auto-approved by a broad setting; only explicit session/always
+        // memory (checked by the run loop) or a one-off approval lets them proceed.
+        ToolCategory::System => i.session_allowed,
     };
     if !auto {
         return ask(false);
@@ -50,6 +53,7 @@ pub fn classify(i: &PolicyInput<'_>) -> Classification {
     let taint_applies = match i.category {
         ToolCategory::Edit => !i.target_mentioned,
         ToolCategory::Shell => true,
+        ToolCategory::System => true,
         _ => false,
     };
     if i.tainted && taint_applies {

@@ -217,12 +217,13 @@ async fn run(
     let token = e.state.begin(run_id);
     let deps = AgentDeps {
         state: &e.state,
-        sandbox: Sandbox::new(root, false, vec![]),
+        sandbox: Sandbox::new(root.clone(), false, vec![]),
         snaps: e.snaps.clone(),
         settings: e.settings.clone(),
         run_id: run_id.into(),
         cancel: token,
         git: None,
+        workspace_root: Some(root),
     };
     let mut events = Vec::new();
     run_agent(&deps, req, &mut |ev| {
