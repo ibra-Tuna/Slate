@@ -12,6 +12,7 @@ blob-report/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/schemas/
+installer/target/
 
 # editors / OS
 .DS_Store
@@ -26,3 +27,13 @@ ref/
 # secrets
 .env
 .env.*
+
+# OpenCode reference checkout — separate project, never part of Slate
+opencode/
+fetch_oc.ps1
+oc_fetch.cfg
+oc_tree.json
+
+# Graphify generated output (local knowledge graph, never part of Slate)
+graphify-out/
+.graphifyignore
