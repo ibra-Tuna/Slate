@@ -83,7 +83,7 @@ pub fn os_description() -> String {
 pub fn shell_description() -> &'static str {
     #[cfg(windows)]
     {
-        "PowerShell (run_shell uses pwsh/powershell with -Command; use PowerShell syntax, not bash)"
+        "PowerShell (run_shell prefers pwsh, then Windows PowerShell, then cmd.exe fallback; use PowerShell syntax unless cmd fallback is active)"
     }
     #[cfg(not(windows))]
     {

@@ -7,6 +7,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+#[cfg(windows)]
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -201,21 +202,9 @@ pub async fn run_command_line(
     timeout: Duration,
     cancel: &CancellationToken,
 ) -> ToolOutput {
-    let mut cmd = Command::new(select_shell_program());
-    #[cfg(windows)]
-    {
-        cmd.args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            command,
-        ]);
-    }
-    #[cfg(not(windows))]
-    {
-        cmd.args(["-c", command]);
-    }
+    let program = select_shell_program();
+    let mut cmd = Command::new(&program);
+    cmd.args(command_line_args(&program, command));
     cmd.current_dir(cwd)
         .env_clear()
         .envs(scrubbed_env())
@@ -250,8 +239,45 @@ pub(crate) fn select_shell_program() -> String {
     "cmd.exe".to_string()
 }
 
+#[cfg(windows)]
+fn is_cmd_shell(program: &str) -> bool {
+    let name = std::path::Path::new(program)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    name == "cmd" || name == "cmd.exe"
+}
+
+/// Arguments used to run `command` through the selected shell program.
+pub(crate) fn command_line_args(program: &str, command: &str) -> Vec<String> {
+    #[cfg(windows)]
+    {
+        if is_cmd_shell(program) {
+            vec![
+                "/D".to_string(),
+                "/S".to_string(),
+                "/C".to_string(),
+                command.to_string(),
+            ]
+        } else {
+            vec![
+                "-NoLogo".to_string(),
+                "-NoProfile".to_string(),
+                "-NonInteractive".to_string(),
+                "-Command".to_string(),
+                command.to_string(),
+            ]
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = program;
+        vec!["-c".to_string(), command.to_string()]
+    }
+}
+
 #[cfg(not(windows))]
-fn select_shell_program() -> String {
+pub(crate) fn select_shell_program() -> String {
     std::env::var("SHELL")
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -325,5 +351,33 @@ async fn run_prepared(cmd: Command, timeout: Duration, cancel: &CancellationToke
         is_error,
         truncated,
         change: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selects_shell_argv_for_powershell_and_cmd() {
+        #[cfg(windows)]
+        {
+            assert_eq!(
+                command_line_args(r"C:\Program Files\PowerShell\7\pwsh.exe", "echo hi"),
+                [
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "echo hi"
+                ]
+            );
+            assert_eq!(
+                command_line_args(r"C:\Windows\System32\cmd.exe", "echo hi"),
+                ["/D", "/S", "/C", "echo hi"]
+            );
+        }
+        #[cfg(not(windows))]
+        assert_eq!(command_line_args("/bin/sh", "echo hi"), ["-c", "echo hi"]);
     }
 }

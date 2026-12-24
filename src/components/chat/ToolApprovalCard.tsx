@@ -37,9 +37,9 @@ export function ToolApprovalCard({ approval: a, autoFocus, onDecide }: { approva
   const root = p(store.getState().tabs.find(t => t.id === a.tabId)?.workspaceRoot);
   // Persistent "Always" is only offered for safe open actions and create_folder inside the workspace.
   const ext = (a.resolvedTarget ?? '').match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? '';
-  const risky = /^(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|scr|pif|lnk|reg|jar|hta|cpl)$/.test(ext);
+  const risky = /^(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|scr|pif|lnk|reg|jar|hta|cpl|sh|bash|zsh|py|pyw|rb|pl|php|appimage|desktop|command|app|url|inf)$/.test(ext);
   const canAlways = a.category === 'system' && (
-    (a.toolName === 'open_app' && (a.argv?.length ?? 0) <= 1) ||
+    (a.toolName === 'open_app' && a.argv?.length === 1) ||
     (a.toolName === 'open_path' && !!a.resolvedTarget && !risky) ||
     (a.toolName === 'create_folder' && !!root && p(a.resolvedTarget).startsWith(`${root}/`))
   );
