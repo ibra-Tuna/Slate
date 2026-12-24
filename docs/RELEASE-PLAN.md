@@ -36,7 +36,7 @@ Scope: truthful GPU/VRAM telemetry and placement policy, bounded context and thi
 - [x] Version 0.4.1 aligned in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/`Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`.
 - [x] Gates: typecheck, check:tokens (59 CSS files, 12 themes), check:icons (137 static + 117 animated/pixel), unit tests 63 files / 482 passed, build + check:size (entry JS gzip **239.8 KB / 240 KB**), Playwright chromium 116 passed + 13 gallery-skipped (129 total incl. 4 perf), axe a11y 3/3, `cargo fmt`, `cargo test` (all suites), `cargo clippy --all-targets --locked -D warnings`, `npm run test:bindings` (64 commands / 80 allowlisted), installer fmt/clippy/25 tests.
 - [x] `CHANGELOG.md` promoted to `[0.4.1]`; `README.md` download/feature copy updated for 0.4.1; `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `docs/SHORTCUTS.md`, `docs/PERF.md` updated for installer UI, voice engines, routing and measured smoke results.
-- [x] Tag `v0.4.1` and publish `SlateSetup.exe` via the release workflow (recorded below after publish).
+- [x] Tag `v0.4.1` pushed at `e856fb0`; CI run `51580374490` green on `main`, release run `51582381790` green (`windows-installer`, 10m41s, unsigned). GitHub release published 2026-12-24T12:21:55Z: https://github.com/ibra-Tuna/Slate/releases/tag/v0.4.1 — asset `SlateSetup.exe`, 17,433,600 bytes, SHA-256 `8bb5c4a0456ab99e1ccc41ae017c8daf6b9ad1788d9c704d0424a84455dcd45f`.
 
 ## v0.4.0 - "stabilization and polish"
 
