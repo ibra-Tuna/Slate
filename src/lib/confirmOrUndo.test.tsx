@@ -55,9 +55,8 @@ describe('confirmOrUndo (CHAT-13)', () => {
       act(() => { done = confirmOrUndo(store, a); });
       const dialog = await screen.findByRole('dialog', { name: 'Delete “Draft”?' });
       const button = within(dialog).getByRole('button', { name: 'Delete' });
-      expect(button).toHaveAttribute('aria-describedby', 'confirm-hold-hint');
-      expect(button).toHaveAccessibleDescription('Hold to confirm');
-      expect(screen.getByText('Hold to confirm')).toBeInTheDocument();
+      expect(screen.getByTestId('hold-hint-sweep')).toBeInTheDocument();
+      expect(screen.queryByText('Hold to confirm')).not.toBeInTheDocument();
 
       fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
       act(() => { vi.advanceTimersByTime(650); });

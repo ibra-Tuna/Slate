@@ -125,7 +125,13 @@ impl AttachmentSource for AttachmentStore {
         if std::fs::metadata(&path)?.len() > MAX_IMAGE_BYTES {
             return Err(AppError::Config(format!("attachment {id} is too large")));
         }
-        Ok(std::fs::read(path)?)
+        let bytes = std::fs::read(path)?;
+        match sniff(&bytes) {
+            Some((mime, _)) if mime.starts_with("image/") => Ok(bytes),
+            _ => Err(AppError::Config(format!(
+                "attachment {id} is not an image and cannot be sent as an image input"
+            ))),
+        }
     }
 }
 
@@ -206,6 +212,16 @@ mod tests {
         assert!(store.path_of(&meta.id).is_err());
         assert!(store.remove("../x").is_err());
         assert!(store.path_of("a/b").is_err());
+    }
+
+    #[test]
+    fn image_source_rejects_non_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = AttachmentStore::new(dir.path()).unwrap();
+        let text = store.put("note.txt", None, b"hello").unwrap();
+        assert!(store.read(&text.id).is_err());
+        let png = store.put("a.png", None, PNG).unwrap();
+        assert_eq!(store.read(&png.id).unwrap(), PNG);
     }
 
     #[test]

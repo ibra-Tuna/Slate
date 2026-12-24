@@ -25,7 +25,8 @@ const SUCCESS_MS = 200;
  * or Space/Enter) until the fill completes; releasing early drains the fill back to zero. On
  * completion the button morphs in place to a check + success label, then confirms (instantly
  * under reduced motion). The button keeps its verb as the accessible name, so it reads as
- * "Delete" rather than "Hold to delete".
+ * "Delete" rather than "Hold to delete". A faded sweeping bar inside the button is the visual
+ * hold hint (no external "hold to confirm" text).
  */
 export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = 'Done', describedBy, autoFocus, disabled = false }: HoldToConfirmProps) {
   const [holding, setHolding] = useState(false);
@@ -104,6 +105,7 @@ export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = '
       onBlur={stop}
     >
       <span className={s.fill} aria-hidden="true" />
+      {!success && <span className={s.hintSweep} aria-hidden="true" data-testid="hold-hint-sweep" />}
       {success ? (
         <m.span
           layout

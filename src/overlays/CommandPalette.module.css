@@ -1,4 +1,4 @@
-/* Command palette: Penpot 7A — 640px floating panel, 48px search, mono sections, 2px active bar. */
+/* Command palette: Penpot 7A — 640px floating panel, 48px search, section labels, 2px active bar. */
 .palette { width: min(640px, calc(100vw - var(--space-8))); margin: 12vh auto auto; }
 .root { display: flex; flex-direction: column; min-height: 0; }
 .search {
@@ -19,14 +19,14 @@
 }
 .group {
   padding: var(--size-2) var(--size-2) var(--size-1);
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro);
+  color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro);
   letter-spacing: var(--ls-label); text-transform: uppercase;
 }
 .list > div:not(:first-child) .group { margin-top: var(--size-1); }
 .item {
   position: relative;
   display: flex; align-items: center; gap: var(--size-2);
-  min-height: 36px; padding: var(--size-1) var(--size-2); border-radius: var(--radius-1);
+  min-height: calc(var(--control-h) + var(--size-1)); padding: var(--size-1) var(--size-2); border-radius: var(--radius-1);
   color: var(--text-secondary); font-size: var(--fs-label); cursor: default;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
@@ -38,10 +38,10 @@
 .ico { width: 16px; height: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
 .item[aria-selected="true"] .ico { color: var(--text-primary); }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.note { color: var(--text-faint); font-size: var(--fs-meta); font-weight: var(--fw-regular); font-family: var(--font-mono); }
+.note { color: var(--text-faint); font-size: var(--fs-meta); font-weight: var(--fw-regular); font-family: var(--font-sans); }
 .empty { padding: var(--size-5) var(--size-3); text-align: center; color: var(--text-muted); font-size: var(--fs-md); text-wrap: pretty; }
 .foot {
   display: flex; gap: var(--size-3); padding: var(--size-2) var(--size-4);
   border-top: 1px solid var(--border-subtle);
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-mono);
+  color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-code);
 }

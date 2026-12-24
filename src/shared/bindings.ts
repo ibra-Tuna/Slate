@@ -66,7 +66,8 @@ export const commands = {
 	agentResolveApproval: (runId: string, callId: string, decision: ApprovalDecision, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_resolve_approval", { runId, callId, decision }, options),
 	/**
 	 * Stops a run: the stream is cancelled, pending approvals are dropped, partial text is kept
-	 * and the channel ends with `finished{status:"stopped"}`. Idempotent.
+	 * and the channel ends with `finished{status:"stopped"}`. Idempotent. The tab's agent slot is
+	 * freed immediately so a follow-up message is not rejected as Busy while the old run unwinds.
 	 */
 	agentAbort: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_abort", { runId }, options),
 	/**
@@ -187,6 +188,55 @@ export const commands = {
 	 * endpoint has no model list, `PermissionDenied` when a remote base URL is not https.
 	 */
 	providerModels: (provider: string, kind: ProviderKind, baseUrl: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("provider_models", { provider, kind, baseUrl }, options),
+	/**
+	 * Normalized catalog of local Ollama models plus configured cloud providers.
+	 * 
+	 * Per-provider discovery failures are reported in each provider's `error` and in
+	 * `diagnostics`; the call itself only fails on internal errors.
+	 */
+	providerCatalog: (providers: CloudProviderInput[], options?: InvokeOptions) => __TAURI_INVOKE<ProviderCatalog>("provider_catalog", { providers }, options),
+	/**
+	 * Capture devices available on the host (default device first). Empty when no audio stack is
+	 * present; never an error for a missing microphone.
+	 */
+	voiceListInputDevices: (options?: InvokeOptions) => __TAURI_INVOKE<VoiceDevice[]>("voice_list_input_devices", undefined, options),
+	/** Playback devices available on the host (default device first). */
+	voiceListOutputDevices: (options?: InvokeOptions) => __TAURI_INVOKE<VoiceDevice[]>("voice_list_output_devices", undefined, options),
+	/** Local Piper voices discovered under `<modelRoot>/tts` (`*.onnx` + adjacent `.onnx.json`). */
+	voiceListVoices: (engine: string | null, options?: InvokeOptions) => __TAURI_INVOKE<VoiceOption[]>("voice_list_voices", { engine }, options),
+	/**
+	 * Start a local voice session: cpal microphone capture → VAD → local whisper.cpp (+ local
+	 * Piper TTS when `voice_speak` is called). Returns the session id used by the other commands;
+	 * the returned channel receives `VoiceEvent`s until `voice_stop`.
+	 */
+	voiceStart: (request: VoiceSessionRequest, channel: Channel<VoiceEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("voice_start", { request, channel }, options),
+	/**
+	 * End a voice session: stops capture, cancels TTS, clears playback, emits final `idle` state.
+	 * Idempotent for unknown ids.
+	 */
+	voiceStop: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_stop", { sessionId }, options),
+	/**
+	 * Barge-in/cancel: stop current TTS generation + queued playback and discard the current
+	 * partial VAD segment. The session stays open and returns to `listening`.
+	 */
+	voiceCancel: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_cancel", { sessionId }, options),
+	/**
+	 * Queue text for local TTS on a live session. Streams `speechAudioChunk` events (24 kHz mono
+	 * PCM16, `isLast` on the final frame) and plays through cpal when an output device exists.
+	 * Cancels any speech already in progress. The command returns once queued.
+	 */
+	voiceSpeak: (sessionId: string, text: string, voiceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_speak", { sessionId, text, voiceId }, options),
+	/**
+	 * Change the session listening mode (`handsFree | pushToTalk | muted`). Emits an updated
+	 * `state` event (`muted` → `idle`, otherwise `listening`).
+	 */
+	voiceSetMode: (sessionId: string, mode: VoiceMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_set_mode", { sessionId, mode }, options),
+	/** Contract alias for [`voice_start`] (Session 0's `start_voice_session` shape). */
+	startVoiceSession: (request: VoiceSessionRequest, channel: Channel<VoiceEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_voice_session", { request, channel }, options),
+	/** Contract alias for [`voice_stop`]. */
+	stopVoiceSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_voice_session", { sessionId }, options),
+	/** Contract alias for [`voice_cancel`] (barge-in). */
+	voiceInterrupt: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_interrupt", { sessionId }, options),
 };
 
 /** Built-in Tauri events */
@@ -227,7 +277,9 @@ export const tauriEvents = {
 
 /* Types */
 /**  One frame of `Channel<AgentEvent>`. Adjacently tagged like `OllamaStreamChunk`. */
-export type AgentEvent = { type: "stream"; data: OllamaStreamChunk } | { type: "toolCall"; data: {
+export type AgentEvent = { type: "stream"; data: OllamaStreamChunk } | 
+/**  Emitted once near the start of a run: selected route, executor/tool roles and flags. */
+{ type: "route"; data: RouteInfo } | { type: "toolCall"; data: {
 	callId: string,
 	name: string,
 	argumentsJson: string,
@@ -317,9 +369,16 @@ export type AppSettings = {
 	/**  A non-loopback base URL needs this (HttpEgress). */
 	allowRemoteOllama: boolean,
 	defaultModel?: string | null,
-	/**  Ceiling; effective = min(this, model max, fitContext). Default 32768. */
+	/**
+	 *  Ceiling; effective = min(this, model max, provider model max, fitContext).
+	 *  Default 32768; never exceeds the model or provider maximum at request time.
+	 */
 	contextLength: number,
-	/**  `"default"|"off"|"on"|` or an exact `/api/show` named value. */
+	/**
+	 *  `"off"` (default, fast replies), `"default"` (model default), `"on"`, or an exact
+	 *  `/api/show` named level. Kept `Option<String>` for wire compatibility; `None` means
+	 *  "omit `think`" (model default).
+	 */
 	thinkingSetting?: string | null,
 	/**
 	 *  How long Ollama keeps a model loaded after a reply: `"5m"`, `"30m"`, `"-1"` (forever) or
@@ -328,6 +387,13 @@ export type AppSettings = {
 	keepAlive: string,
 	/**  Model backup root, validated against MANIFEST.json (Task 0.8 resolves the default). */
 	modelRoot: string,
+	/**
+	 *  Named model slots (chat/tool/router/vision/embeddings) and auto/manual selection.
+	 *  Optional so older settings files load unchanged.
+	 */
+	modelRoles?: ModelRoles | null,
+	/**  Context safety policy; the actual cap is computed per request from runtime limits. */
+	contextSafety?: ContextSafety | null,
 	autoApproveReads: boolean,
 	autoApproveEdits: boolean,
 	autoApproveShell: boolean,
@@ -354,8 +420,6 @@ export type Appearance = {
 	fontSize: number,
 	/**  system|reduce|full. */
 	reduceMotion: string,
-	/**  "JetBrains Mono" | "Google Sans Code". */
-	monoFont: string,
 	/**  right|left. */
 	userAlign: string,
 };
@@ -381,6 +445,85 @@ export type AudioChunk = {
 	/**  Always 1. */
 	channels: number,
 	isLast: boolean,
+};
+
+/**  How requests authenticate to a provider. `None` is local/no-auth. */
+export type CatalogAuthKind = "none" | "bearer" | "xApiKey";
+
+/**  Normalized model capability flags (no vendor-specific fields). */
+export type CatalogCapabilities = {
+	completion: boolean,
+	tools: boolean,
+	vision: boolean,
+	thinking: boolean,
+	embeddings: boolean,
+};
+
+/**  Non-fatal catalog diagnostic (settings coherence, discovery warnings). */
+export type CatalogDiagnostic = {
+	/**  info|warn|error. */
+	level: string,
+	code: string,
+	message: string,
+};
+
+/**  One normalized model in the provider catalog. */
+export type CatalogModel = {
+	/**  Slate selection id: the Ollama tag or `cloud:<providerId>:<model>`. */
+	id: string,
+	/**  Provider-native model id (Ollama tag or provider model id). */
+	providerModelId: string,
+	displayName: string,
+	providerId: string,
+	/**  Model context ceiling, when known. */
+	contextMax?: number | null,
+	maxInputTokens?: number | null,
+	maxOutputTokens?: number | null,
+	capabilities: CatalogCapabilities,
+	thinkingValues: Value[],
+	thinkingDefault?: Value | null,
+	/**  Probed/persisted fit context for local models, when known. */
+	fitContext?: number | null,
+	/**  Factual loaded residency/fit for local models, when loaded or reported. */
+	residency?: CatalogResidency | null,
+	/**  Non-fatal metadata warning for this model. */
+	metadataError?: string | null,
+};
+
+/**  One provider in the normalized catalog. */
+export type CatalogProvider = {
+	id: string,
+	name: string,
+	kind: CatalogProviderKind,
+	baseUrl: string,
+	auth: CatalogAuthKind,
+	/**  True for non-loopback endpoints. */
+	remote: boolean,
+	/**  True for loopback endpoints (local Ollama or a local OpenAI-compatible server). */
+	local: boolean,
+	/**  Usable for requests (local Ollama configured, or cloud provider has a stored key). */
+	enabled: boolean,
+	/**  Whether an API key is stored (cloud providers). */
+	hasKey: boolean,
+	models: CatalogModel[],
+	/**  Non-fatal discovery/configuration failure for this provider. */
+	error?: string | null,
+};
+
+/**  Provider kind in the normalized catalog (local Ollama plus cloud wire kinds). */
+export type CatalogProviderKind = "ollama" | "openai" | "anthropic";
+
+/**  Factual residency for a loaded local model as reported by `/api/ps`. */
+export type CatalogResidency = {
+	loaded: boolean,
+	fullyOnGpu: boolean,
+	fitsVram: boolean,
+	offloadBytes: number,
+	sizeBytes: number,
+	sizeVramBytes: number,
+	/**  Running context length from `/api/ps`; `None` when the daemon does not report it. */
+	contextLength?: number | null,
+	expiresAt?: string | null,
 };
 
 export type ChatMessage = {
@@ -428,6 +571,18 @@ export type CheckpointRecord = {
 	isPreRestore: boolean,
 };
 
+/**  Cloud provider configuration sent to `provider_catalog` (keys stay in the keychain). */
+export type CloudProviderInput = {
+	id: string,
+	name: string,
+	kind: ProviderKind,
+	baseUrl: string,
+	/**  Configured model ids (returned even when live discovery is skipped/unavailable). */
+	models: string[],
+	/**  Ask the provider's `/models` endpoint now. `None`/false = metadata for configured ids only. */
+	discover?: boolean | null,
+};
+
 /**  The cloud endpoint behind a `cloud:<providerId>:<model>` model id. */
 export type CloudTarget = {
 	/**  Keychain id; Rust reads the key itself, so it never crosses IPC. */
@@ -438,6 +593,45 @@ export type CloudTarget = {
 	baseUrl: string,
 	/**  Provider model id, without the `cloud:` prefix. */
 	model: string,
+	/**
+	 *  Provider's documented max context for this model, when known. Caps the effective
+	 *  context alongside the model max, fit cap and reserve.
+	 */
+	providerMaxContext?: number | null,
+};
+
+/**
+ *  Truthful per-request context resolution: `effective = min(requested, model_max,
+ *  provider_max, fit)` floored by the model's own minimum. `reserved` is reported for the
+ *  tight warning and the history budget; it is not subtracted from `effective`.
+ *  Never exceeds the model or provider maximum.
+ */
+export type ContextCap = {
+	requested: number,
+	modelMax?: number | null,
+	providerMax?: number | null,
+	fit?: number | null,
+	reserved: number,
+	effective: number,
+	cappedBy: ContextCapReason,
+	/**  True when the effective cap is at/near the reserve or usage crosses `warnRatio`. */
+	tight: boolean,
+};
+
+/**  Which limit reduced the requested context length (`none` = requested ceiling survived). */
+export type ContextCapReason = "none" | "modelMax" | "providerMax" | "fitCap" | "reserve";
+
+/**
+ *  Context safety policy. The effective cap is computed per request from runtime limits,
+ *  never from this policy alone (see `ContextCap`).
+ */
+export type ContextSafety = {
+	/**  Warn when used tokens reach this fraction (0.0..=1.0) of the effective cap. */
+	warnRatio: number | null,
+	/**  Tokens reserved for the reply and tool schemas. */
+	reserveTokens: number,
+	/**  Drop whole oldest turns instead of trimming mid-message when history exceeds budget. */
+	dropOldestTurn: boolean,
 };
 
 export type Conversation = {
@@ -527,9 +721,32 @@ export type GitStatus = {
 	changedFiles: string[],
 };
 
+/**
+ *  Truthful GPU adapter status. Bytes are dedicated adapter VRAM — never host RAM or pagefile.
+ *  Zero totals with `source: "unavailable"` mean the probe failed, not a zero-byte GPU.
+ */
 export type GpuStatus = {
-	budgetMib: number,
-	usedMib: number,
+	/**  Adapter name reported by the driver, e.g. `NVIDIA GeForce RTX 4070`. Empty when unknown. */
+	adapterName: string,
+	/**  `nvidia` | `amd` | `intel` | `apple` | `unknown`. */
+	vendor: string,
+	/**  Dedicated VRAM in bytes (`0` when the probe failed). */
+	vramTotalBytes: number,
+	vramUsedBytes: number,
+	/**  `vram_total_bytes.saturating_sub(vram_used_bytes)`. */
+	vramFreeBytes: number,
+	/**  Shared/system memory backing an integrated or overflow adapter, when reported. */
+	sharedMemoryBytes?: number | null,
+	/**  Probe source: `nvidia-smi` | `nvml` | `sysfs` | `dxgi` | `unavailable`. */
+	source: string,
+	/**  Product rule: inference executes on the GPU only. */
+	gpuOnly: boolean,
+	/**  Product rule: host RAM may extend VRAM (partial offload), not replace it. */
+	ramFallbackAllowed: boolean,
+	/**  Product rule: CPU-only inference is never allowed. */
+	cpuFallbackAllowed: boolean,
+	/**  RFC3339 UTC time of the sample. */
+	sampledAt: string,
 	tenants: string[],
 	lastSpill?: SpillEvent | null,
 	ep?: string | null,
@@ -644,6 +861,24 @@ export type ModelImportReport = {
 	notes: string[],
 };
 
+/**  Auto/manual model role assignment (v0.4.x contract; Session 2 wires the resolver). */
+export type ModelRoles = {
+	/**  `auto` | `manual`. */
+	mode: ModelSelectionMode,
+	chat?: string | null,
+	tool?: string | null,
+	router?: string | null,
+	vision?: string | null,
+	embeddings?: string | null,
+};
+
+/**  Named model slots and how Slate picks the model for each role. */
+export type ModelSelectionMode = 
+/**  Match installed model capabilities to each role. */
+"auto" | 
+/**  Use only the explicitly assigned models. */
+"manual";
+
 export type ModelSummary = {
 	name: string,
 	modifiedAt: string,
@@ -686,6 +921,13 @@ export type ProjectTabState = {
 	bottomTerminalOpen: boolean,
 };
 
+/**  Normalized view of every configured provider (local Ollama plus cloud). */
+export type ProviderCatalog = {
+	providers: CatalogProvider[],
+	diagnostics: CatalogDiagnostic[],
+	generatedAt: string,
+};
+
 /**  Wire shape of a cloud provider (Task 5.3). */
 export type ProviderKind = 
 /**  OpenAI-compatible `POST /chat/completions` (OpenAI, OpenRouter, Groq, xAI, ...). */
@@ -704,6 +946,32 @@ export type PullProgress = {
 
 export type RightDrawerTab = "changes" | "preview" | "run" | "session";
 
+/**
+ *  Role/router decision exposed to the UI and telemetry for one agent run. Routing never
+ *  grants tool permissions: every call still goes through policy, sandbox and approvals.
+ */
+export type RouteInfo = {
+	route: RouteKind,
+	/**
+	 *  `router` when the local router model answered, `heuristic` for the deterministic
+	 *  fallback, `default` when no classification was needed.
+	 */
+	source: string,
+	mode: ModelSelectionMode,
+	routerModel?: string | null,
+	/**  Model that runs the main conversation turn. */
+	executor: string,
+	/**  Model used for directed tool calls, when any. */
+	toolModel?: string | null,
+	toolMode: ToolCallingMode,
+	tools: boolean,
+	/**  Effective thinking setting sent to the executor (`off`, `default`, `on`, or a named level). */
+	thinking: string,
+};
+
+/**  Coarse intent selected by the local router pass (or its deterministic fallback). */
+export type RouteKind = "chat" | "tool" | "vision" | "codeEdit";
+
 export type RunningModel = {
 	name: string,
 	sizeBytes: number,
@@ -712,8 +980,12 @@ export type RunningModel = {
 	contextLength: number,
 	/**  RFC3339 from Ollama `expires_at`. */
 	expiresAt: string,
-	/**  `size_vram == size`. */
+	/**  `size_vram >= size` (kept for wire compatibility with `fits_vram`). */
 	fullyOnGpu: boolean,
+	/**  Bytes of this model offloaded to host RAM: `size_bytes - size_vram_bytes` floored at 0. */
+	offloadBytes: number,
+	/**  True when the whole model fits in VRAM (`size_vram_bytes >= size_bytes`, `size_bytes > 0`). */
+	fitsVram: boolean,
 };
 
 /**  `hint` holds the last 4 characters only. */
@@ -757,6 +1029,13 @@ export type TokenUsage = {
 
 export type ToolCallStatus = "pendingApproval" | "running" | "completed" | "denied" | "error";
 
+/**
+ *  How a run calls tools: native Ollama tool calling when the executor advertises tools,
+ *  directed JSON tool calling through the router/tool role when it does not, or disabled when
+ *  the route is plain chat/vision.
+ */
+export type ToolCallingMode = "native" | "directed" | "disabled" | "unsupported";
+
 export type ToolCategory = "read" | "edit" | "shell" | "mcp";
 
 export type UiPrefs = {
@@ -779,6 +1058,20 @@ export type UiPrefs = {
 
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
+/**
+ *  One host audio device (capture or playback) returned by `voice_list_input_devices` /
+ *  `voice_list_output_devices`. `id` is cpal's stable device id string.
+ */
+export type VoiceDevice = {
+	id: string,
+	name: string,
+	/**  `input` or `output`. */
+	kind: string,
+	isDefault: boolean,
+	channels: number,
+	sampleRate: number,
+};
+
 /**  One frame of `Channel<VoiceEvent>` (§4.3; Task 4.7 implements the producer). */
 export type VoiceEvent = { type: "state"; data: string } | 
 /**  Full current partial; replace, never append. */
@@ -786,21 +1079,77 @@ export type VoiceEvent = { type: "state"; data: string } |
 /**  ~30 Hz, 24 normalized values. */
 { type: "audioLevel"; data: (number | null)[] } | { type: "error"; data: AppErrorView };
 
+/**  Listening mode toggled by `voice_set_mode`. */
+export type VoiceMode = "handsFree" | "handsfree" | "vad" | "listening" | "listen" | "pushToTalk" | "push-to-talk" | "ptt" | "manual" | "muted" | "mute" | "idle";
+
+/**  A locally installed TTS voice discovered under the configured model root. */
+export type VoiceOption = {
+	/**  Stable id (relative voice name without `.onnx`), accepted as `voiceId`. */
+	id: string,
+	name: string,
+	engine: string,
+	language?: string | null,
+	sampleRate: number,
+};
+
+/**
+ *  Voice preferences (STT + TTS, device selection, VAD and voice choice). Existing keys
+ *  are preserved so older settings migrate without loss.
+ */
 export type VoicePrefs = {
 	inputDeviceId?: string | null,
 	outputDeviceId?: string | null,
 	micGain: number | null,
-	/**  orb|wave|pillars. */
+	/**  orb|wave|pillars (visualizer style for the voice stage). */
 	style: string,
 	startMinimized: boolean,
+	/**  STT engine id, e.g. `whisper` (local) or a configured cloud engine. */
+	sttEngine: string,
+	/**  STT model id; `None` = engine default. */
+	sttModel?: string | null,
+	/**  TTS engine id, e.g. `piper` (local) or a configured cloud engine. */
+	ttsEngine: string,
+	/**  Selected TTS voice id; `None` = engine default. */
+	voiceId?: string | null,
+	/**  Voice activity detection enabled. */
+	vadEnabled: boolean,
+	/**  VAD sensitivity in 0.0..=1.0. */
+	vadSensitivity: number | null,
+	/**  Speak assistant replies automatically. */
+	autoSpeak: boolean,
+	/**  Hold-to-talk instead of hands-free listening. */
+	pushToTalk: boolean,
+};
+
+/**
+ *  Payload of the `start_voice_session` / `voice_start` command.
+ *  The command returns `Channel<VoiceEvent>`; microphone frames go to `audio_chunk`,
+ *  playback is interrupted by `voice_interrupt` / `voice_cancel`, and the session ends with
+ *  `stop_voice_session` / `voice_stop`.
+ */
+export type VoiceSessionRequest = {
+	sttEngine: string,
+	sttModel?: string | null,
+	ttsEngine: string,
+	voiceId?: string | null,
+	inputDeviceId?: string | null,
+	outputDeviceId?: string | null,
+	micGain: number | null,
+	vadEnabled: boolean,
+	vadSensitivity: number | null,
+	autoSpeak: boolean,
 };
 
 export type WorkspaceSnapshot = {
 	schemaVersion: number,
 	tabs: ProjectTabState[],
+	/**  Tab that was active when the workspace was saved. */
+	activeTabId?: string | null,
 	settings: AppSettings,
 	drafts: { [key in string]: string },
 	conversations: ConversationSummary[],
+	/**  Rooted tabs whose saved folder no longer exists; computed on load, not persisted. */
+	unavailableTabs: string[],
 	notices: string[],
 };
 

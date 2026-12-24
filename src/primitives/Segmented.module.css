@@ -1,6 +1,6 @@
 /* Track and options are full pills: outer radius = inner radius + padding + border. */
 .seg {
-  --seg-h: calc(var(--hit-min) + 2 * var(--size-1) + 2px);
+  --seg-h: calc(var(--control-h) + 2 * var(--size-1) + 2px);
   position: relative;
   display: inline-flex; gap: var(--size-1); padding: var(--size-1);
   border: 1px solid var(--border-subtle); border-radius: calc(var(--seg-h) / 2);
@@ -8,14 +8,14 @@
 }
 .indicator {
   position: absolute; inset: 0;
-  border: 1px solid var(--border-default); border-radius: calc(var(--hit-min) / 2);
+  border: 1px solid var(--border-default); border-radius: calc(var(--control-h) / 2);
   background: var(--surface-elevated);
   pointer-events: none;
 }
 /* Full-pill optical room: strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R).
    Each part names its edge room; first/last child rules place it at the curved ends. */
 .opt {
-  --pill-h: var(--hit-min);
+  --pill-h: var(--control-h);
   --pill-r: calc(var(--pill-h) / 2);
   --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
   --pill-px: var(--size-2);

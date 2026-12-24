@@ -1,5 +1,5 @@
 /* Chat transcript: Penpot stream rhythm — 12px inside a turn, 24px between turns, 36px rows.
-   Tokens only; hierarchy from tonal steps, weight and mono metadata. */
+   Tokens only; hierarchy from tonal steps, weight and compact metadata. */
 .listWrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .list {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
@@ -33,20 +33,30 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   background: var(--surface-elevated); color: var(--text-primary);
   font-size: var(--fs-body); line-height: var(--lh-body);
   white-space: pre-wrap; overflow-wrap: anywhere;
+  display: flex; flex-direction: column; gap: var(--size-2);
 }
+.attachments { display: flex; flex-wrap: wrap; gap: var(--size-1); white-space: normal; }
+.attachmentChip {
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  max-width: 100%; padding: var(--size-1) var(--size-2);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
+  background: var(--surface-hover); color: var(--text-secondary);
+  font-size: var(--fs-meta); line-height: 1.2;
+}
+.attachmentName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Assistant: plain prose on canvas — no bubble, no border, no shadow. */
 .assistant { align-items: stretch; }
-.who { display: flex; align-items: center; gap: var(--size-2); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-mono); }
+.who { display: flex; align-items: center; gap: var(--size-2); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-sans); }
 .who::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--ink); }
-.whoName { color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); }
+.whoName { color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); }
 .whoDot { color: var(--text-faint); }
-.whoModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
+.whoModel { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
 .body { min-width: 0; display: flex; flex-direction: column; gap: var(--size-2); }
 .plain { white-space: pre-wrap; color: var(--text-secondary); font-size: var(--fs-body-lg); line-height: var(--lh-body); text-wrap: pretty; }
 
 /* Streaming state: a static dot + word, no looping motion. */
-.status { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-mono); }
+.status { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-muted); font-size: var(--fs-meta); font-family: var(--font-sans); }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .status[data-state="stopped"] { color: var(--text-faint); }
 
@@ -69,18 +79,18 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .think:has(.thinkHead[aria-expanded="true"]) { background: var(--surface-elevated); border: 1px solid var(--border-subtle); }
 .thinkHead {
   display: flex; align-items: center; gap: var(--size-2); width: 100%;
-  min-height: 36px; padding: var(--size-1) var(--size-2);
+  min-height: calc(var(--control-h) + var(--size-1)); padding: var(--size-1) var(--size-2);
   border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium); text-align: left; cursor: pointer;
 }
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
 .thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--size-2); }
 .thinkLive .thinkLabel::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .thinkBody {
-  max-height: 240px; overflow-y: auto; padding: var(--size-2) var(--size-3) var(--size-3);
+  max-height: calc(var(--size-5) * 10); overflow-y: auto; padding: var(--size-2) var(--size-3) var(--size-3);
   border-top: 1px solid var(--border-subtle);
-  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-meta); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere;
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-meta); line-height: var(--lh-code); white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
 /* errors: red hairline inset card, never a red fill */
@@ -100,7 +110,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   display: inline-flex; align-items: center; gap: var(--size-2); max-width: 100%;
   padding: var(--size-1) var(--size-1) var(--size-1) var(--size-3);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
-  font-family: var(--font-mono); font-size: var(--fs-sm); color: var(--text-primary);
+  font-family: var(--font-sans); font-size: var(--fs-sm); color: var(--text-primary);
 }
 .cmd code { overflow-wrap: anywhere; }
 
@@ -136,7 +146,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .verBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .verBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .verBtn:disabled { opacity: .35; cursor: default; }
-.verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.verLabel { min-width: 3.2em; text-align: center; font-size: var(--fs-meta); color: var(--text-faint); font-variant-numeric: tabular-nums; font-family: var(--font-sans); }
 .act:active:not(:disabled) { background: var(--surface-active); }
 /* action row under the assistant: plain ghost buttons, no pill chrome */
 .actionChips { align-self: flex-start; gap: var(--size-1); padding: 0; border: 0; background: none; }
@@ -157,4 +167,4 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .headGlyph { display: inline-flex; color: var(--text-muted); flex: none; }
 .headTitle { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .headDot { color: var(--text-faint); }
-.headModel { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); white-space: nowrap; }
+.headModel { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); white-space: nowrap; }

@@ -18,7 +18,8 @@ describe('capability flags', () => {
     expect(unavailableReason('devServer')).toMatch(/dev-server/i);
   });
 
-  it('marks shipped cloud providers as available', () => {
+  it('marks shipped cloud providers and local voice as available', () => {
     expect(isAvailable('cloud')).toBe(true);
+    expect(isAvailable('voice')).toBe(true);
   });
 });

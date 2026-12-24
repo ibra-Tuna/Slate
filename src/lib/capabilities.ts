@@ -19,7 +19,7 @@ export interface CapabilityFlag {
 export const CAPABILITIES: Record<CapabilityName, CapabilityFlag> = {
   cloud: { available: true, reason: '' },
   cloudTools: { available: false, reason: 'Cloud turns send text only; tool calls need a provider adapter.' },
-  voice: { available: false, reason: 'Microphone capture and speech playback are not in this release.' },
+  voice: { available: true, reason: '' },
   devServer: { available: false, reason: 'No dev-server or preview proxy in this build, so nothing can run here.' },
   skills: { available: false, reason: 'Skill discovery and enablement commands are not in this build yet.' },
   mcp: { available: false, reason: 'MCP server management is not in this build yet.' },

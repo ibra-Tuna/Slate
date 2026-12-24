@@ -1,14 +1,13 @@
 .chip {
-  --chip-h: 20px;
+  --chip-h: max(calc(var(--size-5) - var(--size-1)), calc(var(--fs-micro) + 6px));
   display: inline-flex; align-items: center; gap: var(--size-1);
   height: var(--chip-h); padding: 0 var(--size-2);
   border: 1px solid var(--border-default); border-radius: var(--radius-1);
   background: var(--surface-inset); color: var(--text-muted);
-  font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-mono); line-height: 1;
+  font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-code); line-height: 1;
   white-space: nowrap; max-width: 100%;
 }
 .label { overflow: hidden; text-overflow: ellipsis; }
-.sans { font-family: var(--font-sans); letter-spacing: 0; }
 /* Full-pill optical room: strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R).
    Label gets the curved-end strip; icon edge equals vertical room so it stays concentric. */
 .pill {

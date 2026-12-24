@@ -1,7 +1,11 @@
 .toggle {
+  --toggle-w: calc(var(--size-4) * 2);
+  --toggle-h: var(--size-5);
+  --toggle-knob: calc(var(--size-4) * 0.6);
+  --toggle-travel: calc(var(--toggle-w) - var(--toggle-knob) - 2 * var(--size-1) - 2px);
   position: relative; flex: none;
   display: inline-flex; align-items: center;
-  width: 40px; height: 24px; padding: var(--size-1);
+  width: var(--toggle-w); height: var(--toggle-h); padding: var(--size-1);
   border: 1px solid var(--border-strong); border-radius: var(--r-pill);
   background: var(--surface-inset);
   transition: background-color var(--dur-2) var(--ease-out-3), border-color var(--dur-2) var(--ease-out-3),
@@ -10,23 +14,23 @@
 /* 40x28 target without growing the visual (WCAG 2.5.8) */
 .toggle::before { content: ""; position: absolute; inset: -4px -2px; }
 .knob {
-  display: block; width: 12px; height: 12px; border-radius: var(--r-pill);
+  display: block; width: var(--toggle-knob); height: var(--toggle-knob); border-radius: var(--r-pill);
   background: var(--text-muted);
   transition: transform var(--dur-2) var(--ease-spring), background-color var(--dur-2) var(--ease-out-3);
 }
 .toggle[aria-checked="true"] { background: var(--ink); border-color: var(--ink); }
-.toggle[aria-checked="true"] .knob { transform: translateX(18px); background: var(--text-inverse); }
+.toggle[aria-checked="true"] .knob { transform: translateX(var(--toggle-travel)); background: var(--text-inverse); }
 .toggle:disabled { opacity: .5; cursor: default; }
 .toggle:hover:not(:disabled) { border-color: var(--text-muted); }
 .toggle:active:not(:disabled) { transform: scale(.97); box-shadow: var(--highlight-inset); }
 .toggle:active:not(:disabled) .knob { transform: scaleX(1.25) scaleY(.82); }
-.toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(18px) scaleX(1.25) scaleY(.82); }
+.toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(var(--toggle-travel)) scaleX(1.25) scaleY(.82); }
 .toggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 @media (prefers-reduced-motion: reduce) {
   .toggle:active:not(:disabled) { transform: none; }
   .toggle:active:not(:disabled) .knob { transform: none; }
-  .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(18px); }
+  .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(var(--toggle-travel)); }
 }
 :global(html[data-motion="reduce"]) .toggle:active:not(:disabled) { transform: none; }
 :global(html[data-motion="reduce"]) .toggle:active:not(:disabled) .knob { transform: none; }
-:global(html[data-motion="reduce"]) .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(18px); }
+:global(html[data-motion="reduce"]) .toggle[aria-checked="true"]:active:not(:disabled) .knob { transform: translateX(var(--toggle-travel)); }

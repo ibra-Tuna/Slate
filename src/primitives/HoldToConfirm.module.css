@@ -10,6 +10,26 @@
   transform: scaleX(1);
   transition: transform var(--hold-ms) var(--ease-out-3);
 }
+.hintSweep {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-base);
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--status-danger) 0%, transparent) 20%,
+    color-mix(in srgb, var(--status-danger) 18%, transparent) 50%,
+    color-mix(in srgb, var(--status-danger) 0%, transparent) 80%,
+    transparent 100%
+  );
+  transform: translateX(-120%);
+  animation: hold-sweep var(--dur-shimmer) var(--ease-io) infinite;
+  opacity: 0.9;
+}
+.hold:hover .hintSweep,
+.hold:focus-visible .hintSweep { opacity: 1; }
+.hold[data-holding] .hintSweep { opacity: 0; animation: none; }
 .label { position: relative; z-index: var(--z-raised); }
 .success {
   position: relative; z-index: var(--z-raised);
@@ -25,3 +45,23 @@
   opacity: 1;
 }
 .hold[data-success] .fill { transform: scaleX(1); background: var(--status-ok-soft); }
+@keyframes hold-sweep {
+  0% { transform: translateX(-120%); }
+  60% { transform: translateX(120%); }
+  100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global(html:not([data-motion="full"])) .hintSweep {
+    animation: none;
+    transform: none;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--status-danger) 10%, transparent), transparent);
+    opacity: 0.55;
+  }
+}
+/* Appearance store's Reduce motion setting (also covers OS reduce via data-motion="reduce"). */
+:global(html[data-motion="reduce"]) .hold .hintSweep {
+  animation: none;
+  transform: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--status-danger) 10%, transparent), transparent);
+  opacity: 0.55;
+}

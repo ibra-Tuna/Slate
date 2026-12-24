@@ -8,12 +8,14 @@ import { fuzzyScore } from '../lib/fuzzy';
  * (Task 2.1) are not in the generated bindings yet, so they are invoked by name and an
  * unknown command yields an empty list. Swap to `commands.*` once the bindings carry them.
  */
-export async function listSkills(): Promise<SkillInfo[]> {
+export async function listSkills(): Promise<SkillInfo[] | null> {
   try {
     const skills = await invoke<SkillInfo[]>('list_skills');
     return skills.filter(s => s.enabled);
   } catch {
-    return [];
+    // The capability is not registered in this build; null lets callers say so instead of
+    // caching an empty list as if the workspace had no skills.
+    return null;
   }
 }
 

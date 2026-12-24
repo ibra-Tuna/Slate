@@ -6,5 +6,6 @@ pub mod policy;
 pub mod prompt;
 pub mod registry;
 pub mod repair;
+pub mod router;
 pub mod run;
 pub mod tools;

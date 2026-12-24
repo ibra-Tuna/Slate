@@ -17,6 +17,8 @@ export function useResolvedTheme(): ThemeId {
       const painted = document.documentElement.dataset.theme;
       setTheme(isThemeId(painted) ? painted : DEFAULT_THEME);
     };
+    // Sync once after mount: the first paint may have changed between render and this effect.
+    read();
     window.addEventListener(THEME_CHANGE_EVENT, read);
     return () => window.removeEventListener(THEME_CHANGE_EVENT, read);
   }, []);

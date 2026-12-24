@@ -259,7 +259,13 @@ impl InferenceProvider for AnthropicProvider {
             .collect();
         let mut body = Map::new();
         body.insert("model".into(), json!(target_model(target)?));
-        body.insert("max_tokens".into(), json!(MAX_OUTPUT_TOKENS));
+        // Reserve at most a quarter of the known provider window for the reply.
+        let max_tokens = target
+            .provider_max_context
+            .filter(|m| *m > 0)
+            .map(|m| (m / 4).clamp(1, MAX_OUTPUT_TOKENS))
+            .unwrap_or(MAX_OUTPUT_TOKENS);
+        body.insert("max_tokens".into(), json!(max_tokens));
         body.insert("system".into(), json!(SYSTEM_PROMPT));
         body.insert("messages".into(), Value::Array(out));
         body.insert("stream".into(), Value::Bool(true));
@@ -410,6 +416,7 @@ mod tests {
             kind,
             base_url: "https://api.example.com/v1".into(),
             model: "test-model".into(),
+            provider_max_context: None,
         }
     }
 
@@ -584,5 +591,15 @@ mod tests {
         assert_eq!(req.body["max_tokens"], MAX_OUTPUT_TOKENS);
         assert_eq!(req.body["stream"], true);
         assert_eq!(req.headers[1], ("x-api-key", "key".to_string()));
+
+        let mut small = target(ProviderKind::Anthropic);
+        small.provider_max_context = Some(1024);
+        let req = AnthropicProvider
+            .build(&small, &[user("hi")], "key")
+            .unwrap();
+        assert_eq!(
+            req.body["max_tokens"], 256,
+            "reply reserve respects provider max"
+        );
     }
 }

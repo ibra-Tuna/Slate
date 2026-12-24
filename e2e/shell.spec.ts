@@ -95,20 +95,21 @@ test('terminal splitter drags upward and resets', async ({ page }) => {
 });
 
 test('two docked panels collapse instead of squeezing the chat below 420px', async ({ page }) => {
-  // 512px chrome + 272px drawer + 344px inspector = 1128px: 1120 cannot fit both.
-  await ready(page, 1120);
+  // 44px rail + 272px drawer + 344px inspector + 420px centre = 1080px: 1079 cannot fit both.
+  await ready(page, 1079);
   const toggle = page.getByRole('button', { name: 'Toggle inspector' });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Threads', exact: true })).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByText('Threads hidden to make room')).toBeVisible();
-  await noOverflow(page, '1120 both panels');
+  await noOverflow(page, '1079 both panels');
 
-  // 1140 fits: opening the inspector keeps the drawer.
-  await ready(page, 1140);
+  // 1080 fits: opening the inspector keeps the drawer and the centre stays ≥ 420px.
+  await ready(page, 1080);
   await toggle.click();
   await expect(page.getByRole('button', { name: 'Threads', exact: true })).toHaveAttribute('aria-expanded', 'true');
-  await noOverflow(page, '1140 both panels');
+  await noOverflow(page, '1080 both panels');
+  await expect.poll(async () => Math.round((await page.locator('#chat-main').boundingBox())!.width)).toBe(420);
 });
 
 test('opening the inspector mid-stream keeps the shell inside the viewport', async ({ page }) => {

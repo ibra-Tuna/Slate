@@ -14,6 +14,7 @@
     "core:window:allow-is-maximized",
     "dialog:allow-open",
     "opener:allow-open-url",
+    "opener:allow-default-urls",
     "allow-health-check",
     "allow-ollama-version",
     "allow-list-models",
@@ -81,9 +82,18 @@
     "allow-audio-chunk",
     "allow-voice-interrupt",
     "allow-stop-voice-session",
+    "allow-voice-list-input-devices",
+    "allow-voice-list-output-devices",
+    "allow-voice-list-voices",
+    "allow-voice-start",
+    "allow-voice-stop",
+    "allow-voice-cancel",
+    "allow-voice-speak",
+    "allow-voice-set-mode",
     "allow-secret-set",
     "allow-secret-status",
     "allow-secret-delete",
-    "allow-provider-models"
+    "allow-provider-models",
+    "allow-provider-catalog"
   ]
 }

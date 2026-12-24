@@ -19,7 +19,7 @@ function PickerList({ label, children }: { label: string; children: ReactNode })
 /** Capability badges: text + icon, never color alone. */
 export function CapBadges({ caps }: { caps: string[] | undefined }) {
   const shown = (caps ?? []).filter(c => CAP_LABEL[c]);
-  return <>{shown.map(c => <Chip key={c} font="sans" icon={c === 'vision' ? 'eye' : c === 'tools' ? 'code' : 'sparkles'}>{CAP_LABEL[c]}</Chip>)}</>;
+  return <>{shown.map(c => <Chip key={c} icon={c === 'vision' ? 'eye' : c === 'tools' ? 'code' : 'sparkles'}>{CAP_LABEL[c]}</Chip>)}</>;
 }
 
 /** Local and cloud models in one picker; both write `settings.defaultModel`. */

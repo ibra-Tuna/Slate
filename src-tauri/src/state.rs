@@ -12,13 +12,15 @@ use std::sync::{Mutex, OnceLock};
 use dashmap::DashMap;
 use tokio_util::sync::CancellationToken;
 
-use crate::models::{AppSettings, ModelCapabilities};
+use crate::models::{AppSettings, ModelCapabilities, SpillEvent};
 use crate::services::agent::approvals::Approvals;
 use crate::services::attachments::AttachmentStore;
+use crate::services::gpu::GpuTelemetry;
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
 use crate::services::ollama_meta::OllamaMeta;
 use crate::services::secrets::Secrets;
+use crate::services::voice::VoiceService;
 
 /// Shared state for every command handler.
 pub struct AppState {
@@ -26,13 +28,19 @@ pub struct AppState {
     pub ollama: OllamaMeta,
     /// Local daemon lifecycle (spawn-or-adopt at start, stop only an owned daemon at exit).
     pub daemon: Arc<OllamaDaemon>,
+    /// Cross-vendor GPU telemetry (DXGI/sysfs + optional NVML; cached).
+    pub gpu: GpuTelemetry,
+    /// Last placement spill (GPU+RAM offload warning) shown in the Session pane.
+    last_spill: Mutex<Option<SpillEvent>>,
     /// Active cancellable work keyed by an owner id (tab id for chat streams, run id for agent
     /// runs). Used by `abort_stream` (1.3) / `agent_abort` (3.2).
     cancellations: Arc<DashMap<String, (u64, CancellationToken)>>,
     next_generation: AtomicU64,
-    /// `/api/show` results per model, so each chat turn does not re-query. Cleared when the
-    /// Ollama URL changes or a model is pulled / deleted / re-imported.
-    model_caps: DashMap<String, ModelCapabilities>,
+    /// `/api/show` results per model, so each chat turn does not re-query. Entries remember the
+    /// `/api/tags` digest they were discovered for (when known) so catalog discovery refreshes
+    /// only models whose digest changed. Cleared when the Ollama URL changes or a model is
+    /// pulled / deleted / re-imported.
+    model_caps: DashMap<String, CachedCapabilities>,
     /// Attachment folder, set once persistence is up (`set_attachments`).
     attachments: OnceLock<Arc<AttachmentStore>>,
     /// `settings.keepAlive`, sent with every chat request.
@@ -43,12 +51,22 @@ pub struct AppState {
     agent_runs: DashMap<String, String>,
     /// API keys in the OS keychain (Task 5.3). Inert until first use.
     pub secrets: Secrets,
+    /// Live local voice sessions (Session 7): capture/VAD/STT + TTS/playback.
+    pub voice: Arc<VoiceService>,
 }
 
 impl Default for AppState {
     fn default() -> Self {
         Self::with_settings(&AppSettings::default())
     }
+}
+
+/// Cached `/api/show` result plus the `/api/tags` digest it belongs to (`None` when discovered
+/// outside catalog discovery, e.g. by the chat bridge).
+#[derive(Debug, Clone)]
+pub struct CachedCapabilities {
+    pub digest: Option<String>,
+    pub caps: ModelCapabilities,
 }
 
 /// A cancellation token plus the generation that identifies this particular `begin` call.
@@ -78,6 +96,8 @@ impl AppState {
         Self {
             ollama: OllamaMeta::new(egress),
             daemon: Arc::new(OllamaDaemon::new(DaemonConfig::default())),
+            gpu: GpuTelemetry::new(),
+            last_spill: Mutex::new(None),
             cancellations: Arc::default(),
             next_generation: AtomicU64::new(0),
             model_caps: DashMap::new(),
@@ -86,6 +106,7 @@ impl AppState {
             approvals: Arc::default(),
             agent_runs: DashMap::new(),
             secrets: Secrets::os(),
+            voice: Arc::new(VoiceService::new()),
         }
     }
 
@@ -93,6 +114,33 @@ impl AppState {
     pub fn with_secrets(mut self, secrets: Secrets) -> Self {
         self.secrets = secrets;
         self
+    }
+
+    /// Replaces GPU telemetry (tests inject static providers; production uses OS probes).
+    pub fn with_gpu(mut self, gpu: GpuTelemetry) -> Self {
+        self.gpu = gpu;
+        self
+    }
+
+    /// Records the latest placement spill; identical consecutive events are deduplicated so
+    /// the 2 s telemetry poll does not flood the Session pane.
+    pub fn record_spill(&self, event: SpillEvent) {
+        let mut slot = self.last_spill.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(prev) = slot.as_ref()
+            && prev.model == event.model
+            && prev.tier == event.tier
+            && prev.detail == event.detail
+        {
+            return;
+        }
+        *slot = Some(event);
+    }
+
+    pub fn last_spill(&self) -> Option<SpillEvent> {
+        self.last_spill
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// Registers a fresh token for `key`, cancelling any previous one with the same key.
@@ -125,16 +173,52 @@ impl AppState {
         }
     }
 
+    /// Cached capabilities for `model` when the cached entry matches `digest` (or any entry when
+    /// `digest` is `None`).
+    pub fn cached_model_capabilities(
+        &self,
+        model: &str,
+        digest: Option<&str>,
+    ) -> Option<ModelCapabilities> {
+        let entry = self.model_caps.get(model)?;
+        match (digest, entry.digest.as_deref()) {
+            (Some(want), Some(have)) if want == have => Some(entry.caps.clone()),
+            (Some(_), _) => None,
+            (None, _) => Some(entry.caps.clone()),
+        }
+    }
+
+    /// Stores a `/api/show` result together with the digest it was fetched for.
+    pub fn cache_model_capabilities(
+        &self,
+        model: &str,
+        digest: Option<&str>,
+        caps: ModelCapabilities,
+    ) {
+        self.model_caps.insert(
+            model.to_string(),
+            CachedCapabilities {
+                digest: digest.map(str::to_string),
+                caps,
+            },
+        );
+    }
+
+    /// Number of cached model metadata entries (diagnostics/tests).
+    pub fn model_cache_len(&self) -> usize {
+        self.model_caps.len()
+    }
+
     /// Cached capabilities of `model`, fetching `/api/show` on a miss.
     pub async fn model_capabilities(
         &self,
         model: &str,
     ) -> Result<ModelCapabilities, crate::error::AppError> {
-        if let Some(c) = self.model_caps.get(model) {
-            return Ok(c.clone());
+        if let Some(c) = self.cached_model_capabilities(model, None) {
+            return Ok(c);
         }
         let caps = self.ollama.show_model(model).await?;
-        self.model_caps.insert(model.to_string(), caps.clone());
+        self.cache_model_capabilities(model, None, caps.clone());
         Ok(caps)
     }
 
@@ -175,8 +259,39 @@ impl AppState {
             .insert(tab_id.to_string(), run_id.to_string());
     }
 
+    /// Atomically claims the tab's single agent slot. Returns false when a run is already
+    /// registered, avoiding the check-then-insert race between concurrent `agent_run` calls.
+    pub fn try_register_agent_run(&self, tab_id: &str, run_id: &str) -> bool {
+        use dashmap::mapref::entry::Entry;
+        match self.agent_runs.entry(tab_id.to_string()) {
+            Entry::Occupied(_) => false,
+            Entry::Vacant(slot) => {
+                slot.insert(run_id.to_string());
+                true
+            }
+        }
+    }
+
     pub fn unregister_agent_run(&self, tab_id: &str, run_id: &str) {
         self.agent_runs.remove_if(tab_id, |_, r| r == run_id);
+    }
+
+    /// Aborts any agent run bound to `tab_id` (used when the tab is closed). Returns false
+    /// when the tab had no active agent run.
+    pub fn abort_agent_run_for_tab(&self, tab_id: &str) -> bool {
+        if let Some((_, run_id)) = self.agent_runs.remove(tab_id) {
+            return self.abort_agent_run(&run_id);
+        }
+        false
+    }
+
+    /// Aborts an agent run: cancels its stream/approval token and immediately frees the tab's
+    /// agent slot so a new message sent after Stop is not rejected with `Busy` while the old
+    /// run finishes winding down. Idempotent; the old run's cleanup cannot remove a newer run.
+    pub fn abort_agent_run(&self, run_id: &str) -> bool {
+        let cancelled = self.cancel(run_id);
+        self.agent_runs.retain(|_, r| r != run_id);
+        cancelled
     }
 
     /// Whether work is registered under `key`.
@@ -214,5 +329,24 @@ mod tests {
         state.finish("tab-1", &second);
         assert!(!state.is_active("tab-1"));
         assert!(!second.is_cancelled());
+    }
+
+    #[test]
+    fn aborting_agent_run_frees_tab_slot_without_removing_a_newer_run() {
+        let state = AppState::default();
+        let token = state.begin("run-1");
+        state.register_agent_run("tab-1", "run-1");
+        assert!(state.has_agent_run("tab-1"));
+        assert!(state.abort_agent_run("run-1"));
+        assert!(token.is_cancelled());
+        assert!(!state.has_agent_run("tab-1"), "Stop frees the tab at once");
+
+        let next = state.begin("run-2");
+        state.register_agent_run("tab-1", "run-2");
+        // The old run's cleanup is still safe after a new run started.
+        state.unregister_agent_run("tab-1", "run-1");
+        assert!(state.has_agent_run("tab-1"));
+        assert!(!next.is_cancelled());
+        assert!(!state.abort_agent_run("unknown"));
     }
 }

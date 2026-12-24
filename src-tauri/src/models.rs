@@ -21,12 +21,20 @@ use serde::{Deserialize, Serialize};
 /// Current schema versions of persisted root types (`services/migrations.rs` upgrades older
 /// files; newer files open read-only).
 /// Settings v2 (Task 1.1): `themeMode`/`accentColor` replaced by `appearance`.
-pub const SETTINGS_SCHEMA_VERSION: u32 = 2;
+/// Settings v3 (v0.4.x foundation): `appearance.monoFont` removed (one universal font),
+/// `thinkingSetting` defaults to `"off"` (fast replies), and `modelRoles` / `contextSafety`
+/// carry the new contracts. All new fields are `Option<T>` for wire compatibility.
+pub const SETTINGS_SCHEMA_VERSION: u32 = 3;
 pub const CONVERSATION_SCHEMA_VERSION: u32 = 1;
 pub const WORKSPACE_SCHEMA_VERSION: u32 = 1;
 
 pub const DEFAULT_OLLAMA_BASE_URL: &str = "http://localhost:11434";
 pub const DEFAULT_CONTEXT_LENGTH: u32 = 32768;
+/// Smallest/largest persisted context ceiling (`workspace::validate_settings` and load clamping).
+pub const MIN_CONTEXT_LENGTH: u32 = 512;
+pub const MAX_CONTEXT_LENGTH: u32 = 1_048_576;
+/// Explicit, latency-safe default: `/api/show` thinking is only enabled when the user opts in.
+pub const DEFAULT_THINKING_SETTING: &str = "off";
 /// Default Ollama `keep_alive` (how long a model stays loaded after the last request).
 pub const DEFAULT_KEEP_ALIVE: &str = "5m";
 pub const DEFAULT_MAX_TOOL_STEPS: u32 = 25;
@@ -71,15 +79,23 @@ pub struct AppSettings {
     /// A non-loopback base URL needs this (HttpEgress).
     pub allow_remote_ollama: bool,
     pub default_model: Option<String>,
-    /// Ceiling; effective = min(this, model max, fitContext). Default 32768.
+    /// Ceiling; effective = min(this, model max, provider model max, fitContext).
+    /// Default 32768; never exceeds the model or provider maximum at request time.
     pub context_length: u32,
-    /// `"default"|"off"|"on"|` or an exact `/api/show` named value.
+    /// `"off"` (default, fast replies), `"default"` (model default), `"on"`, or an exact
+    /// `/api/show` named level. Kept `Option<String>` for wire compatibility; `None` means
+    /// "omit `think`" (model default).
     pub thinking_setting: Option<String>,
     /// How long Ollama keeps a model loaded after a reply: `"5m"`, `"30m"`, `"-1"` (forever) or
     /// `"0"` (unload at once). Sent as `keep_alive` on every chat request.
     pub keep_alive: String,
     /// Model backup root, validated against MANIFEST.json (Task 0.8 resolves the default).
     pub model_root: String,
+    /// Named model slots (chat/tool/router/vision/embeddings) and auto/manual selection.
+    /// Optional so older settings files load unchanged.
+    pub model_roles: Option<ModelRoles>,
+    /// Context safety policy; the actual cap is computed per request from runtime limits.
+    pub context_safety: Option<ContextSafety>,
     pub auto_approve_reads: bool,
     pub auto_approve_edits: bool,
     pub auto_approve_shell: bool,
@@ -103,9 +119,11 @@ impl Default for AppSettings {
             allow_remote_ollama: false,
             default_model: None,
             context_length: DEFAULT_CONTEXT_LENGTH,
-            thinking_setting: None,
+            thinking_setting: Some(DEFAULT_THINKING_SETTING.into()),
             keep_alive: DEFAULT_KEEP_ALIVE.into(),
             model_root: String::new(),
+            model_roles: Some(ModelRoles::default()),
+            context_safety: Some(ContextSafety::default()),
             auto_approve_reads: true,
             auto_approve_edits: false,
             auto_approve_shell: false,
@@ -117,6 +135,31 @@ impl Default for AppSettings {
             appearance: Appearance::default(),
             ui: UiPrefs::default(),
             voice: VoicePrefs::default(),
+        }
+    }
+}
+
+impl AppSettings {
+    /// Clamp persisted/legacy values into the current safe contract on load: context ceilings
+    /// outside the supported range, non-finite safety policy fields, and an unset thinking mode
+    /// (which would otherwise let reasoning models run slowly by their own default).
+    pub fn sanitize_loaded(&mut self) {
+        self.context_length = self
+            .context_length
+            .clamp(MIN_CONTEXT_LENGTH, MAX_CONTEXT_LENGTH);
+        if self
+            .thinking_setting
+            .as_deref()
+            .is_none_or(|v| v.trim().is_empty())
+        {
+            self.thinking_setting = Some(DEFAULT_THINKING_SETTING.into());
+        }
+        if let Some(safety) = self.context_safety.as_mut() {
+            if !safety.warn_ratio.is_finite() {
+                safety.warn_ratio = ContextSafety::default().warn_ratio;
+            }
+            safety.warn_ratio = safety.warn_ratio.clamp(0.05, 1.0);
+            safety.reserve_tokens = safety.reserve_tokens.min(MAX_CONTEXT_LENGTH);
         }
     }
 }
@@ -134,8 +177,6 @@ pub struct Appearance {
     pub font_size: u8,
     /// system|reduce|full.
     pub reduce_motion: String,
-    /// "JetBrains Mono" | "Google Sans Code".
-    pub mono_font: String,
     /// right|left.
     pub user_align: String,
 }
@@ -148,7 +189,6 @@ impl Default for Appearance {
             density: "comfortable".into(),
             font_size: 14,
             reduce_motion: "system".into(),
-            mono_font: "JetBrains Mono".into(),
             user_align: "right".into(),
         }
     }
@@ -193,15 +233,123 @@ impl Default for UiPrefs {
     }
 }
 
+/// Named model slots and how Slate picks the model for each role.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelSelectionMode {
+    /// Match installed model capabilities to each role.
+    #[default]
+    Auto,
+    /// Use only the explicitly assigned models.
+    Manual,
+}
+
+/// Auto/manual model role assignment (v0.4.x contract; Session 2 wires the resolver).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelRoles {
+    /// `auto` | `manual`.
+    pub mode: ModelSelectionMode,
+    pub chat: Option<String>,
+    pub tool: Option<String>,
+    pub router: Option<String>,
+    pub vision: Option<String>,
+    pub embeddings: Option<String>,
+}
+
+impl Default for ModelRoles {
+    fn default() -> Self {
+        Self {
+            mode: ModelSelectionMode::Auto,
+            chat: None,
+            tool: None,
+            router: None,
+            vision: None,
+            embeddings: None,
+        }
+    }
+}
+
+/// Context safety policy. The effective cap is computed per request from runtime limits,
+/// never from this policy alone (see `ContextCap`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextSafety {
+    /// Warn when used tokens reach this fraction (0.0..=1.0) of the effective cap.
+    pub warn_ratio: f32,
+    /// Tokens reserved for the reply and tool schemas.
+    pub reserve_tokens: u32,
+    /// Drop whole oldest turns instead of trimming mid-message when history exceeds budget.
+    pub drop_oldest_turn: bool,
+}
+
+impl Default for ContextSafety {
+    fn default() -> Self {
+        Self {
+            warn_ratio: 0.8,
+            reserve_tokens: 2048,
+            drop_oldest_turn: true,
+        }
+    }
+}
+
+/// Which limit reduced the requested context length (`none` = requested ceiling survived).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ContextCapReason {
+    #[default]
+    None,
+    ModelMax,
+    ProviderMax,
+    FitCap,
+    Reserve,
+}
+
+/// Truthful per-request context resolution: `effective = min(requested, model_max,
+/// provider_max, fit)` floored by the model's own minimum. `reserved` is reported for the
+/// tight warning and the history budget; it is not subtracted from `effective`.
+/// Never exceeds the model or provider maximum.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextCap {
+    pub requested: u32,
+    pub model_max: Option<u32>,
+    pub provider_max: Option<u32>,
+    pub fit: Option<u32>,
+    pub reserved: u32,
+    pub effective: u32,
+    pub capped_by: ContextCapReason,
+    /// True when the effective cap is at/near the reserve or usage crosses `warnRatio`.
+    pub tight: bool,
+}
+
+/// Voice preferences (STT + TTS, device selection, VAD and voice choice). Existing keys
+/// are preserved so older settings migrate without loss.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct VoicePrefs {
     pub input_device_id: Option<String>,
     pub output_device_id: Option<String>,
     pub mic_gain: f32,
-    /// orb|wave|pillars.
+    /// orb|wave|pillars (visualizer style for the voice stage).
     pub style: String,
     pub start_minimized: bool,
+    /// STT engine id, e.g. `whisper` (local) or a configured cloud engine.
+    pub stt_engine: String,
+    /// STT model id; `None` = engine default.
+    pub stt_model: Option<String>,
+    /// TTS engine id, e.g. `piper` (local) or a configured cloud engine.
+    pub tts_engine: String,
+    /// Selected TTS voice id; `None` = engine default.
+    pub voice_id: Option<String>,
+    /// Voice activity detection enabled.
+    pub vad_enabled: bool,
+    /// VAD sensitivity in 0.0..=1.0.
+    pub vad_sensitivity: f32,
+    /// Speak assistant replies automatically.
+    pub auto_speak: bool,
+    /// Hold-to-talk instead of hands-free listening.
+    pub push_to_talk: bool,
 }
 
 impl Default for VoicePrefs {
@@ -212,8 +360,79 @@ impl Default for VoicePrefs {
             mic_gain: 1.0,
             style: "orb".into(),
             start_minimized: false,
+            stt_engine: "whisper".into(),
+            stt_model: None,
+            tts_engine: "piper".into(),
+            voice_id: None,
+            vad_enabled: true,
+            vad_sensitivity: 0.5,
+            auto_speak: true,
+            push_to_talk: false,
         }
     }
+}
+
+/// Payload of the `start_voice_session` / `voice_start` command.
+/// The command returns `Channel<VoiceEvent>`; microphone frames go to `audio_chunk`,
+/// playback is interrupted by `voice_interrupt` / `voice_cancel`, and the session ends with
+/// `stop_voice_session` / `voice_stop`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceSessionRequest {
+    pub stt_engine: String,
+    pub stt_model: Option<String>,
+    pub tts_engine: String,
+    pub voice_id: Option<String>,
+    pub input_device_id: Option<String>,
+    pub output_device_id: Option<String>,
+    pub mic_gain: f32,
+    pub vad_enabled: bool,
+    pub vad_sensitivity: f32,
+    pub auto_speak: bool,
+}
+
+/// One host audio device (capture or playback) returned by `voice_list_input_devices` /
+/// `voice_list_output_devices`. `id` is cpal's stable device id string.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceDevice {
+    pub id: String,
+    pub name: String,
+    /// `input` or `output`.
+    pub kind: String,
+    pub is_default: bool,
+    pub channels: u16,
+    pub sample_rate: u32,
+}
+
+/// A locally installed TTS voice discovered under the configured model root.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceOption {
+    /// Stable id (relative voice name without `.onnx`), accepted as `voiceId`.
+    pub id: String,
+    pub name: String,
+    pub engine: String,
+    pub language: Option<String>,
+    pub sample_rate: u32,
+}
+
+/// Listening mode toggled by `voice_set_mode`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VoiceMode {
+    #[default]
+    #[serde(
+        alias = "handsfree",
+        alias = "vad",
+        alias = "listening",
+        alias = "listen"
+    )]
+    HandsFree,
+    #[serde(alias = "push-to-talk", alias = "ptt", alias = "manual")]
+    PushToTalk,
+    #[serde(alias = "mute", alias = "idle")]
+    Muted,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -480,6 +699,51 @@ pub struct ApiMessage {
     pub tool_name: Option<String>,
 }
 
+/// How a run calls tools: native Ollama tool calling when the executor advertises tools,
+/// directed JSON tool calling through the router/tool role when it does not, or disabled when
+/// the route is plain chat/vision.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolCallingMode {
+    #[default]
+    Native,
+    Directed,
+    Disabled,
+    Unsupported,
+}
+
+/// Coarse intent selected by the local router pass (or its deterministic fallback).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RouteKind {
+    #[default]
+    Chat,
+    Tool,
+    Vision,
+    CodeEdit,
+}
+
+/// Role/router decision exposed to the UI and telemetry for one agent run. Routing never
+/// grants tool permissions: every call still goes through policy, sandbox and approvals.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteInfo {
+    pub route: RouteKind,
+    /// `router` when the local router model answered, `heuristic` for the deterministic
+    /// fallback, `default` when no classification was needed.
+    pub source: String,
+    pub mode: ModelSelectionMode,
+    pub router_model: Option<String>,
+    /// Model that runs the main conversation turn.
+    pub executor: String,
+    /// Model used for directed tool calls, when any.
+    pub tool_model: Option<String>,
+    pub tool_mode: ToolCallingMode,
+    pub tools: bool,
+    /// Effective thinking setting sent to the executor (`off`, `default`, `on`, or a named level).
+    pub thinking: String,
+}
+
 /// Wire shape of a cloud provider (Task 5.3).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -502,6 +766,9 @@ pub struct CloudTarget {
     pub base_url: String,
     /// Provider model id, without the `cloud:` prefix.
     pub model: String,
+    /// Provider's documented max context for this model, when known. Caps the effective
+    /// context alongside the model max, fit cap and reserve.
+    pub provider_max_context: Option<u32>,
 }
 
 /// Plain chat (no tools). Agent runs use `AgentRunRequest`. The system prompt and tool
@@ -539,6 +806,8 @@ pub struct AgentRunRequest {
 #[serde(tag = "type", content = "data", rename_all = "camelCase")]
 pub enum AgentEvent {
     Stream(OllamaStreamChunk),
+    /// Emitted once near the start of a run: selected route, executor/tool roles and flags.
+    Route(RouteInfo),
     #[serde(rename_all = "camelCase")]
     ToolCall {
         call_id: String,
@@ -608,6 +877,134 @@ pub enum VoiceEvent {
 // Models / GPU
 // ---------------------------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------------------------
+// Provider catalog (normalized local Ollama + cloud providers)
+// ---------------------------------------------------------------------------------------------
+
+/// Provider kind in the normalized catalog (local Ollama plus cloud wire kinds).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogProviderKind {
+    Ollama,
+    Openai,
+    Anthropic,
+}
+
+/// How requests authenticate to a provider. `None` is local/no-auth.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogAuthKind {
+    None,
+    Bearer,
+    XApiKey,
+}
+
+/// Normalized model capability flags (no vendor-specific fields).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogCapabilities {
+    pub completion: bool,
+    pub tools: bool,
+    pub vision: bool,
+    pub thinking: bool,
+    pub embeddings: bool,
+}
+
+/// Factual residency for a loaded local model as reported by `/api/ps`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogResidency {
+    pub loaded: bool,
+    pub fully_on_gpu: bool,
+    pub fits_vram: bool,
+    pub offload_bytes: u64,
+    pub size_bytes: u64,
+    pub size_vram_bytes: u64,
+    /// Running context length from `/api/ps`; `None` when the daemon does not report it.
+    pub context_length: Option<u32>,
+    pub expires_at: Option<String>,
+}
+
+/// One normalized model in the provider catalog.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogModel {
+    /// Slate selection id: the Ollama tag or `cloud:<providerId>:<model>`.
+    pub id: String,
+    /// Provider-native model id (Ollama tag or provider model id).
+    pub provider_model_id: String,
+    pub display_name: String,
+    pub provider_id: String,
+    /// Model context ceiling, when known.
+    pub context_max: Option<u32>,
+    pub max_input_tokens: Option<u32>,
+    pub max_output_tokens: Option<u32>,
+    pub capabilities: CatalogCapabilities,
+    pub thinking_values: Vec<serde_json::Value>,
+    pub thinking_default: Option<serde_json::Value>,
+    /// Probed/persisted fit context for local models, when known.
+    pub fit_context: Option<u32>,
+    /// Factual loaded residency/fit for local models, when loaded or reported.
+    pub residency: Option<CatalogResidency>,
+    /// Non-fatal metadata warning for this model.
+    pub metadata_error: Option<String>,
+}
+
+/// One provider in the normalized catalog.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogProvider {
+    pub id: String,
+    pub name: String,
+    pub kind: CatalogProviderKind,
+    pub base_url: String,
+    pub auth: CatalogAuthKind,
+    /// True for non-loopback endpoints.
+    pub remote: bool,
+    /// True for loopback endpoints (local Ollama or a local OpenAI-compatible server).
+    pub local: bool,
+    /// Usable for requests (local Ollama configured, or cloud provider has a stored key).
+    pub enabled: bool,
+    /// Whether an API key is stored (cloud providers).
+    pub has_key: bool,
+    pub models: Vec<CatalogModel>,
+    /// Non-fatal discovery/configuration failure for this provider.
+    pub error: Option<String>,
+}
+
+/// Non-fatal catalog diagnostic (settings coherence, discovery warnings).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogDiagnostic {
+    /// info|warn|error.
+    pub level: String,
+    pub code: String,
+    pub message: String,
+}
+
+/// Normalized view of every configured provider (local Ollama plus cloud).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderCatalog {
+    pub providers: Vec<CatalogProvider>,
+    pub diagnostics: Vec<CatalogDiagnostic>,
+    pub generated_at: String,
+}
+
+/// Cloud provider configuration sent to `provider_catalog` (keys stay in the keychain).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudProviderInput {
+    pub id: String,
+    pub name: String,
+    pub kind: ProviderKind,
+    pub base_url: String,
+    /// Configured model ids (returned even when live discovery is skipped/unavailable).
+    pub models: Vec<String>,
+    /// Ask the provider's `/models` endpoint now. `None`/false = metadata for configured ids only.
+    pub discover: Option<bool>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCapabilities {
@@ -634,8 +1031,12 @@ pub struct RunningModel {
     pub context_length: u32,
     /// RFC3339 from Ollama `expires_at`.
     pub expires_at: String,
-    /// `size_vram == size`.
+    /// `size_vram >= size` (kept for wire compatibility with `fits_vram`).
     pub fully_on_gpu: bool,
+    /// Bytes of this model offloaded to host RAM: `size_bytes - size_vram_bytes` floored at 0.
+    pub offload_bytes: u64,
+    /// True when the whole model fits in VRAM (`size_vram_bytes >= size_bytes`, `size_bytes > 0`).
+    pub fits_vram: bool,
 }
 
 /// Mirrors Ollama's `/api/tags` `details` object (unspecified in §3.2).
@@ -708,14 +1109,57 @@ pub struct SpillEvent {
     pub detail: String,
 }
 
+/// Truthful GPU adapter status. Bytes are dedicated adapter VRAM — never host RAM or pagefile.
+/// Zero totals with `source: "unavailable"` mean the probe failed, not a zero-byte GPU.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GpuStatus {
-    pub budget_mib: u32,
-    pub used_mib: u32,
+    /// Adapter name reported by the driver, e.g. `NVIDIA GeForce RTX 4070`. Empty when unknown.
+    pub adapter_name: String,
+    /// `nvidia` | `amd` | `intel` | `apple` | `unknown`.
+    pub vendor: String,
+    /// Dedicated VRAM in bytes (`0` when the probe failed).
+    pub vram_total_bytes: u64,
+    pub vram_used_bytes: u64,
+    /// `vram_total_bytes.saturating_sub(vram_used_bytes)`.
+    pub vram_free_bytes: u64,
+    /// Shared/system memory backing an integrated or overflow adapter, when reported.
+    pub shared_memory_bytes: Option<u64>,
+    /// Probe source: `nvidia-smi` | `nvml` | `sysfs` | `dxgi` | `unavailable`.
+    pub source: String,
+    /// Product rule: inference executes on the GPU only.
+    pub gpu_only: bool,
+    /// Product rule: host RAM may extend VRAM (partial offload), not replace it.
+    pub ram_fallback_allowed: bool,
+    /// Product rule: CPU-only inference is never allowed.
+    pub cpu_fallback_allowed: bool,
+    /// RFC3339 UTC time of the sample.
+    pub sampled_at: String,
     pub tenants: Vec<String>,
     pub last_spill: Option<SpillEvent>,
     pub ep: Option<String>,
+}
+
+impl GpuStatus {
+    /// Honest "no verified adapter" status: zero VRAM, `source: "unavailable"`, product flags intact.
+    pub fn unavailable(tenants: Vec<String>) -> Self {
+        Self {
+            adapter_name: String::new(),
+            vendor: "unknown".into(),
+            vram_total_bytes: 0,
+            vram_used_bytes: 0,
+            vram_free_bytes: 0,
+            shared_memory_bytes: None,
+            source: "unavailable".into(),
+            gpu_only: true,
+            ram_fallback_allowed: true,
+            cpu_fallback_allowed: false,
+            sampled_at: chrono::Utc::now().to_rfc3339(),
+            tenants,
+            last_spill: None,
+            ep: None,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -838,9 +1282,13 @@ pub struct SecretStatus {
 pub struct WorkspaceSnapshot {
     pub schema_version: u32,
     pub tabs: Vec<ProjectTabState>,
+    /// Tab that was active when the workspace was saved.
+    pub active_tab_id: Option<String>,
     pub settings: AppSettings,
     pub drafts: HashMap<String, String>,
     pub conversations: Vec<ConversationSummary>,
+    /// Rooted tabs whose saved folder no longer exists; computed on load, not persisted.
+    pub unavailable_tabs: Vec<String>,
     pub notices: Vec<String>,
 }
 
@@ -911,13 +1359,24 @@ mod tests {
         let s = AppSettings::default();
         assert_eq!(s.ollama_base_url, "http://localhost:11434");
         assert_eq!(s.context_length, 32768);
+        assert_eq!(s.thinking_setting.as_deref(), Some("off"));
         assert_eq!(s.max_tool_steps, 25);
         assert!(!s.allow_remote_ollama && !s.allow_outside_workspace);
         assert_eq!(s.appearance.density, "comfortable");
         assert_eq!(s.appearance.font_size, 14);
+        assert_eq!(s.model_roles, Some(ModelRoles::default()));
+        assert_eq!(s.context_safety, Some(ContextSafety::default()));
+        assert_eq!(s.voice.stt_engine, "whisper");
+        assert_eq!(s.voice.tts_engine, "piper");
+        assert!(s.voice.vad_enabled);
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v["schemaVersion"], json!(SETTINGS_SCHEMA_VERSION));
         assert!(v.get("themeMode").is_none() && v.get("accentColor").is_none());
+        assert!(v["appearance"].get("monoFont").is_none());
+        let gpu = GpuStatus::unavailable(vec![]);
+        assert!(gpu.gpu_only && gpu.ram_fallback_allowed && !gpu.cpu_fallback_allowed);
+        assert_eq!(gpu.vram_total_bytes, 0);
+        assert_eq!(gpu.source, "unavailable");
     }
 
     #[test]
@@ -932,6 +1391,30 @@ mod tests {
         assert_eq!(s.appearance.font_size, 14);
         // Strict parsing (the IPC path) still rejects incomplete settings.
         assert!(serde_json::from_value::<AppSettings>(json!({ "contextLength": 8192 })).is_err());
+
+        // Load sanitizing clamps over-max persisted ceilings and repairs unset thinking.
+        let mut wild: AppSettings = from_json_with_defaults(json!({
+            "contextLength": 99_999_999,
+            "thinkingSetting": null,
+            "contextSafety": { "warnRatio": 5.0, "reserveTokens": 9_999_999, "dropOldestTurn": true }
+        }))
+        .unwrap();
+        assert_eq!(
+            wild.thinking_setting, None,
+            "explicit null survives raw merge"
+        );
+        wild.sanitize_loaded();
+        assert_eq!(wild.context_length, MAX_CONTEXT_LENGTH);
+        assert_eq!(wild.thinking_setting.as_deref(), Some("off"));
+        let safety = wild.context_safety.unwrap();
+        assert!((safety.warn_ratio - 1.0).abs() < 1e-6);
+        assert_eq!(safety.reserve_tokens, MAX_CONTEXT_LENGTH);
+        let mut tiny = AppSettings {
+            context_length: 1,
+            ..AppSettings::default()
+        };
+        tiny.sanitize_loaded();
+        assert_eq!(tiny.context_length, MIN_CONTEXT_LENGTH);
     }
 
     #[test]
@@ -951,6 +1434,34 @@ mod tests {
         assert_eq!(
             serde_json::to_value(AgentEvent::StepLimitExceeded { steps: 25 }).unwrap(),
             json!({ "type": "stepLimitExceeded", "data": { "steps": 25 } })
+        );
+        assert_eq!(
+            serde_json::to_value(AgentEvent::Route(RouteInfo {
+                route: RouteKind::Tool,
+                source: "router".into(),
+                mode: ModelSelectionMode::Auto,
+                router_model: Some("slate-router".into()),
+                executor: "slate-chat".into(),
+                tool_model: Some("slate-tool".into()),
+                tool_mode: ToolCallingMode::Directed,
+                tools: true,
+                thinking: "off".into(),
+            }))
+            .unwrap(),
+            json!({
+                "type": "route",
+                "data": {
+                    "route": "tool",
+                    "source": "router",
+                    "mode": "auto",
+                    "routerModel": "slate-router",
+                    "executor": "slate-chat",
+                    "toolModel": "slate-tool",
+                    "toolMode": "directed",
+                    "tools": true,
+                    "thinking": "off"
+                }
+            })
         );
         assert_eq!(
             serde_json::to_value(ToolCallStatus::PendingApproval).unwrap(),

@@ -58,6 +58,11 @@ impl OllamaMeta {
         *self.egress.write().unwrap_or_else(|p| p.into_inner()) = Arc::new(egress);
     }
 
+    /// Whether the configured Ollama endpoint is on this machine.
+    pub fn ollama_is_loopback(&self) -> bool {
+        self.egress().ollama_is_loopback()
+    }
+
     /// `true` iff `/api/version` answers 2xx within `timeout`.
     pub async fn ping(&self, timeout: std::time::Duration) -> bool {
         let egress = self.egress();
@@ -95,10 +100,35 @@ impl OllamaMeta {
     }
 
     pub async fn list_models(&self) -> Result<Vec<ModelSummary>, AppError> {
+        Ok(self
+            .list_tagged_models()
+            .await?
+            .into_iter()
+            .map(|tag| tag.summary)
+            .collect())
+    }
+
+    /// `/api/tags` summaries with their content digest, for digest-aware catalog caches.
+    pub async fn list_tagged_models(&self) -> Result<Vec<TaggedModel>, AppError> {
         let tags: WireTags = self.get_json("api/tags").await?;
-        let mut models: Vec<ModelSummary> = tags.models.into_iter().map(map_tag).collect();
+        let mut models: Vec<TaggedModel> = tags
+            .models
+            .into_iter()
+            .map(|t| {
+                let digest = t
+                    .digest
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|d| !d.is_empty())
+                    .map(str::to_string);
+                TaggedModel {
+                    summary: map_tag(t),
+                    digest,
+                }
+            })
+            .collect();
         // The default chat alias leads the list (stable: the rest keep Ollama's order).
-        models.sort_by_key(|m| !is_default_chat(&m.name));
+        models.sort_by_key(|m| !is_default_chat(&m.summary.name));
         Ok(models)
     }
 
@@ -222,7 +252,16 @@ struct WireTag {
     #[serde(default)]
     size: u64,
     #[serde(default)]
+    digest: Option<String>,
+    #[serde(default)]
     details: Option<WireDetails>,
+}
+
+/// One `/api/tags` entry with its content digest (used by digest-aware discovery caches).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TaggedModel {
+    pub summary: ModelSummary,
+    pub digest: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -334,7 +373,15 @@ pub fn context_length_from_model_info(info: &Map<String, Value>) -> Option<u64> 
         .max()
 }
 
+/// Maps `/api/ps` size/size_vram into the factual residency fields.
+///
+/// - `fully_on_gpu` / `fits_vram`: true only when the daemon reported a non-zero model size
+///   and at least that many bytes are in VRAM (`size_vram >= size`).
+/// - `offload_bytes`: bytes backed by host RAM (`size - size_vram`, floored at 0). A loaded
+///   CPU-only model (`size_vram == 0`, `size > 0`) therefore reports `offload_bytes == size`.
+/// - Unknown residency (`size == 0`) never claims to be on GPU.
 fn map_ps(p: WirePsModel) -> RunningModel {
+    let fully_on_gpu = p.size > 0 && p.size_vram >= p.size;
     RunningModel {
         name: pick_name(p.name, p.model),
         size_bytes: p.size,
@@ -344,7 +391,9 @@ fn map_ps(p: WirePsModel) -> RunningModel {
             .map(|c| c.min(u32::MAX as u64) as u32)
             .unwrap_or(0),
         expires_at: p.expires_at.unwrap_or_default(),
-        fully_on_gpu: p.size > 0 && p.size_vram >= p.size,
+        fully_on_gpu,
+        offload_bytes: p.size.saturating_sub(p.size_vram),
+        fits_vram: fully_on_gpu,
     }
 }
 
@@ -512,17 +561,46 @@ mod tests {
         assert!(matches!(e, AppError::OllamaUnavailable(_)));
     }
 
+    fn ps(name: &str, size: u64, size_vram: u64) -> WirePsModel {
+        WirePsModel {
+            name: name.into(),
+            model: String::new(),
+            size,
+            size_vram,
+            context_length: None,
+            expires_at: None,
+        }
+    }
+
     #[test]
-    fn ps_partial_offload_is_not_fully_on_gpu() {
-        let m = map_ps(WirePsModel {
-            name: "a".into(),
+    fn ps_residency_maps_size_and_size_vram_factually() {
+        let full = map_ps(ps("full", 100, 100));
+        assert!(full.fully_on_gpu && full.fits_vram);
+        assert_eq!(full.offload_bytes, 0);
+
+        // size_vram above size (older daemons / rounding) is still fully on GPU, never negative RAM.
+        let rounded = map_ps(ps("rounded", 100, 120));
+        assert!(rounded.fully_on_gpu && rounded.fits_vram);
+        assert_eq!(rounded.offload_bytes, 0);
+
+        let partial = map_ps(ps("partial", 100, 60));
+        assert!(!partial.fully_on_gpu && !partial.fits_vram);
+        assert_eq!(partial.offload_bytes, 40);
+
+        let cpu_only = map_ps(WirePsModel {
+            name: "cpu".into(),
             model: String::new(),
             size: 10,
             size_vram: 0,
             context_length: None,
             expires_at: None,
         });
-        assert!(!m.fully_on_gpu);
-        assert_eq!(m.context_length, 0);
+        assert!(!cpu_only.fully_on_gpu && !cpu_only.fits_vram);
+        assert_eq!(cpu_only.offload_bytes, 10);
+        assert_eq!(cpu_only.context_length, 0);
+
+        let unknown = map_ps(ps("unknown", 0, 0));
+        assert!(!unknown.fully_on_gpu && !unknown.fits_vram);
+        assert_eq!(unknown.offload_bytes, 0);
     }
 }

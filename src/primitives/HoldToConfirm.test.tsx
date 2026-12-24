@@ -108,17 +108,19 @@ describe('HoldToConfirm', () => {
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
 
-  it('links the hint through aria-describedby and cleans up timers on unmount', () => {
+  it('shows an in-button hold hint, supports aria-describedby, and cleans up timers on unmount', () => {
     const onConfirm = vi.fn();
     const { unmount } = render(
       <>
-        <span id="hold-hint">Hold to confirm</span>
+        <span id="hold-hint">Press and hold to delete</span>
         <HoldToConfirm label="Delete" describedBy="hold-hint" onConfirm={onConfirm} />
       </>,
     );
     const button = screen.getByRole('button', { name: 'Delete' });
     expect(button).toHaveAttribute('aria-describedby', 'hold-hint');
-    expect(button).toHaveAccessibleDescription('Hold to confirm');
+    expect(button).toHaveAccessibleDescription('Press and hold to delete');
+    expect(screen.getByTestId('hold-hint-sweep')).toBeInTheDocument();
+    expect(screen.queryByText('Hold to confirm')).not.toBeInTheDocument();
     fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
     unmount();
     act(() => { vi.advanceTimersByTime(1500); });

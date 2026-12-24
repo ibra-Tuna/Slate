@@ -35,8 +35,11 @@
 }
 .active .tabBtn { font-weight: var(--fw-medium); }
 .tabBtn:focus-visible { outline-offset: -2px; }
-.title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wt { display: inline-flex; align-items: center; gap: var(--size-1); color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-xs); flex: none; }
+.title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn { display: inline-flex; align-items: center; flex: none; color: var(--status-warn); }
+.tab[data-unavailable] .title { color: var(--text-muted); }
+.wt { display: inline-flex; align-items: center; gap: var(--size-1); flex: 0 1 auto; min-width: 0; max-width: 45%; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-xs); }
+.wtBranch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .closeBtn {
   position: absolute; inset-inline-end: var(--size-1); inset-block-start: 50%; transform: translateY(-50%);
   width: var(--size-5); height: var(--size-5); display: grid; place-items: center; border-radius: var(--radius-1);

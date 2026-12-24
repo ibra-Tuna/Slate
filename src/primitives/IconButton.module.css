@@ -16,15 +16,17 @@
 :global(html[data-motion="reduce"]) .btn:active:not(:disabled) { transform: none; }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn[aria-pressed="true"], .btn[aria-expanded="true"] { background: var(--surface-hover); color: var(--text-primary); }
-.sm { width: var(--icon-btn); height: var(--icon-btn); }
+.sm { width: var(--hit-min); height: var(--hit-min); }
 .lg { width: var(--hit-touch); height: var(--hit-touch); border-radius: var(--r-pill); }
 .outline { background: var(--surface-hover); border-color: var(--border-default); color: var(--text-primary); }
 .outline:hover:not(:disabled) { border-color: var(--border-strong); }
 .badge {
   position: absolute; top: calc(var(--size-1) * -1); right: calc(var(--size-1) * -1);
-  min-width: 17px; height: 17px; padding: 0 var(--size-1);
+  min-width: max(calc(var(--size-4) - 2px), calc(var(--fs-xs) + 4px));
+  height: max(calc(var(--size-4) - 2px), calc(var(--fs-xs) + 4px));
+  padding: 0 var(--size-1);
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: var(--r-pill); background: var(--ink); color: var(--text-inverse);
-  font-family: var(--font-mono); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1;
+  font-family: var(--font-sans); font-size: var(--fs-xs); font-weight: var(--fw-semibold); line-height: 1;
   box-shadow: 0 0 0 2px var(--surface-canvas);
 }

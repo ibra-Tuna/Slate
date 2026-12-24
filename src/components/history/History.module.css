@@ -1,7 +1,7 @@
-/* History pane: Penpot checkpoint rows — 40px dense list, mono metadata, hairline separators. */
+/* History pane: Penpot checkpoint rows — 40px dense list, compact metadata, hairline separators. */
 .pane { display: flex; flex-direction: column; gap: var(--size-3); padding-block-start: var(--size-2); }
 .toolbar { display: flex; align-items: center; gap: var(--size-2); flex-wrap: wrap; }
-.subtitle { flex: 1; min-width: 0; margin: 0; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; }
+.subtitle { flex: 1; min-width: 0; margin: 0; color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; }
 .note {
   margin: 0; padding: var(--size-2) var(--size-3);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
@@ -32,11 +32,11 @@
 }
 .metaLine {
   display: flex; align-items: center; gap: var(--size-1); min-width: 0; overflow: hidden; white-space: nowrap;
-  color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-tight);
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); line-height: var(--lh-tight);
   font-variant-numeric: tabular-nums;
 }
 .sha { color: var(--text-muted); }
 .sep { color: var(--text-faint); }
-.current, .safety { flex: none; font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-tight); }
+.current, .safety { flex: none; font-family: var(--font-sans); font-size: var(--fs-micro); line-height: var(--lh-tight); }
 .current { color: var(--text-faint); }
 .safety { color: var(--text-secondary); }

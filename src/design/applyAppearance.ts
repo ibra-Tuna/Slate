@@ -13,7 +13,6 @@ export interface AppearanceInput {
   reduceMotion?: MotionPref;
   userAlign?: 'right' | 'left';
   showHints?: boolean;
-  monoFont?: string;
 }
 export interface ResolvedAppearance {
   theme: ThemeId; tone: Tone; density: Density; fontSize: FontSize;
@@ -41,24 +40,27 @@ export const systemPrefersReducedMotion = () => mq('(prefers-reduced-motion: red
 export const systemPrefersLight = () => mq('(prefers-color-scheme: light)');
 
 export function resolveAppearance(a: AppearanceInput): ResolvedAppearance {
-  let theme: ThemeId = isThemeId(a.theme) ? a.theme : DEFAULT_THEME;
-  if (a.followSystem) {
+  const input: AppearanceInput = a && typeof a === 'object' && !Array.isArray(a) ? a : {};
+  let theme: ThemeId = isThemeId(input.theme) ? input.theme : DEFAULT_THEME;
+  if (input.followSystem) {
     const wantLight = systemPrefersLight();
-    const dark = isThemeId(a.lastDark) && toneOf(a.lastDark) === 'dark' ? a.lastDark : (toneOf(theme) === 'dark' ? theme : 'dark');
-    const light = isThemeId(a.lastLight) && toneOf(a.lastLight) === 'light' ? a.lastLight : (toneOf(theme) === 'light' ? theme : 'light');
+    const dark = isThemeId(input.lastDark) && toneOf(input.lastDark) === 'dark' ? input.lastDark : (toneOf(theme) === 'dark' ? theme : 'dark');
+    const light = isThemeId(input.lastLight) && toneOf(input.lastLight) === 'light' ? input.lastLight : (toneOf(theme) === 'light' ? theme : 'light');
     theme = wantLight ? light : dark;
   }
-  const density = a.density && DENSITIES.includes(a.density) ? a.density : 'comfortable';
-  const fontSize = a.fontSize && FONT_SIZES.includes(a.fontSize) ? a.fontSize : 14;
-  const motionPref = a.reduceMotion && MOTIONS.includes(a.reduceMotion) ? a.reduceMotion : 'system';
+  const density = input.density && DENSITIES.includes(input.density) ? input.density : 'comfortable';
+  const fontSize = input.fontSize && FONT_SIZES.includes(input.fontSize) ? input.fontSize : 14;
+  const motionPref = input.reduceMotion && MOTIONS.includes(input.reduceMotion) ? input.reduceMotion : 'system';
   const motion = motionPref === 'reduce' || (motionPref === 'system' && systemPrefersReducedMotion()) ? 'reduce' : 'full';
-  return { theme, tone: toneOf(theme), density, fontSize, motionPref, motion, userAlign: a.userAlign === 'left' ? 'left' : 'right' };
+  return { theme, tone: toneOf(theme), density, fontSize, motionPref, motion, userAlign: input.userAlign === 'left' ? 'left' : 'right' };
 }
 
 export function readAppearanceMirror(): AppearanceInput {
   try {
     const raw = window.localStorage.getItem(APPEARANCE_MIRROR_KEY);
-    return raw ? (JSON.parse(raw) as AppearanceInput) : {};
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as AppearanceInput : {};
   } catch {
     return {};
   }
@@ -83,8 +85,9 @@ type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => 
  * whenever settings change. Fires a `themechange` event when the theme changes,
  * so canvas renderers can re-read --ink-rgb.
  */
-export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {}): ResolvedAppearance {
+export function applyAppearance(rawInput: AppearanceInput, opts: ApplyOptions = {}): ResolvedAppearance {
   const root = opts.root ?? document.documentElement;
+  const input: AppearanceInput = rawInput && typeof rawInput === 'object' && !Array.isArray(rawInput) ? rawInput : {};
   const r = resolveAppearance(input);
   const prevTheme = root.dataset.theme;
   const themeChanged = prevTheme !== r.theme;
@@ -97,8 +100,14 @@ export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {})
     root.dataset.motion = r.motion;
     root.dataset.motionPref = r.motionPref;
     root.dataset.userAlign = r.userAlign;
-    root.dataset.mono = input.monoFont === 'System' ? 'system' : 'jetbrains';
     if (input.showHints !== undefined) root.dataset.hints = input.showHints ? 'on' : 'off';
+    // Dispatch only once the painted attribute is current: View Transitions invoke `write`
+    // asynchronously, and listeners (Settings radio, canvas palette) read dataset.theme.
+    if (themeChanged) {
+      root.ownerDocument.defaultView?.dispatchEvent(
+        new CustomEvent<ThemeChangeDetail>(THEME_CHANGE_EVENT, { detail: { theme: r.theme, tone: r.tone } }),
+      );
+    }
   };
 
   if (themeChanged && prevTheme) {
@@ -153,16 +162,15 @@ export function applyAppearance(input: AppearanceInput, opts: ApplyOptions = {})
   }
 
   if (opts.mirror !== false) {
+    const prev = readAppearanceMirror();
     const next: AppearanceInput = { ...input };
+    // Keep the remembered dark/light pair even when the caller only passes a theme change.
+    if (next.lastDark === undefined && isThemeId(prev.lastDark) && toneOf(prev.lastDark) === 'dark') next.lastDark = prev.lastDark;
+    if (next.lastLight === undefined && isThemeId(prev.lastLight) && toneOf(prev.lastLight) === 'light') next.lastLight = prev.lastLight;
     if (isThemeId(input.theme) && !input.followSystem) {
       if (toneOf(input.theme) === 'dark') next.lastDark = input.theme; else next.lastLight = input.theme;
     }
     writeAppearanceMirror(next);
-  }
-  if (themeChanged) {
-    root.ownerDocument.defaultView?.dispatchEvent(
-      new CustomEvent<ThemeChangeDetail>(THEME_CHANGE_EVENT, { detail: { theme: r.theme, tone: r.tone } }),
-    );
   }
   return r;
 }

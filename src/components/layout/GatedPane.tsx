@@ -10,7 +10,7 @@ export function GatedPane({ glyph, title, reason }: { glyph: PixelGlyphName; tit
   return (
     <div data-testid="gated-pane" data-gated="">
       <EmptyState glyph={glyph} title={title} hint={reason}>
-        <Chip font="sans" icon="lock" tone="warn">Not available yet</Chip>
+        <Chip icon="lock" tone="warn">Not available yet</Chip>
       </EmptyState>
     </div>
   );

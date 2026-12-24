@@ -1,6 +1,6 @@
 /* Inspector chrome: segmented tabs inside a rounded card. Tokens only. */
 .card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.tabsRoot { display: flex; flex-direction: column; flex: none; }
+.tabsRoot { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .head { container-type: inline-size; flex: none; height: var(--insp-head-h); padding: 0 var(--size-2); display: flex; align-items: center; border-bottom: 1px solid var(--border-subtle); }
 .seg {
   position: relative;

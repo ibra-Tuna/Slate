@@ -53,22 +53,32 @@
   --r-xl: var(--r-md);   /* was 22px */
   --radius-xs: 4px; --radius-md: var(--r-xs); --radius-lg: var(--r-sm); --radius-card: 10px; --radius-xl: var(--r-md);
 
-  /* type — DESIGN.md scale: 12 / 13 / 14 / 16 / 20 / 24 only.
-     The font-size setting rewrites the four base steps (density.css). */
+  /* type — one universal family (Inter Variable → system sans) for UI, code and metrics.
+     Every tier derives from --fs-body, which density.css sets from the Font size setting, so
+     the whole hierarchy scales together; small tiers clamp at the 12px floor. */
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --fs-sm: 12px; --fs-md: 13px; --fs-body: 14px; --fs-lg: 16px; --fs-xl: 20px; --fs-2xl: 24px;
-  /* Penpot editorial scale additions: micro/meta mono tiers + display hierarchy. */
-  --fs-micro: 10px; --fs-meta: 11px; --fs-label: 12.5px; --fs-body-lg: 14.5px;
-  --fs-title: 15px; --fs-h2: 18px; --fs-h1: 24px; --fs-display: 32px;
-  --fs-xs: var(--fs-sm);   /* was 11px */
-  --fs-ui: var(--fs-md);   /* was 12.5px */
-  --fs-code: calc(var(--fs-body) - 1px);
+  --fs-body: 14px;
+  --fs-micro: max(12px, calc(var(--fs-body) - 2px));
+  --fs-meta: max(12px, calc(var(--fs-body) - 1.5px));
+  --fs-sm: max(12px, calc(var(--fs-body) - 2px));
+  --fs-xs: var(--fs-sm);
+  --fs-label: max(12px, calc(var(--fs-body) - 1.5px));
+  --fs-md: max(12px, calc(var(--fs-body) - 1px));
+  --fs-body-lg: calc(var(--fs-body) + 0.5px);
+  --fs-title: calc(var(--fs-body) + 1px);
+  --fs-lg: calc(var(--fs-body) + 2px);
+  --fs-h2: calc(var(--fs-body) + 4px);
+  --fs-xl: calc(var(--fs-body) + 6px);
+  --fs-2xl: calc(var(--fs-body) + 10px);
+  --fs-h1: calc(var(--fs-body) + 10px);
+  --fs-display: calc(var(--fs-body) + 18px);
+  --fs-ui: var(--fs-md);
+  --fs-code: max(12px, calc(var(--fs-body) - 1px));
   --lh-ui: 1.5; --lh-prose: 1.6; --lh-code: 1.6; --lh-tight: 1.4;
   --lh-heading: 1.2; --lh-body: 1.55;
   --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;
   --ls-label: .1em;   /* uppercase section labels (TERMINAL, TODAY) */
-  --ls-mono: .02em;   /* mono meta labels */
+  --ls-code: .02em;   /* compact metadata labels */
 
   /* motion */
   --ease-out: cubic-bezier(.25, 1, .5, 1);       /* out-quart, default */
@@ -88,18 +98,19 @@
   --tip-delay: 600ms;
 
   /* layout */
-  --title-h: 44px; --rail-w: 44px; /* rail width matches titlebar height so the corner is square */
+  --title-h: 44px; --rail-w: 44px; /* rail width matches titlebar height so the corner is square; layout.ts RAIL_W mirrors this */
   --drawer-w: clamp(272px, 21vw, 320px); --drawer-min: 240px; --drawer-max: 420px;
   --insp-w: clamp(344px, 26vw, 396px);   --insp-min: 300px;   --insp-max: 480px;
   --center-min: 420px; --read-w: 780px; --settings-w: 720px;
   --gutter: 24px;
-  --head-h: 48px;      /* chat header; Penpot 48px */
-  --insp-head-h: 44px; /* inspector tab header; Penpot 44px */
+  --head-h: calc(var(--control-h) + var(--size-3)); /* chat header; scales with density */
+  --insp-head-h: calc(var(--control-h) + var(--size-2) + var(--size-1)); /* inspector tab header */
   --splitter-w: 5px;
-  --term-bar-h: 36px; --term-h: 240px; --term-min: 120px; --term-max: 480px;
+  --term-bar-h: calc(var(--control-h) + var(--size-1)); --term-h: 240px; --term-min: 120px; --term-max: 480px;
   --composer-max-input: 200px; --composer-h: 112px; /* runtime-updated by ResizeObserver */
   --hit-min: 28px; --hit-touch: 40px;
-  --control-h-sm: 28px; --icon-btn: 32px; --rail-btn: 40px;
+  --control-h: 32px; --control-h-sm: calc(var(--control-h) - 4px); --control-h-lg: calc(var(--control-h) + var(--size-1));
+  --icon-btn: 32px; --rail-btn: 40px;
   --winctl-w: 46px; --mac-inset: 72px;
   --icon-stroke: 1.6;
 

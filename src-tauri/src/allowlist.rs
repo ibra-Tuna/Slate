@@ -80,10 +80,19 @@ pub const COMMANDS: &[&str] = &[
     "audio_chunk",
     "voice_interrupt",
     "stop_voice_session",
+    "voice_list_input_devices",
+    "voice_list_output_devices",
+    "voice_list_voices",
+    "voice_start",
+    "voice_stop",
+    "voice_cancel",
+    "voice_speak",
+    "voice_set_mode",
     // 5.3 secrets
     "secret_set",
     "secret_status",
     "secret_delete",
     // 5.3 provider catalog
     "provider_models",
+    "provider_catalog",
 ];

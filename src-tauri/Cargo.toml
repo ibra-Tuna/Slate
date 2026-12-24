@@ -53,11 +53,23 @@ grep-regex = "0.1"
 grep-searcher = "0.1"
 grep-matcher = "0.1"
 keyring = "4.2"                          # 5.3 OS keychain (Credential Manager / Keychain / Secret Service)
+cpal = "0.18"                            # 4.7 voice capture/playback (WASAPI/CoreAudio/ALSA)
+libloading = { version = "0.9", optional = true }  # optional NVML (feature `nvml`); never required
+
 # added by later tasks: notify 9 + notify-debouncer-full 0.8 (2.1), cap-std 4 (2.0), ignore 0.4 + grep-searcher/grep-regex 0.1 (2.2),
 # axum 0.8 + tower-http 0.7 (4.3), portable-pty =0.9.0 (4.1), ort =2.0.0-rc.15 + tokenizers 0.23 (4.7), keyring 4.2 (5.3)
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# DXGI adapter enumeration + PDH GPU Adapter Memory counters (Session 1 cross-vendor telemetry).
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_Performance",
+] }
 
 
 [dev-dependencies]
@@ -67,6 +79,9 @@ axum = "0.8"
 [features]
 # Live GPU / real-model suites; owner's Windows machine only, with SLATE_LIVE=1.
 gpu-tests = []
+# Optional NVML enrichment (dynamic nvml.dll / libnvidia-ml.so.1). Off by default; DXGI/sysfs
+# providers never need it, so AMD/Intel machines work unchanged.
+nvml = ["dep:libloading"]
 
 [profile.dev]
 # Keep incremental debug builds reasonable while dependencies stay optimised a little.

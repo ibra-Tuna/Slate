@@ -28,7 +28,18 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            installer
+      - name: Installer tests (Windows)
+        if: runner.os == 'Windows'
+        run: cargo test --manifest-path installer/Cargo.toml
+      - name: Installer format/clippy (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          cargo fmt --manifest-path installer/Cargo.toml --check
+          $env:SLATE_INSTALLER_STUB_PAYLOAD = '1'
+          cargo clippy --manifest-path installer/Cargo.toml -- -D warnings
       - name: Install Linux system deps
         if: runner.os == 'Linux'
         run: |

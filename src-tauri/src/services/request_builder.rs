@@ -1,7 +1,8 @@
 //! Ollama `/api/chat` payload builder (Task 1.2).
 //!
-//! - `options.num_ctx` is always explicit: `effectiveContext = min(ceiling, model max, fit)`
-//!   (roadmap §1 "Context length"); keeping it stable between turns keeps prefix caching.
+//! - `options.num_ctx` is always explicit: `effectiveContext = min(requested, model max,
+//!   provider max, fit)` (roadmap §1 "Context length"); keeping it stable between turns keeps
+//!   prefix caching. The resolved cap is exposed as [`ContextCap`] for warnings/telemetry.
 //! - Frozen prefix: `{role:"system", content: SYSTEM_PROMPT}` first, tools as the frozen
 //!   `TOOLS_JSON` (agent runs only). Dynamic `@file`/workspace context is appended to the
 //!   **latest user message** only.
@@ -17,7 +18,10 @@ use base64::Engine;
 use serde_json::{Map, Value, json};
 
 use crate::error::AppError;
-use crate::models::{ApiMessage, ChatRequest, DEFAULT_CONTEXT_LENGTH, ModelCapabilities};
+use crate::models::{
+    ApiMessage, ChatRequest, ContextCap, ContextCapReason, ContextSafety, DEFAULT_CONTEXT_LENGTH,
+    ModelCapabilities,
+};
 use crate::services::agent::prompt::{SYSTEM_PROMPT, TOOLS};
 use crate::services::ollama_meta::CapabilityExt;
 use crate::services::persistence::validate_id;
@@ -77,10 +81,21 @@ pub struct BuildOptions {
     pub dynamic_context: Option<String>,
     /// Probed fit for this model (C-20); falls back to `caps.fit_context`.
     pub fit_context: Option<u32>,
+    /// Provider's documented maximum context for a cloud target, when known.
+    pub provider_max_context: Option<u32>,
+    /// Safety policy used for the reserve/tight assessment (`None` = defaults).
+    pub context_safety: Option<ContextSafety>,
     /// Where image attachment ids are read from. `None` + images = error.
     pub attachments: Option<Arc<dyn AttachmentSource>>,
     /// `keep_alive` for the request (`"5m"`, `"0"`, `"-1"`). `None` leaves Ollama's default.
     pub keep_alive: Option<String>,
+    /// Fixed system prompt override for internal router/tool-caller turns. `None` uses the
+    /// frozen agent/chat `SYSTEM_PROMPT`; dynamic data never goes here.
+    pub system_prompt: Option<&'static str>,
+    /// Sampling temperature for internal deterministic turns (`0.0` for router/tool caller).
+    pub temperature: Option<f32>,
+    /// Ollama structured-output constraint (`format` field) for internal JSON turns.
+    pub format: Option<Value>,
 }
 
 impl std::fmt::Debug for BuildOptions {
@@ -92,32 +107,127 @@ impl std::fmt::Debug for BuildOptions {
                 &self.dynamic_context.as_ref().map(|_| "…"),
             )
             .field("fit_context", &self.fit_context)
+            .field("provider_max_context", &self.provider_max_context)
+            .field("context_safety", &self.context_safety)
             .field("attachments", &self.attachments.is_some())
             .field("keep_alive", &self.keep_alive)
+            .field("system_prompt", &self.system_prompt.map(|_| "…"))
+            .field("temperature", &self.temperature)
+            .field("format", &self.format.as_ref().map(|_| "…"))
             .finish()
     }
 }
 
-/// `min(ceiling, model max, fit)`, with `0` ceiling meaning the default (32768) and a floor of
-/// `MIN_NUM_CTX` unless the model itself is smaller.
-pub fn effective_context(ceiling: u32, model_max: Option<u64>, fit: Option<u32>) -> u32 {
-    let ceiling = if ceiling == 0 {
+/// Resolves the truthful context cap:
+/// `effective = min(requested, model_max, provider_max, fit)` (floored by the model's own
+/// minimum, and never above the model/provider maximum). `reserve_tokens` from `ContextSafety`
+/// is reported and drives the `tight` warning, while the history budget keeps reply room.
+pub fn resolve_context_cap(
+    requested: u32,
+    model_max: Option<u64>,
+    provider_max: Option<u32>,
+    fit: Option<u32>,
+    safety: Option<&ContextSafety>,
+) -> ContextCap {
+    let requested = if requested == 0 {
         DEFAULT_CONTEXT_LENGTH
     } else {
-        ceiling
+        requested
     };
-    let max = model_max
+    let model_max = model_max
         .filter(|m| *m > 0)
         .map(|m| u32::try_from(m).unwrap_or(u32::MAX));
-    let mut n = ceiling;
-    if let Some(m) = max {
-        n = n.min(m);
+    let provider_max = provider_max.filter(|p| *p > 0);
+    let fit = fit.filter(|f| *f > 0);
+
+    let mut effective = requested;
+    let mut capped_by = ContextCapReason::None;
+    if let Some(m) = model_max
+        && m < effective
+    {
+        effective = m;
+        capped_by = ContextCapReason::ModelMax;
     }
-    if let Some(f) = fit.filter(|f| *f > 0) {
-        n = n.min(f);
+    if let Some(p) = provider_max
+        && p < effective
+    {
+        effective = p;
+        capped_by = ContextCapReason::ProviderMax;
     }
-    let floor = max.map_or(MIN_NUM_CTX, |m| m.min(MIN_NUM_CTX));
-    n.max(floor)
+    if let Some(f) = fit
+        && f < effective
+    {
+        effective = f;
+        capped_by = ContextCapReason::FitCap;
+    }
+
+    // Floor keeps tiny fits/models usable but must never exceed a real model/provider max.
+    let hard_max = [model_max, provider_max].into_iter().flatten().min();
+    let floor = hard_max.map_or(MIN_NUM_CTX, |m| m.min(MIN_NUM_CTX));
+    let effective = effective.max(floor);
+
+    let reserved = safety
+        .map(|s| s.reserve_tokens)
+        .unwrap_or_else(|| ContextSafety::default().reserve_tokens);
+    let tight = effective <= reserved.saturating_add(MIN_NUM_CTX)
+        || (capped_by != ContextCapReason::None && effective <= requested / 4);
+
+    ContextCap {
+        requested,
+        model_max,
+        provider_max,
+        fit,
+        reserved,
+        effective,
+        capped_by,
+        tight,
+    }
+}
+
+/// `min(requested, model max, fit)`, with `0` requested meaning the default (32768) and a floor
+/// of `MIN_NUM_CTX` unless the model itself is smaller. Kept for callers of the original API.
+pub fn effective_context(requested: u32, model_max: Option<u64>, fit: Option<u32>) -> u32 {
+    resolve_context_cap(requested, model_max, None, fit, None).effective
+}
+
+/// Context cap for one request + model capabilities (local Ollama path).
+pub fn context_cap_for(
+    request: &ChatRequest,
+    caps: &ModelCapabilities,
+    opts: &BuildOptions,
+) -> ContextCap {
+    let provider_max = opts
+        .provider_max_context
+        .or_else(|| request.cloud.as_ref().and_then(|c| c.provider_max_context));
+    resolve_context_cap(
+        request.context_length,
+        caps.max_context_length,
+        provider_max,
+        opts.fit_context.or(caps.fit_context),
+        opts.context_safety.as_ref(),
+    )
+}
+
+/// Human-readable warning for a capped or tight context, or `None` when the requested ceiling
+/// survived comfortably. Shared by the request path and the placement/tier helpers.
+pub fn context_cap_warning(cap: &ContextCap) -> Option<String> {
+    let limit = |label: &str| {
+        Some(format!(
+            "Context capped at {} tokens by {label} (requested {}).",
+            cap.effective, cap.requested
+        ))
+    };
+    match cap.capped_by {
+        ContextCapReason::ModelMax => limit("the model maximum"),
+        ContextCapReason::ProviderMax => limit("the provider maximum"),
+        ContextCapReason::FitCap => limit("the VRAM fit estimate"),
+        ContextCapReason::Reserve => limit("the reply reserve"),
+        ContextCapReason::None if cap.tight => Some(format!(
+            "Context is tight at {} tokens ({} reserved for the reply).",
+            cap.effective, cap.reserved
+        )),
+        ContextCapReason::None => None,
+    }
 }
 
 /// Maps the requested thinking mode to the exact value the model supports; `None` = omit the
@@ -193,11 +303,11 @@ pub fn build_payload(
     if req.model.trim().is_empty() {
         return Err(AppError::Config("no model selected".into()));
     }
-    let num_ctx = effective_context(
-        req.context_length,
-        caps.max_context_length,
-        opts.fit_context.or(caps.fit_context),
-    );
+    let cap = context_cap_for(req, caps, opts);
+    if let Some(warning) = context_cap_warning(&cap) {
+        tracing::debug!("{warning}");
+    }
+    let num_ctx = cap.effective;
     let start = history_start(
         &req.messages,
         history_budget(num_ctx, opts.tools),
@@ -206,7 +316,10 @@ pub fn build_payload(
     let kept = &req.messages[start..];
     let last_user = kept.iter().rposition(|m| m.role == "user");
     let mut messages = Vec::with_capacity(kept.len() + 1);
-    messages.push(json!({ "role": "system", "content": SYSTEM_PROMPT }));
+    messages.push(json!({
+        "role": "system",
+        "content": opts.system_prompt.unwrap_or(SYSTEM_PROMPT)
+    }));
     for (i, m) in kept.iter().enumerate() {
         let extra = if Some(i) == last_user {
             opts.dynamic_context.as_deref()
@@ -231,7 +344,15 @@ pub fn build_payload(
         }
         body.insert("tools".into(), TOOLS.clone());
     }
-    body.insert("options".into(), json!({ "num_ctx": num_ctx }));
+    let mut options = Map::new();
+    options.insert("num_ctx".into(), json!(num_ctx));
+    if let Some(temperature) = opts.temperature {
+        options.insert("temperature".into(), json!(temperature));
+    }
+    body.insert("options".into(), Value::Object(options));
+    if let Some(format) = &opts.format {
+        body.insert("format".into(), format.clone());
+    }
     if let Some(k) = opts.keep_alive.as_deref() {
         // Ollama reads a bare number as seconds and a string as a duration.
         let v = k
@@ -249,7 +370,7 @@ fn est_tokens(bytes: usize) -> usize {
 
 /// Tokens that history may use: `num_ctx` minus the frozen prefix (system prompt + tools) and a
 /// quarter of the window kept for the reply.
-fn history_budget(num_ctx: u32, tools: bool) -> usize {
+pub fn history_budget(num_ctx: u32, tools: bool) -> usize {
     let prefix = est_tokens(SYSTEM_PROMPT.len())
         + if tools {
             est_tokens(TOOLS.to_string().len())
@@ -466,6 +587,86 @@ mod tests {
     }
 
     #[test]
+    fn context_cap_honors_provider_max_never_exceeds_it_and_names_reason() {
+        let cap = resolve_context_cap(131072, Some(262144), Some(65536), Some(32768), None);
+        assert_eq!(cap.effective, 32768);
+        assert_eq!(cap.capped_by, ContextCapReason::FitCap);
+        assert_eq!(cap.provider_max, Some(65536));
+        assert_eq!(cap.model_max, Some(262144));
+        assert_eq!(cap.fit, Some(32768));
+        assert!(cap.tight);
+
+        let provider = resolve_context_cap(131072, Some(262144), Some(4096), None, None);
+        assert_eq!(provider.effective, 4096);
+        assert_eq!(provider.capped_by, ContextCapReason::ProviderMax);
+
+        let model = resolve_context_cap(131072, Some(8192), Some(65536), None, None);
+        assert_eq!(model.effective, 8192);
+        assert_eq!(model.capped_by, ContextCapReason::ModelMax);
+
+        // A provider max below the floor is still never exceeded.
+        let tiny_provider = resolve_context_cap(32768, Some(131072), Some(1024), None, None);
+        assert_eq!(tiny_provider.effective, 1024);
+        assert_eq!(tiny_provider.capped_by, ContextCapReason::ProviderMax);
+        assert!(tiny_provider.effective <= tiny_provider.provider_max.unwrap());
+        let tiny_with_fit = resolve_context_cap(32768, Some(131072), Some(1024), Some(100), None);
+        assert_eq!(tiny_with_fit.effective, 1024);
+        assert!(tiny_with_fit.effective <= tiny_with_fit.provider_max.unwrap());
+
+        let safe = resolve_context_cap(32768, Some(131072), Some(65536), Some(32768), None);
+        assert_eq!(safe.effective, 32768);
+        assert_eq!(safe.capped_by, ContextCapReason::None);
+        assert!(!safe.tight);
+    }
+
+    #[test]
+    fn payload_sends_explicit_effective_num_ctx_capped_by_provider_and_reserve_warns() {
+        let c = caps(&["completion"], vec![], Some(131072));
+        let req = request(vec![msg("user", "hi")], 131072, None);
+        let opts = BuildOptions {
+            provider_max_context: Some(16384),
+            context_safety: Some(ContextSafety {
+                warn_ratio: 0.8,
+                reserve_tokens: 2048,
+                drop_oldest_turn: true,
+            }),
+            ..Default::default()
+        };
+        let cap = context_cap_for(&req, &c, &opts);
+        assert_eq!(cap.effective, 16384);
+        assert_eq!(cap.capped_by, ContextCapReason::ProviderMax);
+        let body = build_payload(&req, &c, &opts).unwrap();
+        assert_eq!(body["options"]["num_ctx"], 16384);
+        let warning = context_cap_warning(&cap).unwrap();
+        assert!(warning.contains("provider maximum"));
+        assert!(warning.contains("131,072") || warning.contains("131072"));
+
+        // A cloud target's provider max also caps the resolved context.
+        let mut cloud_req = req.clone();
+        cloud_req.cloud = Some(crate::models::CloudTarget {
+            provider_id: "cp".into(),
+            kind: crate::models::ProviderKind::Openai,
+            base_url: "https://api.example".into(),
+            model: "m".into(),
+            provider_max_context: Some(8192),
+        });
+        let cloud_cap = context_cap_for(&cloud_req, &c, &BuildOptions::default());
+        assert_eq!(cloud_cap.effective, 8192);
+        assert_eq!(cloud_cap.capped_by, ContextCapReason::ProviderMax);
+    }
+
+    #[test]
+    fn context_cap_warning_is_silent_for_safe_and_explains_tight() {
+        let safe = resolve_context_cap(32768, Some(131072), None, None, None);
+        assert!(context_cap_warning(&safe).is_none());
+        let tight = resolve_context_cap(4096, Some(131072), None, None, None);
+        assert!(tight.tight);
+        assert!(context_cap_warning(&tight).unwrap().contains("tight"));
+        let capped = resolve_context_cap(131072, Some(131072), None, Some(8192), None);
+        assert!(context_cap_warning(&capped).unwrap().contains("VRAM fit"));
+    }
+
+    #[test]
     fn think_maps_to_exact_supported_value() {
         let c = caps(&["thinking"], vec![json!(false), json!(true)], None);
         assert_eq!(resolve_think(Some(&json!("on")), &c), Some(json!(true)));
@@ -520,6 +721,38 @@ mod tests {
             assert_eq!(body["stream"], true);
         }
         assert!(prefixes.windows(2).all(|w| w[0] == w[1]));
+    }
+
+    #[test]
+    fn router_turn_is_deterministic_and_schema_constrained() {
+        let c = caps(&["completion"], vec![], Some(8192));
+        let req = request(vec![msg("user", "classify me")], 4096, Some(json!("off")));
+        let schema = json!({
+            "type": "object",
+            "properties": { "route": { "type": "string", "enum": ["chat", "tool"] } },
+            "required": ["route"]
+        });
+        let opts = BuildOptions {
+            system_prompt: Some("ROUTER PROMPT"),
+            temperature: Some(0.0),
+            format: Some(schema.clone()),
+            ..Default::default()
+        };
+        let body = build_payload(&req, &c, &opts).unwrap();
+        assert_eq!(body["messages"][0]["content"], "ROUTER PROMPT");
+        assert_eq!(body["options"]["temperature"], json!(0.0));
+        assert_eq!(body["format"], schema);
+        assert!(body.get("tools").is_none());
+        // Default behaviour stays byte-identical to the frozen prefix.
+        let plain = build_payload(
+            &request(vec![msg("user", "hi")], 4096, None),
+            &c,
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(plain["messages"][0]["content"], SYSTEM_PROMPT);
+        assert!(plain["options"].get("temperature").is_none());
+        assert!(plain.get("format").is_none());
     }
 
     #[test]

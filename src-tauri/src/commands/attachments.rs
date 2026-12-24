@@ -71,15 +71,23 @@ pub async fn attachment_url(state: State<'_, AppState>, id: String) -> Result<St
 }
 
 fn percent_decode(s: &str) -> String {
+    fn nibble(b: u8) -> Option<u8> {
+        match b {
+            b'0'..=b'9' => Some(b - b'0'),
+            b'a'..=b'f' => Some(b - b'a' + 10),
+            b'A'..=b'F' => Some(b - b'A' + 10),
+            _ => None,
+        }
+    }
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%'
             && i + 2 < b.len()
-            && let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16)
+            && let (Some(hi), Some(lo)) = (nibble(b[i + 1]), nibble(b[i + 2]))
         {
-            out.push(v);
+            out.push((hi << 4) | lo);
             i += 3;
         } else {
             out.push(b[i]);
@@ -87,4 +95,19 @@ fn percent_decode(s: &str) -> String {
         }
     }
     String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+
+    #[test]
+    fn percent_decode_handles_utf8_and_rejects_bad_escapes() {
+        assert_eq!(percent_decode("hello%20world.txt"), "hello world.txt");
+        assert_eq!(percent_decode("caf%C3%A9.txt"), "café.txt");
+        // A literal non-ASCII byte after `%` used to slice inside a UTF-8 char and panic.
+        assert_eq!(percent_decode("%aé"), "%aé");
+        assert_eq!(percent_decode("%+1"), "%+1");
+        assert_eq!(percent_decode("100%"), "100%");
+    }
 }

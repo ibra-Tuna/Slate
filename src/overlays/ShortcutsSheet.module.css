@@ -10,11 +10,11 @@
 .groups { margin-block-start: var(--size-3); display: grid; gap: var(--size-3); max-height: min(60vh, 480px); overflow-y: auto; }
 .groupTitle {
   margin: 0 0 var(--size-1); padding: 0 var(--size-2);
-  color: var(--text-faint); font-family: var(--font-mono); font-size: var(--fs-micro);
+  color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro);
   letter-spacing: var(--ls-label); text-transform: uppercase;
 }
 .row { display: flex; align-items: center; gap: var(--size-2); min-height: var(--icon-btn); padding: 0 var(--size-2); border-bottom: 1px solid var(--border-subtle); }
 .row:last-child { border-bottom: 0; }
 .label { flex: 1; color: var(--text-secondary); font-size: var(--fs-sm); }
-.scope { color: var(--text-faint); font-size: var(--fs-micro); font-family: var(--font-mono); }
+.scope { color: var(--text-faint); font-size: var(--fs-micro); font-family: var(--font-sans); }
 .empty { padding: var(--size-5) 0; text-align: center; color: var(--text-muted); font-size: var(--fs-md); }

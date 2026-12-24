@@ -10,6 +10,8 @@ export interface ComposerSlice {
   removeAttachment: (tabId: string, localId: string) => void;
   clearComposer: (tabId: string) => void;
   setQueued: (tabId: string, queued: QueuedMessage | null) => void;
+  /** Restores saved drafts by tab id without marking them dirty. */
+  hydrateDrafts: (drafts: Record<string, string>) => void;
 }
 
 export const EMPTY_COMPOSER: ComposerState = Object.freeze({ draft: '', attachments: [], trigger: null, queued: null }) as ComposerState;
@@ -28,5 +30,12 @@ export const createComposerSlice: SliceCreator<ComposerSlice> = (set, get) => {
     removeAttachment: (tabId, localId) => patch(tabId, c => ({ ...c, attachments: c.attachments.filter(a => a.localId !== localId) })),
     clearComposer: tabId => patch(tabId, c => ({ ...c, draft: '', attachments: [], trigger: null })),
     setQueued: (tabId, queued) => patch(tabId, c => ({ ...c, queued })),
+    hydrateDrafts: drafts => set(s => {
+      const entries = Object.entries(drafts).filter(([, draft]) => typeof draft === 'string' && draft.length > 0);
+      if (entries.length === 0) return {};
+      const composers = { ...s.composers };
+      for (const [tabId, draft] of entries) composers[tabId] = { ...(composers[tabId] ?? EMPTY_COMPOSER), draft };
+      return { composers };
+    }),
   };
 };

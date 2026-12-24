@@ -45,16 +45,17 @@ them back to the entry chunk.
   colored shadows, gradient hero clichés.
 
 ## Typography
-- UI: Inter. Code/paths/technical: JetBrains Mono.
-- Scale: 10 / 11 / 12 / 12.5 / 13 / 14 / 14.5 / 15 / 16 / 18 / 20 / 24 / 32 px
-  (`--fs-micro/meta/sm/label/md/body/body-lg/title/lg/h2/xl/2xl/h1/display`).
-  Penpot's editorial scale is adopted: mono metadata at 10–11px, body 13.5–14.5px, h2 18,
-  h1 24, display 32. No other sizes.
+- One universal font: Inter Variable / Inter / system sans for UI, code, paths and metrics.
+  No monospace split; differentiate with size, weight and spacing.
+- Scale at the default 14px setting: 12 / 12.5 / 13 / 14 / 14.5 / 15 / 16 / 18 / 20 / 24 / 32 px
+  (`--fs-micro/meta/sm/label/md/body/body-lg/title/lg/h2/xl/2xl/h1/display`). Every tier
+  derives from `--fs-body`, which the Font size setting rewrites (13 / 14 / 15 / 16), and
+  clamps at a 12px floor at the smallest size. No other sizes.
 - Weights: 400 body, 500 labels/UI, 600 headings, 700 only major section titles.
 - Hierarchy: size + weight + text opacity. Never color alone.
 - Secondary text: existing muted-foreground token.
 - Line height: 1.55 body, 1.2 headings, 1.6 code. Chat prose max-width 70ch.
-- Numerals: `.mono` and numeric data surfaces (odometer/NumberFlow, telemetry stats and
+- Numerals: numeric data surfaces (odometer/NumberFlow, telemetry stats and
   percentages, runtime/model sizes and progress, diff stats, timers, history/thread timestamps)
   use `font-variant-numeric: tabular-nums` so ticking values never shift layout.
 - Wrapping: `text-wrap: balance` on empty-state, dialog, section and page headings;

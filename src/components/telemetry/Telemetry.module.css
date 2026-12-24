@@ -1,5 +1,5 @@
 /* Telemetry: runtime chip, popover and the inspector Session pane — Penpot data-table density. */
-.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.num { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 .ring { flex: none; display: block; }
 .ringTrack { fill: none; stroke: var(--border-subtle); }
 .ringUsed, .ringCached { fill: none; stroke-linecap: butt; transform: rotate(-90deg); transform-origin: 50% 50%; }
@@ -9,14 +9,14 @@
 .ring[data-level="danger"] .ringUsed { stroke: var(--status-danger); }
 
 .chip {
-  --pill-h: 24px;
+  --pill-h: var(--hit-min);
   --pill-r: calc(var(--pill-h) / 2);
   --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
   --pill-px: var(--size-2);
   display: inline-flex; align-items: center; gap: var(--size-2); min-width: 0; max-width: 240px; flex: 0 1 auto;
-  height: var(--pill-h); padding: 0 var(--size-2);
+  min-height: var(--hit-min); height: var(--pill-h); padding: 0 var(--size-2);
   border: 1px solid var(--border-subtle); border-radius: var(--pill-r); background: var(--surface-inset);
-  color: var(--text-muted); font: inherit; font-family: var(--font-mono); font-size: var(--fs-micro); cursor: pointer;
+  color: var(--text-muted); font: inherit; font-family: var(--font-sans); font-size: var(--fs-micro); cursor: pointer;
   font-variant-numeric: tabular-nums;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
@@ -29,6 +29,11 @@
 .chip:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .chip[data-level="warn"] { border-style: dashed; border-color: var(--border-strong); }
 .chip[data-level="danger"] { border-color: var(--status-danger); color: var(--text-primary); }
+.chip[data-tier="tight"] { border-style: dashed; border-color: var(--border-strong); }
+.chip[data-tier="spill_ram"] { border-style: dashed; border-color: var(--status-warn); color: var(--text-primary); }
+.chip[data-tier="blocked_cpu_only"] { border-color: var(--status-danger); color: var(--text-primary); }
+.chipWarn { flex: none; color: var(--status-warn); }
+.chip[data-tier="blocked_cpu_only"] .chipWarn { color: var(--status-danger); }
 .chipModel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chipMeta { color: var(--text-muted); white-space: nowrap; }
 /* LAYOUT-3: meta goes before the model name when the composer narrows */
@@ -36,36 +41,37 @@
 
 .pop { width: 320px; max-width: calc(100vw - var(--size-3)); padding: var(--size-3); }
 .popBody { display: flex; flex-direction: column; gap: var(--size-2); }
-.popTitle { display: flex; justify-content: space-between; gap: var(--size-2); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.popTitle { display: flex; justify-content: space-between; gap: var(--size-2); font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .row { display: flex; align-items: flex-start; gap: var(--size-2); font-size: var(--fs-meta); color: var(--text-secondary); line-height: var(--lh-body); }
 .row > svg { flex: none; margin-block-start: var(--size-1); }
+.warnList { display: flex; flex-direction: column; gap: var(--size-1); }
 .spills { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--size-2); }
 
 /* Horizontal context meter (popover). */
 .meter { display: flex; flex-direction: column; gap: var(--size-2); }
-.meterHead { display: flex; justify-content: space-between; gap: var(--size-2); font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.meterHead { display: flex; justify-content: space-between; gap: var(--size-2); font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .bar { position: relative; height: var(--size-1); border-radius: var(--r-pill); background: var(--surface-inset); border: 0; overflow: hidden; }
 .barUsed, .barCached { position: absolute; inset: 0 auto 0 0; }
 .barUsed { background: var(--ink); }
 .barCached { background: var(--text-muted); opacity: .35; }
 .meter[data-level="warn"] .barUsed { background: var(--status-warn); }
 .meter[data-level="danger"] .barUsed { background: var(--status-danger); }
-.meterNote { font-size: var(--fs-micro); color: var(--text-muted); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.meterNote { font-size: var(--fs-micro); color: var(--text-muted); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 .meterWarn { font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); text-wrap: pretty; }
 
-/* Inspector Session pane: mono data table with hairline rows. */
+/* Inspector Session pane: numeric data table with hairline rows. */
 .pane { display: flex; flex-direction: column; gap: var(--size-3); padding: var(--size-3); overflow: auto; height: 100%; }
 .reveal { animation: reveal var(--dur-reveal) var(--ease-out-3); }
 @keyframes reveal { from { opacity: 0; } }
 .skRing { width: 72px; height: 72px; align-self: center; margin: var(--size-3) 0; border-radius: var(--r-pill); background: var(--surface-hover); opacity: .55; }
-.paneTitle { margin: 0; font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); overflow-wrap: anywhere; }
+.paneTitle { margin: 0; font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); overflow-wrap: anywhere; }
 .empty { margin: 0; padding: var(--size-3) 0; text-align: center; font-size: var(--fs-sm); color: var(--text-muted); }
 .contextHero { display: flex; flex-direction: column; align-items: center; gap: var(--size-1); padding: var(--size-2) 0 var(--size-3); border-bottom: 1px solid var(--border-subtle); }
 .ringWrap { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-block-end: var(--size-1); }
-.ringLabel { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text-primary); }
-.ringCaption { font-family: var(--font-mono); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
-.ringTokens { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-meta); color: var(--text-muted); }
-.ringNote { font-family: var(--font-mono); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); color: var(--text-faint); }
+.ringLabel { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text-primary); }
+.ringCaption { font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.ringTokens { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--fs-meta); color: var(--text-muted); }
+.ringNote { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); color: var(--text-faint); }
 .stats { margin: 0; display: flex; flex-direction: column; }
 .stat { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); min-height: var(--icon-btn); padding: var(--size-2) 0; border-top: 1px solid var(--border-subtle); font-size: var(--fs-meta); }
 .stat:first-child { border-top: 0; }

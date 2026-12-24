@@ -33,6 +33,7 @@ function messageOf(err: unknown): string {
 export function useFileTree(tabId: string) {
   const [dirs, setDirs] = useState<Record<string, FileNode[]>>({});
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const expandedRef = useRef<ReadonlySet<string>>(expanded);
   const [loading, setLoading] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const loaded = useRef(new Set<string>());
@@ -54,8 +55,10 @@ export function useFileTree(tabId: string) {
 
   useEffect(() => {
     loaded.current = new Set();
+    const empty = new Set<string>();
+    expandedRef.current = empty;
     setDirs({});
-    setExpanded(new Set());
+    setExpanded(empty);
     void load('');
     const channel = new Channel<FsChange[]>();
     channel.onmessage = batch => {
@@ -76,17 +79,17 @@ export function useFileTree(tabId: string) {
   }, [tabId, load]);
 
   const toggle = useCallback((path: string, open?: boolean) => {
-    setExpanded(prev => {
-      const isOpen = prev.has(path);
-      const want = open ?? !isOpen;
-      if (want === isOpen) return prev;
-      const next = new Set(prev);
-      if (want) {
-        next.add(path);
-        if (!loaded.current.has(path)) void load(path);
-      } else next.delete(path);
-      return next;
-    });
+    const prev = expandedRef.current;
+    const isOpen = prev.has(path);
+    const want = open ?? !isOpen;
+    if (want === isOpen) return;
+    const next = new Set(prev);
+    if (want) {
+      next.add(path);
+      if (!loaded.current.has(path)) void load(path);
+    } else next.delete(path);
+    expandedRef.current = next;
+    setExpanded(next);
   }, [load]);
 
   const rows: TreeRow[] = [];

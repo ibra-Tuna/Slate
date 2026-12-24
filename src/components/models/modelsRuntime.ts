@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { refreshModels } from '../../chat/models';
-import { commands, type PullProgress, type RunningModel } from '../../shared/bindings';
+import { commands, type GpuStatus, type PullProgress, type RunningModel } from '../../shared/bindings';
 import type { AppStore } from '../../store/createAppStore';
 import { friendlyError, modelsApi, toView } from './api';
 
@@ -14,6 +14,8 @@ export interface PullState {
 
 interface RuntimeState {
   running: RunningModel[];
+  /** Device adapter telemetry (`gpu_status`), distinct from each model's VRAM bytes. */
+  gpu: GpuStatus | null;
   /** Models with a delete/unload in flight. */
   busy: Record<string, 'delete' | 'unload'>;
   pulls: Record<string, PullState>;
@@ -26,7 +28,7 @@ interface RuntimeState {
 }
 
 export const useModelsRuntime = create<RuntimeState>(set => ({
-  running: [], busy: {}, pulls: {}, lastDone: null, error: null, ollamaVersion: null,
+  running: [], gpu: null, busy: {}, pulls: {}, lastDone: null, error: null, ollamaVersion: null,
   patch: p => set(p),
 }));
 const rt = () => useModelsRuntime.getState();
@@ -44,12 +46,16 @@ export async function refreshRunning(): Promise<void> {
   try { rt().patch({ running: await commands.listRunningModels() }); } catch { rt().patch({ running: [] }); }
 }
 
+export async function refreshGpu(): Promise<void> {
+  try { rt().patch({ gpu: await commands.gpuStatus() }); } catch { /* keep the previous sample */ }
+}
+
 export async function refreshOllamaVersion(): Promise<void> {
   try { rt().patch({ ollamaVersion: await modelsApi.ollamaVersion() }); } catch { rt().patch({ ollamaVersion: null }); }
 }
 
 export async function refreshAll(store: AppStore): Promise<void> {
-  await Promise.all([refreshModels(store), refreshRunning(), refreshOllamaVersion()]);
+  await Promise.all([refreshModels(store), refreshRunning(), refreshGpu(), refreshOllamaVersion()]);
 }
 
 const setPull = (model: string, next: PullState | null) => {
@@ -120,7 +126,7 @@ export async function unloadModel(store: AppStore, model: string): Promise<void>
   rt().patch({ busy: { ...rt().busy, [model]: 'unload' }, error: null });
   try {
     await commands.unloadModel(model);
-    await refreshRunning();
+    await Promise.all([refreshRunning(), refreshGpu()]);
     store.getState().pushToast({ message: `${model} unloaded from memory` });
   } catch (err) {
     rt().patch({ error: friendlyError(toView(err), `unload ${model}`) });

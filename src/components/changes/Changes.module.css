@@ -1,14 +1,14 @@
-/* Session Changes + diff view: Penpot 5B Changes — inset diff cards, mono metadata, white primary. */
+/* Session Changes + diff view: Penpot 5B Changes — inset diff cards, compact metadata, white primary. */
 .pane { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .bar { display: flex; flex-wrap: wrap; gap: var(--size-2); padding: var(--size-2) var(--size-3); border-bottom: 1px solid var(--border-subtle); }
-.summary { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); padding: var(--size-2) var(--size-3); font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
+.summary { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); padding: var(--size-2) var(--size-3); font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); font-variant-numeric: tabular-nums; }
 .files { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--size-2); padding: var(--size-3); }
 .file { border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset); overflow: clip; }
 .file:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .fileIcon { flex: none; color: var(--text-muted); }
 .fileHead { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-2) var(--size-3); border-bottom: 1px solid var(--border-subtle); background: var(--surface-elevated); }
-.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-secondary); }
-.counts { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary); }
+.counts { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .add { color: var(--text-primary); }
 .del { color: var(--text-muted); }
 .status { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--size-2); padding: var(--size-1) 0; color: var(--text-secondary); font-size: var(--fs-sm); }
@@ -26,8 +26,8 @@
 .diffView { display: flex; flex-direction: column; }
 .hunk + .hunk { border-top: 1px solid var(--border-subtle); }
 .hunkHead { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); padding: var(--size-1) var(--size-2) var(--size-1) var(--size-3); background: transparent; }
-.range { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
-.lines { margin: 0; padding: var(--size-2) 0; overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); }
+.range { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.lines { margin: 0; padding: var(--size-2) 0; overflow-x: auto; font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code); }
 .line { display: block; padding: 0 var(--size-3); white-space: pre; }
 .gutter { display: inline-flex; gap: var(--size-2); margin-inline-end: var(--size-3); color: var(--text-faint); user-select: none; }
 .ln { display: inline-block; flex: none; min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-faint); }
@@ -42,7 +42,7 @@
 .splitRow { display: grid; grid-template-columns: 1fr 1fr; }
 .cell {
   display: flex; align-items: baseline; gap: var(--size-2); min-width: 0;
-  padding: 0 var(--size-3); font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  padding: 0 var(--size-3); font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code);
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .cell + .cell { border-inline-start: 1px solid var(--border-subtle); }

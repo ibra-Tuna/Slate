@@ -2,7 +2,6 @@ import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
 import { HoldToConfirm } from '../primitives/HoldToConfirm';
 import { useAppStore } from '../store/StoreProvider';
-import s from './ConfirmDialog.module.css';
 
 const SUCCESS_LABEL: Record<string, string> = {
   Delete: 'Deleted', Remove: 'Removed', Forget: 'Forgotten', Revert: 'Reverted', Clear: 'Cleared',
@@ -23,15 +22,11 @@ export function ConfirmDialog() {
         <>
           <Button variant="secondary" onClick={() => settle(false)} data-autofocus>Cancel</Button>
           {req?.hold ? (
-            <span className={s.hold}>
-              <span id="confirm-hold-hint" className={s.hint}>Hold to confirm</span>
-              <HoldToConfirm
-                label={req.confirmLabel}
-                successLabel={successLabel(req.confirmLabel)}
-                describedBy="confirm-hold-hint"
-                onConfirm={() => settle(true)}
-              />
-            </span>
+            <HoldToConfirm
+              label={req.confirmLabel}
+              successLabel={successLabel(req.confirmLabel)}
+              onConfirm={() => settle(true)}
+            />
           ) : (
             <Button variant={req?.danger ? 'danger' : 'primary'} onClick={() => settle(true)}>{req?.confirmLabel}</Button>
           )}

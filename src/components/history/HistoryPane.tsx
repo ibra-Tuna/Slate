@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
@@ -25,6 +25,9 @@ export function HistoryPane() {
   const store = useAppStoreApi();
   const tabId = useAppStore(st => st.activeTabId);
   const rooted = useAppStore(st => !!st.tabs.find(t => t.id === st.activeTabId)?.workspaceRoot);
+  const tabIdRef = useRef(tabId);
+  tabIdRef.current = tabId;
+  const requestSeq = useRef(0);
   const [items, setItems] = useState<CheckpointRecord[] | null>(null);
   const [git, setGit] = useState<GitStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,25 +35,46 @@ export function HistoryPane() {
   const [listRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
 
   const reload = useCallback(async () => {
-    if (!tabId) return;
+    const target = tabId;
+    if (!target) return;
+    const seq = ++requestSeq.current;
+    const stale = () => seq !== requestSeq.current || tabIdRef.current !== target;
     try {
-      setGit(await commands.gitStatus(tabId));
-      setItems(await loadCheckpoints(tabId));
+      const status = await commands.gitStatus(target);
+      if (stale()) return;
+      setGit(status);
+      const list = await loadCheckpoints(target);
+      if (stale()) return;
+      setItems(list);
       setError(null);
     } catch (e) {
+      if (stale()) return;
       setItems([]);
       setError(gitErrorText(e, 'Could not load checkpoints'));
     }
   }, [tabId]);
-  useEffect(() => { setItems(null); void reload(); }, [reload]);
+  useEffect(() => {
+    requestSeq.current += 1;
+    setItems(null);
+    setGit(null);
+    setError(null);
+    setBusy(false);
+    void reload();
+    return () => { requestSeq.current += 1; };
+  }, [reload]);
 
   if (!tabId || !rooted) return <EmptyState glyph="history-empty" title="No folder open" hint="Open a folder to save and restore checkpoints." />;
 
   const save = async () => {
+    if (busy || !tabId) return;
+    const target = tabId;
     setBusy(true);
-    await saveCheckpoint(store, tabId, 'Manual checkpoint');
-    await reload();
-    setBusy(false);
+    try {
+      await saveCheckpoint(store, target, 'Manual checkpoint');
+      if (tabIdRef.current === target) await reload();
+    } finally {
+      if (tabIdRef.current === target) setBusy(false);
+    }
   };
 
   const retry = () => {
@@ -60,16 +84,21 @@ export function HistoryPane() {
   };
 
   const restore = async (cp: CheckpointRecord) => {
+    if (busy || !tabId) return;
+    const target = tabId;
     const ok = await store.getState().requestConfirm({
       title: `Restore "${cp.label}"?`,
       body: 'Files in this folder go back to how they were at this checkpoint. Slate saves a safety checkpoint of your current files first, files you never committed to Git and ignored files such as .env are left alone, and you can Undo right after.',
       confirmLabel: 'Restore',
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || tabIdRef.current !== target) return;
     setBusy(true);
-    await restoreWithUndo(store, tabId, cp, () => void reload());
-    setBusy(false);
+    try {
+      await restoreWithUndo(store, target, cp, () => { if (tabIdRef.current === target) void reload(); });
+    } finally {
+      if (tabIdRef.current === target) setBusy(false);
+    }
   };
 
   return (

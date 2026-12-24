@@ -4,6 +4,7 @@ import { allowsNativeContextMenu } from '../../hooks/useNativeContextMenu';
 import { copyText } from '../../lib/clipboard';
 import { isEnabled, type AppCommand } from '../../lib/commands';
 import { openFileInPreview } from '../../lib/openFile';
+import { singleLineTitle } from '../../lib/sessionTitle';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { dropdownKit } from '../../primitives/Menu';
 import menuCss from '../../primitives/Menu.module.css';
@@ -130,7 +131,7 @@ function buildMenu(storeApi: ReturnType<typeof useAppStoreApi>, commands: readon
     if (cid && meta && (store.messages[cid]?.length ?? 0) > 0) {
       items.push({
         id: 'ctx.deleteSession', label: 'Delete session', icon: 'trash',
-        onSelect: () => void deleteConversationWithConfirm(storeApi, cid, meta.title),
+        onSelect: () => void deleteConversationWithConfirm(storeApi, cid, singleLineTitle(meta.title)),
       });
     }
   }

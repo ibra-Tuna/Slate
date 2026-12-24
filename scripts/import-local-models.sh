@@ -36,6 +36,17 @@ warn() { printf 'warn: %s\n' "$*" >&2; }
 FAILS=0
 fail() { printf 'FAIL: %s\n' "$*" >&2; FAILS=$((FAILS + 1)); }
 
+# Validate --only entries the same way the PowerShell script does.
+IFS=',' read -ra _only_parts <<< "$ONLY"
+for _m in "${_only_parts[@]}"; do
+  case "$_m" in
+    chat|router|tool|vision) ;;
+    *) echo "error: unknown --only model '$_m' (choose from chat,router,tool,vision)" >&2; exit 2 ;;
+  esac
+done
+uniq_only="$(printf '%s\n' "${_only_parts[@]}" | awk '!seen[$0]++' | paste -sd, -)"
+ONLY="$uniq_only"
+
 # Git-bash / WSL convenience: turn a Windows path into one this shell can open.
 if [ ! -d "$ROOT" ]; then
   if command -v cygpath >/dev/null 2>&1; then ROOT="$(cygpath -u "$ROOT" 2>/dev/null || printf '%s' "$ROOT")"

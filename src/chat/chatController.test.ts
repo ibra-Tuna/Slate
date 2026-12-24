@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Channel } from '@tauri-apps/api/core';
-import type { ChatRequest, OllamaStreamChunk, TokenUsage } from '../shared/bindings';
+import type { AgentEvent, ChatRequest, OllamaStreamChunk, TokenUsage } from '../shared/bindings';
 import { createAppStore } from '../store/createAppStore';
 import { activeConversationId, messagesOf } from '../store/slices/chat';
 import { composerOf } from '../store/slices/composer';
 import { streamOf } from '../store/slices/stream';
 import { createChatController } from './chatController';
+import { setAgentDeps } from '../agent/agentClient';
 import { createStreamController } from './streamController';
 import { messageText } from './messages';
 
@@ -92,6 +93,19 @@ describe('chat controller', () => {
     expect(streamOf(h.store.getState(), h.tabId).status).toBe('idle');
     expect(h.msgs()[1]).toMatchObject({ status: 'complete', model: 'qwen3:4b' });
     expect(h.requests[0]!.messages.map(m => m.role)).toEqual(['user']);
+    // Default is explicit off so "yo" does not trigger slow model-default thinking.
+    expect(h.requests[0]!.think).toBe('off');
+  });
+
+  it('thinking stays safe when a legacy settings file hydrates thinkingSetting: null', () => {
+    const h = harness();
+    h.store.getState().hydrateSettings({ ...h.store.getState().settings, thinkingSetting: null });
+    expect(h.ctl.send(h.tabId, { text: 'yo' })).toBe('sent');
+    expect(h.requests[0]!.think).toBe('off');
+    h.store.getState().updateSettings({ thinkingSetting: 'default' });
+    h.emit({ type: 'done', data: usage(1) });
+    h.ctl.send(h.tabId, { text: 'next' });
+    expect(h.requests[1]!.think).toBe('default');
   });
 
   it('STREAM-2: Error(kind) → status error with the error view', () => {
@@ -142,6 +156,19 @@ describe('chat controller', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('non-image file attachments are not sent as image inputs and stay visible on the prompt', () => {
+    const h = harness();
+    const attachments = [{
+      localId: 'local-1', fileName: 'notes.pdf', mimeType: 'application/pdf', sizeBytes: 10,
+      kind: 'file' as const, status: 'ready' as const, attachmentId: 'att-file',
+    }];
+    expect(h.ctl.send(h.tabId, { text: 'summarize', attachments })).toBe('sent');
+    expect(h.requests[0]!.messages[0]!.images).toEqual([]);
+    expect(h.requests[0]!.messages[0]!.content).toContain('notes.pdf');
+    expect(h.msgs()[0]!.blocks.some(b => b.type === 'imageAttachment' && b.mimeType === 'application/pdf')).toBe(true);
+    expect(h.msgs()[0]!.attachmentIds).toEqual([]);
+  });
+
   it('CHAT-8: Stop hands the queued message back to the composer', () => {
     const h = harness();
     h.ctl.send(h.tabId, { text: 'first' });
@@ -157,6 +184,45 @@ describe('chat controller', () => {
     expect(r).toBe('sent');
     expect(h.msgs()[0]!.blocks[0]).toMatchObject({ type: 'imageAttachment', fileName: 'a.png' });
     expect(h.ctl.send(h.tabId, { text: '  ', attachments: [] })).toBe('empty');
+  });
+
+  it('starts an agent run for a non-tool chat model when a manual tool role is configured', async () => {
+    const h = harness();
+    h.store.setState(s => ({ tabs: s.tabs.map(t => (t.id === h.tabId ? { ...t, workspaceRoot: '/ws' } : t)) }));
+    h.store.getState().setCapabilities({
+      name: 'qwen3:4b', capabilities: ['completion'], thinkingValues: [], thinkingDefault: null,
+      maxContextLength: 8192, fitContext: null, parameterSize: null, quantizationLevel: null,
+    });
+    h.store.getState().updateSettings({
+      modelRoles: { mode: 'manual', chat: null, tool: 'slate-tool', router: null, vision: null, embeddings: null },
+    });
+    const run = vi.fn(async () => 'run-role');
+    setAgentDeps({
+      makeChannel: () => ({ onmessage: () => {} }) as unknown as Channel<AgentEvent>,
+      run, cancel: vi.fn(async () => null),
+    });
+    try {
+      expect(h.ctl.send(h.tabId, { text: 'read a file' })).toBe('sent');
+      expect(run).toHaveBeenCalledTimes(1);
+      const req = (run.mock.calls[0] as unknown as [{ model: string }])[0];
+      expect(req.model).toBe('qwen3:4b');
+    } finally {
+      setAgentDeps(null);
+    }
+  });
+
+  it('allows image attachments through a manual vision role', () => {
+    const h = harness();
+    h.store.getState().setCapabilities({
+      name: 'qwen3:4b', capabilities: ['completion'], thinkingValues: [], thinkingDefault: null,
+      maxContextLength: 8192, fitContext: null, parameterSize: null, quantizationLevel: null,
+    });
+    h.store.getState().updateSettings({
+      modelRoles: { mode: 'manual', chat: null, tool: null, router: null, vision: 'slate-vision', embeddings: null },
+    });
+    const r = h.ctl.send(h.tabId, { text: '', attachments: [{ localId: 'l1', fileName: 'a.png', mimeType: 'image/png', sizeBytes: 3, kind: 'image', status: 'ready' }] });
+    expect(r).toBe('sent');
+    expect(h.requests[0]!.messages.at(-1)!.images).toEqual(['l1']);
   });
 
   it('CHAT-11: regenerate keeps v1 and adds v2; switching restores each', () => {

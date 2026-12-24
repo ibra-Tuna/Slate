@@ -1,10 +1,10 @@
 /* Tool calls, approval cards, inline diffs, activity tray — Penpot 2E/4A language. Tokens only. */
-/* Tool call: 36px wash accordion row, mono name/status, inset result card. */
+/* Tool call: 36px wash accordion row, compact name/status, inset result card. */
 .tool { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 0; }
 .tool > .approval, .tool > .decision { margin-block-start: var(--size-2); }
 .toolFold { --fold-gap: var(--size-2); }
 .toolHead {
-  display: flex; align-items: center; gap: var(--size-2); width: 100%; min-height: 36px;
+  display: flex; align-items: center; gap: var(--size-2); width: 100%; min-height: calc(var(--control-h) + var(--size-1));
   padding: var(--size-1) var(--size-2); border: 0; border-radius: var(--radius-1);
   background: var(--surface-hover); color: var(--text-secondary);
   font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
@@ -18,18 +18,18 @@
 .statusDot[data-status='completed'] { background: var(--text-secondary); }
 .statusDot[data-status='error'] { background: var(--status-danger); }
 .statusDot[data-status='denied'] { background: var(--text-faint); }
-.toolName { flex: none; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-primary); }
+.toolName { flex: none; font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-primary); }
 .tool[data-status='error'] .toolName { color: var(--status-danger); }
-.toolTarget { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-muted); }
-.status { margin-inline-start: auto; flex: none; font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-muted); }
+.toolTarget { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-muted); }
+.status { margin-inline-start: auto; flex: none; font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
 .chev { flex: none; color: var(--text-faint); }
-.decision { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-1) var(--size-2); color: var(--text-muted); font-family: var(--font-mono); font-size: var(--fs-micro); }
+.decision { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-1) var(--size-2); color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); }
 .decision code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; color: var(--text-faint); }
 /* Expanded output: inset code card, same treatment as Markdown code blocks. */
 .resultWrap { border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset); overflow: clip; }
 .result {
-  margin: 0; padding: var(--size-3); max-height: 240px; overflow: auto;
-  font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-secondary);
+  margin: 0; padding: var(--size-3); max-height: calc(var(--size-5) * 10); overflow: auto;
+  font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code); color: var(--text-secondary);
   white-space: pre-wrap; overflow-wrap: anywhere;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-2), var(--ink) calc(100% - var(--size-2)), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-2), var(--ink) calc(100% - var(--size-2)), transparent 100%);
@@ -44,12 +44,12 @@
 }
 .approval::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 0; width: 2px; background: var(--ink); }
 .approval:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.approvalHead { display: flex; align-items: center; gap: var(--size-2); font-family: var(--font-mono); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); }
+.approvalHead { display: flex; align-items: center; gap: var(--size-2); font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); }
 .approvalTitle { flex: 1; min-width: 0; }
-.taint { color: var(--text-faint); font-size: var(--fs-micro); font-family: var(--font-mono); white-space: nowrap; }
+.taint { color: var(--text-faint); font-size: var(--fs-micro); font-family: var(--font-sans); white-space: nowrap; }
 .approvalContext { display: flex; flex-direction: column; gap: var(--size-1); min-width: 0; padding: var(--size-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset); }
 .target, .argv {
-  display: block; font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-secondary);
+  display: block; font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary);
   overflow-wrap: anywhere; white-space: pre-wrap;
 }
 .approvalActions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--size-2); }
@@ -67,9 +67,9 @@
 }
 .diffToggle:hover { color: var(--text-primary); }
 .diffToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.diffPath { font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diffPath { font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diffActions { margin-inline-start: auto; display: inline-flex; gap: var(--size-1); }
-.counts { font-family: var(--font-mono); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.counts { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .add { color: var(--text-primary); }
 .del { color: var(--text-muted); }
 .diffBody { max-height: 400px; overflow: auto; border-top: 1px solid var(--border-subtle); }

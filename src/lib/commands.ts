@@ -2,6 +2,8 @@ import type { CommandDef } from '../shared/uiTypes';
 import type { AppStore } from '../store/createAppStore';
 import { THEMES, isThemeId, toneOf } from '../design/themes';
 import type { ThemeId } from '../shared/uiTypes';
+import { closeVoiceStage, toggleVoiceStage } from '../voice/voiceActions';
+import { useVoiceStore } from '../voice/voiceStore';
 import { windowControls } from './window';
 
 /**
@@ -64,7 +66,11 @@ export function buildCommands({ store, openSettings, openModels }: CommandContex
     },
     ...THEMES.map(t => ({ id: `theme.${t.id}`, label: `Theme: ${t.label}`, group: 'View' as const, keywords: `appearance color ${t.tone}`, run: () => setTheme(t.id) })),
     ...([13, 14, 15, 16] as const).map(px => ({ id: `font.${px}`, label: `Font size: ${px}px`, group: 'View' as const, keywords: 'text zoom scale', run: () => s().setAppearance({ fontSize: px }) })),
-    { id: 'voice.toggle', label: 'Voice mode', group: 'Voice', shortcut: 'Mod+M', keywords: 'talk speak microphone', ...later('Task 4.8') },
+    { id: 'voice.toggle', label: 'Voice mode', group: 'Voice', shortcut: 'Mod+M', keywords: 'talk speak microphone', run: () => toggleVoiceStage(store) },
+    {
+      id: 'voice.end', label: 'End voice mode', group: 'Voice', shortcut: 'Mod+Shift+E', keywords: 'stop close disconnect',
+      when: () => useVoiceStore.getState().open, run: () => closeVoiceStage(),
+    },
   ];
   return cmds;
 }

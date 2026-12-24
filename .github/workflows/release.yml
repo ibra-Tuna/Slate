@@ -1,7 +1,12 @@
 name: Release
 
-# Builds the Windows installer (NSIS setup.exe) and publishes it as a GitHub release.
+# Builds the custom branded Windows installer (SlateSetup.exe) and publishes it as a GitHub release.
 # Runs on a version tag (v0.1.0 ...) or by hand from the Actions tab.
+#
+# Optional code signing (repository secrets, never committed):
+#   WINDOWS_CERT_PFX_BASE64  Base64-encoded Authenticode .pfx certificate
+#   WINDOWS_CERT_PASSWORD    Password for that certificate
+# Without those secrets the installer is built and published unsigned.
 on:
   push:
     tags: ['v*']
@@ -13,31 +18,84 @@ permissions:
 jobs:
   windows-installer:
     runs-on: windows-latest
+    env:
+      # Exposed at job level so step `if:` can test presence (GitHub Actions forbids the
+      # `secrets` context directly inside `if:` expressions).
+      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            installer
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build NSIS setup.exe
-        run: npx tauri build --bundles nsis
-      - name: Locate installer
-        id: find
+      - name: Verify tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
-          f=$(find src-tauri/target/release/bundle/nsis -maxdepth 1 -name '*-setup.exe' | head -n1)
-          test -n "$f" || { echo "no setup.exe produced"; exit 1; }
-          echo "path=$f" >> "$GITHUB_OUTPUT"
-          echo "name=$(basename "$f")" >> "$GITHUB_OUTPUT"
+          pkg=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$pkg" || {
+            echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg";
+            exit 1;
+          }
+      - name: Installer unit tests
+        run: npm run installer:test
+      - name: Build Slate desktop executable (no installer bundle)
+        run: npx tauri build --no-bundle
+      - name: Decode signing certificate
+        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        shell: bash
+        run: |
+          printf '%s' "$WINDOWS_CERT_PFX_BASE64" | base64 --decode > "$RUNNER_TEMP/slate-signing.pfx"
+      - name: Sign Slate application executable
+        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool.exe not found in the Windows SDK' }
+          & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
+            /f "$env:RUNNER_TEMP\slate-signing.pfx" /p $env:WINDOWS_CERT_PASSWORD "src-tauri\target\release\slate.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign app failed ($LASTEXITCODE)" }
+          & $signtool.FullName verify /pa "src-tauri\target\release\slate.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify app failed ($LASTEXITCODE)" }
+      - name: Build custom SlateSetup.exe (embed signed app payload + branded bootstrapper)
+        run: npm run installer:build
+        env:
+          SLATE_SKIP_APP_BUILD: '1'
+      - name: Sign SlateSetup.exe
+        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'signtool.exe not found in the Windows SDK' }
+          & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 `
+            /f "$env:RUNNER_TEMP\slate-signing.pfx" /p $env:WINDOWS_CERT_PASSWORD "dist\SlateSetup.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool sign installer failed ($LASTEXITCODE)" }
+          & $signtool.FullName verify /pa "dist\SlateSetup.exe"
+          if ($LASTEXITCODE -ne 0) { throw "signtool verify installer failed ($LASTEXITCODE)" }
+      - name: Remove signing certificate
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/slate-signing.pfx"
+      - name: Verify installer exists
+        shell: bash
+        run: |
+          test -s dist/SlateSetup.exe || { echo "dist/SlateSetup.exe was not produced"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.find.outputs.name }}
-          path: ${{ steps.find.outputs.path }}
+          name: SlateSetup.exe
+          path: dist/SlateSetup.exe
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -45,7 +103,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" "${{ steps.find.outputs.path }}" \
+          gh release create "$TAG" dist/SlateSetup.exe \
             --title "Slate $TAG" \
-            --notes "Slate $TAG — UI stabilization and polish. Fixes composer menu/attachment/press glitches and shell panel/terminal reveal-close behavior, cleans the empty launch state, adds an optional Pixel Cascade brand-motion preset (monogram remains default), clarifies local Ollama model ownership, and adds a non-blocking WebKit CI lane. Windows installer (NSIS setup.exe); requires Ollama 0.9.0+ for local models. See CHANGELOG.md for full details." \
-            --verify-tag || gh release upload "$TAG" "${{ steps.find.outputs.path }}" --clobber
+            --notes "Slate $TAG. Custom branded Windows bootstrapper (SlateSetup.exe) with WebView2 and Ollama detection, per-user install, shortcuts, Add/Remove Programs registration and clean uninstall. See CHANGELOG.md for details." \
+            --verify-tag || gh release upload "$TAG" dist/SlateSetup.exe --clobber

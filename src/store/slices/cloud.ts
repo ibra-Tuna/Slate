@@ -8,6 +8,8 @@ export interface CloudProvider {
   kind: 'openai' | 'anthropic';
   baseUrl: string;
   models: string[];
+  /** Optional per-model documented max context (provider catalog metadata). */
+  contextByModel?: Record<string, number>;
   /** Derived from `secret_status`; the key itself lives in the OS keychain. */
   hasKey: boolean;
   /** Last four characters of the stored key, for recognition only. */
@@ -62,8 +64,17 @@ interface StoredProvider {
   kind: 'openai' | 'anthropic';
   baseUrl: string;
   models: string[];
+  contextByModel?: Record<string, number>;
   /** Only present in the pre-keychain schema; migrated on start and then stripped. */
   apiKey?: string;
+}
+
+function normalizeContextMap(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const entries = Object.entries(raw as Record<string, unknown>).filter(
+    (entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]) && entry[1] > 0,
+  );
+  return entries.length > 0 ? Object.fromEntries(entries.map(([id, n]) => [id, Math.floor(n)])) : undefined;
 }
 
 function normalize(raw: unknown): StoredProvider | null {
@@ -76,6 +87,7 @@ function normalize(raw: unknown): StoredProvider | null {
     kind: p.kind === 'anthropic' ? 'anthropic' : 'openai',
     baseUrl: p.baseUrl,
     models: p.models.filter((m): m is string => typeof m === 'string'),
+    contextByModel: normalizeContextMap(p.contextByModel),
     apiKey: typeof p.apiKey === 'string' ? p.apiKey : undefined,
   };
 }
@@ -93,7 +105,10 @@ export function readCloudProviders(): { providers: CloudProvider[]; legacyKeys: 
       .filter(p => !!p.apiKey?.trim())
       .map(p => ({ id: p.id, secret: p.apiKey!.trim() }));
     return {
-      providers: stored.map(p => ({ id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models, hasKey: false, hint: null })),
+      providers: stored.map(p => ({
+        id: p.id, name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models,
+        contextByModel: p.contextByModel, hasKey: false, hint: null,
+      })),
       legacyKeys,
     };
   } catch {
@@ -104,7 +119,10 @@ export function readCloudProviders(): { providers: CloudProvider[]; legacyKeys: 
 /** Persists config only: keys are never written here. */
 const writeCloudProviders = (providers: CloudProvider[]) => {
   if (typeof localStorage === 'undefined') return;
-  const stored: StoredProvider[] = providers.map(({ id, name, kind, baseUrl, models }) => ({ id, name, kind, baseUrl, models }));
+  const stored: StoredProvider[] = providers.map(({ id, name, kind, baseUrl, models, contextByModel }) => ({
+    id, name, kind, baseUrl, models,
+    ...(contextByModel && Object.keys(contextByModel).length ? { contextByModel } : {}),
+  }));
   try { localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(stored)); } catch { /* private mode */ }
 };
 
@@ -123,6 +141,7 @@ export const createCloudSlice = (backend: StoreBackend): SliceCreator<CloudSlice
         kind: preset?.kind ?? 'openai',
         baseUrl: preset?.baseUrl ?? 'https://api.openai.com/v1',
         models: preset?.models ?? ['gpt-4o-mini'],
+        contextByModel: preset?.contextByModel,
         hasKey: false,
         hint: null,
       };

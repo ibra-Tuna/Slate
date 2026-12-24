@@ -109,7 +109,9 @@ export function Splitter({ orientation, value, min, max, onChange, onCommit, onR
     else if (e.key === 'Enter') { e.preventDefault(); onReset(); return; }
     if (next === null) return;
     e.preventDefault();
-    onChange(clamp(next));
+    const v = clamp(next);
+    onChange(v);
+    if (onCommit) onCommit(v);
   };
 
   const visualOffset = sign * overshoot;

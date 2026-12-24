@@ -87,7 +87,19 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::secrets::secret_set,
             commands::secrets::secret_status,
             commands::secrets::secret_delete,
-            commands::providers::provider_models
+            commands::providers::provider_models,
+            commands::providers::provider_catalog,
+            commands::voice::voice_list_input_devices,
+            commands::voice::voice_list_output_devices,
+            commands::voice::voice_list_voices,
+            commands::voice::voice_start,
+            commands::voice::voice_stop,
+            commands::voice::voice_cancel,
+            commands::voice::voice_speak,
+            commands::voice::voice_set_mode,
+            commands::voice::start_voice_session,
+            commands::voice::stop_voice_session,
+            commands::voice::voice_interrupt
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()
@@ -104,16 +116,33 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<ChatMessage>()
         .typ::<MessageBlock>()
         .typ::<AudioChunk>()
+        .typ::<VoiceSessionRequest>()
+        .typ::<VoiceDevice>()
+        .typ::<VoiceOption>()
+        .typ::<VoiceMode>()
+        .typ::<ModelRoles>()
+        .typ::<ContextSafety>()
+        .typ::<ContextCap>()
         .typ::<OllamaStreamChunk>()
         .typ::<ChatRequest>()
         .typ::<AgentRunRequest>()
         .typ::<AgentEvent>()
+        .typ::<RouteInfo>()
         .typ::<ApprovalDecision>()
         .typ::<VoiceEvent>()
         .typ::<ModelCapabilities>()
         .typ::<RunningModel>()
         .typ::<ModelSummary>()
         .typ::<PullProgress>()
+        .typ::<CatalogProviderKind>()
+        .typ::<CatalogAuthKind>()
+        .typ::<CatalogCapabilities>()
+        .typ::<CatalogResidency>()
+        .typ::<CatalogModel>()
+        .typ::<CatalogProvider>()
+        .typ::<CatalogDiagnostic>()
+        .typ::<ProviderCatalog>()
+        .typ::<CloudProviderInput>()
         .typ::<ModelImportReport>()
         .typ::<GpuStatus>()
         .typ::<FileNode>()
@@ -245,6 +274,7 @@ pub fn run() {
                 // Stops only a daemon Slate spawned; an adopted daemon is never touched.
                 services::pty::global().kill_all();
                 let state = app.state::<AppState>();
+                tauri::async_runtime::block_on(state.voice.shutdown());
                 tauri::async_runtime::block_on(state.daemon.shutdown());
             }
         });

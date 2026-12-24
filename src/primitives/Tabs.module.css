@@ -15,7 +15,7 @@
 }
 .trigger[data-state="active"]::after { transform: none; opacity: 1; }
 .trigger:focus-visible { outline-offset: -2px; border-radius: var(--radius-1); }
-.count { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--text-faint); }
+.count { font-family: var(--font-sans); font-size: var(--fs-xs); color: var(--text-faint); }
 .content { min-height: 0; }
 .content:focus-visible { outline-offset: -2px; }
 .trigger:active { color: var(--text-primary); }

@@ -1,0 +1,20 @@
+/* Minimized voice pill in the title bar. Tokens only. */
+.pill {
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  height: var(--control-h-sm); padding-inline: var(--size-1);
+  border: 1px solid var(--border-default); border-radius: var(--radius-1);
+  background: var(--surface-elevated); color: var(--text-primary);
+}
+.pill[data-state="listening"], .pill[data-state="talking"] { border-color: var(--border-strong); }
+.expand, .endBtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--size-1);
+  height: calc(var(--control-h-sm) - 2px); border: 0; border-radius: var(--radius-1);
+  background: none; color: inherit; font: inherit; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
+}
+.expand { padding: 0 var(--size-1); font-size: var(--fs-micro); font-weight: var(--fw-medium); }
+.endBtn { width: var(--hit-min); color: var(--text-muted); }
+.expand:hover, .endBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.expand:focus-visible, .endBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.label { white-space: nowrap; }
+@media (max-width: 900px) { .label { display: none; } }

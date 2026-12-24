@@ -1,9 +1,11 @@
 .kbd { display: inline-flex; gap: var(--size-1); align-items: center; }
 .key {
   display: inline-grid; place-items: center;
-  min-width: 18px; height: 18px; padding: 0 var(--size-1);
+  min-width: max(calc(var(--size-5) * 0.75), calc(var(--fs-xs) + 6px));
+  height: max(calc(var(--size-5) * 0.75), calc(var(--fs-xs) + 6px));
+  padding: 0 var(--size-1);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
   background: var(--surface-inset); color: var(--text-muted);
-  font-family: var(--font-mono); font-size: var(--fs-xs); line-height: 1; letter-spacing: 0;
+  font-family: var(--font-sans); font-size: var(--fs-xs); line-height: 1; letter-spacing: 0;
 }
 .plain .key { border: 0; background: none; min-width: 0; padding: 0; color: inherit; }

@@ -19,18 +19,22 @@ test('settings gates dead controls, keeps copy truthful and searches every secti
 
   await page.getByRole('button', { name: 'Interface' }).click();
   const startup = page.locator('[data-setting="interface.startup"]');
-  await expect(startup).toContainText('Not available yet');
-  await expect(startup).toContainText(/workspace restore is not in this build/i);
-  await expect(startup.getByRole('radio', { name: 'Restore last' })).toBeDisabled();
+  await expect(startup).not.toContainText('Not available yet');
+  const restoreLast = startup.getByRole('radio', { name: 'Restore last' });
+  await expect(restoreLast).toBeEnabled();
+  await expect(restoreLast).toHaveAttribute('aria-checked', 'true');
+  await startup.getByRole('radio', { name: 'New session' }).click();
+  await expect(startup.getByRole('radio', { name: 'New session' })).toHaveAttribute('aria-checked', 'true');
+  await restoreLast.click();
   // Hints are backed by Tooltip.module.css, so they stay interactive.
   await expect(page.locator('[data-setting="interface.hints"]')).not.toContainText('Not available yet');
   await expect(page.getByRole('switch', { name: 'Show hints' })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Voice', exact: true }).click();
-  await expect(page.locator('[data-setting="voice.visualizer"]')).toContainText('Not available yet');
-  await expect(page.locator('[data-setting="voice.mode"]')).toContainText(/not in this release/i);
-  await expect(page.getByRole('radio', { name: 'Wave' })).toBeDisabled();
-  await expect(page.getByRole('switch', { name: 'Start voice minimized' })).toBeDisabled();
+  await expect(page.locator('[data-setting="voice.visualizer"]')).not.toContainText('Not available yet');
+  await expect(page.locator('[data-setting="voice.mode"]')).toContainText(/Local microphone capture/i);
+  await expect(page.getByRole('radio', { name: 'Wave' })).toBeEnabled();
+  await expect(page.getByRole('switch', { name: 'Start voice minimized' })).toBeEnabled();
 
   // Search from another section: the result names the section, then focus lands on the row.
   await page.getByRole('button', { name: 'General' }).click();

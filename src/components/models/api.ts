@@ -26,13 +26,20 @@ export function toView(err: unknown): AppErrorView {
 
 /** Plain-words copy for the failures a model screen can hit (no stack traces, no jargon). */
 export function friendlyError(err: AppErrorView, action: string): string {
+  const detail = err.message.trim();
+  const network = /connection|connect|timed?\s?out|timeout|dns|network|reset|unreachable|send request|closed/i;
+  const withDetail = detail ? `Could not ${action}: ${detail}` : null;
   switch (err.kind) {
     case 'OllamaUnavailable': return `Could not ${action}: Ollama is not running. Start it with "ollama serve", then try again.`;
-    case 'ModelNotFound': return `Could not ${action}: Ollama has no model with that name. Check the spelling.`;
-    case 'Http': return `Could not ${action}: the download failed. Check your internet connection and try again.`;
+    case 'ModelNotFound': return withDetail ?? `Could not ${action}: Ollama has no model with that name. Check the spelling.`;
+    case 'Http':
+      if (detail && !network.test(detail)) return withDetail!;
+      return `Could not ${action}: the download failed. Check your internet connection and try again.`;
+    case 'Secret': return withDetail ?? `Could not ${action}: the provider rejected this API key.`;
+    case 'Config': return withDetail ?? `Could not ${action}: check the settings and try again.`;
     case 'Io': return `Could not ${action}: the disk is full or the models folder is not writable.`;
     case 'Busy': return `Could not ${action}: that model is busy right now. Try again in a moment.`;
     case 'PermissionDenied': return `Could not ${action}: Slate is not allowed to do that.`;
-    default: return err.message ? `Could not ${action}: ${err.message}` : `Could not ${action}. Try again.`;
+    default: return withDetail ?? `Could not ${action}. Try again.`;
   }
 }

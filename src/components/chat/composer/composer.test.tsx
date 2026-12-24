@@ -98,6 +98,19 @@ describe('composer attachments', () => {
     await waitFor(() => expect(composerOf(store.getState(), tab(store)).attachments).toHaveLength(1));
     expect(screen.queryByTestId('drop-overlay')).toBeNull();
   });
+
+  it('resets the drop overlay when dragleave lacks dataTransfer types and on dragend', async () => {
+    const { store } = setup();
+    await act(() => refreshModels(store));
+    fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [] } });
+    expect(await screen.findByTestId('drop-overlay')).toBeInTheDocument();
+    fireEvent.dragLeave(window, { dataTransfer: { types: [] } });
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+    fireEvent.dragEnter(window, { dataTransfer: { types: ['Files'], files: [] } });
+    expect(await screen.findByTestId('drop-overlay')).toBeInTheDocument();
+    fireEvent(window, new Event('dragend'));
+    expect(screen.queryByTestId('drop-overlay')).toBeNull();
+  });
 });
 
 describe('composer bar', () => {
@@ -173,6 +186,31 @@ describe('composer menus', () => {
     await act(() => refreshModels(store));
     await user.type(box(), 'me@example.com');
     expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('/ says Skills unavailable when the backend command is missing and retries after closing', async () => {
+    let attempts = 0;
+    const { user, store } = setup({
+      list_skills: () => { attempts += 1; return Promise.reject({ kind: 'Internal', message: 'unmocked command: list_skills' }); },
+    });
+    await act(() => refreshModels(store));
+    await user.type(box(), '/');
+    expect(await screen.findByRole('status')).toHaveTextContent('Skills unavailable');
+    await user.clear(box());
+    await user.type(box(), '/');
+    await waitFor(() => expect(attempts).toBeGreaterThanOrEqual(2));
+    expect(await screen.findByRole('status')).toHaveTextContent('Skills unavailable');
+  });
+
+  it('clears the file mention cache when switching project tabs', async () => {
+    const { user, store, calls } = setup();
+    await act(() => refreshModels(store));
+    const firstTab = tab(store);
+    await user.type(box(), '@');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'read_directory' && c.args.tabId === firstTab)).toBe(true));
+    const secondTab = store.getState().addTab({ title: 'Second' });
+    await user.type(box(), '@');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'read_directory' && c.args.tabId === secondTab)).toBe(true));
   });
 });
 

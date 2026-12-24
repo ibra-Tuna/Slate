@@ -22,13 +22,13 @@
 .md ol { list-style: decimal; }
 .md li > :is(ul, ol) { margin: var(--size-1) 0 0; }
 .md li::marker { color: var(--text-faint); }
-.md ol li::marker { font-family: var(--font-mono); font-size: var(--fs-sm); }
+.md ol li::marker { font-family: var(--font-sans); font-size: var(--fs-sm); }
 .md blockquote { padding-left: var(--size-2); border-left: 2px solid var(--border-strong); color: var(--text-muted); }
 .md hr { border: 0; height: 1px; background: var(--border-subtle); }
 .md :not(pre) > code {
   padding: 0 var(--size-2); border-radius: var(--radius-1);
   border: 1px solid var(--border-subtle); background: var(--surface-inset);
-  color: var(--text-primary); font-family: var(--font-mono); font-size: var(--fs-code);
+  color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-code);
   overflow-wrap: anywhere;
 }
 .link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
@@ -60,15 +60,15 @@
   display: flex; align-items: center; gap: var(--size-2);
   height: var(--icon-btn); padding: 0 var(--size-1) 0 var(--size-2);
   background: var(--surface-inset); border-bottom: 1px solid var(--border-subtle);
-  font-family: var(--font-mono); font-size: var(--fs-meta); color: var(--text-muted);
+  font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-muted);
 }
-.codeLang { color: var(--text-secondary); letter-spacing: var(--ls-mono); }
+.codeLang { color: var(--text-secondary); letter-spacing: var(--ls-code); }
 .codeLines { color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .codeCopy { margin-left: auto; }
 .codeBody {
   margin: 0; padding: var(--size-3);
   overflow-x: auto; tab-size: 2;
-  font-family: var(--font-mono); font-size: var(--fs-code); line-height: var(--lh-code);
+  font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code);
   color: var(--text-secondary); white-space: pre;
   -webkit-mask-image: linear-gradient(to right, var(--ink) 0, var(--ink) calc(100% - var(--size-2)), transparent 100%);
   mask-image: linear-gradient(to right, var(--ink) 0, var(--ink) calc(100% - var(--size-2)), transparent 100%);
@@ -78,7 +78,7 @@
 .codeMore {
   display: block; width: 100%; height: var(--hit-min);
   border-top: 1px solid var(--border-subtle); background: none;
-  color: var(--text-muted); font-size: var(--fs-xs); font-family: var(--font-mono);
+  color: var(--text-muted); font-size: var(--fs-xs); font-family: var(--font-sans);
   transition: color var(--dur-1) var(--ease-out-3), background-color var(--dur-1) var(--ease-out-3);
 }
 .codeMore:hover { color: var(--text-primary); background: var(--surface-hover); }
