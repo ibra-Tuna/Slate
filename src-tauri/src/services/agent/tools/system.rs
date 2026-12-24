@@ -71,7 +71,10 @@ pub fn allowed_roots(workspace_root: Option<&Path>) -> Vec<PathBuf> {
 }
 
 fn forbidden_roots() -> Vec<PathBuf> {
+    #[cfg(windows)]
     let mut out = Vec::new();
+    #[cfg(not(windows))]
+    let out: Vec<PathBuf> = Vec::new();
     #[cfg(windows)]
     for key in ["WINDIR", "ProgramFiles", "ProgramFiles(x86)", "ProgramData"] {
         if let Some(v) = std::env::var_os(key) {
@@ -564,7 +567,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let missing = open_path(&json!({"path": "nope.txt"}), Some(tmp.path()));
         assert!(missing.is_error);
+        #[cfg(windows)]
         let outside = resolve_allowed("C:\\Windows\\System32", Some(tmp.path()));
+        #[cfg(not(windows))]
+        let outside = resolve_allowed("/etc", Some(tmp.path()));
         assert!(outside.is_err());
     }
 
