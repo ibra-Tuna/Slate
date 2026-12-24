@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><strong>Download Slate 0.4.0</strong></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><strong>Download Slate 0.4.1</strong></a>
   &nbsp;·&nbsp; <a href="docs/SETUP.md">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
 </p>
@@ -29,25 +29,28 @@
 
 | Local by default | An agent that asks first | Review, then keep |
 | :--- | :--- | :--- |
-| Streaming Ollama chat with thinking blocks and thread history. Slate can start or adopt a local daemon, pull models, and manage installed aliases. | Read files, edit files, and run commands — with **Allow / Deny / Always** on anything that touches your project, plus step limits and loop detection. | Inline diffs and a Review pane with per-hunk and per-file revert, Approve / Reject, and checkpoints you can restore with an automatic safety copy. |
+| Streaming Ollama chat with thinking blocks and thread history. Slate can start or adopt a local daemon, pull models, and manage installed aliases. Assign chat, router, tool and vision roles and let the deterministic local router pick the model. | Read files, edit files, and run commands — with **Allow / Deny / Always** on anything that touches your project, plus step limits, loop detection and directed tool-call fallback. | Inline diffs and a Review pane with per-hunk and per-file revert, Approve / Reject, and checkpoints you can restore with an automatic safety copy. |
 
 ## Everything in one window
 
 | | |
 | :--- | :--- |
-| **Model manager** — capability badges (tools, thinking, vision), context size, load / unload, default model | **Optional cloud models** — OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint; keys stay in the OS keychain and are proxied by the Rust core |
-| **Workspace tools** — windowed file tree, read-only code / Markdown / image preview, sandboxed grep | **Real PTY terminal** — docked or collapsed, with splitter resize |
-| **Twelve themes** — dark, OLED, tinted darks, and light tones; density, font size, motion presets | **Keyboard-first** — command palette (`Ctrl+K`), global shortcuts, and a token-driven UI |
+| **Truthful runtime telemetry** — GPU adapter, dedicated/free VRAM, probe source, and whether a model is fully on GPU, offloaded to RAM or CPU-only; no invented VRAM figures | **Model manager** — capability badges (tools, thinking, vision), context size, load / unload, default model, and provider-normalized metadata |
+| **Optional cloud models** — OpenAI, Anthropic, OpenRouter, Groq, or any OpenAI-compatible endpoint; keys stay in the OS keychain and are proxied by the Rust core | **Local voice mode** — whisper.cpp speech-to-text and Piper text-to-speech with device/voice pickers, a voice pill and an orb / wave / pillars stage (install the local voice engines to use it) |
+| **Workspace tools** — windowed file tree, read-only code / Markdown / image preview, sandboxed grep, and one-click recovery for missing folders | **Real PTY terminal** — docked or collapsed, with splitter resize |
+| **Single universal font and twelve themes** — dark, OLED, tinted darks, and light tones; density, font size, motion presets | **Keyboard-first and persistent** — command palette (`Ctrl+K`), global shortcuts, autosave, and restore-last for tabs, conversations and drafts |
 
 Not built yet: the dev-server/preview proxy pane and worktree tabs.
 
 ## Get Slate (Windows)
 
 1. Install [Ollama](https://ollama.com) (0.9.0 or newer) and start it.
-2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/latest) and run it. The branded setup checks for WebView2 and Ollama, installs per-user, and registers a clean uninstaller. Requires the Microsoft Edge WebView2 runtime (included with current Windows 10/11).
-3. Pull a model in **Models**, open a project folder, and start a thread.
+2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/latest) and run it. The branded setup checks for WebView2 and Ollama, lets you choose the install folder, installs per-user, and registers a clean uninstaller. Requires the Microsoft Edge WebView2 runtime (included with current Windows 10/11).
+3. Pull a model in **Models**, open a project folder, and start a thread. Pick or assign models in **Models** / **Settings**; context and thinking controls live in **Settings → General**.
 
 Already have GGUF files? Import them into Ollama with `scripts\import-local-models.ps1 -DryRun` (then without `-DryRun`) to create the `slate-chat`, `slate-router`, `slate-tool`, and `slate-vision` aliases from `modelfiles/`. See [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md).
+
+Voice mode is optional and fully local: install whisper.cpp (`whisper-cli`) and Piper (`piper`) and point Slate at their models in Settings → Voice; without them Slate reports the missing engine instead of falling back to a cloud service. See [docs/SETUP.md](docs/SETUP.md).
 
 <details>
 <summary>Build from source</summary>

@@ -6,13 +6,35 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
-### Fixed
+## [0.4.1] - 2026-12-24
 
-- **WebKit e2e CI.** Playwright WebKit on Linux now overrides Desktop Safari's macOS user agent with a Linux WebKit UA (matching the WebKitGTK target), so platform detection and `Ctrl` shortcuts resolve correctly; composer press sampling no longer relies solely on rAF. The WebKit job is now a blocking CI gate.
+The "best-result" pass: truthful runtime telemetry, bounded context and thinking, session restore, model roles and local routing, provider/catalog normalization, local voice mode, and the custom branded Windows installer.
+
+### Added
+
+- **Truthful GPU/VRAM telemetry and placement.** `GpuStatus` now reports adapter name, vendor, dedicated/free VRAM, shared memory, probe source, sample time and product policy flags; failed probes report `unavailable` instead of `0/0`. Model residency distinguishes full GPU, GPU plus RAM offload and CPU-only, with explicit warnings and a GPU-only/RAM-offload/CPU-fallback policy. Session pane and runtime popover show the policy and execution provider.
+- **Bounded context and thinking.** Context ceiling, safety margins and thinking mode (`Off`, model default, `On`) are configurable, clamped on load/update, and reflected in effective context, token meter and request payloads. Context cap warnings surface in the runtime popover and Session pane.
+- **Autosave and restore-last.** Workspace snapshots persist tabs, active tab, conversations, drafts and settings; startup restores the last session or opens a fresh one, recovers unavailable workspace roots, and migrates older profiles safely.
+- **Model roles and deterministic local routing.** Chat, router, tool and vision roles can be assigned; the local router selects models deterministically by task, and directed tool-call fallback repairs malformed tool calls. Route/executor/thinking details appear in the Session pane.
+- **Normalized provider and model catalog.** Model metadata is normalized across providers (duplicate IDs, context windows, capabilities, provider context); cloud models remain opt-in with keys in the OS keychain and Rust-proxied requests.
+- **Local voice mode.** Local whisper.cpp STT and Piper TTS backends with device and voice selection, voice settings, a compact voice pill and an orb/wave/pillars visualizer stage. Missing binaries or models fail with a clear, non-fabricated error.
+- **Universal font.** Removed the separate JetBrains Mono dependency and `monoFont` setting; the single UI font stack now carries code, metrics and labels.
+- **Branded `SlateSetup.exe` bootstrapper.** Custom Win32/GDI+ setup window (720x542 card, embedded Slate icon), WebView2 Evergreen and Ollama detection, per-user install, native folder picker, shortcuts, Add/Remove Programs registration, clean uninstall, silent switches and optional signing hooks.
 
 ### Changed
 
+- **Installer UI.** The setup window is the installer card itself with DWM rounded corners. Toasts were removed in favor of persistent inline errors for invalid paths, running-app guards and install/uninstall failures; the Done state hides the secondary button and Done closes the window. Window dragging pauses repaints for smoother movement.
+- **Appearance handling.** Unrelated settings updates no longer re-apply appearance or clobber a reduced-motion override mid-session; first-paint mirror keeps separate last dark/light themes and tolerates corrupt mirrors.
+- **Files pane.** Unavailable workspace roots show a recovery action ("Locate folder...") and preserve drafts when repairing.
+- **Inspector and panels.** Inspector panes use Radix tabs while keeping their accessible labels and mounted state across switches.
 - **README.** Reworked as a product landing page with the banner and a single launch screenshot.
+
+### Fixed
+
+- **Agent replies after tool steps.** Each model round in an agent run ends with a `done` frame; the stream buffer now stays open across tool steps so the assistant's final text after `read_file` / `list_directory` / other tools is rendered and persisted instead of being dropped.
+- **Session numeric stats.** The metric readout renders the real formatted value directly; removed the shadow-DOM number-flow odometer that exposed placeholder digit runs under the Tauri CSP and replaced it with tabular text.
+- **WebKit e2e CI.** Playwright WebKit on Linux now overrides Desktop Safari's macOS user agent with a Linux WebKit UA (matching the WebKitGTK target), so platform detection and `Ctrl` shortcuts resolve correctly; composer press sampling no longer relies solely on rAF. The WebKit job is now a blocking CI gate.
+- **Bindings, tests and lint.** Regenerated IPC bindings for the new commands, updated telemetry/pane e2e expectations, and fixed clippy warnings in the new Rust test code.
 
 ## [0.4.0] - 2026-12-22
 

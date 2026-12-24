@@ -1,7 +1,7 @@
 {
   "name": "slate",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -38,7 +38,6 @@
     "@lezer/json": "^1.0.3",
     "@lezer/python": "^1.1.22",
     "@lezer/rust": "^1.0.3",
-    "@number-flow/react": "^0.6.2",
     "@radix-ui/react-context-menu": "^2.4.4",
     "@radix-ui/react-dropdown-menu": "^2.2.4",
     "@radix-ui/react-menubar": "^1.2.4",

@@ -46,6 +46,17 @@ npm run installer:test    # bootstrapper unit tests (stub payload in debug)
 
 The custom setup window detects WebView2 Evergreen and Ollama (binary, startup/service, daemon), installs per-user to `%LOCALAPPDATA%\Programs\Slate` by default, creates Start Menu/Desktop shortcuts, writes Add/Remove Programs registration, and ships a clean uninstaller (`uninstall.exe --uninstall`, `--purge-data` to also remove Slate settings/history; workspaces, models, and Ollama data are never deleted). Double-clicking `uninstall.exe` defaults to uninstall. Prerequisite downloads require HTTPS and are only executed after a basic Windows-executable check; code signing is handled by the release workflow. Silent switches: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-desktop-shortcut`, `--no-start-menu-shortcut`, `--launch`, `--no-webview2`, `--install-ollama`, `--uninstall [--purge-data]`, `--help`, `--version`. Installer log: `%LOCALAPPDATA%\Slate\Logs\SlateSetup.log`.
 
+The interactive window is a single 720x542 card with the Slate pixel wordmark and version badge. It shows live WebView2 and Ollama status (with **Re-check**), an editable install path with a native folder picker, shortcut/launch options, and a progress panel. Install/uninstall failures and blocked actions (for example closing during an install or installing while Slate is running) appear as persistent inline error text beside the buttons and are also logged; there are no transient toasts. When installation finishes, the only remaining button is **Done**, which closes the window. Upgrades reuse the existing install folder and keep Slate user data.
+
+### Local voice engines (optional)
+
+Voice mode runs entirely locally and needs two external tools plus model files. Slate does not download or silently substitute a cloud engine:
+
+- **Speech-to-text:** whisper.cpp (`whisper-cli.exe`) and a ggml/gguf Whisper model. Configure the executable on `PATH` (or `SLATE_WHISPER_BIN`) and the speech model in **Settings → Voice**. See the `voice` rows in Settings for the resolved state.
+- **Text-to-speech:** Piper (`piper.exe`) and at least one Piper ONNX voice under the configured model folder's `tts` directory (or `SLATE_PIPER_BIN` for the executable). Pick the voice in **Settings → Voice**.
+
+If an executable or model is missing, starting voice mode fails with a clear local-engine error instead of sending audio anywhere. Microphone/speaker devices are selected in **Settings → Voice**. `Ctrl+M` opens the voice stage from the composer; the visualizer style (orb, wave, pillars) and push-to-talk/auto-speak/VAD options live in the same section.
+
 Release workflow `.github/workflows/release.yml` builds this artifact on Windows and verifies the tag matches `package.json`; optional code signing uses repository secrets `WINDOWS_CERT_PFX_BASE64` (base64 `.pfx`) and `WINDOWS_CERT_PASSWORD` with `signtool`, signing both `slate.exe` before embedding and `SlateSetup.exe` after wrapping.
 
 ## 5. Import your local models into Ollama

@@ -1,6 +1,6 @@
 [package]
 name = "slate-installer"
-version = "0.4.0"
+version = "0.4.1"
 description = "Slate custom Windows bootstrapper: branded installer, prerequisite detection, per-user install and clean uninstall"
 authors = ["Slate contributors"]
 edition = "2024"

@@ -104,3 +104,32 @@ Record them here once measured; do not copy numbers from a different build.
 | Build + size | pass; entry JS gzip 235.1 KB / 240 KB (4.9 KB headroom) | `npm run build && npm run check:size` |
 | 12-theme sweep | 12/12 normal + 12/12 reduced-motion themes pass (boot/switch via View › Theme, canvas monogram dominant pixel == theme `--ink-rgb`, shell surface/text tokens resolve, reduced-motion static wordmark + sr-only heading, 0 console/page errors) | throwaway Chromium script `test-results/temp/theme-sweep.mjs`, artifacts in `test-results/theme-pass/theme-sweep.json` + screenshots (git-ignored) |
 | WebKit | not run locally (binary absent; not claimed); CI job present but non-blocking | `playwright install --list` (only Chromium/ffmpeg/winldd installed here); `.github/workflows/ci.yml` has a non-blocking `webkit` job (`continue-on-error: true`) running shell/panels/overlays/motion/reduced-motion/composer/no-overflow/chat specs with `--project=webkit --no-deps`; make it blocking once verified green in CI |
+
+## 7. v0.4.1 closeout (2026-12-24)
+
+Measured on the owner's machine during the installed-build smoke: Windows 11 Pro 10.0.26200, NVIDIA GeForce GTX 1060 6 GB (driver 32.0.15.8278), WebView2 159.0.4402.78, Ollama 0.40.22, local models `slate-chat`, `slate-router`, `slate-tool`, `slate-vision`, display scale 100%.
+
+### Bundle / gates (v0.4.1)
+
+| Gate | Result | Method |
+|---|---|---|
+| Entry JS gzip | **239.8 KB** (0.2 KB under the 240 KB gate) | `npm run build && npm run check:size` |
+| Typecheck | pass | `npm run typecheck` |
+| Unit tests | 63 files / 482 passed | `npm test -- --run` |
+| E2E chromium | 116 passed + 13 gallery-skipped (129 total incl. 4 perf); a11y WCAG A/AA 3/3 | `npm run test:e2e -- --project=chromium`; `npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps` |
+| Tokens / icons | ok (59 CSS files, 12 themes; 137 static + 117 animated/pixel) | `npm run check:tokens`, `npm run check:icons` |
+| Rust app | fmt, clippy `-D warnings`, all cargo test suites, bindings check (64 commands / 80 allowlisted) | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`, `npm run test:bindings` |
+| Installer | fmt, clippy `-D warnings`, 25 tests | `cargo fmt/clippy/test --manifest-path installer/Cargo.toml` |
+
+### Installed build measurements
+
+| Metric | Value | Method |
+|---|---|---|
+| Installed app binary | `slate.exe` 16,992,256 bytes; installer `SlateSetup.exe` 16.6 MB | `installer:build` output and `%LOCALAPPDATA%\Programs\Slate` |
+| Cold model load + first chat completion | first real `slate-chat` reply completed in ~35 s including Ollama model load; model loaded `3.9 GB, 100% GPU, ctx 32768` | installed app, real Ollama, `ollama ps` |
+| Warm agent turn (router + tool + answer) | `list_directory` turn: 1,293 prompt tokens, 24 generated tokens, 5.7 s total, 37.6 tok/s in Session pane | installed app Session pane after tool result (second reply) |
+| GPU/VRAM telemetry | `Fully on GPU · 3.9 GB model in VRAM`; device `768 MB / 5.9 GB`; adapter `NVIDIA GeForce GTX 1060 6GB · nvidia`; probe `dxgi`; shared 16.0 GB | installed app Session pane with `slate-chat` loaded |
+| Main process working set | ~42 MB right after launch; idle UI | `Get-Process slate` (does not include WebView2 child processes) |
+| Installer UI | 720x542 card, WebView2/Ollama detected, native Select Folder dialog, inline failure text while Slate was running, Done closes; fresh install + update over existing + uninstall UI + silent install/uninstall all passed | manual smoke on owner's machine, 2026-12-24 |
+
+Still not measured / not verified in this pass: total idle memory across WebView2 children, cold start to first paint with a formal timer, packaged React Profiler capture, AMD/Intel GPU probes, live voice audio (whisper.cpp/Piper binaries and models were absent; graceful "Voice unavailable" error verified), live cloud-provider turn and 200% zoom/screen-reader passes. Treat those as open, not as passing.
