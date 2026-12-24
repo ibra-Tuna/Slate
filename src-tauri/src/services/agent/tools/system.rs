@@ -316,7 +316,8 @@ const SHELL_HOSTS: &[&str] = &[
 
 const RISKY_EXTENSIONS: &[&str] = &[
     "exe", "com", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "msi",
-    "scr", "pif", "lnk", "reg", "jar", "hta", "cpl",
+    "scr", "pif", "lnk", "reg", "jar", "hta", "cpl", "sh", "bash", "zsh", "py", "pyw", "rb", "pl",
+    "php", "appimage", "desktop", "command", "app", "url", "inf",
 ];
 
 fn lower_name(p: &Path) -> String {
@@ -341,7 +342,17 @@ pub fn is_risky_path(p: &Path) -> bool {
     if p.is_dir() {
         return false;
     }
-    RISKY_EXTENSIONS.contains(&extension_of(p).as_str())
+    if RISKY_EXTENSIONS.contains(&extension_of(p).as_str()) {
+        return true;
+    }
+    #[cfg(unix)]
+    if let Ok(meta) = p.metadata() {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o111 != 0 {
+            return true;
+        }
+    }
+    false
 }
 
 fn is_plain_exe(p: &Path) -> bool {
@@ -367,6 +378,7 @@ pub(crate) enum OpenAppTarget {
 }
 
 fn resolve_exe_path(path: PathBuf) -> Result<PathBuf, AppError> {
+    let path = dunce::canonicalize(&path).unwrap_or(path);
     if is_shell_host(&path) {
         return Err(AppError::PermissionDenied(format!(
             "{} is a shell/script host; use the approval-gated run_shell tool for shell commands",
@@ -385,7 +397,26 @@ fn resolve_exe_path(path: PathBuf) -> Result<PathBuf, AppError> {
             path.display()
         )));
     }
-    Ok(dunce::canonicalize(&path).unwrap_or(path))
+    Ok(path)
+}
+
+/// Rejects argument forms that could smuggle URL/script schemes to a launched app.
+pub(crate) fn validate_open_app_args(extra: &[String]) -> Result<(), AppError> {
+    for arg in extra {
+        let lower = arg.to_ascii_lowercase();
+        let bad = arg.contains('\0')
+            || lower.contains("://")
+            || lower.starts_with("mailto:")
+            || lower.starts_with("javascript:")
+            || lower.starts_with("data:")
+            || lower.starts_with("file:");
+        if bad {
+            return Err(AppError::PermissionDenied(format!(
+                "Refusing unsafe open_app argument `{arg}`"
+            )));
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn resolve_open_app_target(
@@ -464,13 +495,8 @@ pub fn open_app(args: &Value, workspace_root: Option<&Path>) -> ToolOutput {
         OpenAppTarget::Exe(exe) => exe,
     };
     let extra = arg_str_vec(args, "args");
-    for arg in &extra {
-        if arg.contains('\0')
-            || arg.to_ascii_lowercase().starts_with("file://")
-            || arg.contains("://")
-        {
-            return ToolOutput::error(format!("Refusing unsafe open_app argument `{arg}`"));
-        }
+    if let Err(e) = validate_open_app_args(&extra) {
+        return ToolOutput::error(format!("{}: {}", e.kind(), e.message()));
     }
     let mut cmd = std::process::Command::new(&exe);
     cmd.args(&extra)

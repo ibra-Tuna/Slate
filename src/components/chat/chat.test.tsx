@@ -45,6 +45,8 @@ describe('chat screen', () => {
     expect(isOsActionText('How do I start a timer in React?')).toBe(false);
     expect(isOsActionText('Explain what open() does')).toBe(false);
     expect(isOsActionText('How do I copy an array?')).toBe(false);
+    expect(isOsActionText('Can you open Notepad?')).toBe(true);
+    expect(isOsActionText('Could you create a folder called notes?')).toBe(true);
   });
 
   it('composer Send uses the authored send-stop icon for both send and stop states', async () => {

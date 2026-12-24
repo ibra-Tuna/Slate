@@ -804,9 +804,10 @@ fn action_key_for(name: &str, target: &Target) -> String {
         }
     };
     match name {
-        "open_app" => {
-            serde_json::to_string(target.argv.as_deref().unwrap_or(&[])).unwrap_or_default()
-        }
+        "open_app" => match &target.argv {
+            Some(argv) => serde_json::to_string(argv).unwrap_or_default(),
+            None => norm_path(target.abs.as_deref().unwrap_or("")),
+        },
         "run_shell" => format!(
             "{}\u{1e}{}",
             norm_path(target.abs.as_deref().unwrap_or("")),
@@ -821,7 +822,7 @@ fn action_key_for(name: &str, target: &Target) -> String {
 /// session-only so arbitrary argument combinations cannot persist.
 fn can_always_allow(name: &str, target: &Target, workspace_root: Option<&std::path::Path>) -> bool {
     match name {
-        "open_app" => target.argv.as_ref().is_none_or(|argv| argv.len() <= 1),
+        "open_app" => target.argv.as_ref().is_some_and(|argv| argv.len() == 1),
         "open_path" => target
             .abs
             .as_deref()
@@ -948,6 +949,21 @@ mod tests {
             ..Target::default()
         };
         assert!(!can_always_allow("open_path", &exe, None));
+        let doc_a = Target {
+            abs: Some(r"C:\Users\Test\Documents\a.pdf".into()),
+            argv: None,
+            ..Target::default()
+        };
+        let doc_b = Target {
+            abs: Some(r"C:\Users\Test\Documents\b.pdf".into()),
+            argv: None,
+            ..Target::default()
+        };
+        assert_ne!(
+            action_key_for("open_app", &doc_a),
+            action_key_for("open_app", &doc_b)
+        );
+        assert!(!can_always_allow("open_app", &doc_a, None));
         assert!(!can_always_allow("open_path", &base, None)); // executable: not persistent-always
         let outside = Target {
             abs: Some(r"C:\Users\Test\Documents\new".into()),

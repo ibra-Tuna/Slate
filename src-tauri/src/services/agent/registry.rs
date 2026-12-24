@@ -93,6 +93,7 @@ pub fn resolve_target(
                 return Err(AppError::Config("missing required argument `app`".into()));
             }
             let extra = arg_str_vec(args, "args");
+            system::validate_open_app_args(&extra)?;
             match system::resolve_open_app_target(app, workspace_root) {
                 Ok(system::OpenAppTarget::Exe(exe)) => {
                     let mut argv = vec![exe.to_string_lossy().into_owned()];
@@ -119,17 +120,8 @@ pub fn resolve_target(
             let cwd = system::resolve_cwd(arg_str(args, "cwd"), workspace_root)?;
             let command = arg_str(args, "command").unwrap_or("").trim();
             let shell_program = shell::select_shell_program();
-            let mut argv = vec![shell_program];
-            if cfg!(windows) {
-                argv.extend(
-                    ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"]
-                        .iter()
-                        .map(|s| s.to_string()),
-                );
-            } else {
-                argv.push("-c".to_string());
-            }
-            argv.push(command.to_string());
+            let mut argv = vec![shell_program.clone()];
+            argv.extend(shell::command_line_args(&shell_program, command));
             return Ok(Target {
                 abs: Some(cwd.to_string_lossy().into_owned()),
                 rel: None,

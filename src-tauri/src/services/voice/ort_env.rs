@@ -9,6 +9,7 @@
 use chatterbox_rs::ort::environment::Environment;
 #[cfg(windows)]
 use chatterbox_rs::ort::ep::DirectML;
+#[cfg(windows)]
 use chatterbox_rs::ort::session::Session;
 use chatterbox_rs::ort::session::builder::SessionBuilder;
 

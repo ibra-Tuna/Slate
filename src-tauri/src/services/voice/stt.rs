@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 #[cfg(windows)]
-use parakeet_rs::ExecutionProvider;
-use parakeet_rs::{ExecutionConfig, ParakeetTDT, TimestampMode, Transcriber};
+use parakeet_rs::{ExecutionConfig, ExecutionProvider};
+use parakeet_rs::{ParakeetTDT, TimestampMode, Transcriber};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
@@ -93,12 +93,11 @@ pub fn parakeet_folder_problems(dir: &Path) -> Vec<String> {
     let has_encoder = names
         .iter()
         .any(|n| n.starts_with("encoder") && n.ends_with(".onnx") && !n.contains(".int8."));
-    let has_decoder = names
-        .iter()
-        .any(|n| n.starts_with("decoder_joint") && n.ends_with(".onnx") && !n.contains(".int8."))
-        || names
-            .iter()
-            .any(|n| n.starts_with("decoder-model") && n.ends_with(".onnx"));
+    let has_decoder = names.iter().any(|n| {
+        (n.starts_with("decoder_joint") || n.starts_with("decoder-model"))
+            && n.ends_with(".onnx")
+            && !n.contains(".int8.")
+    });
     if !has_encoder {
         problems.push("missing encoder-model*.onnx".into());
     }
@@ -242,33 +241,33 @@ impl ParakeetStt {
     }
 
     pub fn load(model_dir: PathBuf) -> Result<Self, AppError> {
-        let env = ort_env::environment()?;
-        let mut exec = ExecutionConfig::default();
         #[cfg(windows)]
         {
+            let env = ort_env::environment()?;
+            let mut exec = ExecutionConfig::default();
             exec.execution_provider = ExecutionProvider::DirectML;
             exec.environment = Some(env);
             // parakeet-rs's DirectML preset registers DirectML + CPU fallback; the preset does
             // not expose error_on_failure for DirectML. Model compute runs on DirectML; if
             // DirectML cannot initialize the model load fails in `from_pretrained`.
+            let model = ParakeetTDT::from_pretrained(&model_dir, Some(exec)).map_err(|e| {
+                AppError::Config(format!(
+                    "failed to load Parakeet Ultra ONNX from {} on the DirectML GPU: {e}",
+                    model_dir.display()
+                ))
+            })?;
+            Ok(Self {
+                model_dir,
+                model: Mutex::new(model),
+            })
         }
         #[cfg(not(windows))]
         {
-            let _ = (&env, &mut exec);
-            return Err(AppError::Config(
+            let _ = model_dir;
+            Err(AppError::Config(
                 "Parakeet Ultra ONNX voice requires the DirectML execution provider, which is only available in the Windows build".into(),
-            ));
-        }
-        let model = ParakeetTDT::from_pretrained(&model_dir, Some(exec)).map_err(|e| {
-            AppError::Config(format!(
-                "failed to load Parakeet Ultra ONNX from {} on the DirectML GPU: {e}",
-                model_dir.display()
             ))
-        })?;
-        Ok(Self {
-            model_dir,
-            model: Mutex::new(model),
-        })
+        }
     }
 
     pub fn model_dir(&self) -> &Path {

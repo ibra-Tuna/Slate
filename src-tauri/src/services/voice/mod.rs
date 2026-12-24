@@ -8,7 +8,8 @@
 //! - model locations come from `VoicePrefs` and `AppSettings::modelRoot` (read-only catalog);
 //!   no machine-specific paths are compiled in and no CLI engine overrides are read;
 //! - capture/playback are real cpal streams ([`devices`]) and a single inference permit
-//!   serializes STT/TTS jobs so voice work does not stack on itself or Ollama's GPU;
+//!   serializes STT/TTS jobs so voice jobs do not stack on each other (the Ollama VRAM lease
+//!   remains follow-up work);
 //! - `AudioLevel` always carries 24 normalized values; transcript deltas carry the full current
 //!   partial (replace, never append); audio chunks are ephemeral and never written to disk by
 //!   the session (TTS audio goes out over `Channel<VoiceEvent>` + cpal playback only).

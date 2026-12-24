@@ -80,7 +80,7 @@ const errorKindOf = (err: unknown) => (err && typeof err === 'object' && 'kind' 
  * into versions, continues stopped replies, edits, rewinds. Plain chat only; Task 3.1 adds
  * agent runs (`agent_run`) beside it.
  */
-export const isOsActionText = (text: string) => /^\s*(please\s+)?(open|launch|start|create|make|mkdir|run|execute|install|uninstall|rename|move|copy|delete|remove)\b|\b(new (folder|directory))\b|\b(open|launch|start|create|make)\s+(the\s+|a\s+|an\s+)?(app|application|folder|directory|file|notepad|explorer|calculator|powershell|cmd|terminal)\b|^\s*(list|show)\s+(the\s+)?(files|folder|directory)\b/i.test(text);
+export const isOsActionText = (text: string) => /^\s*(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?)?(open|launch|start|create|make|mkdir|run|execute|install|uninstall|rename|move|copy|delete|remove)\b|\b(new (folder|directory))\b|\b(open|launch|start|create|make)\s+(the\s+|a\s+|an\s+)?(app|application|folder|directory|file|notepad|explorer|calculator|powershell|cmd|terminal)\b|^\s*(?:(?:can|could|would|will)\s+you\s+)?(list|show)\s+(the\s+|me\s+)?(files|folder|directory)\b/i.test(text);
 const looksLikeOsAction = (m: Parameters<typeof messageText>[0]) => isOsActionText(messageText(m));
 
 export function createChatController(store: AppStore, deps: Partial<ChatDeps> = {}) {

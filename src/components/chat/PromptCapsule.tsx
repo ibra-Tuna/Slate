@@ -37,7 +37,8 @@ export function PromptCapsule() {
   const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   const sendKey = useAppStore(st => st.settings.ui.sendKey);
   const voiceOpen = useVoiceStore(st => st.open);
-  const dictating = useVoiceStore(st => st.dictating && st.ownerTabId === tabId);
+  const dictatingAny = useVoiceStore(st => st.dictating);
+  const dictatingOwner = useVoiceStore(st => st.dictating && st.ownerTabId === tabId);
   const voiceError = useVoiceStore(st => st.error);
   const showVoiceError = !voiceOpen && !!voiceError;
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -236,9 +237,13 @@ export function PromptCapsule() {
             <button
               type="button"
               className={s.voiceBtn}
-              aria-label={dictating ? 'Stop dictation' : 'Dictate into message'}
-              aria-pressed={dictating}
-              title={dictating ? 'Stop dictation' : 'Dictate into the message'}
+              aria-label={!dictatingAny ? 'Dictate into message' : dictatingOwner ? 'Stop dictation' : 'Move dictation to this tab'}
+              aria-pressed={dictatingAny}
+              title={!dictatingAny
+                ? 'Dictate into the message'
+                : dictatingOwner
+                  ? 'Stop dictation'
+                  : 'Dictating in another tab — click to move dictation here'}
               onClick={() => toggleDictation(store)}
             >
               <Icon name="mic" size={16} />
