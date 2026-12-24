@@ -159,7 +159,7 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
 - `src/design/`: `tokens.css` (spacing, radii, type, motion, layout, `--z-*` layers), `themes.css`
   (12 color blocks; raw colors live only here), `density.css` (font-size steps, floor 10.5px at 13),
   `motion.css` (the only `!important`: `.preload`, `.theme-switching`, reduced motion), `base.css`,
-  `fonts.css` (@fontsource Inter / JetBrains Mono, no CDN). Forks use `data-tone`, never theme names.
+  `fonts.css` (@fontsource Inter Variable; one universal Slate sans stack, no CDN). Forks use `data-tone`, never theme names.
 - First paint: `public/appearance-mirror.js` is a classic blocking script (CSP `script-src 'self'`
   forbids inline scripts) that applies the `slate.appearance` localStorage mirror to `<html>` and
   adds `.preload`; `App` removes `.preload` after the first rAF (MOTION-4). `bootstrap.ts` seeds

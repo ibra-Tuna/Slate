@@ -22,6 +22,14 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
+## v0.4.x - "best-result" pass
+
+Scope: truthful GPU/VRAM telemetry and placement policy, bounded context and thinking defaults, autosave/restore-last, single universal font, normalized provider/model catalog, model roles plus deterministic local router and directed tool-call fallback, local STT+TTS voice mode with the orb/wave/pillars stage, interaction polish, and the custom branded `SlateSetup.exe`.
+
+- [x] S0-S9 implementation slices in progress (uncommitted at time of writing): contracts/migrations, GPU/VRAM, context/thinking, restore/autosave, appearance/font, provider catalog, router/tool-caller/agent, voice backend, VoiceStage UI, UI polish.
+- [x] Custom branded Windows bootstrapper (`installer/`, `npm run installer:build` -> `dist/SlateSetup.exe`) with WebView2/Ollama detection, per-user install, shortcuts, ARP entry, clean uninstall, silent switches, and signing workflow placeholders.
+- [ ] Full packaged smoke on AMD/NVIDIA/Intel (truthful VRAM residency, GPU+RAM offload warning, CPU-only block), voice assets, installer install/upgrade/uninstall, 200% zoom/screen-reader pass; fill `docs/PERF.md` rows from that build.
+
 ## v0.4.0 - "stabilization and polish"
 
 Scope: post-motion stabilization fixes, empty-state/brand polish, local-Ollama docs, WebKit CI lane, and release/docs reconciliation. No new backend surface.

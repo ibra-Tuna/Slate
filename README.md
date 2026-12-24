@@ -39,12 +39,12 @@
 | **Workspace tools** — windowed file tree, read-only code / Markdown / image preview, sandboxed grep | **Real PTY terminal** — docked or collapsed, with splitter resize |
 | **Twelve themes** — dark, OLED, tinted darks, and light tones; density, font size, motion presets | **Keyboard-first** — command palette (`Ctrl+K`), global shortcuts, and a token-driven UI |
 
-Not built yet: voice input/output, the dev-server/preview proxy pane, and worktree tabs.
+Not built yet: the dev-server/preview proxy pane and worktree tabs.
 
 ## Get Slate (Windows)
 
 1. Install [Ollama](https://ollama.com) (0.9.0 or newer) and start it.
-2. Download [`Slate_0.4.0_x64-setup.exe`](https://github.com/ibra-Tuna/Slate/releases/latest) and run it. Requires the Microsoft Edge WebView2 runtime (included with current Windows 10/11).
+2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/latest) and run it. The branded setup checks for WebView2 and Ollama, installs per-user, and registers a clean uninstaller. Requires the Microsoft Edge WebView2 runtime (included with current Windows 10/11).
 3. Pull a model in **Models**, open a project folder, and start a thread.
 
 Already have GGUF files? Import them into Ollama with `scripts\import-local-models.ps1 -DryRun` (then without `-DryRun`) to create the `slate-chat`, `slate-router`, `slate-tool`, and `slate-vision` aliases from `modelfiles/`. See [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md).
@@ -52,12 +52,14 @@ Already have GGUF files? Import them into Ollama with `scripts\import-local-mode
 <details>
 <summary>Build from source</summary>
 
-Prerequisites: Node 22 (>= 22.12), Rust stable with the **MSVC** toolchain, Visual Studio C++ build tools / Windows SDK, WebView2, and Ollama >= 0.9.0. `scripts\preflight.ps1` checks them; full details in [docs/SETUP.md](docs/SETUP.md).
+Prerequisites: Node 22.12 (>= 22.12), Rust stable with the **MSVC** toolchain, Visual Studio C++ build tools / Windows SDK, WebView2, and Ollama >= 0.9.0. `scripts\preflight.ps1` checks Node/Rust/Ollama/models; full details in [docs/SETUP.md](docs/SETUP.md).
 
 ```powershell
 npm ci
-npm run tauri:build      # NSIS setup.exe under src-tauri/target/release/bundle/nsis
+npm run installer:build  # custom branded dist/SlateSetup.exe (app payload + bootstrapper)
 ```
+
+`npm run tauri:build` still produces the standard Tauri NSIS bundle when needed. The custom bootstrapper lives in `installer/` and embeds `src-tauri/target/release/slate.exe`; see [docs/SETUP.md](docs/SETUP.md) for its switches and signing notes.
 
 </details>
 
