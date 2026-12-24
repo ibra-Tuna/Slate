@@ -121,7 +121,9 @@ Measured on the owner's machine during the installed-build smoke: Windows 11 Pro
 | Rust app | fmt, clippy `-D warnings`, all cargo test suites, bindings check (64 commands / 80 allowlisted) | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`, `npm run test:bindings` |
 | Installer | fmt, clippy `-D warnings`, 25 tests | `cargo fmt/clippy/test --manifest-path installer/Cargo.toml` |
 
-### Installed build measurements
+### Installed build measurements (historical v0.4.1)
+
+_Note: the v0.4.1 smoke used the retired whisper.cpp/Piper voice placeholder; v0.5.0 replaces it with Parakeet/Chatterbox ONNX (see section 8 and docs/RELEASE-PLAN.md)._
 
 | Metric | Value | Method |
 |---|---|---|
@@ -132,4 +134,37 @@ Measured on the owner's machine during the installed-build smoke: Windows 11 Pro
 | Main process working set | ~42 MB right after launch; idle UI | `Get-Process slate` (does not include WebView2 child processes) |
 | Installer UI | 720x542 card, WebView2/Ollama detected, native Select Folder dialog, inline failure text while Slate was running, Done closes; fresh install + update over existing + uninstall UI + silent install/uninstall all passed | manual smoke on owner's machine, 2026-12-24 |
 
-Still not measured / not verified in this pass: total idle memory across WebView2 children, cold start to first paint with a formal timer, packaged React Profiler capture, AMD/Intel GPU probes, live voice audio (whisper.cpp/Piper binaries and models were absent; graceful "Voice unavailable" error verified), live cloud-provider turn and 200% zoom/screen-reader passes. Treat those as open, not as passing.
+Still not measured / not verified in this pass: total idle memory across WebView2 children, cold start to first paint with a formal timer, packaged React Profiler capture, AMD/Intel GPU probes, live voice audio (historical v0.4.1 note: whisper.cpp/Piper binaries and models were absent; superseded by the v0.5.0 ONNX voice checks in section 8), live cloud-provider turn and 200% zoom/screen-reader passes. Treat those as open, not as passing.
+### v0.5.0 ONNX voice spike and runtime notes (2026-12-24)
+
+Measured on the owner's machine: Windows 11 Pro 10.0.26200, NVIDIA GTX 1060 6 GB (driver 32.0.15.8278), ONNX Runtime 1.31 static link + DirectML EP (ort 2.0.0-rc.15), parakeet-rs 0.5.0, chatterbox-rs 0.2.0. Debug test build (unoptimized app crate, deps opt-level 1); these are spike numbers, not release gates. Release timings are recorded in the v0.5.0 release section below.
+
+| Metric | Value | Method |
+|---|---|---|
+| Parakeet Ultra STT load | 8,456 ms cold debug | `SLATE_LIVE=1 cargo test --test voice_onnx_live -- --nocapture` |
+| Parakeet Ultra STT (4.72 s clip) | 350 ms, RTF = 0.07; transcript matched the generated sentence | same live test (`encoder-model.fp16.onnx` + `decoder_joint-model.onnx` on DirectML) |
+| Chatterbox Nano v2 TTS load | 26,912 ms cold debug (4 FP32 graphs, DirectML) | spike run |
+| Chatterbox Nano v2 default-voice conditioning | 1,992 ms once per load | spike run |
+| Chatterbox Nano v2 generation (4.6 s audio) | 8,471 ms, RTF = 1.84 (debug), peak 1.076 normalized before PCM; 12 KV heads / head_dim 64, 24 kHz mono | spike run; release timing recorded below |
+| Round-trip through Slate wrappers | TTS generated 4.72 s audio; Parakeet transcribed it correctly on DirectML | `tests/voice_onnx_live.rs` |
+
+Blockers resolved during the spike: `chatterbox-rs` needs the explicit Nano shape (`num_kv_heads: 12`, `head_dim: 64`, all-FP32 variants, KV cache on CPU); Nano ships no reference voice, so Slate embeds the MIT `default_voice.wav` (`src-tauri/assets/voice/`, SHA-256 `3ebc531c...e02f4e`); DirectML replaces the default CUDA 13 prebuilt (CUDA 13 has no Pascal kernels). DirectML.dll (18.5 MB) is copied beside `slate.exe` and embedded/installed by `SlateSetup.exe`.
+
+Not yet measured/verified in the debug spike: packaged release STT/TTS timings, VRAM residency/lease with Ollama loaded simultaneously (sequential LLM-to-TTS lease is not yet implemented as a broker; TTS loads lazily on first reply and STT is held for the session), and real microphone capture/dictation smoke (recorded in docs/RELEASE-PLAN.md after the manual run).
+
+## 9. v0.5.0 release measurements (2026-12-24)
+
+Owner machine: Windows 11 Pro 10.0.26200, NVIDIA GTX 1060 6 GB (driver 32.0.15.8278), Ollama 0.40.22, modelRoot = `E:\Local Models\models`. Release test binary (`cargo test --release --test voice_onnx_live`, DirectML EP, ORT 1.31 static link):
+
+| Metric | Value | Notes |
+|---|---|---|
+| Catalog scan (real modelRoot) | ids `stt-parakeet-ultra`, `tts-chatterbox-nano-v2`, both `ready`, no errors | read-only scan, verify=false |
+| Parakeet Ultra STT (4.72 s clip, warm graphs) | 314-723 ms across runs, RTF 0.07-0.15; transcript matched generated sentence | DirectML, FP16 encoder + fused decoder_joint |
+| Chatterbox Nano v2 TTS cold first chunk (includes 4-graph load + default-voice conditioning) | 10.5-18.3 s; total 16.0-24.0 s for 4.72 s audio, RTF 3.4-5.1 | graph load dominates on E: disk |
+| Chatterbox Nano v2 TTS warm first chunk / total | 3.58 s first chunk / 3.58 s total for 2.80 s audio, RTF 1.28 | two-sentence reply measured via `speak` callback; **misses the plan targets (first chunk <= 700 ms, RTF <= 1.0)** |
+| Packaged app | `slate.exe` 44,513,792 bytes + `DirectML.dll` 18,527,776 bytes; launch working set ~44 MB; log shows Ollama daemon adopted | installed via `SlateSetup.exe --silent` |
+| Installer | `dist\SlateSetup.exe` 63,479,296 bytes (60.5 MB), SHA-256 recorded in RELEASE-PLAN; silent install, upgrade, uninstall (removed slate.exe + DirectML.dll + folder, kept user data), reinstall all exit 0 | `SlateSetup.log` |
+| Frontend gates | typecheck; 63 files / 487 unit tests; entry JS gzip 239.6 KB / 240 KB; tokens/icons ok; chromium e2e 116 passed + 13 gallery-skipped | CI will rerun a11y + webkit |
+| Rust/installer gates | fmt, clippy -D warnings, cargo test --locked (185 lib + integration suites), installer 26 tests | debug target cleaned afterward for disk space |
+
+Voice functional round-trip is green, but the warm TTS first-chunk/RTF targets are not met on the GTX 1060 with FP32 DirectML and non-streaming graph decoding; sentence-level chunking already shortens each request. Real microphone capture/dictation and interactive approval clicks in the packaged window were not automated (backend live round-trip, unit tests and installer/launch smoke passed).

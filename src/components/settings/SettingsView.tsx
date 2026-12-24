@@ -12,7 +12,7 @@ import { cloudModelId, parseCloudModel, type CloudProvider } from '../../store/s
 import { openExternal } from '../../lib/openExternal';
 import { assessContext, contextCapSummary, contextTierLabel } from '../../chat/telemetry';
 import { contextByModelFromCatalog, isLoopbackUrl, providerMaxContextFor } from '../../chat/providerContext';
-import { commands, type CloudProviderInput, type ModelRoles, type VoiceDevice, type VoiceOption } from '../../shared/bindings';
+import { commands, type CloudProviderInput, type LocalModelDescriptor, type ModelRoles, type VoiceDevice } from '../../shared/bindings';
 import { openVoiceStage } from '../../voice/voiceActions';
 import { ctxLabel } from '../models/format';
 import { thinkingSettingOf, thinkingSupport } from '../../chat/thinking';
@@ -64,7 +64,7 @@ const SECTION_HINTS: Record<string, string> = {
   agent: 'Permission and safety policy for tool calls made during agent runs.',
   interface: 'Send key, startup behaviour, confirmations and language.',
   profiles: 'Saved looks and default models. Switch or manage profiles here.',
-  voice: 'Local voice capture, speech recognition and Piper playback. Everything runs on this machine; models come from the model folder.',
+  voice: 'Local voice capture, Parakeet speech recognition and Chatterbox playback. Everything runs on this machine; models come from the model folder.',
   about: 'Version and runtime details for this build.',
 };
 
@@ -725,8 +725,8 @@ function Profiles() {
   );
 }
 
-const VOICE_STT_ENGINES = [{ value: 'whisper', label: 'Local Whisper (whisper.cpp)' }] as const;
-const VOICE_TTS_ENGINES = [{ value: 'piper', label: 'Local Piper ONNX' }] as const;
+const VOICE_STT_ENGINES = [{ value: 'parakeet', label: 'Local Parakeet Ultra ONNX' }] as const;
+const VOICE_TTS_ENGINES = [{ value: 'chatterbox', label: 'Local Chatterbox Nano v2 ONNX' }] as const;
 const VOICE_STYLES = [{ value: 'orb', label: 'Orb' }, { value: 'wave', label: 'Wave' }, { value: 'pillars', label: 'Pillars' }] as const;
 
 function Voice() {
@@ -736,8 +736,8 @@ function Voice() {
   const [inputs, setInputs] = useState<VoiceDevice[] | null>(null);
   const [outputs, setOutputs] = useState<VoiceDevice[] | null>(null);
   const [devicesFailed, setDevicesFailed] = useState(false);
-  const [voices, setVoices] = useState<VoiceOption[] | null>(null);
-  const [voicesFailed, setVoicesFailed] = useState(false);
+  const [catalog, setCatalog] = useState<LocalModelDescriptor[] | null>(null);
+  const [catalogErrors, setCatalogErrors] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -753,14 +753,12 @@ function Voice() {
 
   useEffect(() => {
     let cancelled = false;
-    setVoices(null);
-    setVoicesFailed(false);
-    void commands.voiceListVoices(v.ttsEngine).then(
-      list => { if (!cancelled) setVoices(list); },
-      () => { if (!cancelled) { setVoices([]); setVoicesFailed(true); } },
+    void commands.modelCatalog(false).then(
+      res => { if (!cancelled) { setCatalog(res.models); setCatalogErrors(res.errors); } },
+      e => { if (!cancelled) { setCatalog([]); setCatalogErrors([e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not scan the model folder']); } },
     );
     return () => { cancelled = true; };
-  }, [v.ttsEngine]);
+  }, [v.sttEngine, v.ttsEngine, v.voiceId]);
 
   const gain = Math.min(4, Math.max(0, v.micGain ?? 1));
   const sensitivity = Math.min(1, Math.max(0, v.vadSensitivity ?? 0.5));
@@ -768,8 +766,10 @@ function Voice() {
   const outputList = outputs ?? [];
   const inputKnown = inputList.some(d => d.id === (v.inputDeviceId ?? ''));
   const outputKnown = outputList.some(d => d.id === (v.outputDeviceId ?? ''));
-  const voiceList = voices ?? [];
-  const voiceKnown = voiceList.some(o => o.id === (v.voiceId ?? ''));
+  const sttModels = (catalog ?? []).filter(m => m.roles.includes('stt'));
+  const ttsModels = (catalog ?? []).filter(m => m.roles.includes('tts'));
+  const sttModelKnown = sttModels.some(m => m.id === (v.sttModel ?? ''));
+  const ttsVoiceKnown = ttsModels.some(m => m.id === (v.voiceId ?? ''));
 
   const deviceMeta = (list: VoiceDevice[] | null, kind: 'input' | 'output') => {
     if (list === null) return 'Loading audio devices…';
@@ -833,11 +833,23 @@ function Voice() {
         </select>
       </SettingRow>
       <SettingRow wide setting="voice.sttModel" htmlFor="set-voice-stt-model">
-        <input
-          id="set-voice-stt-model" className={s.input} value={v.sttModel ?? ''} spellCheck={false} autoComplete="off"
-          placeholder="Auto (first ggml-*.bin under stt/)"
+        <select
+          id="set-voice-stt-model" className={s.select} value={v.sttModel ?? ''}
           onChange={e => update({ voice: { sttModel: e.target.value || null } })}
-        />
+        >
+          <option value="">Auto (first ready Parakeet ONNX model)</option>
+          {sttModels.map(m => (
+            <option key={m.id} value={m.id}>{`${m.name}${m.status === 'ready' ? '' : ' (not ready)'}`}</option>
+          ))}
+          {v.sttModel && !sttModelKnown && <option value={v.sttModel}>{`${v.sttModel} (not in catalog)`}</option>}
+        </select>
+        <span className={s.rowMeta}>
+          {catalog === null
+            ? 'Scanning model folder…'
+            : sttModels.length === 0
+              ? (catalogErrors[0] ?? 'No Parakeet Ultra ONNX model found under the model folder’s stt directory.')
+              : `${sttModels.length} speech model${sttModels.length === 1 ? '' : 's'} in catalog.`}
+        </span>
       </SettingRow>
       <SettingRow setting="voice.ttsEngine" htmlFor="set-voice-tts-engine">
         <select
@@ -855,18 +867,18 @@ function Voice() {
           id="set-voice-voice" className={s.select} value={v.voiceId ?? ''}
           onChange={e => update({ voice: { voiceId: e.target.value || null } })}
         >
-          <option value="">Engine default</option>
-          {voiceList.map(o => (
-            <option key={o.id} value={o.id}>{`${o.name}${o.language ? ` · ${o.language}` : ''}`}</option>
+          <option value="">Auto (first ready Chatterbox ONNX model, default voice)</option>
+          {ttsModels.map(m => (
+            <option key={m.id} value={m.id}>{`${m.name}${m.status === 'ready' ? '' : ' (not ready)'}`}</option>
           ))}
-          {v.voiceId && !voiceKnown && <option value={v.voiceId}>{`${v.voiceId} (not found)`}</option>}
+          {v.voiceId && !ttsVoiceKnown && <option value={v.voiceId}>{`${v.voiceId} (not in catalog)`}</option>}
         </select>
         <span className={s.rowMeta}>
-          {voices === null
-            ? 'Scanning local Piper voices…'
-            : voiceList.length === 0
-              ? (voicesFailed ? 'Could not list local voices.' : 'No Piper voices found under the model folder\u2019s tts directory.')
-              : `${voiceList.length} voice${voiceList.length === 1 ? '' : 's'} found.`}
+          {catalog === null
+            ? 'Scanning model folder…'
+            : ttsModels.length === 0
+              ? (catalogErrors[0] ?? 'No Chatterbox ONNX model found under the model folder’s tts directory.')
+              : `${ttsModels.length} speech model${ttsModels.length === 1 ? '' : 's'} in catalog.`}
         </span>
       </SettingRow>
       <SettingRow setting="voice.ttsRate">

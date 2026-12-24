@@ -13,7 +13,7 @@ import { Icon } from '../../design/icons/Icon';
 import { composerOf } from '../../store/slices/composer';
 import { isBusy, streamOf } from '../../store/slices/stream';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { toggleVoiceStage } from '../../voice/voiceActions';
+import { toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
 import { useVoiceStore } from '../../voice/voiceStore';
 import { AttachmentChips } from './composer/AttachmentChips';
 import { DropOverlay } from './composer/DropOverlay';
@@ -37,6 +37,9 @@ export function PromptCapsule() {
   const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   const sendKey = useAppStore(st => st.settings.ui.sendKey);
   const voiceOpen = useVoiceStore(st => st.open);
+  const dictating = useVoiceStore(st => st.dictating && st.ownerTabId === tabId);
+  const voiceError = useVoiceStore(st => st.error);
+  const showVoiceError = !voiceOpen && !!voiceError;
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [capsule, setCapsule] = useState<HTMLDivElement | null>(null);
@@ -144,6 +147,7 @@ export function PromptCapsule() {
     if (!canSend) return;
     const r = ctl.send(tabId);
     setNote(r === 'blocked' ? 'The selected model cannot read images. Pick a vision model or remove the images.' : '');
+    if (voiceError) useVoiceStore.setState({ error: null });
   };
   const pick = (index: number) => {
     const el = ref.current; const it = items[index];
@@ -208,15 +212,15 @@ export function PromptCapsule() {
           placeholder="Ask Slate... @ to add files, / for skills" aria-keyshortcuts={sendKey === 'ctrlEnter' ? 'Control+Enter' : 'Enter'}
           aria-controls={open ? MENU_ID : undefined} aria-autocomplete="list" aria-haspopup={open ? 'listbox' : undefined}
           aria-activedescendant={open && items.length ? `${MENU_ID}-${active}` : undefined}
-          onChange={e => { store.getState().setDraft(tabId, e.target.value); setDismissed(null); syncTrigger(e.target.value, e.target.selectionStart); setNote(''); }}
+          onChange={e => { store.getState().setDraft(tabId, e.target.value); setDismissed(null); syncTrigger(e.target.value, e.target.selectionStart); setNote(''); if (voiceError) useVoiceStore.setState({ error: null }); }}
           onSelect={e => syncTrigger(e.currentTarget.value, e.currentTarget.selectionStart)}
           onBlur={() => setTrigger(null)}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
-        {(note || attachments.some(a => a.status === 'error')) && (
+        {(note || showVoiceError || attachments.some(a => a.status === 'error')) && (
           <p className={cs.note} role="status">
-            {note || `Remove failed attachments to send. Files over ${formatBytes(MAX_ATTACHMENT_BYTES)} are not accepted.`}
+            {note || (showVoiceError ? voiceError : null) || `Remove failed attachments to send. Files over ${formatBytes(MAX_ATTACHMENT_BYTES)} are not accepted.`}
           </p>
         )}
         <div className={s.bar}>
@@ -229,6 +233,16 @@ export function PromptCapsule() {
           </div>
           <div className={s.barRight}>
             <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
+            <button
+              type="button"
+              className={s.voiceBtn}
+              aria-label={dictating ? 'Stop dictation' : 'Dictate into message'}
+              aria-pressed={dictating}
+              title={dictating ? 'Stop dictation' : 'Dictate into the message'}
+              onClick={() => toggleDictation(store)}
+            >
+              <Icon name="mic" size={16} />
+            </button>
             <button
               type="button"
               className={s.voiceBtn}

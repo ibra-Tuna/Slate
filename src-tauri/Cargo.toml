@@ -1,6 +1,6 @@
 [package]
 name = "slate"
-version = "0.4.1"
+version = "0.5.0"
 description = "Slate: a local-first desktop AI workspace"
 authors = ["Slate contributors"]
 edition = "2024"
@@ -55,20 +55,27 @@ grep-matcher = "0.1"
 keyring = "4.2"                          # 5.3 OS keychain (Credential Manager / Keychain / Secret Service)
 cpal = "0.18"                            # 4.7 voice capture/playback (WASAPI/CoreAudio/ALSA)
 libloading = { version = "0.9", optional = true }  # optional NVML (feature `nvml`); never required
+chatterbox-rs = { version = "0.2.0", default-features = false }
+hound = "3"                              # WAV decode for live STT fixtures (no runtime temp files)
 
 # added by later tasks: notify 9 + notify-debouncer-full 0.8 (2.1), cap-std 4 (2.0), ignore 0.4 + grep-searcher/grep-regex 0.1 (2.2),
 # axum 0.8 + tower-http 0.7 (4.3), portable-pty =0.9.0 (4.1), ort =2.0.0-rc.15 + tokenizers 0.23 (4.7), keyring 4.2 (5.3)
 
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(not(windows))'.dependencies]
+# Linux/macOS builds compile the UI/agent without DirectML; voice stays gated with a typed error.
+parakeet-rs = { version = "0.5.0", default-features = false, features = ["ort-defaults", "api-28"] }
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
+# ONNX Runtime DirectML EP for the local voice engines (Windows-only; no CUDA 13 prebuilt).
+parakeet-rs = { version = "0.5.0", default-features = false, features = ["ort-defaults", "api-28", "directml"] }
 # DXGI adapter enumeration + PDH GPU Adapter Memory counters (Session 1 cross-vendor telemetry).
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
     "Win32_System_Performance",
+    "Win32_System_Registry",
 ] }
 
 

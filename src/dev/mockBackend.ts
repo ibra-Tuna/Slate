@@ -466,7 +466,7 @@ const MOCK_OUTPUTS: VoiceDevice[] = [
   { id: 'mock-speaker-default', name: 'Mock speakers', kind: 'output', isDefault: true, channels: 2, sampleRate: 48000 },
 ];
 const MOCK_VOICES: VoiceOption[] = [
-  { id: 'mock-piper-voice', name: 'Mock Piper voice', engine: 'piper', language: 'en_US', sampleRate: 22050 },
+  { id: 'tts-chatterbox-nano-v2', name: 'chatterbox-nano-v2', engine: 'chatterbox', language: 'en', sampleRate: 24000 },
 ];
 let mockVoiceSeq = 0;
 const mockVoiceSessions = new Map<string, (event: VoiceEvent) => void>();
@@ -506,6 +506,25 @@ mockHandlers.voice_set_mode = args => {
   mockVoiceSessions.get(String(args.sessionId ?? ''))?.({ type: 'state', data: mode === 'muted' ? 'idle' : 'listening' });
   return null;
 };
+mockHandlers.model_catalog = () => ({
+  modelRoot: 'E:\\Local Models\\models',
+  rootExists: true,
+  errors: [],
+  models: [
+    {
+      id: 'stt-parakeet-ultra', name: 'parakeet-ultra', engine: 'parakeetOnnx', roles: ['stt'],
+      folder: 'E:\\Local Models\\models\\stt\\parakeet-ultra', files: [],
+      capabilities: ['speech-to-text', 'english'], contextLength: null, sampleRate: 16000,
+      license: 'CC-BY-4.0', attribution: 'NVIDIA Parakeet TDT / moondream Parakeet Ultra ONNX', status: 'ready', detail: null,
+    },
+    {
+      id: 'tts-chatterbox-nano-v2', name: 'chatterbox-nano-v2', engine: 'chatterboxOnnx', roles: ['tts'],
+      folder: 'E:\\Local Models\\models\\tts\\chatterbox-nano-v2', files: [],
+      capabilities: ['text-to-speech', 'english', 'default-voice'], contextLength: null, sampleRate: 24000,
+      license: 'MIT', attribution: 'ResembleAI Chatterbox Nano v2 ONNX (KitsuMate export)', status: 'ready', detail: null,
+    },
+  ],
+});
 mockHandlers.voice_speak = args => {
   const send = mockVoiceSessions.get(String(args.sessionId ?? ''));
   if (!send) return null;

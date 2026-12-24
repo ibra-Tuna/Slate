@@ -134,3 +134,13 @@ jobs:
       # Regenerates src/shared/bindings.ts, then fails if it differs from the committed file.
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test bindings
       - run: node scripts/check-bindings.mjs
+
+  secrets:
+    name: secret scan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/scan-secrets.mjs --all

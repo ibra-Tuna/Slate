@@ -196,8 +196,8 @@ mod tests {
         assert_eq!(v["modelRoles"]["mode"], "auto");
         assert!((v["contextSafety"]["warnRatio"].as_f64().unwrap() - 0.8).abs() < 1e-6);
         assert_eq!(v["voice"]["style"], "pillars");
-        assert_eq!(v["voice"]["sttEngine"], "whisper");
-        assert_eq!(v["voice"]["ttsEngine"], "piper");
+        assert_eq!(v["voice"]["sttEngine"], "parakeet");
+        assert_eq!(v["voice"]["ttsEngine"], "chatterbox");
         // The load path merges migrated JSON over defaults, so partial legacy files hydrate.
         let s: AppSettings = crate::models::from_json_with_defaults(v).unwrap();
         assert_eq!(s.appearance.theme, "nord");
@@ -247,7 +247,7 @@ mod tests {
         .unwrap();
         assert_eq!(v["modelRoles"]["mode"], "auto");
         assert!((v["contextSafety"]["warnRatio"].as_f64().unwrap() - 0.8).abs() < 1e-6);
-        assert_eq!(v["voice"]["sttEngine"], "whisper");
+        assert_eq!(v["voice"]["sttEngine"], "parakeet");
         let s: AppSettings = crate::models::from_json_with_defaults(v).unwrap();
         assert!(s.model_roles.is_some() && s.context_safety.is_some());
         assert!(s.voice.vad_enabled);

@@ -146,7 +146,7 @@ fn settings_v2_loads_with_v3_contract_defaults() {
     assert_eq!(s.context_safety, Some(ContextSafety::default()));
     assert_eq!(s.voice.style, "pillars");
     assert!((s.voice.mic_gain - 0.5).abs() < 1e-6);
-    assert_eq!(s.voice.stt_engine, "whisper");
+    assert_eq!(s.voice.stt_engine, "parakeet");
     assert!(s.voice.vad_enabled);
 
     let disk: serde_json::Value =

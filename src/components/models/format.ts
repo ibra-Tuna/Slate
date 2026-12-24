@@ -17,7 +17,7 @@ export function modelCategory(name: string, capabilities?: readonly string[] | n
     if (CATEGORIES.includes(suffix)) return suffix;
   }
   if (capabilities?.includes('vision')) return 'vision';
-  if (/whisper|stt/i.test(name)) return 'stt';
+  if (/whisper|parakeet|stt/i.test(name)) return 'stt';
   if (/tts|speech|voice/i.test(name)) return 'tts';
   return 'llm';
 }

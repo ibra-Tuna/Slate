@@ -14,11 +14,11 @@ export const approvalKey = (a: Pick<PendingApproval, 'runId' | 'callId'>) => `${
 /** Full command line: argv joined, each token quoted only when it needs it. */
 export const argvText = (argv: string[]) => argv.map(t => (/^[\w@%+=:,./-]+$/.test(t) ? t : JSON.stringify(t))).join(' ');
 
-const INTENT: Record<PendingApproval['category'], string> = { read: 'Read a file', edit: 'Edit a file', shell: 'Run a command', mcp: 'Call an MCP tool' };
+const INTENT: Record<PendingApproval['category'], string> = { read: 'Read a file', edit: 'Edit a file', shell: 'Run a command', mcp: 'Call an MCP tool', system: 'Perform an OS action' };
 
 /**
  * One pending tool call. The card shows the resolved absolute target and the full argv, so
- * what you approve is what runs. Keys while the card itself is focused: Enter approve, Esc deny, A always.
+ * what you approve is what runs. Keys while the card itself is focused: Enter approve, Esc deny, A session.
  * Focus in the composer is untouched (Enter there still sends).
  */
 export function ToolApprovalCard({ approval: a, autoFocus, onDecide }: { approval: PendingApproval; autoFocus?: boolean; onDecide?: (decision: ApprovalDecision) => void }) {
@@ -33,6 +33,16 @@ export function ToolApprovalCard({ approval: a, autoFocus, onDecide }: { approva
     else if ((e.key === 'a' || e.key === 'A') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); decide('allowSession'); }
   };
   const target = a.argv?.length ? argvText(a.argv) : a.resolvedTarget;
+  const p = (v: string | null | undefined) => (v ?? '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const root = p(store.getState().tabs.find(t => t.id === a.tabId)?.workspaceRoot);
+  // Persistent "Always" is only offered for safe open actions and create_folder inside the workspace.
+  const ext = (a.resolvedTarget ?? '').match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase() ?? '';
+  const risky = /^(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|scr|pif|lnk|reg|jar|hta|cpl)$/.test(ext);
+  const canAlways = a.category === 'system' && (
+    (a.toolName === 'open_app' && (a.argv?.length ?? 0) <= 1) ||
+    (a.toolName === 'open_path' && !!a.resolvedTarget && !risky) ||
+    (a.toolName === 'create_folder' && !!root && p(a.resolvedTarget).startsWith(`${root}/`))
+  );
   return (
     <m.div
       ref={ref}
@@ -60,7 +70,10 @@ export function ToolApprovalCard({ approval: a, autoFocus, onDecide }: { approva
         </div>
       )}
       <div className={s.approvalActions}>
-        <Button size="sm" variant="ghost" className={s.secondaryBtn} onClick={() => decide('allowSession')} title="Allow this tool for the rest of this session">Always <Kbd combo="A" /></Button>
+        {canAlways && (
+          <Button size="sm" variant="ghost" className={s.secondaryBtn} onClick={() => decide('allowAlways')} title="Always allow this exact action and target">Always</Button>
+        )}
+        <Button size="sm" variant="ghost" className={s.secondaryBtn} onClick={() => decide('allowSession')} title={a.category === 'system' ? 'Allow this exact action and target for this session' : 'Allow this tool for the rest of this session'}>Session <Kbd combo="A" /></Button>
         <Button size="sm" variant="ghost" className={s.secondaryBtn} onClick={() => decide('deny')}>Deny <Kbd combo="Escape" /></Button>
         <Button size="sm" variant="primary" className={s.approveBtn} onClick={() => decide('allowOnce')}>Approve <Kbd combo="Enter" /></Button>
       </div>

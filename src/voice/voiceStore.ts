@@ -21,6 +21,10 @@ export interface VoiceUiState {
   partial: string;
   /** Last finalized transcript sent to the conversation. */
   lastTranscript: string;
+  /** Dictation mode: finalized transcripts append to the composer draft instead of sending. */
+  dictating: boolean;
+  /** Tab that started dictation; finalized text is inserted there even if another tab is active. */
+  ownerTabId: string | null;
   /** Last assistant reply handed to `voice_speak`. */
   lastReply: string;
   error: string | null;
@@ -36,6 +40,8 @@ export const initialVoiceState: VoiceUiState = {
   muted: false,
   partial: '',
   lastTranscript: '',
+  dictating: false,
+  ownerTabId: null,
   lastReply: '',
   error: null,
 };

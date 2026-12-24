@@ -31,7 +31,7 @@ export interface StreamState {
   error: AppErrorView | null;
 }
 
-export type ApprovalCategory = 'read' | 'edit' | 'shell' | 'mcp';
+export type ApprovalCategory = 'read' | 'edit' | 'shell' | 'mcp' | 'system';
 export type ApprovalScope = 'once' | 'session';
 export interface PendingApproval {   // the authoritative record lives in Rust; this is the view model
   runId: string; callId: string; tabId: string; conversationId: string;

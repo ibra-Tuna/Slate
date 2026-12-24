@@ -19,6 +19,7 @@ pub mod diagnostics;
 pub mod files;
 pub mod git;
 pub mod manifest;
+pub mod model_catalog;
 pub mod ollama;
 pub mod providers;
 pub mod search;
@@ -35,8 +36,9 @@ use tauri::ipc::Channel;
 
 use crate::error::AppError;
 use crate::models::{ChatRequest, OllamaStreamChunk};
+use crate::services::agent::env_context::env_context;
 use crate::services::model_roles;
-use crate::services::ollama_bridge::stream_chat_turn;
+use crate::services::ollama_bridge::stream_chat_turn_with;
 use crate::services::ollama_meta::CapabilityExt;
 use crate::services::workspace::WorkspaceStore;
 use crate::state::AppState;
@@ -78,7 +80,8 @@ pub async fn stream_chat(
         }
     }
     let run = state.begin(request.tab_id.clone());
-    let result = stream_chat_turn(&state, &request, &run, &mut |chunk| {
+    let env = Some(env_context(store.tab_root(&request.tab_id).as_deref()));
+    let result = stream_chat_turn_with(&state, &request, false, env, &run, &mut |chunk| {
         channel.send(chunk).map_err(AppError::from)
     })
     .await;

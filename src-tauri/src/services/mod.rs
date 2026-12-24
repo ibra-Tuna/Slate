@@ -20,6 +20,7 @@ pub mod grep;
 pub mod http_egress;
 pub mod logging;
 pub mod migrations;
+pub mod model_catalog;
 pub mod model_manifest;
 pub mod model_pull;
 pub mod model_roles;

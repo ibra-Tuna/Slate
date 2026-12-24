@@ -55,11 +55,20 @@ if (!existsSync(appExe)) {
   process.exit(1);
 }
 
+const directml = resolve(dirname(appExe), 'DirectML.dll');
+if (!existsSync(directml)) {
+  console.error(
+    `[installer] DirectML.dll was not copied beside ${appExe}. Local ONNX voice requires it; ` +
+    'rebuild the app with the DirectML `ort` feature enabled (cargo clean may be needed after changing features).',
+  );
+  process.exit(1);
+}
+
 console.log('[installer] building custom bootstrapper (release)...');
 run(
   'cargo',
   ['build', '--release', '--locked', '--manifest-path', 'installer/Cargo.toml'],
-  { SLATE_PAYLOAD_EXE: appExe },
+  { SLATE_PAYLOAD_EXE: appExe, SLATE_PAYLOAD_DIRECTML: directml },
 );
 
 const installerTargetDir = cargoTargetDir ?? resolve(root, 'installer', 'target');

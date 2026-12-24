@@ -4,7 +4,8 @@
 //! `state` (`idle | listening | thinking | talking`), `audioLevel` (24 normalized values at
 //! ~30 Hz), `transcriptionDelta` (full current partial, replace), `transcriptFinal`,
 //! `speechAudioChunk` (24 kHz mono PCM16 base64, ≤ 32 KB payload) and `error`.
-//! No cloud engine is reachable; STT/TTS run from local `modelRoot` binaries/models.
+//! No cloud engine is reachable; STT/TTS run from local `modelRoot` ONNX models through Rust
+//! `ort` (DirectML) without Python or CLI subprocesses.
 
 use std::sync::Arc;
 
@@ -33,7 +34,7 @@ pub async fn voice_list_output_devices() -> Result<Vec<VoiceDevice>, AppError> {
     Ok(list_output_devices())
 }
 
-/// Local Piper voices discovered under `<modelRoot>/tts` (`*.onnx` + adjacent `.onnx.json`).
+/// Local Chatterbox ONNX models discovered under `<modelRoot>/tts` (catalog ids `tts-<folder>`).
 #[tauri::command]
 pub async fn voice_list_voices(
     store: State<'_, Arc<WorkspaceStore>>,
@@ -59,8 +60,8 @@ fn start_session(
     service.start(config, sink)
 }
 
-/// Start a local voice session: cpal microphone capture → VAD → local whisper.cpp (+ local
-/// Piper TTS when `voice_speak` is called). Returns the session id used by the other commands;
+/// Start a local voice session: cpal microphone capture → VAD → local Parakeet Ultra ONNX STT
+/// (+ local Chatterbox ONNX TTS when `voice_speak` is called). Returns the session id used by the other commands;
 /// the returned channel receives `VoiceEvent`s until `voice_stop`.
 #[tauri::command]
 pub async fn voice_start(

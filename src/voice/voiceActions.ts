@@ -12,7 +12,7 @@ const runtime = (): Promise<Runtime> => (runtimePromise ??= import('./voiceRunti
 
 export function openVoiceStage(store: AppStore): void {
   const current = useVoiceStore.getState();
-  useVoiceStore.setState({ open: true, minimized: store.getState().settings.voice.startMinimized });
+  useVoiceStore.setState({ open: true, minimized: store.getState().settings.voice.startMinimized, dictating: false, ownerTabId: null });
   if (!current.sessionId && current.status !== 'starting') {
     void runtime().then(
       rt => rt.startVoiceSession(store),
@@ -30,4 +30,16 @@ export function closeVoiceStage(): void {
 export function toggleVoiceStage(store: AppStore): void {
   if (useVoiceStore.getState().open) closeVoiceStage();
   else openVoiceStage(store);
+}
+
+/** Composer dictation: starts the same local voice session in insert-only mode; click again to stop. */
+export function toggleDictation(store: AppStore): void {
+  const current = useVoiceStore.getState();
+  const tabId = store.getState().activeTabId;
+  if (current.dictating && current.ownerTabId === tabId) return closeVoiceStage();
+  useVoiceStore.setState({ open: false, minimized: false, dictating: true, ownerTabId: tabId, error: null });
+  void runtime().then(
+    rt => rt.openDictation(store),
+    () => useVoiceStore.setState({ status: 'error', dictating: false, ownerTabId: null, error: 'Could not load the voice runtime.' }),
+  );
 }

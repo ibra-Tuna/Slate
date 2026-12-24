@@ -94,6 +94,7 @@
     "allow-secret-status",
     "allow-secret-delete",
     "allow-provider-models",
-    "allow-provider-catalog"
+    "allow-provider-catalog",
+    "allow-model-catalog"
   ]
 }

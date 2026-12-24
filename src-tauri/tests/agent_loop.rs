@@ -146,12 +146,13 @@ async fn run(
     let token = e.state.begin(run_id);
     let deps = AgentDeps {
         state: &e.state,
-        sandbox: Sandbox::new(root, false, vec![]),
+        sandbox: Sandbox::new(root.clone(), false, vec![]),
         snaps: e.snaps.clone(),
         settings: e.settings.clone(),
         run_id: run_id.into(),
         cancel: token,
         git: None,
+        workspace_root: Some(root),
     };
     let mut events = Vec::new();
     run_agent(&deps, req, &mut |ev| {
@@ -199,6 +200,10 @@ fn tools_json_is_byte_stable_and_names_exact() {
         "list_directory",
         "grep_search",
         "run_terminal_command",
+        "create_folder",
+        "open_app",
+        "open_path",
+        "run_shell",
     ];
     let mut got = names.clone();
     want.sort();
@@ -549,7 +554,7 @@ async fn history_reaches_the_model_in_order_after_the_system_prefix() {
         .collect();
     assert_eq!(got[0].0, "system");
     assert_eq!(
-        &got[1..],
+        &got[1..got.len() - 1],
         &[
             ("user", "first question"),
             ("assistant", "reading"),
@@ -557,9 +562,13 @@ async fn history_reaches_the_model_in_order_after_the_system_prefix() {
             ("assistant", "first answer"),
             ("user", "second question"),
             ("assistant", "second answer"),
-            ("user", "go"),
         ]
     );
+    // The latest user turn carries the dynamic <env> block; earlier turns stay byte-stable.
+    assert_eq!(got.last().unwrap().0, "user");
+    assert!(got.last().unwrap().1.starts_with("go\n\n<context>"));
+    assert!(got.last().unwrap().1.contains("<env>"));
+    assert!(got.last().unwrap().1.contains("OS:"));
     assert_eq!(msgs[2]["tool_calls"][0]["function"]["name"], "read_file");
     assert_eq!(msgs[3]["tool_name"], "read_file");
     assert!(bodies[0]["tools"].is_array());
@@ -568,7 +577,7 @@ async fn history_reaches_the_model_in_order_after_the_system_prefix() {
 #[tokio::test]
 async fn oversized_history_drops_oldest_whole_turns_but_keeps_the_prefix() {
     let m = mock(vec![text_step("ok", 10)], false).await;
-    let e = env(&m.base, |s| s.context_length = 2048);
+    let e = env(&m.base, |s| s.context_length = 4096);
     let mut req = request(&[]);
     let filler = "x".repeat(2500);
     req.history = vec![
@@ -586,5 +595,9 @@ async fn oversized_history_drops_oldest_whole_turns_but_keeps_the_prefix() {
         .iter()
         .map(|x| x["content"].as_str().unwrap())
         .collect();
-    assert_eq!(texts, ["recent question", "recent answer", "go"]);
+    assert_eq!(texts.len(), 3);
+    assert_eq!(texts[0], "recent question");
+    assert_eq!(texts[1], "recent answer");
+    assert!(texts[2].starts_with("go\n\n<context>"));
+    assert!(texts[2].contains("<env>"));
 }

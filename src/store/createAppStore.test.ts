@@ -141,7 +141,7 @@ describe('createAppStore', () => {
       enabledSkills: {},
       appearance: { theme: 'nord', followSystem: true, density: 'compact', fontSize: 13, reduceMotion: 'system', userAlign: 'left' },
       ui: { drawerOpen: false, drawerWidth: 280, leftPane: 'threads', inspectorOpen: false, inspectorWidth: 420, terminalOpen: false, terminalHeight: 260, sendKey: 'enter', confirmDestructive: true, showHints: true, language: 'en', startup: 'newSession' },
-      voice: { inputDeviceId: null, outputDeviceId: null, micGain: 1, style: 'pillars', startMinimized: true },
+      voice: { sttEngine: 'whisper', ttsEngine: 'piper', inputDeviceId: null, outputDeviceId: null, micGain: 1, style: 'pillars', startMinimized: true, sttModel: 'ggml-base.en.bin', voiceId: 'en_US-amy' },
     } as never);
     const s = store.getState().settings;
     expect(s.contextLength).toBe(8192);
@@ -150,7 +150,10 @@ describe('createAppStore', () => {
     expect(s.modelRoles).toEqual({ mode: 'auto', chat: null, tool: null, router: null, vision: null, embeddings: null });
     expect(s.contextSafety).toEqual({ warnRatio: 0.8, reserveTokens: 2048, dropOldestTurn: true });
     expect(s.voice.style).toBe('pillars');
-    expect(s.voice.sttEngine).toBe('whisper');
+    expect(s.voice.sttEngine).toBe('parakeet');
+    expect(s.voice.ttsEngine).toBe('chatterbox');
+    expect(s.voice.sttModel).toBeNull();
+    expect(s.voice.voiceId).toBeNull();
     expect(s.voice.vadEnabled).toBe(true);
   });
 

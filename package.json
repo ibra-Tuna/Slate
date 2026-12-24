@@ -1,7 +1,7 @@
 {
   "name": "slate",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -19,6 +19,8 @@
     "icons": "node scripts/build-icons.mjs",
     "check:icons": "node scripts/build-icons.mjs --check",
     "check:size": "node scripts/check-size.mjs",
+    "check:secrets": "node scripts/scan-secrets.mjs --all",
+    "hooks:install": "git config core.hooksPath .githooks",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",

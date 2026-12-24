@@ -229,3 +229,25 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   glyphs on thread rows (1.4/3.x), `context-ring` (1.5), `spinner` / `downloading` (1.6),
   `mic-toggle` / `voice-wave` (voice), `status-approval` (3.1), `drop-files` (2.4).
 - Dev contact sheet: `npm run dev:mock`, open `/#icons` (every icon, toggle states, play once).
+
+## Voice, model catalog, OS actions (v0.5.0)
+
+- `services/voice/{stt,tts,ort_env}.rs` replace the old CLI adapters. One shared ONNX Runtime
+  environment is created lazily by `chatterbox-rs` (`ort 2.0.0-rc.15`, DirectML only, statically
+  linked onnxruntime + `DirectML.dll` beside `slate.exe`). `ParakeetStt` loads
+  `encoder-model*.onnx` (accepting the installed FP16 encoder) + `decoder_joint-model*.onnx` +
+  `vocab.txt`; `ChatterboxTts` loads the four FP32 graphs with Nano's 12 KV heads/head_dim 64,
+  conditions on the embedded `assets/voice/default_voice.wav` (or model-folder override), and
+  synthesizes sentence-by-sentence so cancellation is observed between sentences. The provider
+  caches loaded engines per model folder; the session actor holds STT for the session and TTS
+  loads lazily on first speak.
+- `services/model_catalog.rs` + `commands/model_catalog.rs` implement the read-only catalog and
+  descriptor types in `models.rs` (`LocalEngineKind`, `LocalModelDescriptor`, `ModelCatalog`).
+  `modelRoot` resolves from settings, then `SLATE_MODEL_ROOT`; no machine path is compiled in.
+- `services/agent/env_context.rs` builds the dynamic `<env>` block appended by
+  `agent/run.rs` and `commands/mod.rs` (`stream_chat_turn_with`). `agent/tools/system.rs` adds
+  the allowed-root/canonical path policy and OS actions; `tools/shell.rs` selects pwsh/Windows
+  PowerShell (or `$SHELL`/sh) for `run_shell`. `agent/registry.rs` resolves absolute targets and
+  argv for approval cards; `agent/approvals.rs` keeps persistent "always" memory for safe actions
+  only (workspace folder creation, open app/path). `run.rs` gates workspace-only tools when no
+  folder is open while keeping OS actions available.

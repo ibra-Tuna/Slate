@@ -5,9 +5,17 @@
 //! checks `payload_valid()` before installing.
 
 pub static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.bin"));
+/// Microsoft DirectML runtime DLL copied beside `slate.exe` for the ONNX voice engines.
+pub static DIRECTML: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/directml.bin"));
 
 pub const VERSION: &str = env!("SLATE_APP_VERSION");
 pub const EMBEDDED: bool = matches!(env!("SLATE_PAYLOAD_EMBEDDED").as_bytes(), b"1");
+pub const DIRECTML_EMBEDDED: bool = matches!(env!("SLATE_DIRECTML_EMBEDDED").as_bytes(), b"1");
+
+/// True when a real DirectML runtime DLL is embedded.
+pub fn directml_valid() -> bool {
+    DIRECTML_EMBEDDED && DIRECTML.len() > 10_000 && DIRECTML.starts_with(b"MZ")
+}
 
 /// True when a real Slate executable is embedded (not the compile-time dev stub).
 pub fn payload_valid() -> bool {
@@ -43,5 +51,15 @@ mod tests {
     #[test]
     fn version_is_not_empty() {
         assert!(!VERSION.is_empty());
+    }
+
+    #[test]
+    fn directml_is_either_real_dll_or_empty_stub() {
+        if directml_valid() {
+            assert!(DIRECTML.starts_with(b"MZ"));
+            assert!(DIRECTML.len() > 10_000);
+        } else {
+            assert!(!DIRECTML_EMBEDDED || DIRECTML.is_empty());
+        }
     }
 }

@@ -97,13 +97,19 @@ fn run_silent(opts: &slate_installer::cli::Options) -> i32 {
     use slate_installer::install::{InstallOptions, UninstallOptions, install, uninstall};
     use slate_installer::log::log;
     use slate_installer::paths::{default_install_dir, validate_install_dir};
-    use slate_installer::payload::{PAYLOAD, VERSION, payload_valid};
+    use slate_installer::payload::{PAYLOAD, VERSION, directml_valid, payload_valid};
 
     match opts.command {
         Command::Install => {
             if !payload_valid() {
                 log(
                     "Silent install failed: SlateSetup.exe has no embedded Slate payload (development build)",
+                );
+                return 1;
+            }
+            if !directml_valid() {
+                log(
+                    "Silent install failed: SlateSetup.exe has no embedded DirectML runtime (DirectML.dll) required by local ONNX voice",
                 );
                 return 1;
             }

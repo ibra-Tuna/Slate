@@ -48,14 +48,18 @@ The custom setup window detects WebView2 Evergreen and Ollama (binary, startup/s
 
 The interactive window is a single 720x542 card with the Slate pixel wordmark and version badge. It shows live WebView2 and Ollama status (with **Re-check**), an editable install path with a native folder picker, shortcut/launch options, and a progress panel. Install/uninstall failures and blocked actions (for example closing during an install or installing while Slate is running) appear as persistent inline error text beside the buttons and are also logged; there are no transient toasts. When installation finishes, the only remaining button is **Done**, which closes the window. Upgrades reuse the existing install folder and keep Slate user data.
 
-### Local voice engines (optional)
+### Local voice engines (Parakeet Ultra ONNX + Chatterbox Nano v2 ONNX, optional)
 
-Voice mode runs entirely locally and needs two external tools plus model files. Slate does not download or silently substitute a cloud engine:
+Voice mode runs entirely locally in Rust through ONNX Runtime's **DirectML** execution provider; there is no Python runtime, no CLI engine and no cloud fallback. The Windows installer ships `DirectML.dll` beside `slate.exe`. Slate does not download models or silently substitute a cloud engine:
 
-- **Speech-to-text:** whisper.cpp (`whisper-cli.exe`) and a ggml/gguf Whisper model. Configure the executable on `PATH` (or `SLATE_WHISPER_BIN`) and the speech model in **Settings → Voice**. See the `voice` rows in Settings for the resolved state.
-- **Text-to-speech:** Piper (`piper.exe`) and at least one Piper ONNX voice under the configured model folder's `tts` directory (or `SLATE_PIPER_BIN` for the executable). Pick the voice in **Settings → Voice**.
+- **Model folder:** set **Settings ? General ? Model folder** (`modelRoot`) to a folder with `stt/` and `tts/` subfolders. On the owner's machine this is persisted as `E:\Local Models\models` (the code default stays portable/empty; there is no hardcoded drive letter in source).
+- **Speech-to-text:** a Parakeet-TDT ONNX folder under `<modelRoot>/stt`, e.g. `stt/parakeet-ultra/` containing `encoder-model*.onnx` (the installed FP16 encoder is accepted), `decoder_joint-model*.onnx`, `vocab.txt` and `config.json`.
+- **Text-to-speech:** a Chatterbox 4-graph ONNX folder under `<modelRoot>/tts`, e.g. `tts/chatterbox-nano-v2/` containing `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `.onnx_data`, `tokenizer.json` and `tokenizer_config.json`. The built-in default reference voice is embedded in Slate (MIT, `onnx-community/chatterbox-ONNX`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in this release.
+- **Catalog:** Settings ? Voice lists models from the read-only `model_catalog` scan. Custom folders can add `slate-model.json`; local OpenAI-compatible servers use `<modelRoot>/local-servers.json`. See [LOCAL_MODELS.md](LOCAL_MODELS.md) for schemas.
+- **Dictation:** the microphone button in the composer inserts finalized transcripts into the message draft without sending; click it again to stop/cancel. `Ctrl+M` opens the full voice stage (orb / wave / pillars, push-to-talk, VAD, auto-speak).
+- **GPU policy:** voice uses DirectML only; if DirectML or the model folder is missing, starting a session fails with a clear typed error instead of falling back to an old CLI engine. Old `whisper`/`piper` engine strings from v0.4.x settings are migrated to `parakeet`/`chatterbox` on load; `SLATE_WHISPER_*` / `SLATE_PIPER_*` overrides are no longer read.
 
-If an executable or model is missing, starting voice mode fails with a clear local-engine error instead of sending audio anywhere. Microphone/speaker devices are selected in **Settings → Voice**. `Ctrl+M` opens the voice stage from the composer; the visualizer style (orb, wave, pillars) and push-to-talk/auto-speak/VAD options live in the same section.
+> **v0.4.1 errata:** v0.4.1 documented whisper.cpp/Piper CLI placeholders. They were never the intended stack and are removed in v0.5.0; voice is gated until the Parakeet/Chatterbox ONNX smoke passes.
 
 Release workflow `.github/workflows/release.yml` builds this artifact on Windows and verifies the tag matches `package.json`; optional code signing uses repository secrets `WINDOWS_CERT_PFX_BASE64` (base64 `.pfx`) and `WINDOWS_CERT_PASSWORD` with `signtool`, signing both `slate.exe` before embedding and `SlateSetup.exe` after wrapping.
 

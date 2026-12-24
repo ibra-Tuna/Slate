@@ -519,7 +519,9 @@ impl App {
             self.focus_path_for_error(err);
             return;
         }
-        if is_file_in_use(&dir.join(APP_EXE)) {
+        if is_file_in_use(&dir.join(APP_EXE))
+            || is_file_in_use(&dir.join(crate::paths::DIRECTML_DLL))
+        {
             let msg = "Slate is currently running. Close Slate and try again.";
             log(&format!("Install failed: {msg}"));
             self.set_error(msg);
@@ -527,6 +529,12 @@ impl App {
         }
         if !crate::payload::payload_valid() {
             let msg = "This SlateSetup.exe was built without the Slate app payload. Build it with `npm run installer:build`.";
+            log(&format!("Install failed: {msg}"));
+            self.set_error(msg);
+            return;
+        }
+        if !crate::payload::directml_valid() {
+            let msg = "This SlateSetup.exe was built without the DirectML runtime (DirectML.dll) required by local ONNX voice. Build it with `npm run installer:build`.";
             log(&format!("Install failed: {msg}"));
             self.set_error(msg);
             return;

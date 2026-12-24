@@ -408,7 +408,13 @@ describe('settings view', () => {
         ollama_version: () => '0.13.2',
         voice_list_input_devices: () => [{ id: 'mic-1', name: 'Studio mic', kind: 'input', isDefault: true, channels: 1, sampleRate: 48000 }],
         voice_list_output_devices: () => [{ id: 'spk-1', name: 'Desk speakers', kind: 'output', isDefault: true, channels: 2, sampleRate: 48000 }],
-        voice_list_voices: () => [{ id: 'en_US-amy', name: 'Amy', engine: 'piper', language: 'en_US', sampleRate: 22050 }],
+        model_catalog: () => ({
+          modelRoot: 'E:\\Local Models\\models', rootExists: true, errors: [],
+          models: [
+            { id: 'stt-parakeet-ultra', name: 'parakeet-ultra', engine: 'parakeetOnnx', roles: ['stt'], folder: null, files: [], capabilities: ['speech-to-text'], contextLength: null, sampleRate: 16000, license: 'CC-BY-4.0', attribution: null, status: 'ready', detail: null },
+            { id: 'tts-chatterbox-nano-v2', name: 'chatterbox-nano-v2', engine: 'chatterboxOnnx', roles: ['tts'], folder: null, files: [], capabilities: ['text-to-speech'], contextLength: null, sampleRate: 24000, license: 'MIT', attribution: null, status: 'ready', detail: null },
+          ],
+        }),
       });
       const { user, store } = renderWithStore(<SettingsView />);
       expect(screen.queryByText('Not available yet')).not.toBeInTheDocument();
@@ -419,9 +425,10 @@ describe('settings view', () => {
       await user.selectOptions(screen.getByLabelText('Input device'), 'mic-1');
       await user.selectOptions(screen.getByLabelText('Output device'), 'spk-1');
       fireEvent.change(screen.getByLabelText('Microphone gain'), { target: { value: '2.5' } });
-      await screen.findByRole('option', { name: 'Amy · en_US' });
-      await user.selectOptions(screen.getByLabelText('Voice', { selector: 'select' }), 'en_US-amy');
-      await user.type(screen.getByLabelText('Speech model'), 'ggml-base.en.bin');
+      await screen.findByRole('option', { name: 'chatterbox-nano-v2' });
+      await user.selectOptions(screen.getByLabelText('Voice', { selector: 'select' }), 'tts-chatterbox-nano-v2');
+      await screen.findByRole('option', { name: 'parakeet-ultra' });
+      await user.selectOptions(screen.getByLabelText('Speech model'), 'stt-parakeet-ultra');
       fireEvent.change(screen.getByLabelText('VAD sensitivity'), { target: { value: '0.8' } });
       await user.click(screen.getByRole('switch', { name: 'Voice activity detection' }));
       await user.click(screen.getByRole('switch', { name: 'Speak replies automatically' }));
@@ -430,23 +437,23 @@ describe('settings view', () => {
       await user.click(screen.getByRole('radio', { name: 'Wave' }));
 
       expect(store.getState().settings.voice).toMatchObject({
-        inputDeviceId: 'mic-1', outputDeviceId: 'spk-1', micGain: 2.5, voiceId: 'en_US-amy',
-        sttModel: 'ggml-base.en.bin', vadSensitivity: 0.8, vadEnabled: false, autoSpeak: false,
+        inputDeviceId: 'mic-1', outputDeviceId: 'spk-1', micGain: 2.5, voiceId: 'tts-chatterbox-nano-v2',
+        sttModel: 'stt-parakeet-ultra', vadSensitivity: 0.8, vadEnabled: false, autoSpeak: false,
         pushToTalk: true, startMinimized: true, style: 'wave',
       });
       expect(document.getElementById(rowDomId('voice.ttsRate'))).toHaveTextContent('Model default');
-      await user.selectOptions(screen.getByLabelText('Speech recognition engine'), 'whisper');
-      await user.selectOptions(screen.getByLabelText('Speech engine'), 'piper');
-      expect(store.getState().settings.voice.sttEngine).toBe('whisper');
-      expect(store.getState().settings.voice.ttsEngine).toBe('piper');
+      await user.selectOptions(screen.getByLabelText('Speech recognition engine'), 'parakeet');
+      await user.selectOptions(screen.getByLabelText('Speech engine'), 'chatterbox');
+      expect(store.getState().settings.voice.sttEngine).toBe('parakeet');
+      expect(store.getState().settings.voice.ttsEngine).toBe('chatterbox');
     });
 
     it('voice: names unavailable device/voice discovery honestly', async () => {
       useMainView.setState({ section: 'voice' });
-      mockBackend({ ollama_version: () => '0.13.2' });
+      mockBackend({ ollama_version: () => '0.13.2', model_catalog: () => ({ modelRoot: '', rootExists: false, models: [], errors: ['No model folder configured.'] }) });
       renderWithStore(<SettingsView />);
       expect((await screen.findAllByText('Could not list audio devices; system default will be used.')).length).toBeGreaterThan(0);
-      expect(await screen.findByText('Could not list local voices.')).toBeInTheDocument();
+      expect((await screen.findAllByText('No model folder configured.')).length).toBeGreaterThan(0);
     });
 
     it('search crosses sections, then clears and focuses the found row', async () => {

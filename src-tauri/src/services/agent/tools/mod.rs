@@ -2,6 +2,7 @@
 
 pub mod fs;
 pub mod shell;
+pub mod system;
 
 use crate::models::FileChangeRecord;
 

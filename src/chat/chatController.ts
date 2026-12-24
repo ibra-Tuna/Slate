@@ -80,6 +80,9 @@ const errorKindOf = (err: unknown) => (err && typeof err === 'object' && 'kind' 
  * into versions, continues stopped replies, edits, rewinds. Plain chat only; Task 3.1 adds
  * agent runs (`agent_run`) beside it.
  */
+export const isOsActionText = (text: string) => /^\s*(please\s+)?(open|launch|start|create|make|mkdir|run|execute|install|uninstall|rename|move|copy|delete|remove)\b|\b(new (folder|directory))\b|\b(open|launch|start|create|make)\s+(the\s+|a\s+|an\s+)?(app|application|folder|directory|file|notepad|explorer|calculator|powershell|cmd|terminal)\b|^\s*(list|show)\s+(the\s+)?(files|folder|directory)\b/i.test(text);
+const looksLikeOsAction = (m: Parameters<typeof messageText>[0]) => isOsActionText(messageText(m));
+
 export function createChatController(store: AppStore, deps: Partial<ChatDeps> = {}) {
   const d: ChatDeps = { ...defaultDeps, ...deps };
   const now = d.now ?? (() => Date.now());
@@ -171,14 +174,18 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       return;
     }
 
-    // Tool-capable model (native) or a role-provided directed tool caller in a workspace tab:
-    // Rust runs the agent loop (Task 3.1) and picks the tool-calling mode.
+    // Tool-capable model (native) or a role-provided directed tool caller: Rust runs the agent
+    // loop and picks the tool-calling mode. Workspace tabs always use the agent; no-folder tabs
+    // use it for OS action requests (create folder/open app/run…) so those execute instead of
+    // printing instructions. Plain conversation in a no-folder tab keeps using fast chat (which
+    // still carries the <env> OS context).
     const tab = S().tabs.find(t => t.id === tabId);
     const lastUser = [...history].reverse().find(m => m.role === 'user');
+    const actionRequest = !!lastUser && looksLikeOsAction(lastUser);
     const think = thinkingSettingOf(S().settings);
     // A stopped tool-capable reply continues as plain chat so the partial assistant text is
     // sent back; starting a fresh agent run would drop that partial context.
-    if (!cloud && !opts.continuation && tab?.workspaceRoot && lastUser && canUseAgentTools(S(), model)) {
+    if (!cloud && !opts.continuation && lastUser && canUseAgentTools(S(), model) && (tab?.workspaceRoot || actionRequest)) {
       const [userMessage] = toApiMessages([lastUser]).slice(-1);
       // Earlier turns (visible variants only); the in-flight reply is never part of it.
       const prior = toAgentHistory(list.slice(0, list.indexOf(lastUser)));

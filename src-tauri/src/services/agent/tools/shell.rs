@@ -7,6 +7,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -189,6 +190,75 @@ pub async fn run(sb: &Sandbox, args: &Value, cancel: &CancellationToken) -> Tool
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    run_prepared(cmd, timeout, cancel).await
+}
+
+/// Run a shell command line through the platform shell (PowerShell/pwsh on Windows, `sh`-style on
+/// Unix). Used only by the approval-gated `run_shell` tool.
+pub async fn run_command_line(
+    command: &str,
+    cwd: &std::path::Path,
+    timeout: Duration,
+    cancel: &CancellationToken,
+) -> ToolOutput {
+    let mut cmd = Command::new(select_shell_program());
+    #[cfg(windows)]
+    {
+        cmd.args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            command,
+        ]);
+    }
+    #[cfg(not(windows))]
+    {
+        cmd.args(["-c", command]);
+    }
+    cmd.current_dir(cwd)
+        .env_clear()
+        .envs(scrubbed_env())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    run_prepared(cmd, timeout, cancel).await
+}
+
+#[cfg(windows)]
+pub(crate) fn select_shell_program() -> String {
+    for name in ["pwsh.exe", "powershell.exe"] {
+        for dir in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
+            let p = dir.join(name);
+            if p.is_file() {
+                return p.to_string_lossy().into_owned();
+            }
+        }
+    }
+    if let Some(comspec) = std::env::var_os("COMSPEC").map(PathBuf::from)
+        && comspec.is_file()
+    {
+        return comspec.to_string_lossy().into_owned();
+    }
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        let cmd = PathBuf::from(root).join("System32").join("cmd.exe");
+        if cmd.is_file() {
+            return cmd.to_string_lossy().into_owned();
+        }
+    }
+    "cmd.exe".to_string()
+}
+
+#[cfg(not(windows))]
+fn select_shell_program() -> String {
+    std::env::var("SHELL")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| "/bin/sh".to_string())
+}
+
+async fn run_prepared(cmd: Command, timeout: Duration, cancel: &CancellationToken) -> ToolOutput {
     let mut child = match ProcessGuard::spawn(cmd) {
         Ok(c) => c,
         Err(e) => return ToolOutput::error(format!("{}: {}", e.kind(), e.message())),

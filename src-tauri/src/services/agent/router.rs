@@ -98,6 +98,46 @@ fn contains_any(haystack: &str, needles: &[&str]) -> bool {
 }
 
 /// Deterministic keyword classifier used when no router model is available or its call fails.
+/// Deterministic action-intent guard. When true, the router may not strip tools or downgrade the
+/// route to plain chat: the model must be able to act (create folder/open app/run shell/etc.).
+pub fn is_action_intent(message: &str) -> bool {
+    let lower = message.to_ascii_lowercase();
+    contains_any(
+        &lower,
+        &[
+            "open ",
+            "launch ",
+            "start ",
+            "list ",
+            "read ",
+            "show me",
+            "create ",
+            "make ",
+            "mkdir",
+            "new folder",
+            "new directory",
+            "run ",
+            "execute ",
+            "install ",
+            "uninstall ",
+            "rename ",
+            "move ",
+            "copy ",
+            "delete ",
+            "remove ",
+            "explorer",
+            "notepad",
+            "calculator",
+            "settings",
+            "cmd",
+            "powershell",
+            "terminal",
+            "folder",
+            "directory",
+        ],
+    )
+}
+
 pub fn heuristic_route(message: &str, has_images: bool) -> RouterOutput {
     if has_images {
         return RouterOutput {
@@ -404,7 +444,9 @@ pub async fn run_router_turn(
     cancel: &CancellationToken,
 ) -> Result<RouterOutput, ModelTurnError> {
     let prompt = format!(
-        "Workspace agent run: true\nImages attached: {has_images}\nUser request:\n{}",
+        "OS: {}\nShell: {}\nWorkspace agent run: true\nImages attached: {has_images}\nUser request:\n{}",
+        crate::services::agent::env_context::os_description(),
+        crate::services::agent::env_context::shell_description(),
         truncate_chars(user_message.trim(), 4000)
     );
     let reply = run_constrained_turn(
@@ -580,6 +622,25 @@ mod tests {
         let vision = heuristic_route("fix this screenshot", true);
         assert_eq!(vision.route, RouteKind::Vision);
         assert!(!vision.tools);
+        assert_eq!(vision.executor, "vision");
+    }
+
+    #[test]
+    fn action_intent_and_text_only_listing_are_guarded() {
+        for phrase in [
+            "open notepad",
+            "create a folder called notes in Documents",
+            "list the files in this workspace",
+            "run a PowerShell command to check the date",
+        ] {
+            assert!(is_action_intent(phrase), "should guard: {phrase}");
+        }
+        assert!(!is_action_intent("what os am i on?"));
+        let listing = heuristic_route("List the files in the workspace", false);
+        assert_ne!(listing.route, RouteKind::Vision);
+        assert!(listing.tools);
+        let vision = heuristic_route("describe this screenshot", true);
+        assert_eq!(vision.route, RouteKind::Vision);
         assert_eq!(vision.executor, "vision");
     }
 

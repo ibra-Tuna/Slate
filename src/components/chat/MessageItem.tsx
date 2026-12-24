@@ -12,14 +12,14 @@ import { VariantSwitcher } from './VariantSwitcher';
 import { CopyButton } from './CopyButton';
 import { ThinkingBlock } from './blocks/ThinkingBlock';
 import { ErrorBlock } from './blocks/ErrorBlock';
-import { ToolCallBlock } from './ToolCallBlock';
+import { ToolCallBlock, preloadToolApprovalCard } from './ToolCallBlock';
 import { InlineDiff } from './InlineDiff';
 import { MessageEditor } from './composer/MessageEditor';
 import s from './Message.module.css';
 
 const MarkdownLazy = lazyPreload(() => import('./markdown/Markdown'));
 const Markdown = MarkdownLazy.Component;
-export const preloadMessageMarkdown = MarkdownLazy.preload;
+export const preloadMessageMarkdown = () => Promise.all([MarkdownLazy.preload(), preloadToolApprovalCard()]);
 
 export interface MessageItemProps {
   message: ChatMessage;

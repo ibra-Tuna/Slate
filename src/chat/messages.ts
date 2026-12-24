@@ -43,6 +43,7 @@ export const copyTextOf = messageText;
 export function toolCategory(name: string): ToolCategory {
   if (/^mcp__/.test(name)) return 'mcp';
   if (/^(read_file|list_directory|grep_search|read_directory)$/.test(name)) return 'read';
+  if (/^(create_folder|open_app|open_path|run_shell)$/.test(name)) return 'system';
   if (/(shell|terminal|command)/.test(name)) return 'shell';
   return 'edit';
 }

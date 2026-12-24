@@ -22,6 +22,7 @@ fn main() {
 
     for var in [
         "SLATE_PAYLOAD_EXE",
+        "SLATE_PAYLOAD_DIRECTML",
         "SLATE_APP_VERSION",
         "SLATE_INSTALLER_STUB_PAYLOAD",
         "RC",
@@ -104,6 +105,47 @@ fn main() {
     println!(
         "cargo:rustc-env=SLATE_PAYLOAD_BYTES={}",
         if embedded { payload.len() } else { 0 }
+    );
+
+    // --- DirectML runtime DLL (shipped beside slate.exe for ONNX voice) ----
+    let directml_default = payload_path
+        .parent()
+        .map(|p| p.join("DirectML.dll"))
+        .unwrap_or_else(|| PathBuf::from("DirectML.dll"));
+    let directml_path = env::var_os("SLATE_PAYLOAD_DIRECTML")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| directml_default.clone());
+    println!("cargo:rerun-if-changed={}", directml_path.display());
+    if directml_default != directml_path {
+        println!("cargo:rerun-if-changed={}", directml_default.display());
+    }
+    let (directml, directml_embedded) = match fs::read(&directml_path) {
+        Ok(bytes) if bytes.len() > 10_000 && bytes.starts_with(b"MZ") => (bytes, true),
+        Ok(bytes) => {
+            if embedded {
+                panic!(
+                    "DirectML runtime at {} is not a Windows DLL ({} bytes); rebuild the app so ort-sys copies DirectML.dll, or set SLATE_PAYLOAD_DIRECTML",
+                    directml_path.display(),
+                    bytes.len()
+                );
+            }
+            (Vec::new(), false)
+        }
+        Err(err) => {
+            if embedded {
+                panic!(
+                    "Cannot read DirectML runtime at {}: {err}\n\
+                     ONNX voice needs DirectML.dll beside slate.exe. Run `npm run installer:build` after a full app build, or set SLATE_PAYLOAD_DIRECTML.",
+                    directml_path.display()
+                );
+            }
+            (Vec::new(), false)
+        }
+    };
+    fs::write(out_dir.join("directml.bin"), &directml).expect("write directml.bin");
+    println!(
+        "cargo:rustc-env=SLATE_DIRECTML_EMBEDDED={}",
+        if directml_embedded { "1" } else { "0" }
     );
 
     // --- resources (Windows / MSVC) ---------------------------------------
