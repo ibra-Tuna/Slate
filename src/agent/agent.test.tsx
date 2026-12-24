@@ -128,6 +128,30 @@ describe('agent events', () => {
     expect(store.getState().approvals).toHaveLength(0);
     setAgentDeps(null);
   });
+
+  it('keeps receiving stream rounds after a tool step ends with done', async () => {
+    const store = createAppStore();
+    const tabId = store.getState().addTab({ title: 'T' });
+    const conversationId = store.getState().ensureConversation(tabId);
+    const msg = makeAssistantMessage('m');
+    store.getState().appendMessages(conversationId, msg);
+    let ch!: { onmessage: (e: AgentEvent) => void };
+    setAgentDeps({ makeChannel: () => (ch = { onmessage: () => {} }) as unknown as Channel<AgentEvent>, run: async () => 'run10', cancel: vi.fn(async () => null) });
+    const settle = vi.fn();
+    startAgentRun(store, { tabId, conversationId, messageId: msg.id, model: 'm', userMessage: { role: 'user', content: 'hi', images: [] }, onSettle: settle });
+    const done = { type: 'done' as const, data: { promptEvalCount: 1, promptEvalCachedCount: 0, evalCount: 1, totalDurationNs: 1, evalDurationNs: 1 } };
+    ch.onmessage({ type: 'stream', data: { type: 'toolCallRequest', data: { callId: 'c1', name: 'read_file', argumentsJson: '{"path":"a.ts"}' } } });
+    ch.onmessage({ type: 'stream', data: done });
+    ch.onmessage({ type: 'toolCall', data: { callId: 'c1', name: 'read_file', argumentsJson: '{"path":"a.ts"}', category: 'read', resolvedTarget: '/r/a.ts', status: 'running' } });
+    ch.onmessage({ type: 'toolResult', data: { callId: 'c1', output: 'hello', isError: false, truncated: false } });
+    ch.onmessage({ type: 'stream', data: { type: 'textDelta', data: 'The file says hello.' } });
+    ch.onmessage({ type: 'stream', data: done });
+    ch.onmessage({ type: 'finished', data: { status: 'complete', usage: null } });
+    const blocks = store.getState().messages[conversationId]!.find(m => m.id === msg.id)!.blocks;
+    expect(blocks.some(b => b.type === 'text' && b.content === 'The file says hello.')).toBe(true);
+    expect(settle).toHaveBeenCalledWith('complete', null);
+    setAgentDeps(null);
+  });
 });
 
 describe("toAgentHistory", () => {

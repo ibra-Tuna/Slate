@@ -16,6 +16,7 @@ the same command registry and contextual key table as this page).
 | `Ctrl+3` | Files pane |
 | `Ctrl+I` | Toggle inspector |
 | `Ctrl+J` | Toggle terminal |
+| `Ctrl+M` | Open voice mode (local voice engines required) |
 | `F11` | Fullscreen |
 | `Ctrl+T` | New project tab |
 | `Ctrl+W` | Close project tab |
@@ -52,11 +53,15 @@ the same command registry and contextual key table as this page).
 - **Menus:** `Shift+F10` or the Menu key opens Slate's own context menu on messages, file rows,
   tabs, links and selections.
 
+## Voice stage
+
+`Ctrl+M` opens the local voice stage. Inside it: `M` mutes/unmutes in hands-free mode, `Space`
+interrupts, `Esc` closes the stage, and `Ctrl+Shift+E` ends a live voice session. Voice needs local
+whisper.cpp and Piper executables/models (see [SETUP.md](SETUP.md)); without them the stage reports
+the missing engine and offers Retry / Voice settings instead of starting.
+
 ## Unavailable (shown in the palette as "Coming soon")
 
-These have entries in the command registry but no working action in v0.3.0: `New session`
+These have entries in the command registry but no working action in v0.4.1: `New session`
 (`Ctrl+N`), `Open folder…`, `Export thread`, `Clear thread`, `Compact thread`, `Save checkpoint`
-(use the History pane button), `Voice mode` (`Ctrl+M`).
-
-Voice-stage keys (`M` mute, `Space` interrupt, `Ctrl+Shift+E` end voice) are listed in the sheet
-for the planned voice feature; voice is not built yet.
+(use the History pane button).

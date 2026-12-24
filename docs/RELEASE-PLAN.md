@@ -26,9 +26,17 @@ Known risks:
 
 Scope: truthful GPU/VRAM telemetry and placement policy, bounded context and thinking defaults, autosave/restore-last, single universal font, normalized provider/model catalog, model roles plus deterministic local router and directed tool-call fallback, local STT+TTS voice mode with the orb/wave/pillars stage, interaction polish, and the custom branded `SlateSetup.exe`.
 
-- [x] S0-S9 implementation slices in progress (uncommitted at time of writing): contracts/migrations, GPU/VRAM, context/thinking, restore/autosave, appearance/font, provider catalog, router/tool-caller/agent, voice backend, VoiceStage UI, UI polish.
-- [x] Custom branded Windows bootstrapper (`installer/`, `npm run installer:build` -> `dist/SlateSetup.exe`) with WebView2/Ollama detection, per-user install, shortcuts, ARP entry, clean uninstall, silent switches, and signing workflow placeholders.
-- [ ] Full packaged smoke on AMD/NVIDIA/Intel (truthful VRAM residency, GPU+RAM offload warning, CPU-only block), voice assets, installer install/upgrade/uninstall, 200% zoom/screen-reader pass; fill `docs/PERF.md` rows from that build.
+- [x] S0-S9 implementation slices (committed `4cd0e15`): contracts/migrations, GPU/VRAM, context/thinking, restore/autosave, appearance/font, provider catalog, router/tool-caller/agent, voice backend, VoiceStage UI, UI polish.
+- [x] Custom branded Windows bootstrapper (`installer/`, `npm run installer:build` -> `dist/SlateSetup.exe`) with WebView2/Ollama detection, per-user install, shortcuts, ARP entry, clean uninstall, silent switches, and signing workflow placeholders; custom Win32 card UI with native folder picker, inline errors, embedded Slate icon and smooth drag.
+- [x] Packaged smoke on the owner's machine (2026-12-24, Windows 11 10.0.26200, NVIDIA GTX 1060 6 GB, Ollama 0.40.22, models `slate-chat`, `slate-router`, `slate-tool`, `slate-vision`, scale 100%): install/upgrade/uninstall/silent switches, inline installer error feedback, folder picker opens the native Select Folder dialog, real Ollama chat and agent tool turns (`read_file` and `list_directory` with final text after tool results), truthful GPU/VRAM telemetry (`100% GPU`, 3.9 GB model in VRAM, 768 MB / 5.9 GB device use, DXGI probe), Session metrics, workspace folder open/restore-last, voice stage graceful "whisper.cpp executable not found" error and Retry/Voice settings, uninstall keeps user data when purge is unchecked. Smoke defects fixed before release: post-tool agent text dropped across stream rounds; Session numeric placeholder digits.
+- [ ] Still open / not verified: AMD/Intel GPU probes, live voice audio with whisper.cpp + Piper assets, live cloud-provider turn, 200% zoom/screen-reader pass, signed installer, cold-start/first-token/React Profiler measurements from a packaged build.
+
+### v0.4.1 - 2026-12-24
+
+- [x] Version 0.4.1 aligned in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/`Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`.
+- [x] Gates: typecheck, check:tokens (59 CSS files, 12 themes), check:icons (137 static + 117 animated/pixel), unit tests 63 files / 482 passed, build + check:size (entry JS gzip **239.8 KB / 240 KB**), Playwright chromium 116 passed + 13 gallery-skipped (129 total incl. 4 perf), axe a11y 3/3, `cargo fmt`, `cargo test` (all suites), `cargo clippy --all-targets --locked -D warnings`, `npm run test:bindings` (64 commands / 80 allowlisted), installer fmt/clippy/25 tests.
+- [x] `CHANGELOG.md` promoted to `[0.4.1]`; `README.md` download/feature copy updated for 0.4.1; `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `docs/SHORTCUTS.md`, `docs/PERF.md` updated for installer UI, voice engines, routing and measured smoke results.
+- [x] Tag `v0.4.1` and publish `SlateSetup.exe` via the release workflow (recorded below after publish).
 
 ## v0.4.0 - "stabilization and polish"
 

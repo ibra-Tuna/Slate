@@ -108,18 +108,19 @@ manual checks are run and recorded.
 | Model import (script) | `scripts\import-local-models.{ps1,sh}` and `modelfiles/*`; PowerShell script and real import unrun | **Real-unverified** | After the setup above: `scripts\import-local-models.ps1 -DryRun`, then run without `-DryRun`. Confirm `ollama list` shows `slate-chat` / `slate-vision` (plus `slate-router` / `slate-tool` if imported) and `ollama show slate-chat` reports the expected capabilities. PowerShell execution and SHA-256 paths on Windows are non-automatable here. |
 | Model list / load / unload | `list_models`, `show_model`, `list_running_models`, `unload_model` commands wired in Rust and the Models UI; mock-verified in unit/e2e | **Real-unverified** | With Ollama running and models imported, launch `npm run tauri:dev`. Confirm the Models panel lists installed models. Send one message (or `ollama run slate-chat`) and confirm `ollama ps` shows the model, ideally `100% GPU`. Use Models → Unload (or wait for keep-alive) and confirm `ollama ps` no longer lists it. |
 | Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | **Real-unverified** | In the `npm run tauri:dev` app, pick `slate-chat`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
-| Router alias (`slate-router`) | Imported by script/Modelfile; **not integrated** in app runtime (no code references `slate-router`) | **Real-unverified, not used by app** | Only verify the import: `ollama list` and `ollama show slate-router`. There is no in-app routing behavior to test yet. |
-| Tool caller | Agent loop and approval UI (mock-verified); runtime uses the chat model's Ollama tool support (`tools` capability), not `slate-tool` (imported, unused). Qwen3.5 tool-call parsing unverified (upstream reports) | **Real-unverified** | With `slate-chat`, ask for a task that needs a tool (for example a shell command). Confirm the approval card appears, approve, and confirm execution plus the result fed back into the turn; then test denial. Confirm tool calls are parsed from the chat model response. `ollama show slate-tool` checks its import only. |
-| TTS / STT (voice) | Parakeet ONNX files in `stt\parakeet-ultra\` and Chatterbox files in `tts\chatterbox-nano-v2\` are on disk; **voice pipeline/commands not implemented** (future-only modules in `services/mod.rs`), mic button disabled | **Not implemented** | No in-app check is possible yet. Confirm the files exist; voice behavior waits for Task 4.7/4.8 and the GTX 1060 GPU spike. |
+| Router alias (`slate-router`) | Runner in the app runtime: model roles can assign `slate-router`; the router turn returns a constrained JSON route that selects route/executor/tool/thinking before the agent or chat turn | Wired and unit-tested; smoke-tested on owner's machine with `slate-chat`/`slate-router` | Assign Router model = `slate-router` in settings, send a prompt and check the Session pane Route (source `router`) and router model. |
+| Tool caller | Agent loop and approval UI; native Ollama tools on the chat model plus directed tool-call fallback through the assigned tool role; route and tool mode are shown in the Session pane | Verified with `slate-chat` native tool calls on the owner's machine (read/list tools) | Ask for a task that needs a tool in an open workspace folder; confirm the tool row, approval flow for edits/commands, and that the assistant answers after the tool result. |
+| TTS / STT (voice) | Local whisper.cpp STT (`whisper-cli`) and Piper TTS (`piper`) with model/voice settings, voice stage (orb/wave/pillars), push-to-talk/VAD and local-only engine checks | Implemented; graceful "Voice unavailable" error verified on the owner's machine without voice binaries/models | Install the executables and models (docs/SETUP.md), open `Ctrl+M` voice mode, verify microphone capture, local transcription and playback. |
 
 Non-automatable / external items: Windows PowerShell script execution, real Ollama daemon state
 (adopted vs spawned, restart/keep-alive, `OLLAMA_MODELS` environment), GPU/VRAM placement (`ollama ps`
 `PROCESSOR` and `size_vram == size`), first-token latency and tok/s, packaged installer boot, and
 microphone/audio devices. Record results here or in `docs/RELEASE-PLAN.md` when run.
 
-## Later phases (documented only, not imported)
+## Voice assets (separate from Ollama)
 
-- STT: `stt\parakeet-ultra\` (ONNX, Parakeet TDT 0.6B, English).
-- TTS: `tts\chatterbox-nano-v2\` (ONNX, Chatterbox Nano).
-Both are intended to be loaded by the app through ONNX Runtime, not Ollama; see the roadmap (Task 4.7).
-The voice modules are not implemented yet and these files are not imported into Ollama.
+Voice mode does not use Ollama models. It runs local whisper.cpp (`whisper-cli`) for speech-to-text
+and Piper (`piper`) for text-to-speech, configured under **Settings → Voice** (or via
+`SLATE_WHISPER_BIN` / `SLATE_WHISPER_MODEL` / `SLATE_PIPER_BIN` / `SLATE_PIPER_MODEL`). Put local
+executables in `<modelRoot>/bin` or on `PATH` and voices under `<modelRoot>/tts`. Older Parakeet /
+Chatterbox ONNX notes are historical; the shipping local engines are whisper.cpp and Piper.

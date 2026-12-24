@@ -160,7 +160,14 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
 
   const handle = (ev: AgentEvent) => {
     if (settled) return;
-    if (ev.type === 'stream') { ctl.push(ev.data); return; }
+    if (ev.type === 'stream') {
+      ctl.push(ev.data);
+      // Agent runs stream one model round per tool step: each round ends with `done`, but the
+      // run itself ends with the non-stream `finished` frame. Keep the buffer open for the next
+      // round so the post-tool reply is not dropped.
+      if (ev.data.type === 'done') ctl.reopen();
+      return;
+    }
     ctl.flush();
     patch(m => applyAgentEvent(m, ev));
     switch (ev.type) {

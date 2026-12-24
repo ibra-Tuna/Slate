@@ -18,6 +18,8 @@ export interface StreamController {
   flush: () => void;
   /** Drops the buffer and ignores further chunks (stop / thread switch). */
   dispose: () => void;
+  /** Reopens a controller closed by a terminal chunk (multi-round agent streams). */
+  reopen: () => void;
   readonly closed: boolean;
 }
 
@@ -58,6 +60,7 @@ export function createStreamController(
       buffer = [];
       if (frame != null) { scheduler.cancel(frame); frame = null; }
     },
+    reopen() { closed = false; },
     get closed() { return closed; },
   };
 }
