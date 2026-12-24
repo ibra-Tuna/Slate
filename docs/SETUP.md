@@ -1,26 +1,26 @@
 # Setting up Slate on Windows
 
-Target machine: Windows 10/11, GTX 1060 (6 GB), Ollama installed. Everything below is run in PowerShell.
-Status: the shell scripts are tested on Linux against a fake `ollama`; the PowerShell scripts and the
-Windows steps below have **not been run on Windows yet**. Report anything that differs.
+Target: Windows 10/11 with a GPU that supports the GPU-only policy (DXGI adapter with dedicated or shared GPU memory). Everything below is run in PowerShell.
+The custom installer and PowerShell import/preflight scripts can be run on Windows; report anything that differs.
 
 ## 1. Prerequisites
 
 | Tool | Version | Notes |
 |---|---|---|
-| Node.js | 22 or newer | https://nodejs.org (LTS 22+) |
+| Node.js | 22.12 or newer | https://nodejs.org (LTS 22+) |
 | Rust | stable, **MSVC** toolchain | https://rustup.rs. Needs "Visual Studio Build Tools" with the "Desktop development with C++" workload (MSVC + Windows SDK) |
 | WebView2 runtime | any current | Preinstalled on Windows 11 and updated Windows 10. Otherwise https://developer.microsoft.com/microsoft-edge/webview2 |
 | Ollama | 0.9.0 minimum, 0.17.4+ recommended | https://ollama.com/download. The recommended version is for Qwen3.5 (`slate-chat`); unverified |
-| Git | any | to clone the bundle |
+| Git | any | to clone the repository |
 
 Open a new terminal after installing so PATH is refreshed, then run `scripts\preflight.ps1`. If PowerShell blocks
-scripts: `powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1`.
+scripts: `powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1`. The script covers Node, Rust, Ollama and the
+local models; it does not check WebView2 or the Visual Studio C++ workload.
 
 ## 2. Get the code
 
 ```powershell
-git clone slate.bundle slate
+git clone https://github.com/ibra-Tuna/Slate slate
 cd slate
 npm install
 ```
@@ -35,7 +35,20 @@ npm run tauri dev
 
 Without Rust or Ollama you can still look at the UI against the mock backend: `npm run dev:mock`.
 
-## 4. Import your local models into Ollama
+## 4. Build the Windows installer (SlateSetup.exe)
+
+The release artifact is the custom branded bootstrapper in `installer/`, not an NSIS skin:
+
+```powershell
+npm run installer:build   # builds slate.exe, embeds it, outputs dist/SlateSetup.exe
+npm run installer:test    # bootstrapper unit tests (stub payload in debug)
+```
+
+The custom setup window detects WebView2 Evergreen and Ollama (binary, startup/service, daemon), installs per-user to `%LOCALAPPDATA%\Programs\Slate` by default, creates Start Menu/Desktop shortcuts, writes Add/Remove Programs registration, and ships a clean uninstaller (`uninstall.exe --uninstall`, `--purge-data` to also remove Slate settings/history; workspaces, models, and Ollama data are never deleted). Double-clicking `uninstall.exe` defaults to uninstall. Prerequisite downloads require HTTPS and are only executed after a basic Windows-executable check; code signing is handled by the release workflow. Silent switches: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-desktop-shortcut`, `--no-start-menu-shortcut`, `--launch`, `--no-webview2`, `--install-ollama`, `--uninstall [--purge-data]`, `--help`, `--version`. Installer log: `%LOCALAPPDATA%\Slate\Logs\SlateSetup.log`.
+
+Release workflow `.github/workflows/release.yml` builds this artifact on Windows and verifies the tag matches `package.json`; optional code signing uses repository secrets `WINDOWS_CERT_PFX_BASE64` (base64 `.pfx`) and `WINDOWS_CERT_PASSWORD` with `signtool`, signing both `slate.exe` before embedding and `SlateSetup.exe` after wrapping.
+
+## 5. Import your local models into Ollama
 
 Ollama owns its blob/manifest store (`OLLAMA_MODELS`, default `%USERPROFILE%\.ollama\models`); `ollama create` copies the referenced weights into that store, so budget disk space for a second copy. Your raw GGUF files stay where they are and are never modified.
 
@@ -61,7 +74,7 @@ Details, model table, ownership and the manual verification matrix: [LOCAL_MODEL
 
 Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/preflight.sh` (same options in `--kebab-case`).
 
-## 5. Troubleshooting
+## 6. Troubleshooting
 
 - **`ollama` not found**: reopen the terminal; check `where.exe ollama`.
 - **Daemon not reachable at 127.0.0.1:11434**: start the Ollama app (tray icon) or run `ollama serve` in another window.

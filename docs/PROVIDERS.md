@@ -19,10 +19,13 @@ local models. Replies stream through the same channel as Ollama, so token counts
 | Anthropic | https://console.anthropic.com/settings/keys | `https://api.anthropic.com/v1` | `x-api-key: sk-ant-...` + `anthropic-version: 2023-06-01` | No, paid credits |
 | OpenRouter | https://openrouter.ai/keys | `https://openrouter.ai/api/v1` | `Authorization: Bearer sk-or-...` | Some `:free` models, rate-limited |
 | Groq | https://console.groq.com/keys | `https://api.groq.com/openai/v1` | `Authorization: Bearer gsk_...` | Yes, see below |
+| xAI | https://console.x.ai/ | `https://api.x.ai/v1` | `Authorization: Bearer xai-...` | No, paid credits |
 | Custom | your server | any `http(s)` base ending in a version | usually `Authorization: Bearer` | Depends on the server |
 
 `http` (not `https`) is accepted only for loopback hosts, so a local llama.cpp or vLLM server
 works without TLS while a remote endpoint cannot send a key in clear text.
+
+The provider catalog (`provider_catalog`) reports documented max context and capability metadata for known preset models and fills per-model limits from `/models` responses when the endpoint supplies them (OpenRouter, LiteLLM). Known limits feed `CloudTarget.providerMaxContext`; custom endpoints without metadata stay `null`.
 
 Press **Fetch models** in Settings → Cloud to ask the endpoint for the ids it accepts; the same
 call proves the stored key works. If the endpoint has no `/models` route, type one id per line
@@ -38,7 +41,7 @@ Free-plan text models, verified 2026-12-13:
 - `openai/gpt-oss-safeguard-20b`
 - `qwen/qwen3.8-27b`
 
-The Groq preset in Slate ships the first, second and fourth. Rate limits are per organisation
+The Groq preset in Slate ships all four. Rate limits are per organisation
 (requests and tokens per minute/day); a `429` means you hit them, so wait before retrying.
 Sources: https://console.groq.com/docs/models and https://console.groq.com/docs/rate-limits.
 
