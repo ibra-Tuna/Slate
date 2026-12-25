@@ -34,8 +34,8 @@ Baseline: `v0.5.0` (`14afe95`) plus the 25 December 2026 third-party audit (216 
 - [x] SECURITY.md links live private vulnerability reporting; v0.5.1 plan and handover accounts recorded; Penpot export and named second maintainer remain owner actions.
 - [x] Versions aligned to 0.5.1 in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/`Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`.
 - [x] Local gates green: typecheck, 70 files / 527 unit tests, build + check:size (entry 234.1 KB / 240 KB), tokens/icons/secrets, cargo fmt/clippy/check/tests, installer tests, bindings regenerated; dependency audit green after `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46 upgrades.
-- [ ] Commit and push `main`; tag and push `v0.5.1`; Release workflow green with `SlateSetup.exe`, `.sha256` and build attestation, marked as a pre-release.
-- [ ] Post-release: verify GitHub release URL/assets and record the run id and checksum here.
+- [x] Commit and push `main`; tag and push `v0.5.1`; Release workflow `51840671217` green for all CI checks and `windows-installer` (`SlateSetup.exe`, `.sha256`, build attestation). Its isolated `publish` job failed because it had no checkout for `gh release --verify-tag`; fixed on `main` in `0dff7f2` (CI `51844238216` green) and the release was completed from the successful `windows-installer` artifact.
+- [x] Post-release: verified release URL/assets, prerelease metadata, checksum and build attestation; `releases/latest` remains v0.5.0 Beta. GitHub release published 2026-12-25T21:01:27Z: https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1 — title `Slate v0.5.1 (Beta)`, marked pre-release, asset `SlateSetup.exe` (65,666,560 bytes, SHA-256 `72e0d87da2f1545944e88259536b00f4286e9bf4c32970d3c3691ad4a717aab1`) plus `SlateSetup.exe.sha256`. CI at `0d30073` (`51839434529`) and `0dff7f2` (`51844238216`) green.
 
 ## v0.5.0 - reviewers, local catalog, ONNX voice, OS actions (2026-12-24)
 
