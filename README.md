@@ -25,7 +25,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/03-agent-approval.png" alt="Slate showing an agent approval card before a change is applied" width="100%">
+  <img src="docs/screenshots/01-empty-state.png" alt="Slate showing an agent approval card before a change is applied" width="100%">
 </p>
 
 ## Before you download (v0.5.0)
