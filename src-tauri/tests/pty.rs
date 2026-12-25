@@ -161,8 +161,8 @@ fn kill_ends_child_and_background_job() {
         || {
             let s = String::from_utf8_lossy(&data(&ev)).to_string();
             s.split("bg=")
-                .nth(1)
-                .is_some_and(|r| r.chars().next().is_some_and(|c| c.is_ascii_digit()))
+                .skip(1)
+                .any(|r| r.chars().next().is_some_and(|c| c.is_ascii_digit()))
         },
         10
     ));
