@@ -60,7 +60,7 @@ test('error reply shows the daemon hint and retry', async ({ page }) => {
   await expect(alert.getByRole('button', { name: 'Retry' })).toBeVisible();
 });
 
-test('composer: attachment chip, @ file menu, / skill menu', async ({ page }) => {
+test('composer: attachment chip, @ file menu, and no slash menu', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
@@ -77,12 +77,11 @@ test('composer: attachment chip, @ file menu, / skill menu', async ({ page }) =>
   await expect(files.getByRole('option').first()).toContainText('main.tsx');
   await page.keyboard.press('Escape');
   await expect(files).toHaveCount(0);
+  // CODE-48: skills are not built, so typing "/" must not open a command menu.
   await input.fill('');
   await input.pressSequentially('/re');
-  const cmds = page.getByRole('listbox', { name: 'Slash commands' });
-  await expect(cmds.getByRole('option').first()).toContainText('/review');
-  await page.keyboard.press('Enter');
-  await expect(input).toHaveValue('/review ');
+  await expect(page.getByRole('listbox', { name: 'Slash commands' })).toHaveCount(0);
+  await expect(input).toHaveValue('/re');
 
   await page.getByRole('button', { name: 'Remove notes.txt' }).click();
   await expect(chips).toHaveCount(0);

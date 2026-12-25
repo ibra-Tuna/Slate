@@ -310,10 +310,11 @@ async fn restore_is_index_safe_non_destructive_and_undoable() {
     let idx = root.join(".git/index");
     let bytes = fs::read(&idx).unwrap();
 
-    let safety = git
+    let outcome = git
         .restore_checkpoint(&root, "t", &target.id)
         .await
         .unwrap();
+    let safety = outcome.safety;
     assert!(safety.is_pre_restore);
     assert_eq!(read(&root, "a.ts"), "a1\n");
     assert!(!root.join("new.ts").exists());

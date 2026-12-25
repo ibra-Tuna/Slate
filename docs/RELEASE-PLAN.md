@@ -22,19 +22,19 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
-## v0.5.1-beta - audit completion and hardening (2026-12-25)
+## v0.5.1 Beta - audit completion and hardening (2026-12-25)
 
 Plan: `docs/plans/2026-12-25-v0.5.1-audit-completion.md`; finding-by-finding record: `AUDIT_REMEDIATION.md`.
 
-Baseline: `v0.5.0` (`14afe95`) plus the 25 December 2026 third-party audit (216 findings: 4 Critical, 12 High, 104 Medium, 96 Low). **Outcome: 206 Fixed, 10 Partial (external owner steps or explicitly deferred follow-ups), 0 Not changed.** Published as a **beta pre-release** (tag `v0.5.1-beta`); `v0.5.0` remains the latest stable release.
+Baseline: `v0.5.0` (`14afe95`) plus the 25 December 2026 third-party audit (216 findings: 4 Critical, 12 High, 104 Medium, 96 Low). **Outcome: 207 Fixed, 9 Partial (external owner steps or explicitly deferred follow-ups), 0 Not changed.** Published as a **beta pre-release** (tag `v0.5.1`, release title `Slate v0.5.1 (Beta)`); `v0.5.0` remains the latest stable release.
 
 - [x] Critical/High findings closed: conversation restore, git command hardening, ignored-file-safe checkpoint restore, hash-checked revert with safety copies, approval-card previews, terminal reliability, error boundaries and plain-text Markdown, save-failure recovery, tab history retention, attachments/@ mentions, long-run context retention.
 - [x] Remaining Partial findings patched: startup persistence recovery, checkpoint warnings/skipped paths/subfolder restore/LFS/line endings/pruning, delete-during-reply, host-bound keys, attachment cleanup, backup/restore, checked update check, Always permission management, structured variant tails, workspaceRoot on conversations, restartable/typed send keys, rewind/clear commands, queued drafts, APP_NOTICE, physical shortcuts, React Compiler in Vitest + terminal tests, terminal test portability, voice/agent/performance/UI/accessibility fixes, dialog-layer portals, mock parity, error reporting, model attribution.
 - [x] README updated for **0.5.1 Beta** (download link, audit summary, backup advice, Check for updates answer); CHANGELOG and RELEASE-PLAN aligned; stale v0.5.0 critical-issue warnings removed; MIT licence and generated `THIRD-PARTY-NOTICES.txt` shipped by the installer.
 - [x] SECURITY.md links live private vulnerability reporting; v0.5.1 plan and handover accounts recorded; Penpot export and named second maintainer remain owner actions.
 - [x] Versions aligned to 0.5.1 in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/`Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`.
-- [x] Local gates green: typecheck, 69 files / 524 unit tests, build + check:size (entry 234.1 KB / 240 KB), tokens/icons/secrets, cargo fmt/clippy/check/tests, installer tests, bindings regenerated.
-- [ ] Commit and push `main`; tag and push `v0.5.1-beta`; Release workflow green with `SlateSetup.exe`, `.sha256` and build attestation, marked as a pre-release.
+- [x] Local gates green: typecheck, 69 files / 524 unit tests, build + check:size (entry 234.1 KB / 240 KB), tokens/icons/secrets, cargo fmt/clippy/check/tests, installer tests, bindings regenerated; dependency audit green after `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46 upgrades.
+- [ ] Commit and push `main`; tag and push `v0.5.1`; Release workflow green with `SlateSetup.exe`, `.sha256` and build attestation, marked as a pre-release.
 - [ ] Post-release: verify GitHub release URL/assets and record the run id and checksum here.
 
 ## v0.5.0 - reviewers, local catalog, ONNX voice, OS actions (2026-12-24)

@@ -168,7 +168,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          if [[ "$TAG" == *-* ]]; then
+          # All 0.x releases are beta pre-releases labelled (Beta); releases/latest stays on
+          # the previous stable beta until a beta pre-release is promoted.
+          if [[ "$TAG" == v0.* || "$TAG" == *-* ]]; then
             PRE=(--prerelease --latest=false)
             TITLE="Slate $TAG (Beta)"
             KIND="This is a beta pre-release: back up your data from Settings > About before installing."

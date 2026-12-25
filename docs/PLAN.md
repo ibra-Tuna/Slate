@@ -1,6 +1,6 @@
 # Slate. plan and status
 
-Last updated 2026-12-25 (v0.5.1-beta audit remediation release; v0.5.0 is the newest stable release).
+Last updated 2026-12-25 (v0.5.1 beta audit remediation release; v0.5.0 is the newest stable release).
 status document. `docs/ROADMAP.md` is the historical implementation plan (tasks 0.1 to 5.4), and
 `docs/RELEASE-PLAN.md` records what shipped in each release.
 
@@ -23,7 +23,7 @@ What v0.5.0 contains:
 
 ## Open work
 
-1. **Audit remediation (shipped in v0.5.1-beta).** The 2026-12-25 third-party audit (`Slate_Audit.md`, 216 findings) is recorded finding by finding in `AUDIT_REMEDIATION.md`: **206 Fixed, 10 Partial, 0 Not changed**. The 10 partials are external owner steps (code-signing certificate, Penpot export, named second maintainer, legal review) or explicitly deferred follow-ups (restore preview/keep-new-files, opt-in weekly update check, UI-error log forwarding/crash notice, in-app licence list, GPU-required error kind, gallery screenshot refresh, full label audit, dependency upgrades). v0.5.1 is published as a **beta pre-release** (tag `v0.5.1-beta`); v0.5.0 remains the newest stable release.
+1. **Audit remediation (shipped in v0.5.1 Beta).** The 2026-12-25 third-party audit (`Slate_Audit.md`, 216 findings) is recorded finding by finding in `AUDIT_REMEDIATION.md`: **207 Fixed, 9 Partial, 0 Not changed**. The 9 partials are external owner steps (code-signing certificate, Penpot export, named second maintainer, legal review) or explicitly deferred follow-ups (restore preview/keep-new-files, opt-in weekly update check, UI-error log forwarding/crash notice, in-app licence list, GPU-required error kind, gallery screenshot refresh, full label audit). v0.5.1 is published as a **beta pre-release** (tag `v0.5.1`, release title `Slate v0.5.1 (Beta)`); v0.5.0 remains the newest stable release.
 2. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
    clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
    turn, the 200% zoom/screen-reader pass and cold-start/first-token/React Profiler measurements
@@ -47,10 +47,10 @@ What v0.5.0 contains:
 - Sandbox I/O uses cap-std handles; the Windows `GetFinalPathNameByHandleW` check compiled in isolation only. macOS `F_GETPATH` untested.
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Old checkpoints and snapshots can be pruned (History → Delete old checkpoints keeps the newest 50; `prune_old_snapshots` removes unused snapshot copies older than 30 days at startup).
-- Entry JS is 234.1 KB gzip against a 240 KB gate (v0.5.1-beta); lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
+- Entry JS is 234.1 KB gzip against a 240 KB gate (v0.5.1); lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
 - Ollama owns the blob/manifest store (`OLLAMA_MODELS` or `%USERPROFILE%\.ollama\models`); Slate never sets `OLLAMA_MODELS`, including when it spawns `ollama serve`. The `modelRoot` setting is read by the manifest re-verify panel, the local model catalog and the local voice engines; it never imports models or configures Ollama. The import script reads `-ModelRoot` / `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models` and is the only import path (`import_local_models` is allowlist/ACL-only with no Rust handler).
 - The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
-- Dependency advisories: CI now runs `cargo audit` (src-tauri and installer) and `npm audit --audit-level=high` weekly and on changes; remediation and documented ignores for advisories without a fix remain follow-up work.
+- Dependency advisories: CI runs `cargo audit` (src-tauri and installer) and `npm audit --audit-level=high` weekly and on changes; the v0.5.1 dependency upgrades bring both audits green (only unmaintained-dependency warnings remain in Rust).
 
 ## How to work on it
 

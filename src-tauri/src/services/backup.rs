@@ -200,7 +200,10 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
         let entry = zip
             .by_index(i)
             .map_err(|e| AppError::Config(format!("unreadable backup entry: {e}")))?;
-        let name = entry.name().replace('\\', "/");
+        let name = entry
+            .name()
+            .map_err(|e| AppError::Config(format!("backup entry has an invalid name: {e}")))?
+            .replace('\\', "/");
         if entry.is_dir() {
             continue;
         }

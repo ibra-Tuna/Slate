@@ -17,7 +17,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760,
       await tree.getByRole('treeitem', { name: 'vite.config.ts', exact: true }).click();
       const code = page.getByRole('region', { name: 'File contents' });
       await expect(code).toContainText("defineConfig");
-      await expect(page.getByRole('tab', { name: /vite\.config\.ts/ })).toBeVisible();
+      await expect(page.getByRole('complementary', { name: 'Inspector' }).getByTitle(/vite\.config\.ts$/)).toBeVisible();
       await page.waitForTimeout(400);
       await page.evaluate(() => document.querySelectorAll('*').forEach(e => { if (e.scrollLeft > 0) e.scrollLeft = 0; }));
       await page.screenshot({ path: shotPath(`preview-code-${w}-${theme}`) });
@@ -31,7 +31,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760,
         await tree.getByRole('treeitem', { name: 'blob.bin', exact: true }).click();
         await expect(page.getByText('Binary file, not shown.')).toBeVisible();
         await tree.getByRole('treeitem', { name: 'big.log', exact: true }).click();
-        await expect(page.getByText(/of 20000 lines/)).toBeVisible();
+        await expect(page.getByText('Showing the first 2 MB of this file. The rest is truncated.')).toBeVisible();
         await tree.getByRole('treeitem', { name: 'attachments', exact: true }).click();
         await tree.getByRole('treeitem', { name: 'sample.svg', exact: true }).click();
         await expect(page.getByRole('img', { name: 'sample.svg' })).toBeVisible();

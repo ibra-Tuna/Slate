@@ -86,7 +86,7 @@ describe('Review footer', () => {
 });
 
 describe('InlineDiff', () => {
-  it('shows path, +/- counts, hunk count, Revert and Open in Changes', async () => {
+  it('shows path, +/- counts, hunk count, Revert and Open in Review', async () => {
     const h = setup();
     const r = rec('one');
     const { user } = renderWithStore(<InlineDiff changeId="one" filePath={r.filePath} hunks={r.hunks} />, { store: h.store });
