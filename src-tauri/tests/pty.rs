@@ -50,14 +50,20 @@ fn sh() -> Option<(PathBuf, Vec<String>)> {
 }
 
 fn alive(pid: i32) -> bool {
-    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+    let stat = format!("/proc/{pid}/stat");
+    match std::fs::read_to_string(&stat) {
         Ok(s) => !s
             .rsplit(')')
             .next()
             .unwrap_or("")
             .trim_start()
             .starts_with('Z'),
-        Err(_) => false,
+        // macOS and other Unix systems have no /proc: ask the system with signal 0 (CODE-69).
+        Err(_) => std::process::Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false),
     }
 }
 
@@ -152,7 +158,12 @@ fn kill_ends_child_and_background_job() {
     m.spawn("t6", dir.path(), 80, 24, sh(), sink).unwrap();
     m.write("t6", b"sleep 300 & echo bg=$!\r").unwrap();
     assert!(wait_for(
-        || String::from_utf8_lossy(&data(&ev)).contains("bg="),
+        || {
+            let s = String::from_utf8_lossy(&data(&ev)).to_string();
+            s.split("bg=")
+                .nth(1)
+                .is_some_and(|r| r.chars().next().is_some_and(|c| c.is_ascii_digit()))
+        },
         10
     ));
     let d = String::from_utf8_lossy(&data(&ev)).to_string();
@@ -167,11 +178,6 @@ fn kill_ends_child_and_background_job() {
         .unwrap();
     let shell = m.pid("t6").unwrap() as i32;
     assert!(alive(shell) && alive(bg));
-    eprintln!(
-        "stat bg: {}",
-        std::fs::read_to_string(format!("/proc/{bg}/stat")).unwrap()
-    );
-    eprintln!("shell {shell}");
     m.kill("t6");
     assert!(
         wait_for(|| !alive(shell) && !alive(bg), 10),

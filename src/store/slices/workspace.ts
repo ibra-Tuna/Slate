@@ -8,6 +8,9 @@ export interface WorkspaceSlice {
   conversations: ConversationSummary[];
   /** Tabs whose saved workspace folder is missing; value is the missing root path. */
   unavailableTabs: Record<string, string>;
+  /** CODE-81: expanded folder paths remembered per project tab across pane switches. */
+  expandedFolders: Record<string, string[]>;
+  setExpandedFolders: (tabId: string, paths: string[]) => void;
   setActiveTab: (id: string) => void;
   /** Adds a project tab, makes it active and returns its id. */
   addTab: (init?: Partial<ProjectTabState>) => string;
@@ -47,6 +50,10 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
   activeTabId: null,
   conversations: [],
   unavailableTabs: {},
+  expandedFolders: {},
+  setExpandedFolders: (tabId, paths) => set(s => ({
+    expandedFolders: { ...s.expandedFolders, [tabId]: [...new Set(paths)].sort() },
+  })),
   setActiveTab: id => {
     if (get().tabs.some(t => t.id === id)) set({ activeTabId: id });
   },
@@ -64,13 +71,15 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     delete unavailableTabs[id];
     const composers = { ...get().composers };
     delete composers[id];
+    const expandedFolders = { ...get().expandedFolders };
+    delete expandedFolders[id];
     if (rest.length === 0) {
       const fresh = makeTab();
-      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers });
+      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers, expandedFolders });
       return;
     }
     const nextActive = activeTabId === id ? (rest[idx] ?? rest[idx - 1] ?? rest[0]!).id : activeTabId;
-    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers });
+    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers, expandedFolders });
   },
   cycleTab: dir => {
     const { tabs, activeTabId } = get();
@@ -104,6 +113,11 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
       delete composers[oldId];
       if (oldComposer) composers[tab.id] = { ...(composers[tab.id] ?? EMPTY_COMPOSER), draft: oldComposer.draft || (composers[tab.id]?.draft ?? '') };
     }
+    const expandedFolders = { ...s.expandedFolders };
+    if (oldId !== tab.id && expandedFolders[oldId]) {
+      expandedFolders[tab.id] = expandedFolders[oldId]!;
+      delete expandedFolders[oldId];
+    }
     const conversations = s.conversations.map(c => (c.tabId === oldId ? { ...c, tabId: tab.id } : c));
     const convMeta = Object.fromEntries(
       Object.entries(s.convMeta).map(([id, meta]) => [id, meta.tabId === oldId ? { ...meta, tabId: tab.id } : meta]),
@@ -113,6 +127,7 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
       activeTabId: s.activeTabId === oldId ? tab.id : s.activeTabId,
       unavailableTabs,
       composers,
+      expandedFolders,
       conversations,
       convMeta,
     });

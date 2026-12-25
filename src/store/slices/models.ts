@@ -13,9 +13,12 @@ export interface ModelsSlice {
   modelsLoading: boolean;
   /** Last `list_models` failure (kind drives the first-run copy). */
   modelsError: AppErrorView | null;
+  /** DRILL-1: message when the local Ollama daemon is older than the supported minimum. */
+  ollamaVersionError: string | null;
   setModels: (models: ModelSummary[]) => void;
   setCapabilities: (caps: ModelCapabilities) => void;
   setHealth: (h: ModelsSlice['health']) => void;
+  setOllamaVersionError: (message: string | null) => void;
   setModelsStatus: (patch: { loading?: boolean; error?: AppErrorView | null }) => void;
 }
 
@@ -34,9 +37,11 @@ export const createModelsSlice: SliceCreator<ModelsSlice> = set => ({
   health: 'unknown',
   modelsLoading: false,
   modelsError: null,
+  ollamaVersionError: null,
   setModels: models => set({ models }),
   setCapabilities: caps => set(s => ({ capabilities: { ...s.capabilities, [caps.name]: caps } })),
   setHealth: health => set({ health }),
+  setOllamaVersionError: message => set({ ollamaVersionError: message }),
   setModelsStatus: ({ loading, error }) => set(s => ({
     modelsLoading: loading ?? s.modelsLoading,
     modelsError: error === undefined ? s.modelsError : error,

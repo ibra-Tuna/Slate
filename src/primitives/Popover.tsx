@@ -1,5 +1,6 @@
 import * as RP from '@radix-ui/react-popover';
 import type { ReactElement, ReactNode } from 'react';
+import { useDialogContainer } from './Dialog';
 import { useLayer } from './LayerStackProvider';
 import s from './Popover.module.css';
 
@@ -20,10 +21,11 @@ export interface PopoverProps {
  */
 export function Popover({ open, onOpenChange, trigger, children, label, side = 'bottom', align = 'center', className }: PopoverProps) {
   useLayer(open, { kind: 'popover', returnFocus: false, onEscape: () => onOpenChange(false) });
+  const container = useDialogContainer();
   return (
     <RP.Root open={open} onOpenChange={onOpenChange}>
       <RP.Trigger asChild>{trigger}</RP.Trigger>
-      <RP.Portal>
+      <RP.Portal container={container ?? undefined}>
         <RP.Content
           className={[s.content, className].filter(Boolean).join(' ')}
           side={side}

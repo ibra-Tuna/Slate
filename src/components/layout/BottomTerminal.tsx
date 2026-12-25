@@ -8,9 +8,10 @@ import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayerStack } from '../../primitives/LayerStackProvider';
 import { SkeletonRows } from '../../primitives/Skeleton';
+import { useFocusReturn } from '../../hooks/useFocusReturn';
 import { commands } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
-import { forgetTab, getControls, useTerminalStatus } from '../terminal/sessions';
+import { forgetTab, useTerminalStatus } from '../terminal/sessions';
 import { usePanelPresence } from './usePanelPresence';
 import s from './BottomTerminal.module.css';
 
@@ -43,8 +44,10 @@ export function BottomTerminal() {
   const presence = usePanelPresence(open, true);
   const bodyVisible = open || presence.phase === 'closing';
   const active = tabs.find(t => t.id === activeTabId) ?? null;
+  const activeId = active?.id ?? null;
   const hasRoot = !!active?.workspaceRoot;
-  const { status } = useTerminalStatus(active?.id ?? null);
+  const { status, controls } = useTerminalStatus(activeId);
+  useFocusReturn(open);
 
   // Mount a view for every tab the terminal was opened on (their shells stay alive).
   if (open && hasRoot && active && !visited.includes(active.id)) setVisited([...visited, active.id]);
@@ -64,7 +67,8 @@ export function BottomTerminal() {
   // Ctrl+` toggles from anywhere (also while the terminal has focus), unless a layer is open.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || stack.size > 0) return;
+      // UI-27: a side panel is not a blocking layer for the terminal toggle either.
+      if (e.defaultPrevented || stack.list().some(l => l.kind !== 'panel')) return;
       if (e.ctrlKey && !e.altKey && !e.metaKey && (e.key === '`' || e.code === 'Backquote')) {
         e.preventDefault();
         toggle();
@@ -74,14 +78,14 @@ export function BottomTerminal() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [toggle, stack]);
 
-  // Focus the shell when the terminal opens or the tab changes.
+  // Focus the shell when the terminal opens or another project tab is chosen (CODE-16):
+  // do not depend on the tab object, which changes whenever a message or file opens.
   useEffect(() => {
-    if (!open || !active) return;
-    const id = setTimeout(() => getControls(active.id)?.focus(), 60);
+    if (!open || !activeId) return;
+    const id = setTimeout(() => controls?.focus(), 60);
     return () => clearTimeout(id);
-  }, [open, active]);
+  }, [open, activeId, controls]);
 
-  const controls = getControls(active?.id ?? null);
   const canRestart = hasRoot && !!controls;
   return (
     <section

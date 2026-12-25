@@ -61,10 +61,26 @@ export interface ReplySnapshot {
   status: ChatMessage['status'];
   error: AppErrorView | null;
   timestamp: string;
+  /** Later turns hidden when this reply version is active (CODE-47). */
+  tail?: ChatMessage[];
 }
 export interface PromptSnapshot { blocks: MessageBlock[]; attachmentIds: string[]; tail: ChatMessage[] }
 
 export const variantCount = (m: ChatMessage) => Math.max(1, m.variants.length);
+
+/**
+ * CODE-59: a stored tail keeps only the visible message content, never nested variant JSON.
+ * Without this, editing earlier and earlier prompts packs every later version history into
+ * every older one and doubles the thread size on each edit. Limit: switching later turns back
+ * restores their visible content, not their own inactive versions.
+ */
+export function compactTail(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map(m => ({ ...m, variants: [], activeVariant: 0 }));
+}
+
+function snapshotJson(snap: ReplySnapshot): string {
+  return JSON.stringify(snap.tail && snap.tail.length ? { ...snap, tail: compactTail(snap.tail) } : { ...snap, tail: undefined });
+}
 
 export function replySnapshot(m: ChatMessage): ReplySnapshot {
   return { blocks: m.blocks, tokenUsage: m.tokenUsage ?? null, model: m.model ?? null, status: m.status, error: m.error ?? null, timestamp: m.timestamp };
@@ -75,39 +91,50 @@ function parseSnapshot<T>(raw: string | undefined): T | null {
   try { return JSON.parse(raw) as T; } catch { return null; }
 }
 
-/** Writes the visible reply back into its variant slot (after a stream ends). */
-export function storeActiveReply(m: ChatMessage): ChatMessage {
+/** Writes the visible reply back into its variant slot (after a stream ends or before switching). */
+export function storeActiveReply(m: ChatMessage, tail: ChatMessage[] = []): ChatMessage {
   if (m.variants.length === 0) return m;
   const variants = m.variants.slice();
-  variants[m.activeVariant] = JSON.stringify(replySnapshot(m));
+  const snap: ReplySnapshot = { ...replySnapshot(m), ...(tail.length ? { tail: compactTail(tail) } : {}) };
+  variants[m.activeVariant] = snapshotJson(snap);
   return { ...m, variants };
 }
 
 /**
  * Starts a new version of an assistant reply: the current one is kept (unless it failed:
- * failed replies are not kept as versions) and the message is reset for streaming.
+ * failed replies are not kept as versions) and the message is reset for streaming. Later
+ * turns (`tail`) are stored with the old version so switching back restores them (CODE-47).
  */
-export function beginReplyVariant(m: ChatMessage, model: string | null): ChatMessage {
-  let variants = m.variants.length ? m.variants.slice() : [JSON.stringify(replySnapshot(m))];
-  if (m.variants.length) variants[m.activeVariant] = JSON.stringify(replySnapshot(m));
-  if (m.status === 'error') variants.splice(m.variants.length ? m.activeVariant : 0, 1);
-  const fresh: ReplySnapshot = { blocks: [], tokenUsage: null, model, status: 'complete', error: null, timestamp: nowIso() };
-  variants = [...variants, JSON.stringify(fresh)];
+export function beginReplyVariant(m: ChatMessage, model: string | null, tail: ChatMessage[] = []): ChatMessage {
+  const current: ReplySnapshot = { ...replySnapshot(m), ...(tail.length ? { tail: compactTail(tail) } : {}) };
+  let variants = m.variants.length ? m.variants.slice() : [snapshotJson(current)];
+  if (m.variants.length) variants[m.activeVariant] = snapshotJson(current);
+  // Failed replies stay as a version when they contain tool calls or diffs, so "Continue anyway"
+  // and Retry never erase the agent's work log (CODE-5).
+  if (m.status === 'error' && !m.blocks.some(b => b.type === 'toolCall' || b.type === 'fileDiff')) {
+    variants.splice(m.variants.length ? m.activeVariant : 0, 1);
+  }
+  const fresh: ReplySnapshot = { blocks: [], tokenUsage: null, model, status: 'complete', error: null, timestamp: nowIso(), tail: [] };
+  variants = [...variants, snapshotJson(fresh)];
   if (variants.length === 1) variants = [];
-  return { ...m, ...fresh, variants, activeVariant: Math.max(0, variants.length - 1) };
+  const { tail: _freshTail, ...freshMessage } = fresh;
+  return { ...m, ...freshMessage, variants, activeVariant: Math.max(0, variants.length - 1) };
 }
 
-export function switchReplyVariant(m: ChatMessage, idx: number): ChatMessage {
-  if (idx < 0 || idx >= m.variants.length || idx === m.activeVariant) return m;
-  const stored = storeActiveReply(m);
+export function switchReplyVariant(
+  m: ChatMessage, idx: number, tail: ChatMessage[] = [],
+): { message: ChatMessage; tail: ChatMessage[] } | null {
+  if (idx < 0 || idx >= m.variants.length || idx === m.activeVariant) return null;
+  const stored = storeActiveReply(m, tail);
   const snap = parseSnapshot<ReplySnapshot>(stored.variants[idx]);
-  if (!snap) return m;
-  return { ...stored, ...snap, activeVariant: idx };
+  if (!snap) return null;
+  const { tail: storedTail, ...rest } = snap;
+  return { message: { ...stored, ...rest, activeVariant: idx }, tail: storedTail ? compactTail(storedTail) : [] };
 }
 
 /** Edit & resend: keeps the old prompt and its later turns as a variant, returns the new message. */
 export function beginPromptVariant(m: ChatMessage, tail: ChatMessage[], text: string): ChatMessage {
-  const current: PromptSnapshot = { blocks: m.blocks, attachmentIds: m.attachmentIds, tail };
+  const current: PromptSnapshot = { blocks: m.blocks, attachmentIds: m.attachmentIds, tail: compactTail(tail) };
   const variants = m.variants.length ? m.variants.slice() : [''];
   variants[m.variants.length ? m.activeVariant : 0] = JSON.stringify(current);
   const keepNonText = m.blocks.filter(b => b.type !== 'text');
@@ -122,8 +149,11 @@ export function switchPromptVariant(m: ChatMessage, tail: ChatMessage[], idx: nu
   const snap = parseSnapshot<PromptSnapshot>(m.variants[idx]);
   if (!snap) return null;
   const variants = m.variants.slice();
-  variants[m.activeVariant] = JSON.stringify({ blocks: m.blocks, attachmentIds: m.attachmentIds, tail } satisfies PromptSnapshot);
-  return { message: { ...m, blocks: snap.blocks, attachmentIds: snap.attachmentIds, variants, activeVariant: idx }, tail: snap.tail };
+  variants[m.activeVariant] = JSON.stringify({ blocks: m.blocks, attachmentIds: m.attachmentIds, tail: compactTail(tail) } satisfies PromptSnapshot);
+  return {
+    message: { ...m, blocks: snap.blocks, attachmentIds: snap.attachmentIds, variants, activeVariant: idx },
+    tail: snap.tail ? compactTail(snap.tail) : [],
+  };
 }
 
 /* ---------------------------------------------------------------------------------------

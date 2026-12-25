@@ -112,8 +112,12 @@ verify_file() {
   [ "$VERIFY" = 1 ] || return 0
   [ -n "$MANIFEST" ] || return 0
   local want got
-  want="$(manifest_hash "$1")"; local rc=$?
+  want="$(manifest_hash "$1" 2>/dev/null)"; local rc=$?
   if [ $rc -eq 2 ]; then warn "node not found, skipping MANIFEST.json check"; VERIFY=0; return 0; fi
+  if [ $rc -ne 0 ]; then
+    echo "  MANIFEST.json cannot be read: $MANIFEST" >&2
+    return 1
+  fi
   [ -n "$want" ] || { warn "no manifest entry for $(basename "$1"), not verified"; return 0; }
   if [ "$DRY" = 1 ]; then say "  [dry-run] would verify SHA-256 of $(basename "$1")"; return 0; fi
   got="$(sha256_of "$1")" || { warn "no sha256sum/shasum, skipping verification"; VERIFY=0; return 0; }
@@ -186,6 +190,10 @@ import_one() {
   if [ "$FALLBACK" = 1 ] && [ -n "$fb" ]; then
     say "  FALLBACK: using official '$fb' from the Ollama library instead of your local file"
     if run "$OLLAMA" pull "$fb" && run "$OLLAMA" cp "$fb" "$alias"; then smoke "$alias" || FAILS=$((FAILS + 1)); return; fi
+  fi
+  if [ -z "$fb" ] && [ -z "$gguf" ]; then
+    say "  skipped, optional (no local GGUF found; router and tool models are optional)"
+    return 0
   fi
   fail "$alias: not imported"
 }

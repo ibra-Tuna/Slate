@@ -57,10 +57,17 @@ async fn catalog_route(State(cfg): State<Cfg>, headers: HeaderMap) -> Response {
 }
 
 fn state(key: Option<&str>) -> AppState {
+    state_bound(key, "https://unused.invalid")
+}
+
+fn state_bound(key: Option<&str>, base_url: &str) -> AppState {
     let state = AppState::with_settings(&AppSettings::default())
         .with_secrets(Secrets::with_store(Arc::new(MemoryStore::default())));
     if let Some(key) = key {
-        state.secrets.set("cp-test", key).unwrap();
+        state
+            .secrets
+            .set_for_host("cp-test", key, base_url)
+            .unwrap();
     }
     state
 }
@@ -76,7 +83,7 @@ async fn lists_models_and_sends_the_key_as_a_bearer_header() {
     let cfg = Cfg::ok(r#"{"data":[{"id":"b"},{"id":"a"}]}"#);
     let srv = mock_ollama(router(cfg.clone())).await;
     let got = models_for(
-        &state(Some("sk-test")),
+        &state_bound(Some("sk-test"), &format!("{}/v1", srv.base_url)),
         "cp-test",
         ProviderKind::Openai,
         &format!("{}/v1", srv.base_url),
@@ -95,7 +102,7 @@ async fn a_rejected_key_is_a_secret_error() {
     );
     let srv = mock_ollama(router(cfg)).await;
     let err = models_for(
-        &state(Some("sk-wrong")),
+        &state_bound(Some("sk-wrong"), &format!("{}/v1", srv.base_url)),
         "cp-test",
         ProviderKind::Openai,
         &format!("{}/v1", srv.base_url),
@@ -112,11 +119,12 @@ async fn a_rejected_key_is_a_secret_error() {
 async fn a_missing_key_fails_before_any_request() {
     let cfg = Cfg::ok(r#"{"data":[]}"#);
     let srv = mock_ollama(router(cfg.clone())).await;
+    // Non-loopback provider: a key is required and the failure happens before any request.
     let err = models_for(
         &state(None),
         "cp-test",
         ProviderKind::Openai,
-        &format!("{}/v1", srv.base_url),
+        "https://example.invalid/v1",
     )
     .await
     .unwrap_err();
@@ -125,6 +133,19 @@ async fn a_missing_key_fails_before_any_request() {
         "{err:?}"
     );
     assert_eq!(cfg.hits(), 0, "no request may leave without a key");
+    // A loopback endpoint without a key is allowed (CODE-88) and reaches the mock.
+    let cfg_ok = Cfg::ok(r#"{"data":[{"id":"m"}]}"#);
+    let srv_ok = mock_ollama(router(cfg_ok.clone())).await;
+    let got = models_for(
+        &state(None),
+        "cp-test",
+        ProviderKind::Openai,
+        &format!("{}/v1", srv_ok.base_url),
+    )
+    .await
+    .unwrap();
+    assert_eq!(got, ["m"]);
+    drop(srv);
 }
 
 #[tokio::test]
@@ -132,7 +153,7 @@ async fn an_endpoint_without_a_model_list_is_a_config_error() {
     let cfg = Cfg::status(StatusCode::NOT_FOUND, r#"{"error":{"message":"nope"}}"#);
     let srv = mock_ollama(router(cfg)).await;
     let err = models_for(
-        &state(Some("sk-test")),
+        &state_bound(Some("sk-test"), &format!("{}/v1", srv.base_url)),
         "cp-test",
         ProviderKind::Openai,
         &format!("{}/v1", srv.base_url),
@@ -150,7 +171,7 @@ async fn an_oversized_body_is_rejected_without_panicking() {
     let cfg = Cfg::ok(&"x".repeat(2 * 1024 * 1024));
     let srv = mock_ollama(router(cfg)).await;
     let err = models_for(
-        &state(Some("sk-test")),
+        &state_bound(Some("sk-test"), &format!("{}/v1", srv.base_url)),
         "cp-test",
         ProviderKind::Openai,
         &format!("{}/v1", srv.base_url),
@@ -168,7 +189,7 @@ async fn remote_plain_http_is_denied_before_any_request() {
     let cfg = Cfg::ok(r#"{"data":[]}"#);
     let srv = mock_ollama(router(cfg.clone())).await;
     let err = models_for(
-        &state(Some("sk-test")),
+        &state_bound(Some("sk-test"), "http://example.com/v1"),
         "cp-test",
         ProviderKind::Openai,
         "http://example.com/v1",

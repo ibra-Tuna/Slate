@@ -8,11 +8,14 @@ import { rememberThemeOrigin } from '../../design/applyAppearance';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
-import { cloudModelId, parseCloudModel, type CloudProvider } from '../../store/slices/cloud';
+import { cloudModelId, modelLabel, parseCloudModel, type CloudProvider } from '../../store/slices/cloud';
+import { providerReady } from '../../chat/cloudTarget';
+import { createReport, type ReportResult } from '../../lib/diagnostics';
 import { openExternal } from '../../lib/openExternal';
+import { formatCombo } from '../../lib/shortcuts';
 import { assessContext, contextCapSummary, contextTierLabel } from '../../chat/telemetry';
 import { contextByModelFromCatalog, isLoopbackUrl, providerMaxContextFor } from '../../chat/providerContext';
-import { commands, type CloudProviderInput, type LocalModelDescriptor, type ModelRoles, type VoiceDevice } from '../../shared/bindings';
+import { commands, type AlwaysApproval, type BackupReport, type CloudProviderInput, type LocalModelDescriptor, type ModelRoles, type RestoreReport, type UpdateInfo, type VoiceDevice } from '../../shared/bindings';
 import { openVoiceStage } from '../../voice/voiceActions';
 import { ctxLabel } from '../models/format';
 import { thinkingSettingOf, thinkingSupport } from '../../chat/thinking';
@@ -98,12 +101,14 @@ function General() {
   useTelemetryPolling(true);
   const update = store.getState().updateSettings;
   const [urlDraft, setUrlDraft] = useState(baseUrl);
+  const [defaultRoot, setDefaultRoot] = useState<string | null>(null);
   useEffect(() => { setUrlDraft(baseUrl); }, [baseUrl]);
+  useEffect(() => { void commands.defaultModelRoot().then(setDefaultRoot, () => setDefaultRoot(null)); }, []);
   const ctxOptions = [...new Set([...CONTEXT_SIZES, contextLength])]
     .filter(n => n >= MIN_CONTEXT_LENGTH && n <= MAX_CONTEXT_LENGTH)
     .sort((a, b) => a - b);
   const names = models.map(m => m.name);
-  const cloudModels = providers.filter(p => p.hasKey).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} \u00b7 ${m}` })));
+  const cloudModels = providers.filter(p => providerReady(p)).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} \u00b7 ${m}` })));
   const known = new Set([...names, ...cloudModels.map(c => c.id)]);
   const activeModel = defaultModel || names[0] || null;
   const parsedCloud = parseCloudModel(activeModel);
@@ -145,6 +150,13 @@ function General() {
   };
   const toggleRemote = (allow: boolean) => {
     const raw = urlDraft.trim();
+    if (!allow && !isLoopbackUrl(raw)) {
+      // Never send a combination the core refuses; reset the address and tell the user (CODE-7).
+      update({ allowRemoteOllama: false, ollamaBaseUrl: 'http://localhost:11434' });
+      setUrlDraft('http://localhost:11434');
+      store.getState().pushToast({ message: 'Remote Ollama turned off, so the address was reset to http://localhost:11434.', tone: 'neutral' });
+      return;
+    }
     const commit = allow && !ollamaUrlProblem(raw, true) && raw !== baseUrl;
     update(commit ? { allowRemoteOllama: allow, ollamaBaseUrl: raw } : { allowRemoteOllama: allow });
   };
@@ -173,9 +185,9 @@ function General() {
       <SettingRow wide setting="general.modelRoot" htmlFor="set-model-root">
         <input
           id="set-model-root" className={s.input} value={modelRoot} spellCheck={false} autoComplete="off"
-          placeholder={DEFAULT_MODEL_ROOT} onChange={e => update({ modelRoot: e.target.value })}
+          placeholder={defaultRoot ?? DEFAULT_MODEL_ROOT} onChange={e => update({ modelRoot: e.target.value })}
         />
-        {!modelRoot && <Button size="sm" icon="refresh" onClick={() => update({ modelRoot: DEFAULT_MODEL_ROOT })}>Use default path</Button>}
+        {!modelRoot && defaultRoot && <Button size="sm" icon="refresh" onClick={() => update({ modelRoot: defaultRoot })}>Use default path</Button>}
       </SettingRow>
       <SettingRow setting="general.context" htmlFor="set-context">
         <select id="set-context" className={s.select} value={contextLength} onChange={e => update({ contextLength: Number(e.target.value) })}>
@@ -211,7 +223,8 @@ function Models() {
     models: st.models, health: st.health, defaultModel: st.settings.defaultModel,
   })));
   const setView = useMainView(v => v.setView);
-  const active = defaultModel ?? models[0]?.name;
+  const activeId = defaultModel ?? models[0]?.name ?? null;
+  const activeLabel = useAppStore(st => (activeId ? modelLabel(st, activeId) : 'First installed model'));
   return (
     <>
       <SettingRow setting="models.installed">
@@ -221,7 +234,7 @@ function Models() {
         </Chip>
       </SettingRow>
       <SettingRow setting="models.defaultModel">
-        <span className={s.value}>{active ?? 'First installed model'}</span>
+        <span className={s.value}>{activeLabel}</span>
       </SettingRow>
       <SettingRow wide setting="models.manager">
         <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
@@ -372,10 +385,13 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
       body: 'This removes the provider from Slate and deletes its stored API key from the OS keychain. This cannot be undone.',
       confirmLabel: 'Remove', danger: true, hold: true,
     });
-    if (ok) remove(p.id);
+    if (!ok) return;
+    await remove(p.id);
   };
+  const localServer = isLoopbackUrl(p.baseUrl);
+  const ready = providerReady(p);
   const fetchModels = async () => {
-    if (!p.hasKey || fetching) return;
+    if (!ready || fetching) return;
     setFetching(true);
     setNote(null);
     const startKind = p.kind;
@@ -434,7 +450,9 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
           API key{' '}
           {p.hasKey
             ? <Chip iconNode={<AnimatedIcon name="status-done" size={12} play={1} />} tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
-            : <Chip icon="cloud-off" tone="warn">Missing</Chip>}
+            : localServer
+              ? <Chip icon="check" tone="ok">Optional</Chip>
+              : <Chip icon="cloud-off" tone="warn">Missing</Chip>}
         </span>
         <div className={s.inline}>
           <input
@@ -466,9 +484,9 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
           <span className={s.cloudLabel}>Models <span className={s.cloudHint}>one per line</span></span>
           <Button
             size="sm" variant="ghost" onClick={() => void fetchModels()}
-            disabled={!p.hasKey || fetching}
+            disabled={!ready || fetching}
             aria-label="Fetch models from provider"
-            title={p.hasKey ? 'Ask the provider for its model ids' : 'Save a key first'}
+            title={ready ? 'Ask the provider for its model ids' : 'Save a key first'}
           >{fetching ? 'Fetching\u2026' : 'Fetch models'}</Button>
         </div>
         <textarea
@@ -586,6 +604,52 @@ function Agent() {
   const models = useAppStore(st => st.models);
   const update = store.getState().updateSettings;
   const [list, setList] = useState(allowlist.join('\n'));
+  const [stepsDraft, setStepsDraft] = useState(String(steps));
+  // CODE-107: persistent "Always" permissions can be seen and taken back here.
+  const [always, setAlways] = useState<AlwaysApproval[] | null>(null);
+  const [alwaysError, setAlwaysError] = useState<string | null>(null);
+  const reloadAlways = async () => {
+    try {
+      setAlways(await commands.listAlwaysApprovals());
+      setAlwaysError(null);
+    } catch (e) {
+      setAlwaysError(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not load remembered permissions');
+    }
+  };
+  useEffect(() => { void reloadAlways(); }, []);
+  useEffect(() => { setStepsDraft(String(steps)); }, [steps]);
+  const removeAlways = async (a: AlwaysApproval) => {
+    try {
+      await commands.removeAlwaysApproval(a.tool, a.target);
+      setAlways(prev => prev ? prev.filter(x => !(x.tool === a.tool && x.target === a.target)) : prev);
+      setAlwaysError(null);
+    } catch (e) {
+      setAlwaysError(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not remove that permission');
+    }
+  };
+  const clearAlways = async () => {
+    const ok = await store.getState().requestConfirm({
+      title: 'Remove all remembered permissions?',
+      body: 'Slate will ask again before opening those apps, paths or creating those folders.',
+      confirmLabel: 'Remove all', danger: true,
+    });
+    if (!ok) return;
+    try {
+      await commands.clearAlwaysApprovals();
+      setAlways([]);
+      setAlwaysError(null);
+    } catch (e) {
+      setAlwaysError(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not clear remembered permissions');
+    }
+  };
+  const commitSteps = () => {
+    const trimmed = stepsDraft.trim();
+    const n = Number(trimmed);
+    if (!trimmed || !Number.isFinite(n)) { setStepsDraft(String(steps)); return; }
+    const next = Math.max(1, Math.min(200, Math.round(n)));
+    setStepsDraft(String(next));
+    if (next !== steps) update({ maxToolSteps: next });
+  };
   const roles = modelRoles ?? DEFAULT_AGENT_ROLES;
   const roleNames = Array.from(new Set(models.map(m => m.name)));
   const setRoles = (patch: Partial<ModelRoles>) => update({ modelRoles: { ...roles, ...patch } });
@@ -615,9 +679,32 @@ function Agent() {
       </SettingRow>
       <SettingRow setting="agent.steps" htmlFor="set-steps">
         <input
-          id="set-steps" className={s.input} type="number" min={1} max={200} value={steps}
-          onChange={e => update({ maxToolSteps: Math.max(1, Math.min(200, Number(e.target.value) || 1)) })}
+          id="set-steps" className={s.input} type="text" inputMode="numeric" value={stepsDraft}
+          onChange={e => setStepsDraft(e.target.value)}
+          onBlur={commitSteps}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitSteps(); e.currentTarget.blur(); } }}
         />
+      </SettingRow>
+      <SettingRow wide label="Remembered Always permissions" hint="Actions you chose Always for are remembered across restarts. Remove one to be asked again next time.">
+        <div className={s.inline} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+          {always === null && !alwaysError && <span className={s.rowMeta}>Loading…</span>}
+          {always !== null && always.length === 0 && <span className={s.rowMeta}>No remembered permissions.</span>}
+          {always?.map(a => (
+            <div key={`${a.tool}:${a.target}`} className={s.inline} style={{ justifyContent: 'space-between' }}>
+              <span className={s.rowMeta}><code>{a.tool}</code> · <code>{a.target}</code></span>
+              <Button size="sm" variant="ghost" icon="trash" onClick={() => void removeAlways(a)} aria-label={`Remove permission ${a.tool} ${a.target}`}>Remove</Button>
+            </div>
+          ))}
+          {alwaysError && (
+            <span className={s.rowMeta} role="alert">
+              {alwaysError}
+              <Button size="sm" variant="ghost" icon="refresh" onClick={() => void reloadAlways()}>Retry</Button>
+            </span>
+          )}
+          {always && always.length > 1 && (
+            <div><Button size="sm" variant="ghost" icon="trash" onClick={() => void clearAlways()}>Remove all</Button></div>
+          )}
+        </div>
       </SettingRow>
       <SettingRow wide setting="agent.modelRoles">
         <div className={s.inline}>
@@ -665,7 +752,7 @@ function Interface() {
       <SettingRow setting="interface.sendKey">
         <Segmented
           label="Send key" value={ui.sendKey as 'enter' | 'ctrlEnter'}
-          options={[{ value: 'enter', label: 'Enter' }, { value: 'ctrlEnter', label: 'Mod+Enter' }] as const}
+          options={[{ value: 'enter', label: 'Enter' }, { value: 'ctrlEnter', label: formatCombo('Mod+Enter') }] as const}
           onChange={v => update({ ui: { sendKey: v } })}
         />
       </SettingRow>
@@ -715,7 +802,7 @@ function Profiles() {
         </div>
       </SettingRow>
       {profiles.map(p => (
-        <SettingRow key={p.id} label={p.name} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ?? 'first installed model'}`}>
+        <SettingRow key={p.id} label={p.name} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ? modelLabel(store.getState(), p.defaultModel) : 'first installed model'}`}>
           <span className={s.value}>{p.id === activeId ? 'Active' : ''}</span>
           {p.id !== activeId && <Button size="sm" icon="arrow-right" onClick={() => applyProfile(p.id, store)}>Switch</Button>}
           <Button size="sm" variant="ghost" icon="trash" disabled={profiles.length <= 1} aria-label={`Delete profile ${p.name}`} onClick={() => void removeProfile(p.id, p.name)} />
@@ -850,6 +937,12 @@ function Voice() {
               ? (catalogErrors[0] ?? 'No Parakeet Ultra ONNX model found under the model folder’s stt directory.')
               : `${sttModels.length} speech model${sttModels.length === 1 ? '' : 's'} in catalog.`}
         </span>
+        {(() => {
+          const picked = sttModels.find(m => m.id === (v.sttModel ?? '')) ?? sttModels[0];
+          return picked?.attribution || picked?.license
+            ? <span className={s.rowMeta} data-testid="stt-attribution">{picked.attribution}{picked.attribution && picked.license ? ' · ' : ''}{picked.license}</span>
+            : null;
+        })()}
       </SettingRow>
       <SettingRow setting="voice.ttsEngine" htmlFor="set-voice-tts-engine">
         <select
@@ -880,6 +973,12 @@ function Voice() {
               ? (catalogErrors[0] ?? 'No Chatterbox ONNX model found under the model folder’s tts directory.')
               : `${ttsModels.length} speech model${ttsModels.length === 1 ? '' : 's'} in catalog.`}
         </span>
+        {(() => {
+          const picked = ttsModels.find(m => m.id === (v.voiceId ?? '')) ?? ttsModels[0];
+          return picked?.attribution || picked?.license
+            ? <span className={s.rowMeta} data-testid="tts-attribution">{picked.attribution}{picked.attribution && picked.license ? ' · ' : ''}{picked.license}</span>
+            : null;
+        })()}
       </SettingRow>
       <SettingRow setting="voice.ttsRate">
         <span className={s.value}>Model default</span>
@@ -923,16 +1022,163 @@ function Voice() {
 function About() {
   const health = useAppStore(st => st.health);
   const version = useModelsRuntime(r => r.ollamaVersion);
+  const baseUrl = useAppStore(st => st.settings.ollamaBaseUrl);
+  const defaultModel = useAppStore(st => st.settings.defaultModel);
+  const providers = useAppStore(st => st.cloud.providers);
+  const store = useAppStoreApi();
+  const [reportBusy, setReportBusy] = useState(false);
+  const [report, setReport] = useState<ReportResult | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [dataBusy, setDataBusy] = useState(false);
+  const [dataPath, setDataPath] = useState<string | null>(null);
+  const [dataError, setDataError] = useState<string | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backup, setBackup] = useState<BackupReport | null>(null);
+  const [restored, setRestored] = useState<RestoreReport | null>(null);
+  const [backupError, setBackupError] = useState<string | null>(null);
   useEffect(() => { void refreshOllamaVersion(); }, []);
+  const errText = (e: unknown, fallback: string) => e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : fallback;
+  const makeReport = async () => {
+    setReportBusy(true);
+    setReportError(null);
+    try {
+      setReport(await createReport());
+    } catch (e) {
+      setReportError(errText(e, 'Could not create the problem report'));
+    } finally {
+      setReportBusy(false);
+    }
+  };
+  // SURV-5: only a user-requested check. Nothing is downloaded or installed.
+  const checkUpdates = async () => {
+    setUpdateBusy(true);
+    setUpdateError(null);
+    try {
+      setUpdate(await commands.checkForUpdate());
+    } catch (e) {
+      setUpdateError(errText(e, 'Could not check for updates'));
+    } finally {
+      setUpdateBusy(false);
+    }
+  };
+  const openDataFolder = async () => {
+    setDataBusy(true);
+    setDataError(null);
+    try {
+      setDataPath(await commands.openDataFolder());
+    } catch (e) {
+      setDataError(errText(e, 'Could not open the data folder'));
+    } finally {
+      setDataBusy(false);
+    }
+  };
+  const backupNow = async () => {
+    setBackupBusy(true);
+    setBackupError(null);
+    try {
+      const { save } = await import('@tauri-apps/plugin-dialog');
+      const dest = await save({ defaultPath: 'slate-backup.zip', filters: [{ name: 'Zip archive', extensions: ['zip'] }] });
+      if (!dest) return;
+      setBackup(await commands.backupData(dest));
+    } catch (e) {
+      setBackupError(errText(e, 'Could not create the backup'));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+  const restoreNow = async () => {
+    const ok = await store.getState().requestConfirm({
+      title: 'Restore from a backup?',
+      body: 'The current settings, tabs, drafts, conversations and attachments are moved aside first, then the backup is unpacked. Slate needs a restart afterwards. This cannot be undone from here.',
+      confirmLabel: 'Restore', danger: true,
+    });
+    if (!ok) return;
+    setBackupBusy(true);
+    setBackupError(null);
+    setRestored(null);
+    try {
+      const { open } = await import('@tauri-apps/plugin-dialog');
+      const picked = await open({ multiple: false, filters: [{ name: 'Zip archive', extensions: ['zip'] }] });
+      if (typeof picked !== 'string') return;
+      setRestored(await commands.restoreBackup(picked));
+    } catch (e) {
+      setBackupError(errText(e, 'Could not restore that backup'));
+    } finally {
+      setBackupBusy(false);
+    }
+  };
   const status = health === 'ok' ? 'Running' : health === 'down' ? 'Not running' : 'Checking';
+  const cloud = parseCloudModel(defaultModel ?? null);
+  const cloudProvider = cloud ? providers.find(p => p.id === cloud.providerId) : undefined;
+  const privacy = cloud
+    ? `Cloud model selected${cloudProvider ? ` (${cloudProvider.name})` : ''}: the whole thread is sent to that provider.`
+    : !isLoopbackUrl(baseUrl)
+      ? `Ollama is remote (${baseUrl}): chats are sent to that machine.`
+      : 'Nothing leaves this computer.';
   return (
     <>
       <SettingRow setting="about.slate"><span className={s.value}>Version {pkg.version}</span></SettingRow>
-      <SettingRow setting="about.ollama">
+      <SettingRow setting="about.ollama" hintOverride={privacy}>
         <span className={s.value}>{version ? `Version ${version}` : 'Version unknown'}</span>
         <Chip icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>{`Daemon: ${status}`}</Chip>
       </SettingRow>
       <SettingRow setting="about.license"><span className={s.value}>MIT</span></SettingRow>
+      <SettingRow wide setting="about.updates">
+        <div className={s.inline}>
+          <Button size="sm" variant="secondary" icon="refresh" disabled={updateBusy} onClick={() => void checkUpdates()}>
+            {updateBusy ? 'Checking…' : 'Check for updates'}
+          </Button>
+          {update && (
+            <span className={s.rowMeta} role="status">
+              {update.updateAvailable
+                ? `Version ${update.latestVersion} is available (you have ${update.currentVersion}).`
+                : `You have the newest version (${update.currentVersion}).`}
+            </span>
+          )}
+          {update?.updateAvailable && (
+            <Button size="sm" variant="ghost" icon="external" onClick={() => void openExternal(update.releaseUrl)}>Open release page</Button>
+          )}
+          {updateError && <span className={s.rowMeta} role="alert">{updateError}</span>}
+        </div>
+      </SettingRow>
+      <SettingRow wide setting="about.data">
+        <div className={s.inline}>
+          <Button size="sm" variant="secondary" icon="folder" disabled={dataBusy} onClick={() => void openDataFolder()}>Open data folder</Button>
+          {dataPath && <span className={s.rowMeta} role="status"><code>{dataPath}</code></span>}
+          {dataError && <span className={s.rowMeta} role="alert">{dataError}</span>}
+        </div>
+      </SettingRow>
+      <SettingRow wide setting="about.backup">
+        <div className={s.inline}>
+          <Button size="sm" variant="secondary" icon="download" disabled={backupBusy} onClick={() => void backupNow()}>{backupBusy ? 'Working…' : 'Back up everything'}</Button>
+          <Button size="sm" variant="ghost" icon="upload" disabled={backupBusy} onClick={() => void restoreNow()}>Restore from backup</Button>
+          {backup && <span className={s.rowMeta} role="status">Saved {backup.files} {backup.files === 1 ? 'file' : 'files'} to <code>{backup.path}</code></span>}
+          {restored && (
+            <>
+              <span className={s.rowMeta} role="status">Restored {restored.files} {restored.files === 1 ? 'file' : 'files'}. Previous data kept at <code>{restored.asidePath}</code>.</span>
+              {restored.restartRequired && <Button size="sm" variant="primary" icon="refresh" onClick={() => window.location.reload()}>Restart Slate</Button>}
+            </>
+          )}
+          {backupError && <span className={s.rowMeta} role="alert">{backupError}</span>}
+        </div>
+      </SettingRow>
+      <SettingRow wide setting="about.report">
+        <div className={s.inline}>
+          <Button size="sm" variant="secondary" icon="download" disabled={reportBusy} onClick={() => void makeReport()}>
+            {reportBusy ? 'Creating report…' : 'Create problem report'}
+          </Button>
+          {report && (
+            <span className={s.rowMeta} role="status">
+              Saved to <code>{report.path}</code>
+              {report.revealed ? ' (shown in its folder)' : report.copied ? ' (path copied)' : ''}
+            </span>
+          )}
+          {reportError && <span className={s.rowMeta} role="alert">{reportError}</span>}
+        </div>
+      </SettingRow>
     </>
   );
 }

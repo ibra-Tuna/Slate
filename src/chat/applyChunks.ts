@@ -51,6 +51,14 @@ export function applyChunks(m: ChatMessage, chunks: readonly OllamaStreamChunk[]
         blocks = completeThinking(blocks, clock, now);
         next = { ...next, tokenUsage: c.data, status: 'complete', error: null };
         break;
+      // CODE-26: tell the user when the oldest whole turns had to be left out of the request.
+      case 'historyTrimmed': {
+        const n = c.data.droppedTurns;
+        const note = `_(${n} older ${n === 1 ? 'turn was' : 'turns were'} left out of the request to fit the model's context window.)_\n\n`;
+        const firstText = blocks.findIndex(b => b.type === 'text');
+        if (firstText !== 0) blocks = [{ type: 'text', id: newId('b'), content: note }, ...blocks];
+        break;
+      }
       case 'error':
         blocks = completeThinking(blocks, clock, now);
         next = c.data.kind === 'StreamAborted'

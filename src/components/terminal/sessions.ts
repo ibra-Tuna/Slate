@@ -25,8 +25,9 @@ export function getControls(tabId: string | null): TermControls | undefined { re
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
-/** Re-renders when any status or control registration changes. */
+/** Re-renders when the subscribed status or control registration changes (CODE-15). */
 export function useTerminalStatus(tabId: string | null): { status: TermStatus; controls: TermControls | undefined } {
-  useSyncExternalStore(subscribe, () => version);
-  return { status: getStatus(tabId), controls: getControls(tabId) };
+  const status = useSyncExternalStore(subscribe, () => getStatus(tabId));
+  const controls = useSyncExternalStore(subscribe, () => getControls(tabId));
+  return { status, controls };
 }

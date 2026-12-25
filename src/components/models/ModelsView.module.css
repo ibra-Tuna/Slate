@@ -136,3 +136,6 @@
   .row { align-items: flex-start; }
   .actions { flex: 1 0 100%; }
 }
+
+.pullForm [type="submit"]:disabled { opacity: .45; }
+

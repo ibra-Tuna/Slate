@@ -59,7 +59,10 @@ if (-not $SkipVerify) {
   foreach ($c in @((Join-Path $ModelRoot 'MANIFEST.json'), (Join-Path (Split-Path -Parent $ModelRoot) 'MANIFEST.json'))) {
     if (Test-Path -LiteralPath $c -PathType Leaf) {
       try { $Manifest = Get-Content -LiteralPath $c -Raw | ConvertFrom-Json; Write-Host "manifest: $c"; break }
-      catch { Write-Warn "could not parse $c : $($_.Exception.Message)" }
+      catch {
+        Add-Fail "MANIFEST.json cannot be read: $c : $($_.Exception.Message)"
+        exit 1
+      }
     }
   }
   if (-not $Manifest) { Write-Host 'manifest: none (checksums not verified)' }
@@ -190,6 +193,10 @@ function Import-One([string]$Alias, [string]$Tpl, [string]$Gguf, [string]$Mmproj
       if (-not (Invoke-Smoke $Alias)) { $script:Fails++ }
       return
     }
+  }
+  if (-not $Fallback -and -not $Gguf) {
+    Write-Host '  skipped, optional (no local GGUF found; router and tool models are optional)'
+    return
   }
   Add-Fail "${Alias}: not imported"
 }

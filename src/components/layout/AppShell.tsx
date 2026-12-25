@@ -1,10 +1,12 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useGlobalShortcuts } from '../../hooks/useGlobalShortcuts';
+import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { usePanelSizes, LIMITS } from '../../hooks/usePanelSizes';
 import { buildCommands } from '../../lib/commands';
 import { CommandsProvider } from '../../lib/CommandsContext';
 import { lazyPreload } from '../../lib/lazyPreload';
+import { ErrorBoundary } from '../../primitives/ErrorBoundary';
 import { Splitter } from '../../primitives/Splitter';
 import { DEFAULT_TERMINAL_H, drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -14,6 +16,7 @@ import { BottomTerminal } from './BottomTerminal';
 import { ChatStage } from './ChatStage';
 import { LeftDrawer } from './LeftDrawer';
 import { LeftRail } from './LeftRail';
+import { SaveBanner } from './SaveBanner';
 import { RightDrawer } from './RightDrawer';
 import { TitleBar } from './TitleBar';
 import s from './Shell.module.css';
@@ -48,6 +51,14 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
   const store = useAppStoreApi();
   const commands = useMemo(() => buildCommands({ store, openSettings: () => useMainView.getState().setView('settings'), openModels: () => useMainView.getState().setView('models') }), [store]);
   useGlobalShortcuts(commands);
+  // CODE-65: notices raised by the core after startup (e.g. a damaged conversation moved aside)
+  // reach the user as a lasting danger toast, like the startup notices in hydrate().
+  const pushToast = useAppStore(st => st.pushToast);
+  useTauriEvent<{ message?: string; level?: string } | string>('APP_NOTICE', e => {
+    const payload = e.payload;
+    const message = typeof payload === 'string' ? payload : payload?.message;
+    if (message) pushToast({ message, tone: 'danger', ms: 8000 });
+  });
 
   const setViewportWidth = useAppStore(st => st.setViewportWidth);
   useEffect(() => {
@@ -62,6 +73,9 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
     terminalOpen: st.settings.ui.terminalOpen, closeOverlay: st.closeOverlayPanel,
   })));
   const voiceStageOpen = useVoiceStore(st => st.open);
+  const voiceMinimized = useVoiceStore(st => st.minimized);
+  // UI-4: while the full voice stage covers the window, everything behind it is inert.
+  const voiceBlocking = voiceStageOpen && !voiceMinimized;
   const sizes = usePanelSizes();
   const docked = mode === 'docked';
   const centerRef = useRef<HTMLElement>(null);
@@ -69,13 +83,14 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
   return (
     <CommandsProvider commands={commands}>
       <div className={[s.app, docked ? '' : s.overlayMode].filter(Boolean).join(' ')} data-panel-mode={mode}>
-        <a className="skip-link" href="#chat-main">Skip to prompt</a>
-        {booted && <TitleBar mac={mac} />}
-        <div className={s.shell}>
+        <a className="skip-link" href="#chat-main" inert={voiceBlocking || undefined}>Skip to prompt</a>
+        {booted && <TitleBar mac={mac} inert={voiceBlocking} />}
+        <SaveBanner inert={voiceBlocking} />
+        <div className={s.shell} inert={voiceBlocking || undefined}>
           <LeftRail />
           <div className={s.workspace}>
             <div className={s.main}>
-              <LeftDrawer />
+              <ErrorBoundary label="Files and threads"><LeftDrawer /></ErrorBoundary>
               {docked && drawerOpen && (
                 <Splitter
                   orientation="vertical" label="Resize threads panel"
@@ -84,7 +99,7 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
                   onReset={() => sizes.setDrawerWidth(null)}
                 />
               )}
-              <ChatStage ref={centerRef} />
+              <ErrorBoundary label="Chat"><ChatStage ref={centerRef} /></ErrorBoundary>
               {docked && inspOpen && (
                 <Splitter
                   orientation="vertical" label="Resize inspector" invert
@@ -93,7 +108,7 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
                   onReset={() => sizes.setInspectorWidth(null)}
                 />
               )}
-              <RightDrawer />
+              <ErrorBoundary label="Inspector"><RightDrawer /></ErrorBoundary>
               {!docked && (
                 <div className={s.scrim} data-open={overlayPanel ? '' : undefined} onClick={closeOverlay} aria-hidden="true" />
               )}
@@ -106,7 +121,7 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
                 onReset={() => sizes.setTerminalHeight(DEFAULT_TERMINAL_H)}
               />
             )}
-            <BottomTerminal />
+            <ErrorBoundary label="Terminal"><BottomTerminal /></ErrorBoundary>
           </div>
         </div>
         {voiceStageOpen && <Suspense fallback={null}><VoiceStage /></Suspense>}

@@ -132,7 +132,7 @@ parsing on the window side.
 | chunks | `preloadChunks()` (panels, Markdown, terminal, overlays) | 0.30 | yes | counted settled with a warning |
 | bootstrap | `bootstrap()` + `hydrate()` settings | 0.15 | yes | defaults stand, toast |
 | shell | `App` effect (`onShellReady`) → `boot:shell` mark | 0.20 | yes | `boot.fail` overlay error + reload link |
-| prefetch | `prefetchPanelData()` (daemon, cloud, telemetry, tab data) | 0.20 | yes | `allSettled`; failures degrade in place |
+| prefetch | `prefetchPanelData()` (tab panel data only); daemon, cloud and telemetry start in the background without gating boot (SPEED-1) | 0.20 | yes | `allSettled`; failures degrade in place |
 | `boot:ready` | all six steps settled → `boot:ready` mark | — | — | — |
 
 Progress is the weighted sum of the real readiness steps and maps to the six letters of Slate

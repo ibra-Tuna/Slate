@@ -14,9 +14,10 @@ function contextKeys(sendKey: string): { group: string; label: string; combo: st
     { group: 'Composer', label: 'New line', combo: newline, scope: 'composer' },
     { group: 'Composer', label: 'Close menu, else stop streaming', combo: 'Escape', scope: 'composer' },
     { group: 'Approvals', label: 'Approve focused card', combo: 'Enter', scope: 'focused card' },
-    { group: 'Approvals', label: 'Always allow focused card', combo: 'A', scope: 'focused card' },
+    { group: 'Approvals', label: 'Allow for this session', combo: 'A', scope: 'focused card' },
     { group: 'Approvals', label: 'Deny focused card', combo: 'Escape', scope: 'focused card' },
     { group: 'Approvals', label: 'Focus oldest pending approval', combo: 'Mod+Shift+A', scope: 'global' },
+    { group: 'Terminal', label: 'Toggle terminal (also from the shell)', combo: 'Ctrl+`', scope: 'global' },
     { group: 'Voice', label: 'Mute / unmute (hands-free)', combo: 'M', scope: 'voice stage' },
     { group: 'Voice', label: 'Interrupt', combo: 'Space', scope: 'voice stage' },
     { group: 'Voice', label: 'End voice', combo: 'Mod+Shift+E', scope: 'while live' },
@@ -51,7 +52,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onClose={onClose} title="Keyboard shortcuts" size="wide" initialFocus={filterRef} className={s.sheet}>
       <input ref={filterRef} className={s.filter} placeholder="Filter shortcuts…" aria-label="Filter shortcuts" value={q} onChange={e => setQ(e.target.value)} />
-      <div className={s.groups}>
+      <div className={s.groups} tabIndex={0} role="region" aria-label="Shortcuts">
         {groups.length === 0 && <div className={s.empty}>No shortcuts match “{q}”</div>}
         {groups.map(([g, rows]) => (
           <section key={g} aria-label={g}>
@@ -60,7 +61,7 @@ function SheetBody({ onClose }: { onClose: () => void }) {
               <div key={`${r.label}-${r.combo}`} className={s.row}>
                 <span className={s.label}>{r.label}</span>
                 {r.scope && <span className={s.scope}>{r.scope}</span>}
-                <Kbd combo={r.combo} />
+                <Kbd combo={r.combo} accessible />
               </div>
             ))}
           </section>

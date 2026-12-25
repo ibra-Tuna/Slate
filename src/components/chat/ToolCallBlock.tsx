@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import { AnimatePresence, m } from 'motion/react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { lazyPreload } from '../../lib/lazyPreload';
+import { revealHiddenChars } from '../../lib/visibleText';
 import { Foldout } from '../../primitives/Foldout';
 import type { ApprovalDecision, MessageBlock, ToolCallStatus } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
@@ -14,16 +15,28 @@ export const preloadToolApprovalCard = ToolApprovalCardLazy.preload;
 type CallBlock = Extract<MessageBlock, { type: 'toolCall' }>;
 type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
 
-const STATUS_LABEL: Record<ToolCallStatus, string> = { pendingApproval: 'Needs approval', running: 'Running', completed: 'Done', denied: 'Rejected', error: 'Failed' };
+const STATUS_LABEL: Record<ToolCallStatus, string> = { pendingApproval: 'Needs approval', running: 'Running', completed: 'Done', denied: 'Rejected', error: 'Failed', stopped: 'Stopped', notRun: 'Not run' };
 
-/** The one argument worth showing in the header: path, pattern or command. */
+const argvSummary = (argv: unknown[]): string => argv
+  .filter((v): v is string => typeof v === 'string')
+  .map(t => (/^[\w@%+=:,./\\-]+$/.test(t) ? t : JSON.stringify(t)))
+  .join(' ');
+
+/** The one argument worth showing in the header: command line, target path or pattern (UI-20). */
 export function callSummary(b: CallBlock): string {
-  if (b.resolvedTarget) return b.resolvedTarget;
   try {
     const a = JSON.parse(b.argumentsJson) as Record<string, unknown>;
+    if (b.name === 'run_terminal_command' || b.name === 'run_shell') {
+      if (Array.isArray(a.argv)) {
+        const text = argvSummary(a.argv);
+        if (text) return revealHiddenChars(text);
+      }
+      if (typeof a.command === 'string' && a.command.trim()) return revealHiddenChars(a.command);
+    }
     const v = a.path ?? a.pattern ?? a.command ?? Object.values(a)[0];
-    return typeof v === 'string' ? v : '';
-  } catch { return ''; }
+    if (typeof v === 'string') return revealHiddenChars(v);
+  } catch { /* fall through to resolved target */ }
+  return revealHiddenChars(b.resolvedTarget ?? '');
 }
 
 /** A tool call in the transcript: dot + name + target, result behind a collapse. Secondary to prose. */
@@ -61,7 +74,7 @@ export function ToolCallBlock({ call, result }: { call: CallBlock; result?: Resu
           >
             {decision === 'deny' ? <AnimatedIcon name="x-draw" size={12} play={1} /> : <AnimatedIcon name="approved" size={12} play={1} />}
             <span>{decision === 'deny' ? 'Rejected' : decision === 'allowAlways' ? 'Always allowed' : decision === 'allowSession' ? 'Allowed for session' : 'Approved'}</span>
-            <code>{callSummary(call)}</code>
+            <code title={callSummary(call)}>{callSummary(call)}</code>
           </m.div>
         )}
       </AnimatePresence>

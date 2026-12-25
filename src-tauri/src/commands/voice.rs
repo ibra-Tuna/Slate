@@ -74,10 +74,18 @@ pub async fn voice_start(
 }
 
 /// End a voice session: stops capture, cancels TTS, clears playback, emits final `idle` state.
-/// Idempotent for unknown ids.
+/// With `finish: true`, the unfinished phrase is transcribed and its `transcriptFinal` event is
+/// emitted before the session ends. Idempotent for unknown ids.
 #[tauri::command]
-pub async fn voice_stop(state: State<'_, AppState>, session_id: String) -> Result<(), AppError> {
-    state.voice.stop(&session_id).await
+pub async fn voice_stop(
+    state: State<'_, AppState>,
+    session_id: String,
+    finish: Option<bool>,
+) -> Result<(), AppError> {
+    state
+        .voice
+        .stop_with(&session_id, finish.unwrap_or(false))
+        .await
 }
 
 /// Barge-in/cancel: stop current TTS generation + queued playback and discard the current
@@ -111,6 +119,17 @@ pub async fn voice_set_mode(
     state.voice.set_mode(&session_id, mode).await
 }
 
+/// Update microphone gain (`0.0..=4.0`) on a live session; takes effect on the next captured
+/// buffer (CODE-42).
+#[tauri::command]
+pub async fn voice_set_gain(
+    state: State<'_, AppState>,
+    session_id: String,
+    gain: f32,
+) -> Result<(), AppError> {
+    state.voice.set_gain(&session_id, gain).await
+}
+
 /// Contract alias for [`voice_start`] (Session 0's `start_voice_session` shape).
 #[tauri::command]
 pub async fn start_voice_session(
@@ -127,8 +146,12 @@ pub async fn start_voice_session(
 pub async fn stop_voice_session(
     state: State<'_, AppState>,
     session_id: String,
+    finish: Option<bool>,
 ) -> Result<(), AppError> {
-    state.voice.stop(&session_id).await
+    state
+        .voice
+        .stop_with(&session_id, finish.unwrap_or(false))
+        .await
 }
 
 /// Contract alias for [`voice_cancel`] (barge-in).

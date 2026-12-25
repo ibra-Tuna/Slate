@@ -160,9 +160,10 @@ describe('models view', () => {
     expect(store.getState().settings.defaultModel).toBe('other');
   });
 
-  it('shows the import hint with the script and the verbatim model folder', async () => {
+  it('shows the recommended pull model and the model folder (no source-only script)', async () => {
     setup();
-    expect(await screen.findByText('scripts/import-local-models.ps1')).toBeInTheDocument();
+    expect(await screen.findByText(/docs\/LOCAL_MODELS\.md/)).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('scripts/import-local-models.ps1');
     expect(screen.getByText(DEFAULT_MODEL_ROOT)).toBeInTheDocument();
   });
 

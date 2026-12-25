@@ -9,9 +9,9 @@ const SAMPLE: &str = concat!(
     "\n",
     r#"{"message":{"thinking":"think."}}"#,
     "\n",
-    r#"{"message":{"content":"<th"}}"#,
+    r#"{"message":{"content":"An"}}"#,
     "\n",
-    r#"{"message":{"content":"ink>internal reasoning</think>Answer é"}}"#,
+    r#"{"message":{"content":"swer é"}}"#,
     "\n",
     r#"{"message":{"tool_calls":[{"function":{"index":0,"name":"read_file","arguments":{"path":"a.ts"}}}]}}"#,
     "\n",
@@ -28,7 +28,7 @@ fn run_split(bytes: &[u8], cuts: &[usize]) -> Vec<OllamaStreamChunk> {
     points.sort_unstable();
     points.push(bytes.len());
     for p in points {
-        for line in sp.push(&bytes[prev..p]) {
+        for line in sp.push(&bytes[prev..p]).unwrap() {
             out.extend(parse_line(&line, &mut st));
         }
         prev = p;
@@ -64,8 +64,8 @@ fn roadmap_sample_parses_as_specified() {
     assert_eq!(out.len(), 6, "{out:?}");
     assert_eq!(out[0], ThinkingDelta("Let me ".into()));
     assert_eq!(out[1], ThinkingDelta("think.".into()));
-    assert_eq!(out[2], ThinkingDelta("internal reasoning".into()));
-    assert_eq!(out[3], TextDelta("Answer é".into()));
+    assert_eq!(out[2], TextDelta("An".into()));
+    assert_eq!(out[3], TextDelta("swer é".into()));
     let ToolCallRequest {
         call_id,
         name,
@@ -86,10 +86,10 @@ fn roadmap_sample_parses_as_specified() {
     assert_eq!(u.eval_count, 9);
     assert_eq!(u.eval_duration_ns, 1_000_000_000);
     assert_eq!(u.total_duration_ns, 1_200_000_000);
-    // the tag never leaks as text
+    // Thinking arrived in its own field; inline tags in content must never appear as text.
     assert!(
         !out.iter()
-            .any(|c| matches!(c, TextDelta(t) if t.contains('<')))
+            .any(|c| matches!(c, TextDelta(t) if t.contains("<think")))
     );
 }
 
@@ -123,9 +123,9 @@ fn tag_split_across_lines_and_unclosed_think() {
     let mut st = ParserState::default();
     let mut out = Vec::new();
     for l in [
-        r#"{"message":{"content":"a<"}}"#,
-        r#"{"message":{"content":"think>b</th"}}"#,
-        r#"{"message":{"content":"ink>c<think>never closed"}}"#,
+        r#"{"message":{"content":"<th"}}"#,
+        r#"{"message":{"content":"ink>b</th"}}"#,
+        r#"{"message":{"content":"ink>c  thinkingnever closed"}}"#,
         r#"{"done":true}"#,
     ] {
         out.extend(parse_line(l, &mut st));
@@ -138,8 +138,61 @@ fn tag_split_across_lines_and_unclosed_think() {
             })
             .collect()
     };
-    assert_eq!(joined(false), "ac");
-    assert_eq!(joined(true), "bnever closed");
+    assert_eq!(joined(false), "c  thinkingnever closed");
+    assert_eq!(joined(true), "b");
+}
+
+#[test]
+fn think_tag_inside_an_answer_or_code_example_stays_text() {
+    let mut st = ParserState::default();
+    let mut out = Vec::new();
+    for l in [
+        r#"{"message":{"content":"To mention the  thinking tag in code:"}}"#,
+        r#"{"message":{"content":"\n```\n thinkinginternal</think>\n```"}}"#,
+        r#"{"done":true}"#,
+    ] {
+        out.extend(parse_line(l, &mut st));
+    }
+    assert!(
+        !out.iter().any(|c| matches!(c, ThinkingDelta(_))),
+        "no hidden thinking: {out:?}"
+    );
+    let text: String = out
+        .iter()
+        .filter_map(|c| match c {
+            TextDelta(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        text,
+        "To mention the  thinking tag in code:\n```\n thinkinginternal</think>\n```"
+    );
+}
+
+#[test]
+fn separate_thinking_field_ignores_inline_tags_in_content() {
+    let mut st = ParserState::default();
+    let mut out = Vec::new();
+    for l in [
+        r#"{"message":{"thinking":"hidden"}}"#,
+        r#"{"message":{"content":"Use  thinking to hide reasoning."}}"#,
+        r#"{"done":true}"#,
+    ] {
+        out.extend(parse_line(l, &mut st));
+    }
+    let text: String = out
+        .iter()
+        .filter_map(|c| match c {
+            TextDelta(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(text, "Use  thinking to hide reasoning.");
+    assert!(
+        out.iter()
+            .any(|c| matches!(c, ThinkingDelta(t) if t == "hidden"))
+    );
 }
 
 #[test]

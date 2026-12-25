@@ -17,7 +17,8 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, streaming }: { co
   const lines = useMemo(() => code.split('\n').length, [code]);
   const collapsible = !streaming && lines > COLLAPSE_AT;
   const shown = collapsible && !expanded ? code.split('\n').slice(0, COLLAPSE_AT).join('\n') : code;
-  const tokens = useMemo(() => highlight(shown, label), [shown, label]);
+  // SPEED-4: while a fence is still arriving render it as plain text; colour it once when it ends.
+  const tokens = useMemo(() => (streaming ? code : highlight(shown, label)), [streaming, shown, label, code]);
   return (
     <div className={s.code} data-collapsed={collapsible && !expanded ? '' : undefined}>
       <div className={s.codeHead}>

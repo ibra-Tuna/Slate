@@ -39,9 +39,15 @@
 .row[data-dir] .icon { color: var(--text-muted); }
 .name {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  color: inherit; font-size: var(--fs-sm); font-weight: var(--fw-regular);
+  color: inherit; font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1.4;
 }
 .row[data-dir] .name { color: var(--text-primary); font-weight: var(--fw-medium); }
 .error { display: flex; align-items: center; gap: var(--size-2); color: var(--status-danger); font-size: var(--fs-meta); line-height: var(--lh-body); }
 .error > svg { flex: none; }
 .errorText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* CODE-81: per-folder failure + incomplete-listing rows. */
+.errorRow { color: var(--status-danger); gap: var(--size-1); overflow: hidden; }
+.errorRow .name { color: var(--status-danger); font-size: var(--fs-xs); }
+.errorRow .icon { color: var(--status-danger); }
+.moreRow { color: var(--text-faint); font-style: italic; }
+.moreRow .name { color: var(--text-faint); font-size: var(--fs-xs); }

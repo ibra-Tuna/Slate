@@ -585,6 +585,10 @@ pub struct Conversation {
     pub created_at: String,
     pub updated_at: String,
     pub pinned: bool,
+    /// Project folder this thread belongs to (FEAT-2); `None` in older files and until the
+    /// first save from a tab that has a folder.
+    #[serde(default)]
+    pub workspace_root: Option<String>,
     pub messages: Vec<ChatMessage>,
 }
 
@@ -598,6 +602,9 @@ pub struct ConversationSummary {
     pub pinned: bool,
     pub preview: String,
     pub status: Option<String>,
+    /// Project folder the thread belongs to (FEAT-2); absent in older index entries.
+    #[serde(default)]
+    pub workspace_root: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, specta::Type)]
@@ -608,6 +615,10 @@ pub enum ToolCallStatus {
     Completed,
     Denied,
     Error,
+    /// A run stopped while this action was executing (CODE-54).
+    Stopped,
+    /// A run stopped before this waiting action ever ran (CODE-54).
+    NotRun,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, specta::Type)]
@@ -737,6 +748,12 @@ pub enum OllamaStreamChunk {
     },
     Done(TokenUsage),
     Error(AppErrorView),
+    /// Number of oldest whole turns left out of this request to fit the context budget
+    /// (CODE-26). Emitted once before the answer when it is greater than zero.
+    #[serde(rename_all = "camelCase")]
+    HistoryTrimmed {
+        dropped_turns: u32,
+    },
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -894,6 +911,12 @@ pub enum AgentEvent {
         resolved_target: Option<String>,
         argv: Option<Vec<String>>,
         tainted: bool,
+        /// True when `write_file` would overwrite an existing file (CODE-4).
+        #[serde(default)]
+        replaces_existing: Option<bool>,
+        /// Whether "Always" may be offered for this call (computed by Rust; SEC-22).
+        #[serde(default)]
+        can_always: Option<bool>,
     },
     #[serde(rename_all = "camelCase")]
     ToolResult {
@@ -904,6 +927,14 @@ pub enum AgentEvent {
     },
     FileChanged(FileChangeRecord),
     Checkpoint(CheckpointRecord),
+    /// The automatic restore point could not be created before a file-changing tool (CODE-22).
+    /// Resolve the pending decision with `agent_resolve_approval(run_id, call_id, AllowOnce
+    /// to continue without a restore point | Deny to stop)`.
+    #[serde(rename_all = "camelCase")]
+    CheckpointFailed {
+        call_id: String,
+        reason: String,
+    },
     #[serde(rename_all = "camelCase")]
     StepLimitExceeded {
         steps: u32,
@@ -940,7 +971,30 @@ pub enum VoiceEvent {
     SpeechAudioChunk(AudioChunk),
     /// ~30 Hz, 24 normalized values.
     AudioLevel(Vec<f32>),
-    Error(AppErrorView),
+    Error(VoiceError),
+    /// Non-fatal notice for the voice window (for example replies cannot be played because the
+    /// output device is missing). The session keeps running.
+    Notice(String),
+}
+
+/// Voice error payload. `fatal` is `true` when the session cannot continue (lost microphone)
+/// and `false` for a single failed phrase or spoken reply that leaves the session running.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct VoiceError {
+    pub kind: String,
+    pub message: String,
+    pub fatal: bool,
+}
+
+impl VoiceError {
+    pub fn new(view: AppErrorView, fatal: bool) -> Self {
+        Self {
+            kind: view.kind,
+            message: view.message,
+            fatal,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1018,6 +1072,11 @@ pub struct CatalogModel {
     pub residency: Option<CatalogResidency>,
     /// Non-fatal metadata warning for this model.
     pub metadata_error: Option<String>,
+    /// Ollama cloud model host (`remote_host` from `/api/tags`, or inferred for `-cloud` names;
+    /// AI-3). `Some` means the model does not run on this machine.
+    pub remote_host: Option<String>,
+    /// Model name on the remote host, when reported by Ollama.
+    pub remote_model: Option<String>,
 }
 
 /// One provider in the normalized catalog.
@@ -1127,6 +1186,11 @@ pub struct ModelSummary {
     pub modified_at: String,
     pub size_bytes: u64,
     pub details: ModelDetails,
+    /// Remote Ollama cloud host (`remote_host` from `/api/tags` or inferred for `-cloud`
+    /// names; AI-3). `None` for models running on this machine.
+    pub remote_host: Option<String>,
+    /// Model id on the remote host, when reported.
+    pub remote_model: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -1281,6 +1345,8 @@ pub struct FileChangeRecord {
     pub pre_edit_hash: String,
     pub timestamp: String,
     pub hunks: Vec<DiffHunk>,
+    /// Which hunks are already reverted (CODE-27); absent in older records.
+    pub reverted_hunks: Option<Vec<bool>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -1294,6 +1360,99 @@ pub struct CheckpointRecord {
     pub created_at: String,
     pub label: String,
     pub is_pre_restore: bool,
+    /// Files/folders left out of this checkpoint (large files and nested Git repositories);
+    /// absent in older checkpoints (CODE-23).
+    #[serde(default)]
+    pub skipped_paths: Vec<String>,
+}
+
+/// Result of restoring a checkpoint (CODE-20): the pre-restore safety checkpoint plus what
+/// actually changed, what was skipped (LFS) and whether a failed restore was rolled back.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreOutcome {
+    /// The safety checkpoint taken before the restore (restore it to undo).
+    pub safety: CheckpointRecord,
+    /// Total files changed or removed inside the opened folder.
+    pub restored_count: u32,
+    pub changed_files: Vec<String>,
+    pub removed_files: Vec<String>,
+    /// LFS-tracked files deliberately left untouched by the restore (CODE-24).
+    pub skipped_files: Vec<String>,
+    /// True when the restore failed and the safety checkpoint was put back automatically.
+    pub rolled_back: bool,
+}
+
+/// Space used by one tab's checkpoints (CODE-28).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckpointUsage {
+    pub count: u32,
+    pub bytes: u64,
+}
+
+/// Outcome of deleting old checkpoints (CODE-28).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteCheckpointsResult {
+    pub deleted: u32,
+    pub kept: u32,
+    pub freed_bytes: u64,
+}
+
+/// Outcome of pruning old snapshot copies (CODE-28 / DATA-1).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct PruneSnapshotsResult {
+    pub removed_files: u32,
+    pub freed_bytes: u64,
+}
+
+/// One persistent "Always" permission (CODE-107).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct AlwaysApproval {
+    pub tool: String,
+    pub target: String,
+}
+
+/// Backup archive report (SURV-4).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupReport {
+    pub path: String,
+    pub files: u32,
+    pub bytes: u64,
+}
+
+/// Restore-from-backup report (SURV-4). The previous data was moved to `asidePath`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreReport {
+    pub files: u32,
+    pub aside_path: String,
+    pub restart_required: bool,
+}
+
+/// Checked update result (SURV-5). Nothing is downloaded or installed automatically.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current_version: String,
+    pub latest_version: String,
+    pub update_available: bool,
+    pub release_url: String,
+    pub published_at: Option<String>,
+    pub notes: Option<String>,
+}
+
+/// Result of listing a directory (SPEED-8): `truncated` is true when the entry cap was hit.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryListing {
+    pub entries: Vec<FileNode>,
+    pub truncated: bool,
+    pub limit: u32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]

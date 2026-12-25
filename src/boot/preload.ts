@@ -38,13 +38,16 @@ export async function preloadChunks(): Promise<void> {
 
 /** Warms the IPC data the panels read on mount so opening them has no cold wait. */
 export async function prefetchPanelData(store: AppStore, hydration: Pick<Hydration, 'daemon' | 'cloud'>): Promise<void> {
+  // SPEED-1: model daemon, cloud key status and telemetry must never hold up the start. They
+  // begin in the background and the shell is usable as soon as settings + workspace are ready.
+  void Promise.resolve(hydration.daemon).catch(() => undefined);
+  void Promise.resolve(hydration.cloud).catch(() => undefined);
+  // CODE-28: drop snapshot copies older than 30 days that no open change uses.
+  void commands.pruneOldSnapshots(30).catch(() => undefined);
+  void import('../components/telemetry/telemetryStore').then(m => m.pollTelemetry()).catch(() => undefined);
   const tabId = store.getState().activeTabId;
   const tab = tabId ? store.getState().tabs.find(t => t.id === tabId) : undefined;
-  const jobs: Promise<unknown>[] = [
-    hydration.daemon,
-    hydration.cloud,
-    import('../components/telemetry/telemetryStore').then(m => m.pollTelemetry()),
-  ];
+  const jobs: Promise<unknown>[] = [];
   if (tabId) {
     jobs.push(
       commands.listChanges(tabId, null).then(list => store.getState().setChanges(tabId, list), () => undefined),

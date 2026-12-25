@@ -495,7 +495,11 @@ pub struct VadSegmenter {
     speaking: bool,
     above_ms: u32,
     below_ms: u32,
+    /// Total length of the current segment (including hangover silence); drives the 12 s cap.
     speech_ms: u32,
+    /// Time in the current utterance that was actually above the threshold; drives the minimum
+    /// speech length so a short click plus hangover silence is not sent as a phrase (CODE-41).
+    voiced_ms: u32,
 }
 
 impl VadSegmenter {
@@ -519,6 +523,7 @@ impl VadSegmenter {
             above_ms: 0,
             below_ms: 0,
             speech_ms: 0,
+            voiced_ms: 0,
         }
     }
 
@@ -545,6 +550,7 @@ impl VadSegmenter {
         self.above_ms = 0;
         self.below_ms = 0;
         self.speech_ms = 0;
+        self.voiced_ms = 0;
     }
 
     fn frame_ms(samples: usize) -> u32 {
@@ -570,8 +576,10 @@ impl VadSegmenter {
             }
             if voiced {
                 self.above_ms = self.above_ms.saturating_add(ms);
+                self.voiced_ms = self.voiced_ms.saturating_add(ms);
             } else {
                 self.above_ms = 0;
+                self.voiced_ms = 0;
             }
             if self.above_ms >= self.start_ms {
                 self.speaking = true;
@@ -589,6 +597,7 @@ impl VadSegmenter {
         self.speech_ms = self.speech_ms.saturating_add(ms);
         if voiced {
             self.below_ms = 0;
+            self.voiced_ms = self.voiced_ms.saturating_add(ms);
         } else {
             self.below_ms = self.below_ms.saturating_add(ms);
         }
@@ -596,7 +605,8 @@ impl VadSegmenter {
         let capped = self.speech_ms >= self.max_segment_ms;
         if hangover || capped {
             let audio = std::mem::take(&mut self.buffer);
-            let enough = self.speech_ms >= self.min_speech_ms;
+            // Only voiced time counts toward the minimum phrase length; hangover silence does not.
+            let enough = self.voiced_ms >= self.min_speech_ms;
             self.reset();
             if enough {
                 VadUpdate::SpeechEnded(audio)
@@ -711,6 +721,46 @@ mod tests {
         assert!(matches!(vad.feed(&click), VadUpdate::Idle));
         assert!(matches!(vad.feed(&silence), VadUpdate::Idle));
         assert!(matches!(vad.feed(&click), VadUpdate::Idle));
+        assert!(!vad.is_speaking());
+    }
+
+    #[test]
+    fn vad_counts_only_voiced_time_for_minimum_speech() {
+        // 90 ms of tone plus the 600 ms hangover silence is still a short noise, not a phrase.
+        let mut vad = VadSegmenter::with_threshold(0.02);
+        let frame = tone(300.0, 0.03, 0.3);
+        let silence = vec![0.0f32; 480];
+        let mut ended = false;
+        for _ in 0..3 {
+            if matches!(vad.feed(&frame), VadUpdate::SpeechEnded(_)) {
+                ended = true;
+            }
+        }
+        for _ in 0..34 {
+            if matches!(vad.feed(&silence), VadUpdate::SpeechEnded(_)) {
+                ended = true;
+            }
+        }
+        assert!(!ended, "90 ms tone must not be sent as speech");
+        assert!(!vad.is_speaking());
+
+        // 300 ms of tone is real speech; silence ends it with SpeechEnded.
+        let mut vad = VadSegmenter::with_threshold(0.02);
+        let mut ended_audio = None;
+        for _ in 0..10 {
+            if let VadUpdate::SpeechEnded(audio) = vad.feed(&frame) {
+                ended_audio = Some(audio);
+            }
+        }
+        for _ in 0..25 {
+            if let VadUpdate::SpeechEnded(audio) = vad.feed(&silence) {
+                ended_audio = Some(audio);
+            }
+        }
+        assert!(
+            ended_audio.is_some(),
+            "300 ms tone should end as SpeechEnded"
+        );
         assert!(!vad.is_speaking());
     }
 

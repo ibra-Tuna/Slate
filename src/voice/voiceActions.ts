@@ -18,6 +18,18 @@ export function openVoiceStage(store: AppStore): void {
       rt => rt.startVoiceSession(store),
       () => useVoiceStore.setState({ status: 'error', error: 'Could not load the voice runtime.' }),
     );
+    return;
+  }
+  if (current.sessionId) {
+    const promoteWithPushToTalk = current.dictating && current.status === 'live' && store.getState().settings.voice.pushToTalk;
+    void runtime().then(
+      rt => {
+        rt.openVoiceStage(store);
+        // CODE-32: push-to-talk applies now that the dictation became the full voice window.
+        if (promoteWithPushToTalk) void rt.setVoiceMuted(store, true);
+      },
+      () => {},
+    );
   }
 }
 
@@ -36,7 +48,14 @@ export function toggleVoiceStage(store: AppStore): void {
 export function toggleDictation(store: AppStore): void {
   const current = useVoiceStore.getState();
   const tabId = store.getState().activeTabId;
-  if (current.dictating && current.ownerTabId === tabId) return closeVoiceStage();
+  if (current.dictating && current.ownerTabId === tabId) {
+    // CODE-10: stop with `finish` so the unfinished phrase still reaches the draft.
+    void runtime().then(
+      rt => rt.finishVoiceSession(),
+      () => closeVoiceStage(),
+    );
+    return;
+  }
   useVoiceStore.setState({ open: false, minimized: false, dictating: true, ownerTabId: tabId, error: null });
   void runtime().then(
     rt => rt.openDictation(store),

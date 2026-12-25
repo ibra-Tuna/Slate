@@ -4,6 +4,9 @@ import App from './App';
 import { startBoot } from './boot/boot';
 import { prefetchPanelData, preloadChunks } from './boot/preload';
 import { bootstrap, hydrate } from './bootstrap';
+import { recoverToNewSession } from './lib/projectActions';
+import { ErrorBoundary } from './primitives/ErrorBoundary';
+import { flushPersistence } from './store/persistence';
 import './design/index.css';
 
 const rootEl = document.getElementById('root');
@@ -52,7 +55,13 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
       const hydration = await hydrationPromise;
       createRoot(rootEl).render(
         <StrictMode>
-          <App store={store} onShellReady={boot.shellReady} />
+          <ErrorBoundary
+            variant="app"
+            onReload={async () => { try { await flushPersistence(store, true); } catch { /* reload */ } window.location.reload(); }}
+            onStartNewSession={() => recoverToNewSession(store)}
+          >
+            <App store={store} onShellReady={boot.shellReady} />
+          </ErrorBoundary>
         </StrictMode>,
       );
       boot.track('prefetch', prefetchPanelData(store, hydration));

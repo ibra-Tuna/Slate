@@ -5,6 +5,8 @@
   background: var(--bg-page); color: var(--text-primary);
   overflow: hidden;
 }
+/* The save-failure banner (SURV-1) takes its own row without squeezing the shell. */
+.app:has(> .banner) { grid-template-rows: var(--title-h) auto minmax(0, 1fr); grid-template-areas: "title" "banner" "shell"; }
 /* static ambient glow (no breathing animation, §5.2.3) */
 .app::before {
   content: ""; position: absolute; inset: 0; z-index: var(--z-base);

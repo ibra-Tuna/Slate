@@ -66,7 +66,9 @@ const setPull = (model: string, next: PullState | null) => {
 
 export async function pullModel(store: AppStore, raw: string): Promise<void> {
   const model = validModelName(raw);
-  if (!model || rt().pulls[model]) return;
+  // A failed row may be retried; only a live download blocks the same name (CODE-89).
+  const existing = model ? rt().pulls[model] : undefined;
+  if (!model || (existing && !existing.error)) return;
   rt().patch({ lastDone: null });
   setPull(model, { status: 'Starting', completed: null, total: null });
   let failure: string | null = null;

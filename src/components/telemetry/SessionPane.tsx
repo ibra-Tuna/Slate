@@ -51,7 +51,7 @@ export function SessionPane({ visible }: { visible: boolean }) {
   const capWarn = contextCapWarning(info.cap);
   return (
     <div className={`${s.pane} ${s.reveal}`} data-testid="session-pane">
-      <h3 className={s.paneTitle}><span className={s.num}>{info.model}</span></h3>
+      <h3 className={s.paneTitle}><span className={s.num}>{info.label ?? info.model}</span></h3>
       <div
         className={s.contextHero}
         role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={info.meter.limit || 1}

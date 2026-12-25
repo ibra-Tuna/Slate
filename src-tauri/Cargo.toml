@@ -1,11 +1,11 @@
 [package]
 name = "slate"
-version = "0.5.0"
+version = "0.5.1"
 description = "Slate: a local-first desktop AI workspace"
 authors = ["Slate contributors"]
 edition = "2024"
 rust-version = "1.88"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
 
 [lib]

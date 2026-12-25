@@ -1,4 +1,4 @@
-.viewer { width: min(1100px, calc(100vw - 48px)); height: min(820px, calc(100vh - 80px)); background: var(--surface-inset); }
+.viewer { width: min(1100px, calc(100vw - 48px)); height: min(820px, calc(100vh - 80px)); background: var(--surface-inset); overflow: visible; /* CODE-97: hints portaled inside are not clipped */ }
 .stage { position: relative; flex: 1; overflow: hidden; cursor: grab; display: grid; place-items: center; touch-action: none; }
 .stage[data-dragging] { cursor: grabbing; }
 .img { max-width: 100%; max-height: 100%; transform-origin: center; user-select: none; -webkit-user-drag: none; transition: transform var(--dur-2) var(--ease-spring-2); }

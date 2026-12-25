@@ -1,5 +1,7 @@
+import { useId, useState } from 'react';
 import { Button } from '../primitives/Button';
 import { Dialog } from '../primitives/Dialog';
+import ds from '../primitives/Dialog.module.css';
 import { HoldToConfirm } from '../primitives/HoldToConfirm';
 import { useAppStore } from '../store/StoreProvider';
 
@@ -12,20 +14,24 @@ const successLabel = (verb: string) => SUCCESS_LABEL[verb] ?? SUCCESS_LABEL[verb
 export function ConfirmDialog() {
   const req = useAppStore(s => s.confirmRequest);
   const settle = useAppStore(s => s.settleConfirm);
+  const hintId = useId();
+  const [nudged, setNudged] = useState(false);
   return (
     <Dialog
       open={!!req}
-      onClose={() => settle(false)}
+      onClose={() => { setNudged(false); settle(false); }}
       title={req?.title}
       hideClose
       footer={
         <>
-          <Button variant="secondary" onClick={() => settle(false)} data-autofocus>Cancel</Button>
+          <Button variant="secondary" onClick={() => { setNudged(false); settle(false); }} data-autofocus>Cancel</Button>
           {req?.hold ? (
             <HoldToConfirm
               label={req.confirmLabel}
               successLabel={successLabel(req.confirmLabel)}
-              onConfirm={() => settle(true)}
+              describedBy={hintId}
+              onNudge={() => setNudged(true)}
+              onConfirm={() => { setNudged(false); settle(true); }}
             />
           ) : (
             <Button variant={req?.danger ? 'danger' : 'primary'} onClick={() => settle(true)}>{req?.confirmLabel}</Button>
@@ -34,6 +40,11 @@ export function ConfirmDialog() {
       }
     >
       {req?.body}
+      {req?.hold && (
+        <p id={hintId} className={ds.holdHint} data-nudge={nudged ? '' : undefined}>
+          Press and hold to confirm — or click twice with a screen reader or voice control.
+        </p>
+      )}
     </Dialog>
   );
 }

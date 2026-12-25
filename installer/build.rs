@@ -148,8 +148,45 @@ fn main() {
         if directml_embedded { "1" } else { "0" }
     );
 
+    // --- license and third-party notices (DATA-3) ---------------------------
+    let license_path = repo_root.join("LICENSE");
+    let notices_path = repo_root.join("THIRD-PARTY-NOTICES.txt");
+    println!("cargo:rerun-if-changed={}", license_path.display());
+    println!("cargo:rerun-if-changed={}", notices_path.display());
+    let license = fs::read(&license_path).unwrap_or_else(|err| {
+        if profile == "release" {
+            panic!(
+                "Cannot read {}: {err}. The release installer must ship Slate's MIT LICENSE beside slate.exe.",
+                license_path.display()
+            );
+        }
+        eprintln!(
+            "slate-installer: LICENSE missing at {} ({err}); embedding empty license",
+            license_path.display()
+        );
+        Vec::new()
+    });
+    let notices = fs::read(&notices_path).unwrap_or_else(|err| {
+        if profile == "release" {
+            panic!(
+                "Cannot read {}: {err}. Run `node scripts/generate-notices.mjs` before building a release installer.",
+                notices_path.display()
+            );
+        }
+        eprintln!(
+            "slate-installer: THIRD-PARTY-NOTICES.txt missing at {} ({err}); embedding empty notices",
+            notices_path.display()
+        );
+        Vec::new()
+    });
+    fs::write(out_dir.join("license.bin"), &license).expect("write license.bin");
+    fs::write(out_dir.join("notices.bin"), &notices).expect("write notices.bin");
+
     // --- resources (Windows / MSVC) ---------------------------------------
     if target_os == "windows" && target_env == "msvc" {
+        // SEC-12: resolve dependent DLLs only from System32, never from the folder the
+        // installer was launched from (for example Downloads).
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
         compile_resources(&manifest_dir, &repo_root, &out_dir);
     }
 }

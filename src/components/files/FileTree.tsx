@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { revealHiddenChars } from '../../lib/visibleText';
 import type { IconName } from '../../design/icons/names';
 import { Button } from '../../primitives/Button';
 import { SkeletonRows } from '../../primitives/Skeleton';
@@ -88,6 +89,8 @@ export function FileTree({ tabId, onOpenFile }: Props) {
   const activate = (path: string) => {
     const r = rows.find(r => r.node.path === path);
     if (!r) return;
+    if (r.error) { if (r.retryPath !== undefined) reload(r.retryPath); return; }
+    if (r.more) return;
     setActive(path);
     if (r.node.isDir) toggle(path);
     else { setSelected(path); onOpenFile?.(path); }
@@ -140,10 +143,62 @@ export function FileTree({ tabId, onOpenFile }: Props) {
   windowed.sort((a, b) => a - b);
 
   return (
-    <div ref={scroller} role="tree" aria-label="Files" className={s.tree} onKeyDown={onKeyDown} data-testid="file-tree">
+    <div ref={scroller} role="tree" aria-label="Files" className={s.tree} data-pane="files" onKeyDown={onKeyDown} data-testid="file-tree">
       <div className={s.sizer} style={{ height: PAD + total * ROW_H }}>
         {windowed.map(i => {
-          const { node, level, expanded, loading, pos, size } = rows[i]!;
+          const { node, level, expanded, loading, pos, size, error, more, retryPath } = rows[i]!;
+          if (error) {
+            return (
+              <div
+                key={node.path}
+                ref={el => { if (el) refs.current.set(node.path, el); else refs.current.delete(node.path); }}
+                role="treeitem"
+                aria-level={level}
+                aria-posinset={pos}
+                aria-setsize={size}
+                aria-selected={false}
+                tabIndex={node.path === activePath ? 0 : -1}
+                className={`${s.row} ${s.errorRow}`}
+                style={{ '--level': level, top: PAD + i * ROW_H } as React.CSSProperties}
+                data-path={node.path}
+                data-row-kind="error"
+                onFocus={() => setActive(node.path)}
+              >
+                <span className={s.chevron} aria-hidden="true" />
+                <Icon name="alert-circle" size={13} className={s.icon} />
+                <span className={s.name} role="alert">Could not read this folder{error ? `: ${error}` : ''}</span>
+                <Button
+                  size="sm" variant="ghost" icon="refresh"
+                  onClick={e => { e.stopPropagation(); if (retryPath !== undefined) reload(retryPath); }}
+                >
+                  Retry
+                </Button>
+              </div>
+            );
+          }
+          if (more) {
+            return (
+              <div
+                key={node.path}
+                ref={el => { if (el) refs.current.set(node.path, el); else refs.current.delete(node.path); }}
+                role="treeitem"
+                aria-level={level}
+                aria-posinset={pos}
+                aria-setsize={size}
+                aria-selected={false}
+                aria-disabled="true"
+                tabIndex={-1}
+                className={`${s.row} ${s.moreRow}`}
+                style={{ '--level': level, top: PAD + i * ROW_H } as React.CSSProperties}
+                data-path={node.path}
+                data-row-kind="more"
+              >
+                <span className={s.chevron} aria-hidden="true" />
+                <Icon name="alert-circle" size={13} className={s.icon} />
+                <span className={s.name}>More files not shown</span>
+              </div>
+            );
+          }
           return (
             <div
               key={node.path}
@@ -168,7 +223,7 @@ export function FileTree({ tabId, onOpenFile }: Props) {
                 {node.isDir && <AnimatedIcon name="chevron-toggle" size={12} state={expanded ? 'expanded' : 'collapsed'} />}
               </span>
               <Icon name={node.isDir ? (expanded ? 'folder-open' : 'folder') : fileIcon(node.name)} size={13} className={s.icon} />
-              <span className={s.name}>{node.name}</span>
+              <span className={s.name}>{revealHiddenChars(node.name)}</span>
             </div>
           );
         })}

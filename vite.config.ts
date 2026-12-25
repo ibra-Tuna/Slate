@@ -27,6 +27,9 @@ export default defineConfig(() => ({
         codeSplitting: {
           groups: [
             { name: 'vendor-react', test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+            // Keep the initial (entry) module graph in one shared chunk so gzip does not pay
+            // per-module chunk overhead; lazy panels stay outside it.
+            { name: 'app-core', tags: ['$initial'] as ['$initial'], priority: 25, includeDependenciesRecursively: false },
             { name: 'vendor-highlight', test: /[\\/]node_modules[\\/](@codemirror|@lezer|codemirror)[\\/]/, priority: 20 },
             {
               name: 'vendor-markdown',

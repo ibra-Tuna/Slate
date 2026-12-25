@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Channel } from '@tauri-apps/api/core';
-import { fireEvent, renderWithStore, screen } from '../test/render';
+import { fireEvent, renderWithStore, screen, waitFor } from '../test/render';
 import type { AgentEvent, FileChangeRecord } from '../shared/bindings';
 import { createAppStore } from '../store/createAppStore';
 import { makeAssistantMessage, makeUserMessage } from '../chat/messages';
@@ -24,8 +24,8 @@ describe('ToolApprovalCard', () => {
   it('Enter allows once, Esc denies, A allows for the session, only from the focused card', () => {
     const respond = vi.fn(async () => null);
     setAgentDeps({ respond });
-    const { store } = renderWithStore(<ToolApprovalCard approval={approval('a')} />);
-    store.getState().addApproval(approval('a'));
+    const { store } = renderWithStore(<ToolApprovalCard approval={approval('a', { category: 'edit', toolName: 'edit_file' })} />);
+    store.getState().addApproval(approval('a', { category: 'edit', toolName: 'edit_file' }));
     const card = screen.getByRole('group', { name: /Approval needed/ });
     card.focus();
     fireEvent.keyDown(card, { key: 'Enter' });
@@ -85,7 +85,7 @@ describe('ToolApprovalCard', () => {
 });
 
 describe('ActivityTray', () => {
-  it('shows "2 approvals · Review" and Ctrl+Shift+A focuses the oldest card', () => {
+  it('shows approvals and Ctrl+Shift+A focuses the oldest card', async () => {
     const store = createAppStore();
     const tabId = store.getState().addTab({ title: 'T' });
     const a1 = approval('first', { tabId, requestedAt: 1 });
@@ -97,7 +97,7 @@ describe('ActivityTray', () => {
     expect(tray).toHaveTextContent('2 approvals');
     expect(screen.getByRole('button', { name: /Review/ })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true });
-    expect(document.activeElement).toBe(document.querySelector('[data-approval="r1:first"]'));
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-approval="r1:first"]')));
   });
 });
 

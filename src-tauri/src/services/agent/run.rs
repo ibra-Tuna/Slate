@@ -7,7 +7,7 @@
 //! The run always ends with exactly one `AgentEvent::Finished`.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -18,7 +18,7 @@ use super::env_context::env_context;
 use super::policy::{PolicyInput, Verdict, classify};
 use super::registry::{Target, category_of, resolve_target};
 use super::repair::{detect_repeated_call, parses_clean, repair_tool_json};
-use super::router::{self, DirectedDecision, ModelTurnError, RouterOutput};
+use super::router::{self, DirectedDecision, DirectedStep, ModelTurnError, RouterOutput};
 use super::tools::{ToolOutput, fs, shell, system, wrap_untrusted};
 use crate::error::AppError;
 use crate::models::{
@@ -30,7 +30,8 @@ use crate::services::git::GitService;
 use crate::services::model_roles::{self, is_cloud_model};
 use crate::services::ollama_bridge::stream_chat_turn_with;
 use crate::services::ollama_meta::CapabilityExt;
-use crate::services::shell_policy::{assess as shell_assess, parse_invocation};
+use crate::services::request_builder::{est_tokens, history_budget, message_tokens};
+use crate::services::shell_policy::{assess_in as shell_assess_in, parse_invocation};
 use crate::services::snapshots::{ChangeCtx, SnapshotStore};
 use crate::services::workspace::{Intent, Sandbox, read_text_file};
 use crate::state::{AppState, RunToken};
@@ -66,6 +67,55 @@ fn workspace_tool(name: &str) -> bool {
 
 const MAX_MENTION_CHARS: usize = 20_000;
 const MAX_MENTIONS: usize = 8;
+/// Placeholder replacing old tool output when a run outgrows the model's context (AI-1).
+const TRIMMED_TOOL_RESULT: &str = "[earlier output removed, read again if needed]";
+
+/// Truncate one tool result so it uses at most a quarter of the history budget (AI-1).
+fn truncate_tool_content(text: String, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text;
+    }
+    let mut out: String = text.chars().take(max_chars).collect();
+    out.push_str("\n[output truncated to fit the model's context window]");
+    out
+}
+
+fn current_turn_tokens(messages: &[ApiMessage], start: usize, dynamic: Option<&str>) -> usize {
+    messages[start.min(messages.len())..]
+        .iter()
+        .map(message_tokens)
+        .sum::<usize>()
+        + dynamic.map_or(0, |d| est_tokens(d.len()))
+}
+
+/// Shortens the current turn before each model call: oldest tool results (never the latest
+/// step) are replaced until it fits, and if it still cannot fit the run stops clearly (AI-1).
+fn shrink_current_turn(
+    messages: &mut [ApiMessage],
+    start: usize,
+    budget: usize,
+    dynamic: Option<&str>,
+) -> bool {
+    let start = start.min(messages.len());
+    loop {
+        if current_turn_tokens(messages, start, dynamic) <= budget {
+            return true;
+        }
+        // Tool results belonging to the latest step come after the last assistant tool call;
+        // never trim those.
+        let latest_step_from = messages[start..]
+            .iter()
+            .rposition(|m| m.role == "assistant" && m.tool_calls.is_some())
+            .map(|i| start + i + 1)
+            .unwrap_or(messages.len());
+        let candidate = (start..latest_step_from)
+            .find(|&i| messages[i].role == "tool" && messages[i].content != TRIMMED_TOOL_RESULT);
+        match candidate {
+            Some(i) => messages[i].content = TRIMMED_TOOL_RESULT.to_string(),
+            None => return false,
+        }
+    }
+}
 
 fn norm(p: &str) -> String {
     p.trim().trim_start_matches("./").replace('\\', "/")
@@ -78,6 +128,11 @@ fn mention_context(sb: &Sandbox, mentions: &[String]) -> Option<String> {
         let Ok(res) = sb.resolve(m, Intent::Read) else {
             continue;
         };
+        // Sensitive files (.env, keys, credential stores) are never sent just because they
+        // were named in an @ mention; the user must attach/read them explicitly (FEAT-1, SEC-6).
+        if res.sensitive {
+            continue;
+        }
         let Ok(r) = read_text_file(sb, &res, None, None) else {
             continue;
         };
@@ -95,8 +150,11 @@ struct Run<'a, 's> {
     sink: EventSink<'s>,
     gone: bool,
     last_usage: Option<TokenUsage>,
-    /// The automatic checkpoint is taken at most once per run.
+    /// The automatic checkpoint was created successfully for this run.
     checkpointed: bool,
+    /// The user agreed to continue without a restore point after a checkpoint failure
+    /// (CODE-22). The checkpoint is still retried before later file-changing tools.
+    checkpoint_waived: bool,
 }
 
 impl Run<'_, '_> {
@@ -111,25 +169,67 @@ impl Run<'_, '_> {
         self.emit(AgentEvent::Finished { status, usage });
     }
 
-    /// Snapshots the workspace before the first write/edit runs (approved or auto-allowed). A
-    /// failure is logged and never fails the run.
-    async fn checkpoint_before_first_edit(
+    /// Snapshots the workspace before the first file-changing tool runs (edits, shell commands,
+    /// folder creation). A failure emits `CheckpointFailed` and waits for the user to allow
+    /// continuing without a restore point (CODE-22); the checkpoint is retried before the next
+    /// file-changing tool. Returns `false` when the user denied or the run was cancelled.
+    async fn checkpoint_before_change(
         &mut self,
         req: &AgentRunRequest,
+        call_id: &str,
+        name: &str,
         category: ToolCategory,
-    ) {
-        if category != ToolCategory::Edit || self.checkpointed {
-            return;
+    ) -> bool {
+        let changes_files = matches!(category, ToolCategory::Edit | ToolCategory::Shell)
+            || matches!(name, "run_shell" | "create_folder");
+        if !changes_files || self.checkpointed {
+            return true;
         }
-        self.checkpointed = true;
         let deps = self.deps;
-        let Some(git) = deps.git.as_ref() else { return };
+        let Some(git) = deps.git.as_ref() else {
+            return true;
+        };
         match git
             .create_checkpoint(deps.sandbox.root(), &req.tab_id, "before agent run")
             .await
         {
-            Ok(rec) => self.emit(AgentEvent::Checkpoint(rec)),
-            Err(e) => tracing::warn!("automatic checkpoint failed: {}", e.message()),
+            Ok(rec) => {
+                self.checkpointed = true;
+                self.emit(AgentEvent::Checkpoint(rec));
+                true
+            }
+            Err(e) => {
+                let reason = e.message().to_string();
+                tracing::warn!("automatic checkpoint failed: {reason}");
+                // Retry before the next edit without asking again once the user agreed to
+                // continue without a restore point.
+                if self.checkpoint_waived {
+                    return true;
+                }
+                self.emit(AgentEvent::CheckpointFailed {
+                    call_id: call_id.to_string(),
+                    reason,
+                });
+                let rx = deps.state.approvals.register(&deps.run_id, call_id);
+                let decision = tokio::select! {
+                    biased;
+                    _ = deps.cancel.cancelled() => {
+                        deps.state.approvals.forget(&deps.run_id, call_id);
+                        return false;
+                    }
+                    d = tokio::time::timeout(APPROVAL_TIMEOUT, rx) => {
+                        deps.state.approvals.forget(&deps.run_id, call_id);
+                        match d { Ok(Ok(d)) => Some(d), _ => None }
+                    }
+                };
+                match decision {
+                    Some(ApprovalDecision::Deny) | None => false,
+                    Some(_) => {
+                        self.checkpoint_waived = true;
+                        true
+                    }
+                }
+            }
         }
     }
 
@@ -183,6 +283,7 @@ pub async fn run_agent(deps: &AgentDeps<'_>, req: AgentRunRequest, sink: EventSi
         gone: false,
         last_usage: None,
         checkpointed: false,
+        checkpoint_waived: false,
     };
     run.drive(req).await;
 }
@@ -198,10 +299,44 @@ impl Run<'_, '_> {
             dynamic.push_str(&mentions);
         }
         let dynamic = Some(dynamic);
-        let mut messages = req.history.clone();
+        // SEC-2: tool output carried in from earlier turns gets its untrusted label back, and
+        // ANY tool from a non-Edit category keeps the run tainted (unknown/missing counts too).
+        let mut history = req.history.clone();
+        let mut history_tainted = false;
+        for m in history.iter_mut().filter(|m| m.role == "tool") {
+            let tool_name = m.tool_name.clone().unwrap_or_default();
+            let category = (!tool_name.is_empty())
+                .then(|| category_of(&tool_name))
+                .flatten();
+            if category != Some(ToolCategory::Edit) {
+                history_tainted = true;
+            }
+            let label = if tool_name.is_empty() {
+                "unknown"
+            } else {
+                tool_name.as_str()
+            };
+            m.content = wrap_untrusted(label, &m.content);
+        }
+        let mut messages = history;
+        let turn_start = messages.len();
         messages.push(req.user_message.clone());
+        let per_tool_chars = (history_budget(deps.settings.context_length, true) / 4).max(64) * 3;
         let mut call_history: Vec<(String, String)> = Vec::new();
-        let (mut steps, mut repairs_used, mut tainted) = (0u32, 0u32, false);
+        let (mut steps, mut consecutive_json_failures, mut tainted) = (0u32, 0u32, history_tainted);
+        // Last few prior turns and the environment block for the directed tool helper (AI-2).
+        let recent_turns: Vec<(String, String)> = req
+            .history
+            .iter()
+            .rev()
+            .filter(|m| m.role == "user" || m.role == "assistant")
+            .take(4)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|m| (m.role.clone(), m.content.clone()))
+            .collect();
+        let env_block = env_context(deps.workspace_root.as_deref());
 
         // Role selection + deterministic local router pre-step. The router only chooses
         // flags/roles; every tool call still goes through policy, sandbox and approvals.
@@ -331,7 +466,7 @@ impl Run<'_, '_> {
         if tool_mode == ToolCallingMode::Directed
             && let Some(caller) = directed_caller.clone()
         {
-            let mut previous: Vec<(String, String)> = Vec::new();
+            let mut previous: Vec<DirectedStep> = Vec::new();
             let caller_ctx = deps.settings.context_length.clamp(2048, 8192);
             while steps < max_steps {
                 if self.stopped() {
@@ -343,6 +478,8 @@ impl Run<'_, '_> {
                     &req.conversation_id,
                     &caller,
                     &req.user_message.content,
+                    &env_block,
+                    &recent_turns,
                     &previous,
                     caller_ctx,
                     &deps.cancel,
@@ -382,10 +519,14 @@ impl Run<'_, '_> {
                 if untrusted {
                     tainted = true;
                 }
-                previous.push((name.clone(), content.clone()));
+                previous.push(DirectedStep {
+                    name: name.clone(),
+                    arguments: args.clone(),
+                    result: content.clone(),
+                });
                 messages.push(ApiMessage {
                     role: "tool".into(),
-                    content,
+                    content: truncate_tool_content(content, per_tool_chars),
                     thinking: None,
                     images: vec![],
                     tool_calls: None,
@@ -402,6 +543,16 @@ impl Run<'_, '_> {
                 tool_mode,
                 ToolCallingMode::Native | ToolCallingMode::Unsupported
             );
+            // Keep the current turn within the model's history budget; older tool outputs are
+            // shortened first and the user's task is never dropped (AI-1).
+            let budget = history_budget(deps.settings.context_length, use_tools);
+            if !shrink_current_turn(&mut messages, turn_start, budget, dynamic.as_deref()) {
+                let e = AppError::Config(
+                    "The conversation is too large for this model's context window. Increase Context size or start a new thread.".into(),
+                );
+                self.emit(AgentEvent::Stream(OllamaStreamChunk::Error(e.view())));
+                return self.finish(MessageStatus::Error);
+            }
             let chat = ChatRequest {
                 tab_id: req.tab_id.clone(),
                 conversation_id: req.conversation_id.clone(),
@@ -438,6 +589,7 @@ impl Run<'_, '_> {
                             }
                             OllamaStreamChunk::Done(u) => usage = Some(u.clone()),
                             OllamaStreamChunk::Error(_) => stream_error = true,
+                            OllamaStreamChunk::HistoryTrimmed { .. } => {}
                         }
                         let r = sink(AgentEvent::Stream(chunk));
                         if r.is_err() {
@@ -477,32 +629,20 @@ impl Run<'_, '_> {
             if calls.is_empty() {
                 return self.finish(MessageStatus::Complete);
             }
-            if steps >= max_steps {
-                self.emit(AgentEvent::StepLimitExceeded { steps: max_steps });
-                return self.finish(MessageStatus::Stopped);
-            }
-            steps += 1;
-
-            // Parse (and at most once repair) every call's arguments before acting.
-            let mut parsed: Vec<(String, String, Value)> = Vec::new();
+            // Parse (and repair) every call's arguments before acting. Repair is attempted for
+            // every call; unresolvable JSON is returned to the model as a tool result and only
+            // three failures in a row end the run (AI-4). The step limit counts each call (AI-5).
+            let mut ordered: Vec<(String, String, Result<Value, String>)> =
+                Vec::with_capacity(calls.len());
             for (call_id, name, raw) in &calls {
-                let args = if parses_clean(raw) {
-                    serde_json::from_str(raw).unwrap_or(Value::Null)
+                let parsed = if parses_clean(raw) {
+                    serde_json::from_str::<Value>(raw).map_err(|e| e.to_string())
                 } else if raw.trim().is_empty() {
-                    Value::Object(Default::default())
-                } else if repairs_used == 0 {
-                    repairs_used += 1;
-                    match repair_tool_json(raw) {
-                        Ok(v) => v,
-                        Err(e) => return self.json_failed(call_id, name, raw, e),
-                    }
+                    Ok(Value::Object(Default::default()))
                 } else {
-                    let e = AppError::JsonRepairFailed(
-                        "the tool arguments are still not valid JSON".into(),
-                    );
-                    return self.json_failed(call_id, name, raw, e);
+                    repair_tool_json(raw).map_err(|e| e.message().to_string())
                 };
-                parsed.push((call_id.clone(), name.clone(), args));
+                ordered.push((call_id.clone(), name.clone(), parsed));
             }
             messages.push(ApiMessage {
                 role: "assistant".into(),
@@ -510,12 +650,14 @@ impl Run<'_, '_> {
                 thinking: (!thinking.is_empty()).then_some(thinking),
                 images: vec![],
                 tool_calls: Some(
-                    parsed
+                    ordered
                         .iter()
-                        .map(|(_, name, args)| ApiToolCall {
+                        .map(|(_, name, parsed)| ApiToolCall {
                             function: ApiToolFunction {
                                 name: name.clone(),
-                                arguments: args.clone(),
+                                arguments: parsed
+                                    .clone()
+                                    .unwrap_or_else(|_| Value::Object(Default::default())),
                             },
                         })
                         .collect(),
@@ -523,10 +665,53 @@ impl Run<'_, '_> {
                 tool_name: None,
             });
 
-            for (call_id, name, args) in parsed {
+            for (call_id, name, parsed) in ordered {
                 if self.stopped() {
                     return self.finish(MessageStatus::Stopped);
                 }
+                if steps >= max_steps {
+                    self.emit(AgentEvent::StepLimitExceeded { steps: max_steps });
+                    return self.finish(MessageStatus::Stopped);
+                }
+                steps += 1;
+                let args = match parsed {
+                    Ok(args) => {
+                        consecutive_json_failures = 0;
+                        args
+                    }
+                    Err(why) => {
+                        consecutive_json_failures += 1;
+                        let category = category_of(&name).unwrap_or(ToolCategory::Read);
+                        self.tool_event(
+                            &call_id,
+                            &name,
+                            "",
+                            category,
+                            &Target::default(),
+                            ToolCallStatus::Error,
+                        );
+                        let out =
+                            ToolOutput::error("The arguments were not valid JSON, try again.");
+                        self.tool_result(&call_id, &out);
+                        messages.push(ApiMessage {
+                            role: "tool".into(),
+                            content: out.text.clone(),
+                            thinking: None,
+                            images: vec![],
+                            tool_calls: None,
+                            tool_name: Some(name),
+                        });
+                        if consecutive_json_failures >= 3 {
+                            let e = AppError::JsonRepairFailed(format!(
+                                "three malformed tool calls in a row ({why})"
+                            ));
+                            self.emit(AgentEvent::Stream(OllamaStreamChunk::Error(e.view())));
+                            self.finish(MessageStatus::Error);
+                            return;
+                        }
+                        continue;
+                    }
+                };
                 call_history.push((name.clone(), args.to_string()));
                 if detect_repeated_call(&call_history) {
                     self.emit(AgentEvent::ToolLoopDetected { name });
@@ -544,7 +729,7 @@ impl Run<'_, '_> {
                 }
                 messages.push(ApiMessage {
                     role: "tool".into(),
-                    content,
+                    content: truncate_tool_content(content, per_tool_chars),
                     thinking: None,
                     images: vec![],
                     tool_calls: None,
@@ -552,19 +737,6 @@ impl Run<'_, '_> {
                 });
             }
         }
-    }
-
-    fn json_failed(&mut self, call_id: &str, name: &str, raw: &str, e: AppError) {
-        self.tool_event(
-            call_id,
-            name,
-            raw,
-            category_of(name).unwrap_or(ToolCategory::Read),
-            &Target::default(),
-            ToolCallStatus::Error,
-        );
-        self.emit(AgentEvent::Stream(OllamaStreamChunk::Error(e.view())));
-        self.finish(MessageStatus::Error);
     }
 
     async fn handle_call(
@@ -653,7 +825,21 @@ impl Run<'_, '_> {
                 tainted: false,
             }
         } else if let Some(inv) = &shell_inv {
-            shell_assess(&deps.settings, inv, tainted, Some(deps.sandbox.root())).classification
+            let root = deps.sandbox.root();
+            let cwd = args
+                .get("cwd")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|c| !c.is_empty())
+                .map(|c| {
+                    if c == "." || c == "./" {
+                        root.to_path_buf()
+                    } else {
+                        let p = PathBuf::from(c);
+                        if p.is_absolute() { p } else { root.join(p) }
+                    }
+                });
+            shell_assess_in(&deps.settings, inv, tainted, Some(root), cwd.as_deref()).classification
         } else {
             classify(&PolicyInput {
                 category,
@@ -665,6 +851,11 @@ impl Run<'_, '_> {
             })
         };
         if class.verdict == Verdict::Ask {
+            let replaces_existing = name == "write_file"
+                && target
+                    .abs
+                    .as_deref()
+                    .is_some_and(|p| std::path::Path::new(p).exists());
             self.tool_event(
                 call_id,
                 name,
@@ -685,6 +876,8 @@ impl Run<'_, '_> {
                     .map(|i| i.exec_argv.clone())
                     .or_else(|| target.argv.clone()),
                 tainted: class.tainted,
+                replaces_existing: Some(replaces_existing),
+                can_always: Some(persistent),
             });
             let decision = tokio::select! {
                 biased;
@@ -700,7 +893,9 @@ impl Run<'_, '_> {
             match decision {
                 Some(ApprovalDecision::AllowOnce) => {}
                 Some(ApprovalDecision::AllowSession) => {
-                    if category == ToolCategory::System {
+                    if category == ToolCategory::Shell {
+                        // Project command cards do not offer Session; treat a stray value as once (CODE-49).
+                    } else if category == ToolCategory::System {
                         deps.state.approvals.allow_session_target(
                             &req.tab_id,
                             name,
@@ -753,7 +948,14 @@ impl Run<'_, '_> {
                 }
             }
         }
-        self.checkpoint_before_first_edit(req, category).await;
+        // CODE-22: every file-changing tool (edit, shell, folder creation) takes the automatic
+        // checkpoint first; a failure asks the user before continuing.
+        if !self
+            .checkpoint_before_change(req, call_id, name, category)
+            .await
+        {
+            return CallEnd::Stopped;
+        }
         self.tool_event(
             call_id,
             name,
@@ -817,12 +1019,42 @@ fn action_key_for(name: &str, target: &Target) -> String {
     }
 }
 
+fn home_root() -> Option<PathBuf> {
+    let var = if cfg!(windows) {
+        std::env::var_os("USERPROFILE")
+    } else {
+        std::env::var_os("HOME")
+    };
+    var.filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// True when `abs` is inside the open workspace or the user's home folder: programs there can
+/// be changed by the user or the agent, so "Always" must not persist for them (SEC-21).
+fn is_user_writable_program(abs: &str, workspace_root: Option<&Path>) -> bool {
+    if workspace_root.is_some_and(|ws| path_in_workspace(abs, ws)) {
+        return true;
+    }
+    home_root().is_some_and(|home| path_in_workspace(abs, &home))
+}
+
 /// Safe open actions and `create_folder` inside the open workspace may remember "Always"; shell
 /// and mutations outside the workspace are session-only. `open_app` with launch arguments is
-/// session-only so arbitrary argument combinations cannot persist.
+/// session-only so arbitrary argument combinations cannot persist. Programs inside the
+/// workspace or home folder are never remembered (SEC-21).
 fn can_always_allow(name: &str, target: &Target, workspace_root: Option<&std::path::Path>) -> bool {
     match name {
-        "open_app" => target.argv.as_ref().is_some_and(|argv| argv.len() == 1),
+        "open_app" => {
+            if target.argv.as_ref().is_none_or(|argv| argv.len() != 1) {
+                return false;
+            }
+            let exe = target.abs.as_deref().or_else(|| {
+                target
+                    .argv
+                    .as_ref()
+                    .and_then(|a| a.first().map(String::as_str))
+            });
+            exe.is_some_and(|exe| !is_user_writable_program(exe, workspace_root))
+        }
         "open_path" => target
             .abs
             .as_deref()

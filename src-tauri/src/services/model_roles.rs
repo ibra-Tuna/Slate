@@ -19,9 +19,16 @@ pub const DEFAULT_ROUTER_MODEL: &str = "slate-router";
 pub const DEFAULT_TOOL_MODEL: &str = "slate-tool";
 pub const DEFAULT_VISION_MODEL: &str = "slate-vision";
 
-/// Cloud ids never act as local router/tool/vision helper models.
+/// Cloud ids never act as local router/tool/vision helper models. Ollama's own cloud models
+/// (`x:120b-cloud`, `x:cloud`) also run remotely and are treated as cloud (AI-3).
+pub fn is_ollama_cloud_name(name: &str) -> bool {
+    let s = name.trim().to_ascii_lowercase();
+    s.ends_with("-cloud") || s.ends_with(":cloud")
+}
+
 pub fn is_cloud_model(id: &str) -> bool {
-    id.trim().starts_with("cloud:")
+    let t = id.trim();
+    t.starts_with("cloud:") || is_ollama_cloud_name(t)
 }
 
 /// `slate-chat` matches `slate-chat` and `slate-chat:<tag>` but not `slate-chatty`.

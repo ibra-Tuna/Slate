@@ -695,7 +695,7 @@ fn helper_caption(mode: Mode) -> &'static str {
             "Per-user install - no administrator required. Uninstall anytime from Windows Settings > Apps."
         }
         Mode::Uninstall => {
-            "Uninstall removes Slate for this user. Workspaces, models, and Ollama data are always kept."
+            "Uninstall removes Slate for this user. Settings, chat history and saved API keys are removed only if ticked."
         }
     }
 }

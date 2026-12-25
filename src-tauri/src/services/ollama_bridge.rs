@@ -17,10 +17,13 @@ use tokio_util::sync::CancellationToken;
 use crate::error::AppError;
 use crate::models::{ChatRequest, CloudTarget, ContextSafety, OllamaStreamChunk, TokenUsage};
 use crate::services::ollama_meta::map_error_status;
-use crate::services::provider::{self, CloudStreamState, SseDecoder};
+use crate::services::provider::{
+    self, CloudStreamState, MAX_ERROR_BODY_BYTES, MAX_STREAM_LINE_BYTES, SseDecoder,
+    read_body_limited,
+};
 use crate::services::request_builder::{
-    AttachmentSource, BuildOptions, build_payload, context_cap_warning, history_budget,
-    history_start, resolve_context_cap,
+    AttachmentSource, BuildOptions, build_payload_with_trim, context_cap_warning, dropped_turns,
+    history_budget, history_start, resolve_context_cap,
 };
 use crate::state::AppState;
 
@@ -29,24 +32,48 @@ const THINK_CLOSE: &str = "</think>";
 
 /// Splits a byte stream into `\n`-terminated lines. Bytes are decoded only once a whole line
 /// is available, so multi-byte UTF-8 sequences split across network chunks survive.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct LineSplitter {
     buf: Vec<u8>,
+    max_line: usize,
+}
+
+impl Default for LineSplitter {
+    fn default() -> Self {
+        Self {
+            buf: Vec::new(),
+            max_line: MAX_STREAM_LINE_BYTES,
+        }
+    }
 }
 
 impl LineSplitter {
-    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+    pub fn with_limit(max_line: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            max_line,
+        }
+    }
+
+    pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<String>, AppError> {
         let mut lines = Vec::new();
         for &b in bytes {
             if b == b'\n' {
                 lines.push(decode(&self.buf));
                 self.buf.clear();
             } else {
+                if self.buf.len() >= self.max_line {
+                    self.buf.clear();
+                    return Err(AppError::Http(format!(
+                        "the model server sent a line larger than {} MB",
+                        self.max_line / (1024 * 1024)
+                    )));
+                }
                 self.buf.push(b);
             }
         }
         lines.retain(|l| !l.trim().is_empty());
-        lines
+        Ok(lines)
     }
 
     /// The unterminated tail, if it is not blank.
@@ -69,6 +96,10 @@ pub struct ParserState {
     pending: String,
     tool_calls: Vec<PendingToolCall>,
     done: bool,
+    /// Visible answer text has started: later ` thinking` text is literal answer content.
+    answer_started: bool,
+    /// The model sends thinking in `message.thinking`: inline tags in content are ignored.
+    separate_thinking: bool,
 }
 
 #[derive(Debug)]
@@ -105,23 +136,60 @@ fn emit(out: &mut Vec<OllamaStreamChunk>, thinking: bool, text: &str) {
     });
 }
 
-/// Routes `content` into text / thinking, holding back a possible partial tag.
+/// Routes `content` into text / thinking, holding back a possible partial tag. ` thinking` is
+/// only recognised at the very start of the answer (before any visible answer text) and only
+/// when the model does not send `message.thinking` separately (CODE-30).
 fn push_content(st: &mut ParserState, content: &str, out: &mut Vec<OllamaStreamChunk>) {
+    if st.separate_thinking {
+        if !content.is_empty() {
+            st.answer_started = true;
+            emit(out, false, content);
+        }
+        return;
+    }
     let mut buf = std::mem::take(&mut st.pending);
     buf.push_str(content);
     let mut rest = buf.as_str();
     loop {
-        let tag = if st.in_think { THINK_CLOSE } else { THINK_OPEN };
-        if let Some(i) = rest.find(tag) {
-            emit(out, st.in_think, &rest[..i]);
-            st.in_think = !st.in_think;
-            rest = &rest[i + tag.len()..];
+        if st.in_think {
+            if let Some(i) = rest.find(THINK_CLOSE) {
+                emit(out, true, &rest[..i]);
+                st.in_think = false;
+                rest = &rest[i + THINK_CLOSE.len()..];
+                continue;
+            }
+            let hold = partial_tag_len(rest, THINK_CLOSE);
+            let (now, later) = rest.split_at(rest.len() - hold);
+            emit(out, true, now);
+            st.pending = later.to_string();
+            return;
+        }
+        if st.answer_started {
+            emit(out, false, rest);
+            st.pending.clear();
+            return;
+        }
+        // Before the first visible answer text: only a leading  thinking tag opens thinking.
+        let trimmed = rest.trim_start();
+        if let Some(after) = trimmed.strip_prefix(THINK_OPEN) {
+            st.in_think = true;
+            rest = after;
             continue;
         }
-        let hold = partial_tag_len(rest, tag);
-        let (now, later) = rest.split_at(rest.len() - hold);
-        emit(out, st.in_think, now);
-        st.pending = later.to_string();
+        if trimmed.is_empty() {
+            // Whitespace only so far: wait to see whether a tag follows.
+            st.pending = rest.to_string();
+            return;
+        }
+        if trimmed.len() < THINK_OPEN.len() && THINK_OPEN.starts_with(trimmed) {
+            // Could be the start of a  thinking tag split across chunks.
+            st.pending = rest.to_string();
+            return;
+        }
+        // Ordinary answer text: emit everything and never interpret a later  thinking as a tag.
+        emit(out, false, rest);
+        st.answer_started = true;
+        st.pending.clear();
         return;
     }
 }
@@ -166,6 +234,11 @@ pub fn parse_line(line: &str, st: &mut ParserState) -> Vec<OllamaStreamChunk> {
     }
     if let Some(message) = v.get("message") {
         if let Some(t) = message.get("thinking").and_then(Value::as_str) {
+            if !t.is_empty() {
+                // The daemon delivered thinking in its own field; inline tags in content are
+                // plain answer text (CODE-30).
+                st.separate_thinking = true;
+            }
             emit(&mut out, true, t);
         }
         if let Some(c) = message.get("content").and_then(Value::as_str) {
@@ -373,7 +446,7 @@ async fn run_turn(
         format: tuning.format,
         ..BuildOptions::default()
     };
-    let payload = build_payload(request, &caps, &opts)?;
+    let (payload, dropped) = build_payload_with_trim(request, &caps, &opts)?;
 
     let egress = state.ollama.egress();
     let (client, url) = egress.ollama("api/chat")?;
@@ -383,10 +456,17 @@ async fn run_turn(
         .map_err(AppError::from)?;
     let status = resp.status();
     if status != StatusCode::OK {
-        let body = or_cancelled(cancel, resp.text())
+        let bytes = or_cancelled(cancel, read_body_limited(resp, MAX_ERROR_BODY_BYTES))
             .await?
-            .map_err(AppError::from)?;
+            .map_err(TurnError::from)?;
+        let body = String::from_utf8_lossy(&bytes);
         return Err(map_error_status(status, &body, Some(&request.model)).into());
+    }
+    if dropped > 0 {
+        sink(OllamaStreamChunk::HistoryTrimmed {
+            dropped_turns: dropped,
+        })
+        .map_err(TurnError::Sink)?;
     }
 
     let mut stream = resp.bytes_stream();
@@ -397,7 +477,7 @@ async fn run_turn(
             break;
         };
         let bytes = next.map_err(AppError::from)?;
-        for line in splitter.push(&bytes) {
+        for line in splitter.push(&bytes)? {
             for chunk in parse_line(&line, &mut st) {
                 sink(chunk).map_err(TurnError::Sink)?;
             }
@@ -437,11 +517,22 @@ async fn run_cloud_turn(
     let provider = provider::for_kind(target.kind);
     let secrets = state.secrets.clone();
     let provider_id = target.provider_id.clone();
+    let base_url = target.base_url.clone();
     // Cloud requests never send num_ctx, so apply the same cap to the history we forward:
     // requested ceiling, provider max and the reply/history budget.
     let safety = ContextSafety::default();
+    // CODE-26: for cloud models use the provider's documented model limit when the request
+    // carries the default ceiling (the user did not lower it).
+    let requested_ctx = if request.context_length == crate::models::DEFAULT_CONTEXT_LENGTH {
+        target
+            .provider_max_context
+            .filter(|m| *m > request.context_length)
+            .unwrap_or(request.context_length)
+    } else {
+        request.context_length
+    };
     let cap = resolve_context_cap(
-        request.context_length,
+        requested_ctx,
         None,
         target.provider_max_context,
         None,
@@ -452,12 +543,26 @@ async fn run_cloud_turn(
     }
     let budget = history_budget(cap.effective, false);
     let start = history_start(&request.messages, budget, None);
-    let key = or_cancelled(
+    let dropped = dropped_turns(&request.messages, start);
+    let stored = or_cancelled(
         cancel,
-        tokio::task::spawn_blocking(move || secrets.get(&provider_id)),
+        tokio::task::spawn_blocking(move || secrets.get_for_host(&provider_id, &base_url)),
     )
     .await?
-    .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))??;
+    .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))?;
+    let key = match stored {
+        Ok(key) => key,
+        Err(_)
+            if url::Url::parse(&target.base_url)
+                .map(|u| crate::services::http_egress::is_loopback(&u))
+                .unwrap_or(false) =>
+        {
+            // A local server may have no key; a remote key bound to a different host was
+            // refused by get_for_host before any request is built (SEC-18).
+            String::new()
+        }
+        Err(e) => return Err(e.into()),
+    };
     let built = provider.build(target, &request.messages[start..], &key)?;
 
     let mut egress = (*state.ollama.egress()).clone();
@@ -468,26 +573,48 @@ async fn run_cloud_turn(
     for (name, value) in &built.headers {
         http = http.header(*name, value.as_str());
     }
-    let resp = or_cancelled(cancel, http.send())
-        .await?
-        .map_err(AppError::from)?;
+    let resp = {
+        // AI-6: a silent provider must not leave the chat waiting forever; this bounds silence
+        // before headers, not total generation time.
+        let send = tokio::time::timeout(
+            std::time::Duration::from_secs(120),
+            or_cancelled(cancel, http.send()),
+        )
+        .await
+        .map_err(|_| AppError::Http("The provider stopped answering. Try again.".into()))?;
+        send?.map_err(AppError::from)?
+    };
     let status = resp.status();
     if !status.is_success() {
-        let body = or_cancelled(cancel, resp.text())
+        let bytes = or_cancelled(cancel, read_body_limited(resp, MAX_ERROR_BODY_BYTES))
             .await?
-            .map_err(AppError::from)?;
+            .map_err(TurnError::from)?;
+        let body = String::from_utf8_lossy(&bytes);
         return Err(cloud_http_error(status, &body).into());
+    }
+    if dropped > 0 {
+        sink(OllamaStreamChunk::HistoryTrimmed {
+            dropped_turns: dropped,
+        })
+        .map_err(TurnError::Sink)?;
     }
 
     let mut stream = resp.bytes_stream();
     let mut decoder = SseDecoder::default();
     let mut st = CloudStreamState::default();
     loop {
-        let Some(next) = or_cancelled(cancel, stream.next()).await? else {
+        // AI-6: timeout applies per chunk (silence limit), so a slow but live stream can finish.
+        let next = tokio::time::timeout(
+            std::time::Duration::from_secs(120),
+            or_cancelled(cancel, stream.next()),
+        )
+        .await
+        .map_err(|_| AppError::Http("The provider stopped answering. Try again.".into()))?;
+        let Some(next) = next? else {
             break;
         };
         let bytes = next.map_err(AppError::from)?;
-        for data in decoder.push(&bytes) {
+        for data in decoder.push(&bytes)? {
             for chunk in provider.parse(&data, &mut st) {
                 sink(chunk).map_err(TurnError::Sink)?;
             }
@@ -501,9 +628,21 @@ async fn run_cloud_turn(
             sink(chunk).map_err(TurnError::Sink)?;
         }
     }
-    // Providers that close without `[DONE]` / `message_stop` still get one `Done` frame.
-    if let Some(chunk) = st.finish() {
-        sink(chunk).map_err(TurnError::Sink)?;
+    if st.is_finished() {
+        return Ok(());
+    }
+    if st.has_stop_reason() {
+        // The provider gave a stop reason but closed without [DONE]/message_stop.
+        if let Some(chunk) = st.finish() {
+            sink(chunk).map_err(TurnError::Sink)?;
+        }
+    } else {
+        // Clean EOF with neither a stop reason nor a closing marker: treat as an error (CODE-12).
+        sink(OllamaStreamChunk::Error(
+            AppError::Http("The provider closed the stream before the answer finished".into())
+                .view(),
+        ))
+        .map_err(TurnError::Sink)?;
     }
     Ok(())
 }
@@ -511,20 +650,36 @@ async fn run_cloud_turn(
 /// Maps a provider HTTP error to the typed error the transcript shows. The body is truncated
 /// and never contains the request headers, so the key cannot leak here.
 fn cloud_http_error(status: StatusCode, body: &str) -> AppError {
-    let detail = serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|v| v.get("error").map(provider::error_message))
-        .unwrap_or_else(|| body.trim().chars().take(300).collect());
+    let detail = crate::error::redact_credentials(
+        &serde_json::from_str::<Value>(body)
+            .ok()
+            .and_then(|v| v.get("error").map(provider::error_message))
+            .unwrap_or_else(|| body.trim().chars().take(300).collect()),
+    );
+    let lower = detail.to_ascii_lowercase();
+    let quota =
+        lower.contains("insufficient_quota") || lower.contains("exceeded your current quota");
+    let suffix = |advice: &str| {
+        if detail.is_empty() {
+            advice.to_string()
+        } else {
+            format!("{advice}: {detail}")
+        }
+    };
     match status.as_u16() {
-        401 | 403 => AppError::Secret(
+        401 => AppError::Secret(
             "the provider rejected the API key; check it in Settings > Cloud".into(),
         ),
+        403 => AppError::Secret(suffix("the provider refused this request (403)")),
         404 => AppError::ModelNotFound(if detail.is_empty() {
             "the provider has no such model".into()
         } else {
             detail
         }),
-        429 => AppError::Http("the provider is rate limiting requests; try again shortly".into()),
+        429 if quota => AppError::Http(suffix("the account has no credit or quota left")),
+        429 => AppError::Http(suffix(
+            "the provider is rate limiting requests; try again shortly",
+        )),
         code => AppError::Http(if detail.is_empty() {
             format!("the provider returned HTTP {code}")
         } else {

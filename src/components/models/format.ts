@@ -11,9 +11,11 @@ const CATEGORIES: readonly ModelCategory[] = ['llm', 'router', 'stt', 'tool', 't
  * from the capabilities/name the backend already returns; no folder scan is invented.
  */
 export function modelCategory(name: string, capabilities?: readonly string[] | null): ModelCategory {
-  if (name === 'slate-chat') return 'llm';
-  if (name.startsWith('slate-')) {
-    const suffix = name.slice('slate-'.length) as ModelCategory;
+  // Ollama appends :latest to aliases; strip it before matching slate-* roles (CODE-91).
+  const base = name.replace(/:latest$/, '');
+  if (base === 'slate-chat') return 'llm';
+  if (base.startsWith('slate-')) {
+    const suffix = base.slice('slate-'.length) as ModelCategory;
     if (CATEGORIES.includes(suffix)) return suffix;
   }
   if (capabilities?.includes('vision')) return 'vision';

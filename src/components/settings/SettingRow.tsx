@@ -6,6 +6,8 @@ import s from './SettingsView.module.css';
 type RowProps = {
   htmlFor?: string;
   wide?: boolean;
+  /** Dynamic truthful copy for rows whose hint depends on current settings (DATA-2). */
+  hintOverride?: ReactNode;
   children: ReactNode;
 } & (
   | { setting: SettingRowId; label?: never; hint?: never }
@@ -20,7 +22,7 @@ type RowProps = {
 export function SettingRow(props: RowProps) {
   const spec = props.setting === undefined ? undefined : rowById(props.setting);
   const label = spec ? spec.label : props.label;
-  const hint = spec ? spec.hint : props.hint;
+  const hint = props.hintOverride !== undefined ? props.hintOverride : (spec ? spec.hint : props.hint);
   const reason = spec?.gate ? gateReason(spec.gate) : null;
   return (
     <div

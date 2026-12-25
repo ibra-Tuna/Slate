@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-relocate-workspace-tab"
+description = "Enables the relocate_workspace_tab command without any pre-configured scope."
+commands.allow = ["relocate_workspace_tab"]
+
+[[permission]]
+identifier = "deny-relocate-workspace-tab"
+description = "Denies the relocate_workspace_tab command without any pre-configured scope."
+commands.deny = ["relocate_workspace_tab"]

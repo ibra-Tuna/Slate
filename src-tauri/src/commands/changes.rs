@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::error::AppError;
-use crate::models::FileChangeRecord;
+use crate::models::{FileChangeRecord, PruneSnapshotsResult};
 use crate::services::snapshots::SnapshotStore;
 use crate::services::workspace::WorkspaceStore;
 
@@ -70,4 +70,16 @@ pub async fn revert_session(
     let snaps = snaps.inner().clone();
     let sb = store.sandbox_for_tab(&tab_id)?;
     blocking(move || snaps.revert_session(&sb, &tab_id, &conversation_id)).await
+}
+
+/// Deletes snapshot copies that no open change uses once they are older than `max_age_days`
+/// (default 30) (CODE-28).
+#[tauri::command]
+pub async fn prune_old_snapshots(
+    snaps: State<'_, Arc<SnapshotStore>>,
+    max_age_days: Option<u32>,
+) -> Result<PruneSnapshotsResult, AppError> {
+    let snaps = snaps.inner().clone();
+    let days = max_age_days.unwrap_or(30);
+    blocking(move || snaps.prune_old_snapshots(days)).await
 }

@@ -15,6 +15,7 @@ describe('FilesPane unavailable workspace', () => {
     const calls = mockBackend({
       'plugin:dialog|open': () => '/new/project',
       open_workspace_tab: () => opened,
+      relocate_workspace_tab: () => opened,
       close_tab: () => null,
       read_directory: () => [],
     });

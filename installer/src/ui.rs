@@ -10,7 +10,7 @@ mod util;
 
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Instant;
@@ -49,14 +49,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow,
     DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW, GetSystemMetrics,
     GetWindowLongPtrW, HCURSOR, HICON, HTCAPTION, ICON_BIG, ICON_SMALL, IDC_ARROW, IDC_HAND,
-    IDC_IBEAM, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW, LoadImageW,
-    MSG, PostMessageW, PostQuitMessage, RegisterClassExW, SM_CXICON, SM_CXSCREEN, SM_CXSMICON,
-    SM_CYICON, SM_CYSCREEN, SM_CYSMICON, SW_MINIMIZE, SW_SHOW, SendMessageW, SetCursor,
-    SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow, TranslateMessage, WM_CHAR,
-    WM_CLOSE, WM_DESTROY, WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_NCLBUTTONDOWN,
-    WM_PAINT, WM_SETCURSOR, WM_SETICON, WM_TIMER, WNDCLASSEXW, WS_EX_APPWINDOW, WS_MINIMIZEBOX,
-    WS_POPUP, WS_SYSMENU,
+    IDC_IBEAM, IDI_APPLICATION, IDYES, IMAGE_ICON, LR_DEFAULTCOLOR, LoadCursorW, LoadIconW,
+    LoadImageW, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO, MSG, MessageBoxW, PostMessageW,
+    PostQuitMessage, RegisterClassExW, SM_CXICON, SM_CXSCREEN, SM_CXSMICON, SM_CYICON, SM_CYSCREEN,
+    SM_CYSMICON, SW_MINIMIZE, SW_SHOW, SendMessageW, SetCursor, SetForegroundWindow, SetTimer,
+    SetWindowLongPtrW, ShowWindow, TranslateMessage, WM_CHAR, WM_CLOSE, WM_DESTROY,
+    WM_ENTERSIZEMOVE, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_NCLBUTTONDOWN, WM_PAINT, WM_SETCURSOR, WM_SETICON,
+    WM_TIMER, WNDCLASSEXW, WS_EX_APPWINDOW, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
 };
 use windows::core::PCWSTR;
 
@@ -67,10 +67,11 @@ use crate::detect::{
 };
 use crate::envsetup::install_webview2;
 use crate::install::{
-    InstallOptions, InstallOutcome, UninstallOptions, UninstallOutcome, install, uninstall,
+    INSTALL_CANCELLED, InstallOptions, InstallOutcome, UninstallOptions, UninstallOutcome,
+    check_install_target, install_cancellable, uninstall,
 };
 use crate::log::log;
-use crate::paths::{APP_EXE, default_install_dir, validate_install_dir};
+use crate::paths::{APP_EXE, default_install_dir, resolve_destination, validate_install_dir};
 use crate::payload::{PAYLOAD, VERSION};
 use layout::{Elem, Layout};
 
@@ -111,9 +112,17 @@ enum Event {
     UninstallDone(Result<Box<UninstallOutcome>, String>),
 }
 
+#[derive(Default)]
+struct Gate {
+    cancel_requested: bool,
+    commit_started: bool,
+}
+
 struct Shared {
     events: Mutex<Vec<Event>>,
-    cancel: AtomicBool,
+    /// CODE-35: race-free cancel/commit gate. Cancel is accepted only until the worker
+    /// commits to replacing files; after that the Cancel button is disabled.
+    gate: Mutex<Gate>,
     generation: AtomicU64,
 }
 
@@ -121,9 +130,46 @@ impl Shared {
     fn new() -> Self {
         Self {
             events: Mutex::new(Vec::new()),
-            cancel: AtomicBool::new(false),
+            gate: Mutex::new(Gate::default()),
             generation: AtomicU64::new(0),
         }
+    }
+
+    fn request_cancel(&self) -> bool {
+        let mut gate = self.gate.lock().unwrap_or_else(|p| p.into_inner());
+        if gate.commit_started {
+            false
+        } else {
+            gate.cancel_requested = true;
+            true
+        }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.gate
+            .lock()
+            .map(|g| g.cancel_requested)
+            .unwrap_or(false)
+    }
+
+    fn commit_started(&self) -> bool {
+        self.gate.lock().map(|g| g.commit_started).unwrap_or(false)
+    }
+
+    /// Closes the cancel window. Returns false when a cancel was already requested.
+    fn begin_commit(&self) -> bool {
+        let mut gate = self.gate.lock().unwrap_or_else(|p| p.into_inner());
+        if gate.cancel_requested {
+            false
+        } else {
+            gate.commit_started = true;
+            true
+        }
+    }
+
+    fn reset_gate(&self) {
+        let mut gate = self.gate.lock().unwrap_or_else(|p| p.into_inner());
+        *gate = Gate::default();
     }
 
     fn push(&self, event: Event) {
@@ -375,9 +421,16 @@ impl App {
             }
             Elem::CheckPurge => self.mode == Mode::Uninstall && !locked,
             Elem::Secondary => {
-                self.phase != Phase::Done
-                    && !self.cancel_pending
-                    && !(self.mode == Mode::Uninstall && self.phase == Phase::Installing)
+                if self.mode == Mode::Install
+                    && self.phase == Phase::Installing
+                    && self.shared.commit_started()
+                {
+                    false
+                } else {
+                    self.phase != Phase::Done
+                        && !self.cancel_pending
+                        && !(self.mode == Mode::Uninstall && self.phase == Phase::Installing)
+                }
             }
             Elem::Primary => !self.cancel_pending && self.phase != Phase::Installing,
         }
@@ -448,7 +501,9 @@ impl App {
         let picked = pick_folder(self.hwnd, &current);
         self.suspend_paint = false;
         if let Some(folder) = picked {
-            self.set_path(&folder.to_string_lossy());
+            // CODE-37: picked folders get a "Slate" subfolder unless already named Slate.
+            let dest = resolve_destination(&folder);
+            self.set_path(&dest.to_string_lossy());
             self.focused = Some(Elem::Path);
             self.focus_visible = false;
             self.invalidate();
@@ -484,9 +539,13 @@ impl App {
     fn on_secondary(&mut self) {
         match self.phase {
             Phase::Installing => {
+                // CODE-35: once install has started replacing files, Cancel is disabled.
                 if self.mode == Mode::Install && !self.cancel_pending {
-                    self.cancel_pending = true;
-                    self.shared.cancel.store(true, Ordering::SeqCst);
+                    if self.shared.request_cancel() {
+                        self.cancel_pending = true;
+                    } else {
+                        self.set_error("Installation has started and can no longer be cancelled.");
+                    }
                     self.invalidate();
                 }
             }
@@ -519,8 +578,13 @@ impl App {
             self.focus_path_for_error(err);
             return;
         }
+        if let Err(err) = check_install_target(&dir) {
+            self.focus_path_for_error(err);
+            return;
+        }
         if is_file_in_use(&dir.join(APP_EXE))
             || is_file_in_use(&dir.join(crate::paths::DIRECTML_DLL))
+            || is_file_in_use(&dir.join(crate::paths::UNINSTALLER_EXE))
         {
             let msg = "Slate is currently running. Close Slate and try again.";
             log(&format!("Install failed: {msg}"));
@@ -543,7 +607,7 @@ impl App {
         self.error = None;
         self.phase = Phase::Installing;
         self.cancel_pending = false;
-        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.shared.reset_gate();
         self.progress_visible = true;
         self.progress_label = "Preparing install…".to_string();
         self.progress_step = 1;
@@ -560,7 +624,7 @@ impl App {
         self.error = None;
         self.phase = Phase::Installing;
         self.cancel_pending = false;
-        self.shared.cancel.store(false, Ordering::SeqCst);
+        self.shared.reset_gate();
         self.progress_visible = true;
         self.progress_label = "Preparing uninstall…".to_string();
         self.progress_step = 1;
@@ -585,7 +649,7 @@ impl App {
                 sh.push(event);
                 wake_window(raw);
             };
-            if sh.cancel.load(Ordering::SeqCst) {
+            if sh.is_cancelled() {
                 emit(Event::InstallCancelled);
                 return;
             }
@@ -616,10 +680,16 @@ impl App {
                     emit(Event::InstallDone(Err(err)));
                     return;
                 }
-                if sh.cancel.load(Ordering::SeqCst) {
+                if sh.is_cancelled() {
                     emit(Event::InstallCancelled);
                     return;
                 }
+            }
+            // CODE-35: close the cancel window before install touches any file. If a
+            // cancel arrived first, stop here without changing anything.
+            if !sh.begin_commit() {
+                emit(Event::InstallCancelled);
+                return;
             }
             let iopts = InstallOptions {
                 dir: dir.clone(),
@@ -642,19 +712,34 @@ impl App {
                     total: 5,
                 });
             };
-            match install(PAYLOAD, VERSION, &iopts, &report) {
+            let cancel_probe = Arc::clone(&shared);
+            match install_cancellable(PAYLOAD, VERSION, &iopts, &report, &|| {
+                cancel_probe.is_cancelled()
+            }) {
                 Ok(outcome) => {
-                    if sh.cancel.load(Ordering::SeqCst) {
+                    if sh.is_cancelled() && outcome.was_existing {
+                        // CODE-35: never uninstall a Slate that existed before this update;
+                        // report the update as finished instead.
+                        log(
+                            "Cancel arrived after an update completed; keeping the existing Slate install",
+                        );
+                        emit(Event::InstallDone(Ok(Box::new(outcome))));
+                    } else if sh.is_cancelled() {
                         let rollback = UninstallOptions {
                             dir: Some(dir),
                             purge_data: false,
                         };
-                        let _ = uninstall(&rollback, &|_, _| {});
-                        emit(Event::InstallCancelled);
+                        match uninstall(&rollback, &|_, _| {}) {
+                            Ok(_) => emit(Event::InstallCancelled),
+                            Err(err) => emit(Event::InstallDone(Err(format!(
+                                "Install was cancelled, but the partial install could not be removed ({err}). Remove Slate from Windows Settings > Apps or run the installer again."
+                            )))),
+                        }
                     } else {
                         emit(Event::InstallDone(Ok(Box::new(outcome))));
                     }
                 }
+                Err(err) if err == INSTALL_CANCELLED => emit(Event::InstallCancelled),
                 Err(err) => emit(Event::InstallDone(Err(err))),
             }
         });
@@ -733,7 +818,11 @@ impl App {
                     self.cancel_pending = false;
                     match result {
                         Ok(outcome) => {
-                            self.error = None;
+                            self.error = if outcome.warnings.is_empty() {
+                                None
+                            } else {
+                                Some(format!("Warning: {}", outcome.warnings.join(" ")))
+                            };
                             self.phase = Phase::Done;
                             self.progress_visible = true;
                             let label = if outcome.launched {
@@ -756,6 +845,7 @@ impl App {
                     self.cancel_pending = false;
                     self.phase = Phase::Idle;
                     self.error = None;
+                    self.shared.reset_gate();
                     self.reset_progress(now);
                     log("Install cancelled by user");
                     self.invalidate();
@@ -763,7 +853,13 @@ impl App {
                 Event::UninstallDone(result) => {
                     match result {
                         Ok(outcome) => {
-                            self.error = None;
+                            // DATA-4: surface any warning (for example a saved API key that
+                            // could not be deleted) on the final page.
+                            self.error = if outcome.warnings.is_empty() {
+                                None
+                            } else {
+                                Some(format!("Warning: {}", outcome.warnings.join(" ")))
+                            };
                             self.phase = Phase::Done;
                             self.progress_visible = true;
                             let label = if outcome.was_installed {
@@ -773,8 +869,11 @@ impl App {
                             };
                             self.set_progress(1.0, label, 4, 4, now);
                             log(&format!(
-                                "Uninstall finished in UI: was_installed={} removed_dir={} purged_data={}",
-                                outcome.was_installed, outcome.removed_dir, outcome.purged_data
+                                "Uninstall finished in UI: was_installed={} removed_dir={} purged_data={} removed_credentials={}",
+                                outcome.was_installed,
+                                outcome.removed_dir,
+                                outcome.purged_data,
+                                outcome.removed_credentials
                             ));
                         }
                         Err(err) => {
@@ -1646,6 +1745,40 @@ pub fn run(opts: Options) -> i32 {
     };
     app.hwnd = hwnd;
     app.hwnd_raw = hwnd.0 as isize;
+
+    // CODE-44: opening an older setup while a newer Slate is installed asks first.
+    if mode == Mode::Install {
+        let installed_version = installed_info().and_then(|info| info.version);
+        if let Some(current) = crate::detect::downgrade_from(installed_version.as_deref(), VERSION)
+        {
+            let message = crate::win::wide(&format!(
+                "Slate {current} is already installed.\n\nThis setup installs the older version {VERSION}. Older versions may not understand newer settings or chats.\n\nInstall the older version anyway?"
+            ));
+            let caption = crate::win::wide("Slate Setup");
+            let answer = unsafe {
+                MessageBoxW(
+                    Some(hwnd),
+                    PCWSTR(message.as_ptr()),
+                    PCWSTR(caption.as_ptr()),
+                    MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2,
+                )
+            };
+            if answer != IDYES {
+                log(&format!(
+                    "Downgrade from {current} to {VERSION} declined by user"
+                ));
+                unsafe {
+                    let _ = DestroyWindow(hwnd);
+                }
+                drop(app);
+                return 0;
+            }
+            log(&format!(
+                "Downgrade from {current} to {VERSION} accepted by user"
+            ));
+        }
+    }
+
     unsafe {
         let _ = SendMessageW(
             hwnd,

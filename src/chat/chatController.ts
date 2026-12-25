@@ -1,5 +1,5 @@
 import { Channel } from '@tauri-apps/api/core';
-import { commands, type AppErrorView, type ChatMessage, type ChatRequest, type MessageBlock, type OllamaStreamChunk } from '../shared/bindings';
+import { commands, type ApiMessage, type AppErrorView, type ChatMessage, type ChatRequest, type MessageBlock, type OllamaStreamChunk } from '../shared/bindings';
 import type { PendingAttachment, QueuedMessage } from '../shared/uiTypes';
 import type { AppStore } from '../store/createAppStore';
 import { activeConversationId, messagesOf } from '../store/slices/chat';
@@ -47,8 +47,15 @@ interface Run {
   agent?: AgentHandle;
 }
 
-export interface SendInput { text?: string; attachments?: PendingAttachment[]; source?: 'typed' | 'voice' }
+export interface SendInput { text?: string; attachments?: PendingAttachment[]; source?: 'typed' | 'voice'; mentions?: string[] }
 export type SendResult = 'sent' | 'queued' | 'empty' | 'blocked';
+
+/** Fenced block with a fence longer than any backtick run in the body. */
+function fencedText(label: string, text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(m => m.length));
+  const fence = '`'.repeat(Math.max(3, longest + 1));
+  return `${label}\n${fence}text\n${text}\n${fence}`;
+}
 
 /** Maps an AppError kind to one cause the user can act on (§5.6 Error row). */
 export function errorCopy(e: AppErrorView | null | undefined): { cause: string; action: string } {
@@ -107,25 +114,40 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       if (status === 'stopped' && m.status !== 'error') next = applyChunks(m, [{ type: 'error', data: { kind: 'StreamAborted', message: '' } }], { thinkingStartedAt: null }, now());
       else if (status === 'error' && m.status !== 'error') next = { ...m, status: 'error', error };
       else if (status === 'complete' && m.status !== 'error' && m.status !== 'stopped') next = { ...m, status: 'complete' };
-      // Stopped or failed: any thinking block still open is closed.
-      next = { ...next, blocks: next.blocks.map(b => (b.type === 'thinking' && !b.isComplete ? { ...b, isComplete: true } : b)) };
+      // Stopped or failed: close thinking blocks and every open tool step (CODE-54, CODE-105).
+      const closing = status === 'stopped' || status === 'error';
+      next = {
+        ...next,
+        blocks: next.blocks.map(b => {
+          if (b.type === 'thinking' && !b.isComplete) return { ...b, isComplete: true };
+          if (closing && b.type === 'toolCall' && (b.status === 'running' || b.status === 'pendingApproval')) {
+            return { ...b, status: b.status === 'pendingApproval' ? 'notRun' as const : 'stopped' as const };
+          }
+          return b;
+        }),
+      };
       return storeActiveReply(next);
     });
     const final = messagesOf(S(), run.conversationId).find(m => m.id === run.messageId);
     S().resetStream(run.tabId);
+    // After Stop, a write may still have completed; refresh Review so the change is visible (CODE-105).
+    if (status === 'stopped') {
+      void commands.listChanges(run.tabId, null).then(list => S().setChanges(run.tabId, list), () => {});
+    }
     // Refresh the thread summary (updatedAt / preview) once per turn.
     S().setMessages(run.conversationId, messagesOf(S(), run.conversationId));
     save(run.conversationId);
     settleQueue(run.tabId, run.conversationId, final?.status !== 'complete');
   }
 
-  function startRun(tabId: string, conversationId: string, messageId: string, opts: { continuation?: boolean } = {}) {
+  function startRun(tabId: string, conversationId: string, messageId: string, opts: { continuation?: boolean; forceAgent?: boolean; continueText?: string; mentions?: string[] } = {}) {
     const list = messagesOf(S(), conversationId);
     const idx = list.findIndex(m => m.id === messageId);
     const msg = list[idx];
     if (!msg) return;
+    const mentions = opts.mentions ?? [];
     const model = msg.model ?? activeModelOf(S());
-    const history = list.slice(0, opts.continuation ? idx + 1 : idx);
+    const history = list.slice(0, opts.continuation || opts.forceAgent ? idx + 1 : idx);
     const clock: RunClock = { thinkingStartedAt: null };
     const runId = newId('run');
     const startedAt = now();
@@ -183,15 +205,21 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const lastUser = [...history].reverse().find(m => m.role === 'user');
     const actionRequest = !!lastUser && looksLikeOsAction(lastUser);
     const think = thinkingSettingOf(S().settings);
-    // A stopped tool-capable reply continues as plain chat so the partial assistant text is
-    // sent back; starting a fresh agent run would drop that partial context.
-    if (!cloud && !opts.continuation && lastUser && canUseAgentTools(S(), model) && (tab?.workspaceRoot || actionRequest)) {
-      const [userMessage] = toApiMessages([lastUser]).slice(-1);
-      // Earlier turns (visible variants only); the in-flight reply is never part of it.
-      const prior = toAgentHistory(list.slice(0, list.indexOf(lastUser)));
+    // Agent continuations (stopped with tool calls, step limit, loop guard) include the partial
+    // reply in history and use an explicit continuation prompt so the router keeps tools on
+    // (CODE-5, CODE-50).
+    if (!cloud && (opts.forceAgent || (!opts.continuation && lastUser && canUseAgentTools(S(), model) && (tab?.workspaceRoot || actionRequest)))) {
+      const userMessage: ApiMessage | undefined = opts.forceAgent && opts.continueText
+        ? { role: 'user', content: opts.continueText, thinking: null, images: [], toolCalls: null, toolName: null }
+        : (lastUser ? toApiMessages([lastUser]).slice(-1)[0] : undefined);
+      // Earlier turns (visible variants only); for a continuation the partial reply is included.
+      const prior = opts.forceAgent
+        ? toAgentHistory(list.slice(0, idx + 1))
+        : toAgentHistory(list.slice(0, lastUser ? list.indexOf(lastUser) : idx));
       if (userMessage) {
         run.agent = startAgentRun(store, {
           tabId, conversationId, messageId, model, userMessage, history: prior, think, now, scheduler: d.scheduler,
+          mentions,
           onSettle: (status, error) => settle(run, status, error),
         });
         return;
@@ -207,7 +235,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       think,
       cloud: cloud ? toCloudTarget(cloud) : null,
     };
-    d.streamChat(request, channel).then(
+    const launch = (req: ChatRequest) => d.streamChat(req, channel).then(
       () => { if (!run.settled) { ctl.flush(); settle(run, 'complete'); } },
       err => {
         if (run.settled) return;
@@ -217,6 +245,33 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
         else settle(run, 'error', toErrorView(err));
       },
     );
+    // Plain and cloud chat still receive explicitly picked @file contents (FEAT-1).
+    if (mentions.length > 0) {
+      void (async () => {
+        const extra: string[] = [];
+        for (const path of mentions.slice(0, 8)) {
+          try {
+            const file = await commands.readFile(tabId, path, null, null);
+            if (!file.binary) {
+              const body = file.content.slice(0, 120_000);
+              const note = `[Mentioned file: ${path}]${file.truncated || file.content.length > body.length ? ' (first 120,000 characters)' : ''}`;
+              extra.push(fencedText(note, body));
+            }
+          } catch { /* missing or unreadable mention is skipped */ }
+        }
+        if (extra.length === 0) { await launch(request); return; }
+        const messages = request.messages.slice();
+        const lastIdx = messages.length - 1;
+        if (lastIdx >= 0 && messages[lastIdx]!.role === 'user') {
+          messages[lastIdx] = { ...messages[lastIdx]!, content: [messages[lastIdx]!.content, ...extra].filter(Boolean).join('\n\n') };
+        }
+        await launch({ ...request, messages });
+      })().catch(err => {
+        if (!run.settled) settle(run, 'error', toErrorView(err));
+      });
+    } else {
+      void launch(request);
+    }
   }
 
   /* ---------------- queue (CHAT-8) ---------------- */
@@ -231,7 +286,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       const cur = composerOf(S(), tabId).queued;
       if (!cur || isBusy(streamOf(S(), tabId))) return;
       if (activeConversationId(S(), tabId) !== conversationId) { restoreQueued(tabId); return; }
-      const r = send(tabId, { text: cur.text, attachments: cur.attachments });
+      const r = send(tabId, { text: cur.text, attachments: cur.attachments, mentions: cur.mentions });
       if (r === 'sent') S().setQueued(tabId, null);
       else if (r === 'empty') S().setQueued(tabId, null);
       else restoreQueued(tabId);
@@ -248,14 +303,15 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     S().setQueued(tabId, null);
     S().setDraft(tabId, [q.text, c.draft].filter(Boolean).join('\n\n'));
     if (q.attachments.length) S().addAttachments(tabId, q.attachments);
+    for (const m of q.mentions ?? []) S().addMention(tabId, m);
   }
 
-  function queue(tabId: string, text: string, attachments: PendingAttachment[]) {
+  function queue(tabId: string, text: string, attachments: PendingAttachment[], mentions: string[] = []) {
     const prev = composerOf(S(), tabId).queued;
     const conversationId = activeConversationId(S(), tabId) ?? undefined;
     const q: QueuedMessage = prev
-      ? { text: [prev.text, text].filter(Boolean).join('\n\n'), attachments: [...prev.attachments, ...attachments], queuedAt: prev.queuedAt, conversationId: prev.conversationId ?? conversationId }
-      : { text, attachments, queuedAt: now(), conversationId };
+      ? { text: [prev.text, text].filter(Boolean).join('\n\n'), attachments: [...prev.attachments, ...attachments], queuedAt: prev.queuedAt, conversationId: prev.conversationId ?? conversationId, mentions: [...new Set([...(prev.mentions ?? []), ...mentions])] }
+      : { text, attachments, queuedAt: now(), conversationId, mentions };
     S().setQueued(tabId, q);
   }
 
@@ -266,13 +322,16 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const comp = composerOf(S(), tabId);
     const rawText = (fromComposer ? comp.draft : input?.text ?? '').trim();
     const attachments = fromComposer ? comp.attachments : input?.attachments ?? [];
+    const rawMentions = fromComposer ? (comp.mentions ?? []) : (input?.mentions ?? []);
+    // Only explicitly picked paths still present in the draft are sent (FEAT-1).
+    const mentions = rawMentions.filter(m => rawText.includes(`@${m}`));
     if (!rawText && attachments.length === 0) return 'empty';
     if (attachments.some(a => a.status !== 'ready')) return 'blocked';
     const model = activeModelOf(S());
     const images = attachments.filter(a => a.kind === 'image');
     if (images.length && !canAttachImages(S(), model)) return 'blocked';
     if (isBusy(streamOf(S(), tabId))) {
-      queue(tabId, rawText, attachments);
+      queue(tabId, rawText, attachments, mentions);
       if (fromComposer) {
         S().clearComposer(tabId);
         void flushPersistence(store);
@@ -280,14 +339,19 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       return 'queued';
     }
 
-    // Pasted text chips ride along as fenced text after the prompt.
-    const pasted = attachments.filter(a => a.kind === 'pastedText' && a.text).map(a => `\`\`\`text\n${a.text}\n\`\`\``);
-    // Non-image files are not image inputs: keep their chips visible and tell the model their names.
-    const fileNote = attachments
-      .filter(a => a.kind === 'file')
-      .map(a => `[Attached file: ${a.fileName} (${a.mimeType})]`)
-      .join('\n');
-    const text = [rawText, ...pasted, fileNote].filter(Boolean).join('\n\n');
+    // Pasted text and attached UTF-8 files ride along as fenced text after the prompt (FEAT-1).
+    const pasted = attachments
+      .filter(a => a.kind === 'pastedText' && a.text)
+      .map(a => fencedText(`[Pasted text (${a.fileName})]`, a.text!));
+    const fileTexts = attachments
+      .filter(a => a.kind === 'file' && a.text != null)
+      .map(a => fencedText(`[Attached file: ${a.fileName} (${a.mimeType})]`, a.text!)
+        + (a.textTruncated ? `\n[Attachment text was truncated to the first ${a.text!.length.toLocaleString('en-US')} characters.]` : ''));
+    // Ready binary file chips that carry no text still tell the model their name.
+    const fileNotes = attachments
+      .filter(a => a.kind === 'file' && a.text == null)
+      .map(a => `[Attached file: ${a.fileName} (${a.mimeType})]`);
+    const text = [rawText, ...pasted, ...fileTexts, ...fileNotes].filter(Boolean).join('\n\n');
     const blocks: MessageBlock[] = attachments
       .filter(a => a.kind !== 'pastedText')
       .map(a => ({ type: 'imageAttachment' as const, id: newId('b'), attachmentId: a.attachmentId ?? a.localId, fileName: a.fileName, mimeType: a.mimeType }));
@@ -305,7 +369,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       void flushPersistence(store);
     }
     save(conversationId);
-    startRun(tabId, conversationId, assistant.id);
+    startRun(tabId, conversationId, assistant.id, { mentions });
     return 'sent';
   }
 
@@ -324,41 +388,67 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     return { conversationId, list: messagesOf(S(), conversationId) };
   }
 
-  function laterTurnsUndo(tabId: string, conversationId: string, before: ChatMessage[], message: string) {
-    S().pushToast({
-      message,
-      action: { label: 'Undo', run: () => { if (!isBusy(streamOf(S(), tabId))) { S().setMessages(conversationId, before); save(conversationId); } else stopThen(tabId, () => S().setMessages(conversationId, before)); } },
-    });
-  }
-
   function stopThen(tabId: string, fn: () => void) {
     stop(tabId);
     fn();
   }
 
-  /** Regenerate / Try again: the reply becomes version N+1 of its turn (CHAT-11). */
-  function regenerate(tabId: string, messageId: string) {
-    if (isBusy(streamOf(S(), tabId))) return;
+  /**
+   * Regenerate / Try again: the reply becomes version N+1 of its turn (CHAT-11). Later turns are
+   * kept with the old reply version and restored when switching back; ask first when they exist
+   * (CODE-47).
+   */
+  async function regenerate(tabId: string, messageId: string): Promise<boolean> {
+    if (isBusy(streamOf(S(), tabId))) return false;
     const { conversationId, list } = current(tabId);
-    if (!conversationId) return;
+    if (!conversationId) return false;
     const idx = list.findIndex(m => m.id === messageId);
     const msg = list[idx];
-    if (!msg || msg.role !== 'assistant') return;
+    if (!msg || msg.role !== 'assistant') return false;
     const later = list.slice(idx + 1);
-    const next = beginReplyVariant(msg, activeModelOf(S()));
-    S().setMessages(conversationId, [...list.slice(0, idx), next]);
-    if (later.length) laterTurnsUndo(tabId, conversationId, list, 'Later turns removed');
-    startRun(tabId, conversationId, msg.id);
+    const apply = () => {
+      const next = beginReplyVariant(msg, activeModelOf(S()), later);
+      S().setMessages(conversationId, [...list.slice(0, idx), next]);
+      startRun(tabId, conversationId, msg.id);
+    };
+    if (later.length === 0) { apply(); return true; }
+    const before = list;
+    const restore = () => {
+      S().setMessages(conversationId, before);
+      save(conversationId);
+    };
+    return confirmOrUndo(store, {
+      title: 'Regenerate this reply?',
+      body: `The ${later.length === 1 ? 'message' : `${later.length} messages`} after it will be kept with the old reply version and hidden until you switch back to it.`,
+      verb: 'Regenerate',
+      doneMessage: 'Regenerating; the later turns stay with the previous version',
+      run: apply,
+      undo: () => { if (!isBusy(streamOf(S(), tabId))) restore(); else stopThen(tabId, restore); },
+    });
   }
 
-  /** Continue a stopped reply in place. */
+  /** Continue a stopped/failed reply in place, keeping agent tools when any were used (CODE-50). */
   function continueReply(tabId: string, messageId: string) {
     if (isBusy(streamOf(S(), tabId))) return;
     const { conversationId, list } = current(tabId);
     const msg = list.find(m => m.id === messageId);
     if (!conversationId || !msg || msg.role !== 'assistant' || (msg.status !== 'stopped' && msg.status !== 'error')) return;
-    if (msg.status === 'error') { regenerate(tabId, messageId); return; }
-    startRun(tabId, conversationId, messageId, { continuation: messageText(msg).length > 0 });
+    const idx = list.indexOf(msg);
+    const original = [...list.slice(0, idx)].reverse().find(m => m.role === 'user');
+    const originalText = original ? messageText(original) : '';
+    const continuePrompt = `Continue this task from where you stopped: ${originalText || 'finish the current task'}`;
+    const isContinueError = msg.error?.kind === 'StepLimitExceeded' || msg.error?.kind === 'ToolLoopDetected';
+    if (msg.status === 'error' && isContinueError) {
+      startRun(tabId, conversationId, messageId, { forceAgent: true, continueText: continuePrompt });
+      return;
+    }
+    if (msg.status === 'error') { void regenerate(tabId, messageId); return; }
+    const usedTools = msg.blocks.some(b => b.type === 'toolCall' || b.type === 'toolResult' || b.type === 'fileDiff');
+    if (usedTools) {
+      startRun(tabId, conversationId, messageId, { forceAgent: true, continueText: continuePrompt });
+    } else {
+      startRun(tabId, conversationId, messageId, { continuation: messageText(msg).length > 0 });
+    }
   }
 
   function selectVariant(tabId: string, messageId: string, index: number) {
@@ -369,8 +459,8 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const msg = list[idx];
     if (!msg) return;
     if (msg.role === 'assistant') {
-      const next = switchReplyVariant(msg, index);
-      if (next !== msg) { S().patchMessage(conversationId, messageId, () => next); save(conversationId); }
+      const sw = switchReplyVariant(msg, index, list.slice(idx + 1));
+      if (sw) { S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]); save(conversationId); }
       return;
     }
     const sw = switchPromptVariant(msg, list.slice(idx + 1), index);
@@ -452,7 +542,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     S().setQueued(tabId, null);
     if (isBusy(streamOf(S(), tabId))) stop(tabId);
     // stop() restores a queued message to the composer only while one is queued; it was cleared above.
-    const r = send(tabId, { text: q.text, attachments: q.attachments });
+    const r = send(tabId, { text: q.text, attachments: q.attachments, mentions: q.mentions });
     if (r === 'blocked') S().setQueued(tabId, q);
   };
 

@@ -10,7 +10,7 @@ import s from './Tools.module.css';
 
 const DiffView = lazyPreload(() => import('../changes/DiffView').then(m => ({ default: m.DiffView }))).Component;
 
-/** Inline result of an edit/write tool: path, +/- counts, hunk count, Revert, Open in Changes. */
+/** Inline result of an edit/write tool: path, +/- counts, hunk count, Revert, Open in Review. */
 export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; filePath: string; hunks: DiffHunk[] }) {
   const store = useAppStoreApi();
   const tabId = useAppStore(st => st.activeTabId);
@@ -38,7 +38,7 @@ export function InlineDiff({ changeId, filePath, hunks }: { changeId: string; fi
         </button>
         <span className={s.counts}><span className={s.add}>+{add}</span> <span className={s.del}>−{remove}</span> · {hunks.length} {hunks.length === 1 ? 'hunk' : 'hunks'}</span>
         <span className={s.diffActions}>
-          <Button size="sm" variant="ghost" onClick={openInChanges}>Open in Changes</Button>
+          <Button size="sm" variant="ghost" onClick={openInChanges}>Open in Review</Button>
           <Button size="sm" variant="ghost" disabled={!open} onClick={revert}>{open ? 'Revert' : 'Reverted'}</Button>
         </span>
       </div>

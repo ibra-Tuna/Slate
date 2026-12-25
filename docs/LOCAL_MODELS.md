@@ -1,8 +1,9 @@
 # Local models
 
 Slate talks to Ollama. The owner's local GGUFs are registered under four stable aliases.
-Ollama owns the model store; the import script is the only thing that imports weights; Slate's
-Model folder setting only verifies `MANIFEST.json`.
+Ollama owns the model store; the import script is the only thing that imports weights. Slate's
+Model folder setting (`modelRoot`) is read by the local model catalog and the local voice engines,
+and verifies `MANIFEST.json`.
 
 ## Ownership: who stores and reads what
 
@@ -10,7 +11,7 @@ Model folder setting only verifies `MANIFEST.json`.
 |---|---|---|---|
 | Ollama service | Model blobs and manifests (`ollama create`, `ollama pull`, `ollama list`) | `OLLAMA_MODELS` if set, otherwise Ollama's default store (`%USERPROFILE%\.ollama\models` on Windows; `~/.ollama/models` on Linux/macOS) | Ollama only; Slate talks to it over HTTP |
 | Import script | Reads the raw GGUF folders | `-ModelRoot`, `SLATE_MODEL_ROOT`, or the first auto-discovered `Documents\*\models` folder containing a .gguf | `scripts\import-local-models.{ps1,sh}` only |
-| Slate setting `modelRoot` (Settings → General → Model folder, also shown in the Models panel) | Read-only target for local manifest verification | Slate's persisted settings | Only `verify_model_manifest` / the Models panel "Re-verify" button |
+| Slate setting `modelRoot` (Settings → General → Model folder, also shown in the Models panel) | Read-only target for local manifest verification, the local model catalog and the local voice engines (Parakeet/Chatterbox ONNX) | Slate's persisted settings | `verify_model_manifest` / the Models panel "Re-verify" button, `model_catalog`, Settings → Voice, composer dictation and voice mode |
 
 - `ollama create` (called by the import script) copies the referenced weights into Ollama's store
   as blobs and manifests. Your raw files stay where they are and are not modified, but budget disk
@@ -20,9 +21,10 @@ Model folder setting only verifies `MANIFEST.json`.
   `OLLAMA_KEEP_ALIVE`. An adopted daemon keeps whatever environment it was started with. If you
   want Ollama's store on a specific drive, set `OLLAMA_MODELS` yourself in the user/service
   environment and restart Ollama before importing.
-- Slate's Model folder setting does not import models and does not configure Ollama. The Models
-  panel's "Re-verify" button calls `verify_model_manifest`, which looks for `MANIFEST.json` in the
-  model root or its parent. With no manifest it fails cleanly with a configuration error
+- Slate's Model folder setting does not import models and does not configure Ollama. It is read
+  read-only by the local voice engines and the local model catalog, and the Models panel's
+  "Re-verify" button calls `verify_model_manifest`, which looks for `MANIFEST.json` in the model
+  root or its parent. With no manifest it fails cleanly with a configuration error
   (`no MANIFEST.json in ...`). `MANIFEST.json` is optional for the import script (it notes
   `manifest: none (checksums not verified)` and continues) but required for Slate's Re-verify panel.
 - `import_local_models` is reserved in `src-tauri/src/allowlist.rs` and the ACL schemas only. There
@@ -97,17 +99,19 @@ All Modelfiles set `num_ctx 4096` (6 GB card; a larger context grows the KV cach
 
 ## Real Ollama verification matrix (manual)
 
-Status on 2026-12-21: **not verified against a real Ollama daemon.** The local audit found Ollama not
-running, no blobs/manifests in `%USERPROFILE%\.ollama\models` (or an empty `ollama\` folder under
-the model root), no `MANIFEST.json`, and `http://127.0.0.1:11434/api/version` timing out. Rows marked
-"mock-verified" were checked only against the mock backend; real rows stay unverified until the
-manual checks are run and recorded.
+Status on 2026-12-25: the v0.5.0 release notes (`docs/RELEASE-PLAN.md`) record real Ollama chat
+and agent tool turns on the owner's machine (v0.4.1 smoke, 2026-12-24: `read_file` and
+`list_directory` with final text after tool results; `100% GPU`, 3.9 GB model in VRAM), the
+packaged v0.5.0 installer smoke (silent install/upgrade/uninstall, installed app launched with
+Ollama adopted), and a live Rust ONNX voice round-trip plus catalog scan on installed hardware.
+The import script itself was still not run end-to-end on a clean machine, and most rows below
+remain manual checks; "mock-verified" rows were checked only against the mock backend.
 
 | Area | What exists | Real Ollama status | Manual check |
 |---|---|---|---|
 | Model import (script) | `scripts\import-local-models.{ps1,sh}` and `modelfiles/*`; PowerShell script and real import unrun | **Real-unverified** | After the setup above: `scripts\import-local-models.ps1 -DryRun`, then run without `-DryRun`. Confirm `ollama list` shows `slate-chat` / `slate-vision` (plus `slate-router` / `slate-tool` if imported) and `ollama show slate-chat` reports the expected capabilities. PowerShell execution and SHA-256 paths on Windows are non-automatable here. |
-| Model list / load / unload | `list_models`, `show_model`, `list_running_models`, `unload_model` commands wired in Rust and the Models UI; mock-verified in unit/e2e | **Real-unverified** | With Ollama running and models imported, launch `npm run tauri:dev`. Confirm the Models panel lists installed models. Send one message (or `ollama run slate-chat`) and confirm `ollama ps` shows the model, ideally `100% GPU`. Use Models → Unload (or wait for keep-alive) and confirm `ollama ps` no longer lists it. |
-| Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | **Real-unverified** | In the `npm run tauri:dev` app, pick `slate-chat`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
+| Model list / load / unload | `list_models`, `show_model`, `list_running_models`, `unload_model` commands wired in Rust and the Models UI; mock-verified in unit/e2e | Owner smoke 2026-12-24: real Ollama chat/agent turns with the model resident (`100% GPU` recorded); Models UI load/unload clicks not automated | With Ollama running and models imported, launch `npm run tauri:dev`. Confirm the Models panel lists installed models. Send one message (or `ollama run slate-chat`) and confirm `ollama ps` shows the model, ideally `100% GPU`. Use Models → Unload (or wait for keep-alive) and confirm `ollama ps` no longer lists it. |
+| Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | Verified on the owner's machine 2026-12-24 (v0.4.1 smoke: real Ollama chat and agent tool turns; v0.5.0 packaged app launched with Ollama adopted) | In the `npm run tauri:dev` app, pick `slate-chat`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
 | Router alias (`slate-router`) | Runner in the app runtime: model roles can assign `slate-router`; the router turn returns a constrained JSON route that selects route/executor/tool/thinking before the agent or chat turn | Wired and unit-tested; smoke-tested on owner's machine with `slate-chat`/`slate-router` | Assign Router model = `slate-router` in settings, send a prompt and check the Session pane Route (source `router`) and router model. |
 | Tool caller | Agent loop and approval UI; native Ollama tools on the chat model plus directed tool-call fallback through the assigned tool role; route and tool mode are shown in the Session pane | Verified with `slate-chat` native tool calls on the owner's machine (read/list tools) | Ask for a task that needs a tool in an open workspace folder; confirm the tool row, approval flow for edits/commands, and that the assistant answers after the tool result. |
 | TTS / STT (voice) | Parakeet Ultra ONNX STT + Chatterbox Nano v2 ONNX TTS in Rust `ort`/DirectML, catalog-driven Settings pickers, composer dictation, voice stage (orb/wave/pillars), push-to-talk/VAD; no Python/CLI/cloud fallback | Live Rust round-trip verified on the owner machine (`SLATE_LIVE=1 cargo test --test voice_onnx_live`): Parakeet transcribed generated speech on DirectML (RTF ≈ 0.07 in debug), TTS generated 24 kHz audio with the embedded default voice | Open `Ctrl+M` or the composer mic button, confirm mic capture, transcript, dictation insert, audible reply and cancel; check `model_catalog` lists Parakeet + Chatterbox ready. |
@@ -121,8 +125,9 @@ microphone/audio devices. Record results here or in `docs/RELEASE-PLAN.md` when 
 
 Voice mode does not use Ollama models. Slate scans the configured Model folder (**Settings → General → Model folder**, `modelRoot`) **read-only** via the `model_catalog` command and runs the two local ONNX engines in Rust through ONNX Runtime's DirectML execution provider:
 
-- **Parakeet Ultra ONNX (STT):** `<modelRoot>/stt/<folder>/` with `encoder-model*.onnx` (the installed `encoder-model.fp16.onnx` is accepted), `decoder_joint-model*.onnx`, `vocab.txt`, `config.json`. 16 kHz mono input; long recordings are split on silence into 15–24 s segments with ~2 s overlap. Licence CC-BY-4.0 (NVIDIA Parakeet TDT / moondream / Olicorne / re-host attribution is shown by the catalog and About).
-- **Chatterbox Nano v2 ONNX (TTS):** `<modelRoot>/tts/<folder>/` with `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `conditional_decoder.onnx_data`, `tokenizer.json`, `tokenizer_config.json` (plus `manifest.json`/`SHA256SUMS` for optional verification). Four FP32 graphs run on DirectML (12 KV heads / head_dim 64 for Nano), output 24 kHz mono PCM. Default voice is the embedded MIT reference clip from `onnx-community/chatterbox-ONNX` (see `src-tauri/assets/voice/NOTICE.md`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in v0.5.0.
+- **Parakeet Ultra ONNX (STT):** download `beshkenadze/parakeet-ultra-onnx` from Hugging Face (https://huggingface.co/beshkenadze/parakeet-ultra-onnx, about 1.3 GB). Place the model in `<modelRoot>/stt/<folder>/` with `encoder-model*.onnx` (the installed `encoder-model.fp16.onnx` is accepted), `decoder_joint-model*.onnx`, `vocab.txt`, `config.json`. 16 kHz mono input; long recordings are split on silence into 15–24 s segments with ~2 s overlap. Licence CC-BY-4.0; the catalog descriptor records the attribution (NVIDIA Parakeet TDT, moondream, Olicorne, re-host), and the CC-BY attribution should be kept with any redistribution.
+- **Chatterbox Nano v2 ONNX (TTS):** download `KitsuMate/chatterbox-nano-v2-onnx` from Hugging Face (https://huggingface.co/KitsuMate/chatterbox-nano-v2-onnx, about 1.9 GB). Place the model in `<modelRoot>/tts/<folder>/` with `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `conditional_decoder.onnx_data`, `tokenizer.json`, `tokenizer_config.json` (plus `manifest.json`/`SHA256SUMS` for optional verification). Four FP32 graphs run on DirectML (12 KV heads / head_dim 64 for Nano), output 24 kHz mono PCM. Licence MIT (Resemble AI Chatterbox; community ONNX export). Default voice is the embedded MIT reference clip from `onnx-community/chatterbox-ONNX` (see `src-tauri/assets/voice/NOTICE.md`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in v0.5.0.
+- **Step-by-step setup (download pages, sizes and folder tree):** see [SETUP.md](SETUP.md#local-voice-engines-parakeet-ultra-onnx--chatterbox-nano-v2-onnx-optional).
 - **No old engines:** whisper.cpp/Piper CLIs, `SLATE_WHISPER_*` / `SLATE_PIPER_*` env overrides and their engine ids were removed in v0.5.0. Settings from v0.4.x containing `whisper`/`piper` migrate to `parakeet`/`chatterbox` on load; there is no explicit CPU engine or cloud engine (ORT DirectML registration failure is a typed error; a few control/pre-post nodes may run on the default CPU EP).
 
 ### Catalog adapters and custom descriptors

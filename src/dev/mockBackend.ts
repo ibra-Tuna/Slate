@@ -10,7 +10,7 @@
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import type {
   AppSettings, AudioChunk, ChatRequest, CheckpointRecord, Conversation, ConversationSummary, FileNode, ModelCapabilities, ModelSummary,
-  OllamaStreamChunk, ProjectTabState, RunningModel, SkillInfo, VoiceDevice, VoiceEvent, VoiceOption, WorkspaceSnapshot,
+  OllamaStreamChunk, ProjectTabState, RunningModel, VoiceDevice, VoiceEvent, VoiceOption, WorkspaceSnapshot,
 } from '../shared/bindings';
 import { defaultSettings } from '../store/defaults';
 import { modelMockHandlers } from './mockModels';
@@ -26,14 +26,6 @@ const CAPS: Record<string, ModelCapabilities> = {
   'slate-vision': { name: 'slate-vision', capabilities: ['completion', 'vision'], thinkingValues: [false], thinkingDefault: null, maxContextLength: 128000, fitContext: 8192, parameterSize: '3B', quantizationLevel: 'Q4_K_M' },
 };
 const RUNNING: RunningModel[] = [];
-
-const SKILLS: SkillInfo[] = [
-  { name: 'review', description: 'Review the current diff', path: 'skills/review/SKILL.md', enabled: true, contentHash: 'r1', frontmatter: {} },
-  { name: 'refactor', description: 'Restructure without behavior change', path: 'skills/refactor/SKILL.md', enabled: true, contentHash: 'r2', frontmatter: {} },
-  { name: 'tokens', description: 'Normalize the design tokens', path: 'skills/tokens/SKILL.md', enabled: true, contentHash: 'r3', frontmatter: {} },
-  { name: 'test', description: 'Run and repair the test suite', path: 'skills/test/SKILL.md', enabled: true, contentHash: 'r4', frontmatter: {} },
-  { name: 'draft', description: 'Disabled example skill', path: 'skills/draft/SKILL.md', enabled: false, contentHash: 'r5', frontmatter: {} },
-];
 
 const f = (path: string): FileNode => ({ path, name: path.split('/').pop()!, isDir: false, children: null });
 const TREE: FileNode[] = [
@@ -63,7 +55,12 @@ function streamChat(args: Record<string, unknown>): Promise<null> {
   const req = args.request as ChatRequest;
   const send = channelSender(args.channel);
   const prev = active.get(req.tabId);
-  if (prev && !prev.done) return Promise.reject({ kind: 'Busy', message: 'A reply is already streaming in this tab' });
+  if (prev && !prev.done) {
+    // CODE-93: like the real core, a new stream for the same tab cancels the previous one.
+    prev.timers.forEach(clearTimeout);
+    prev.done = true;
+    prev.reject({ kind: 'StreamAborted', message: 'Stream cancelled' });
+  }
   const plan = planFor(req);
   const speed = Number(localStorage.getItem('slate.mock.speed') ?? '1') || 1;
   return new Promise<null>((resolve, reject) => {
@@ -105,6 +102,33 @@ function abortStream(args: Record<string, unknown>) {
 
 const SECRETS = new Map<string, string>();
 
+/** CODE-93: mirrors HttpEgress/validate_settings rules the real core enforces on settings. */
+function validateMockSettings(s: AppSettings) {
+  if (typeof s.maxToolSteps !== 'number' || !Number.isInteger(s.maxToolSteps) || s.maxToolSteps < 1 || s.maxToolSteps > 200) {
+    throw { kind: 'Config', message: `max tool steps ${String(s.maxToolSteps)} is out of range (1-200)` };
+  }
+  if (typeof s.contextLength !== 'number' || !Number.isInteger(s.contextLength) || s.contextLength < 512 || s.contextLength > 1_048_576) {
+    throw { kind: 'Config', message: `context length ${String(s.contextLength)} is out of range (512-1048576)` };
+  }
+  let url: URL;
+  try {
+    url = new URL(String(s.ollamaBaseUrl ?? '').trim());
+  } catch {
+    throw { kind: 'Config', message: 'Ollama address is not a valid URL' };
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw { kind: 'Config', message: `URL must be http or https: ${url.protocol}` };
+  }
+  if (url.search || url.hash) {
+    throw { kind: 'Config', message: 'URL must not contain a query or fragment' };
+  }
+  const host = url.hostname.toLowerCase();
+  const loopback = host === 'localhost' || host === '::1' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host);
+  if (!loopback && !s.allowRemoteOllama) {
+    throw { kind: 'PermissionDenied', message: `Ollama URL ${url.origin} is not on this machine; enable "Allow remote Ollama" in Settings to use it` };
+  }
+}
+
 /* ---------------- in-memory workspace persistence (dev/e2e) ---------------- */
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 let mockSettings: AppSettings = defaultSettings();
@@ -137,6 +161,7 @@ function mockWorkspace(): WorkspaceSnapshot {
 
 export const mockHandlers: Record<string, Handler> = {
   health_check: () => true,
+  ollama_version_check: () => '0.13.2',
   get_settings: () => clone(mockSettings),
   load_workspace: () => mockWorkspace(),
   save_workspace: args => {
@@ -146,7 +171,12 @@ export const mockHandlers: Record<string, Handler> = {
     mockDrafts = clone(snap.drafts ?? {});
     return null;
   },
-  update_settings: args => { mockSettings = clone(args.settings as AppSettings); return null; },
+  update_settings: args => {
+    const next = clone(args.settings as AppSettings);
+    validateMockSettings(next);
+    mockSettings = next;
+    return null;
+  },
   close_tab: args => {
     const id = String(args.tabId);
     mockTabs = mockTabs.filter(t => t.id !== id);
@@ -172,6 +202,8 @@ export const mockHandlers: Record<string, Handler> = {
   secret_delete: args => { SECRETS.delete(String(args.provider)); return null; },
   provider_models: args => {
     const base = String(args.baseUrl ?? '');
+    const provider = String(args.provider ?? '');
+    if (!SECRETS.has(provider)) throw { kind: 'Secret', message: 'no API key is saved for this provider; add one in Settings > Cloud' };
     if (base.includes('bad')) throw { kind: 'Secret', message: 'the provider rejected this API key' };
     if (base.includes('nolist')) throw { kind: 'Config', message: 'this endpoint has no model list; type model ids instead' };
     return ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'];
@@ -206,13 +238,20 @@ export const mockHandlers: Record<string, Handler> = {
       }),
     };
     const providers = inputs.map(input => {
-      const ids = input.discover
+      const hasKey = SECRETS.has(input.id);
+      let error: string | null = null;
+      if (input.discover) {
+        if (!hasKey) error = 'no API key is saved; add one in Settings > Cloud';
+        else if (String(input.baseUrl).includes('bad')) error = 'the provider rejected this API key';
+        else if (String(input.baseUrl).includes('nolist')) error = 'this endpoint has no model list; type model ids instead';
+      }
+      const ids = input.discover && hasKey && !error
         ? ['openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'openai/gpt-oss-safeguard-20b', 'qwen/qwen3.8-27b']
         : input.models;
       return {
         id: input.id, name: input.name, kind: input.kind, baseUrl: input.baseUrl,
         auth: input.kind === 'anthropic' ? 'xApiKey' as const : 'bearer' as const,
-        remote: true, local: false, enabled: true, hasKey: true, error: null,
+        remote: true, local: false, enabled: hasKey && !error, hasKey, error,
         models: ids.map(id => ({
           id: `cloud:${input.id}:${id}`, providerModelId: id, displayName: id, providerId: input.id,
           contextMax: known[id] ?? null, maxInputTokens: known[id] ?? null, maxOutputTokens: null,
@@ -223,7 +262,7 @@ export const mockHandlers: Record<string, Handler> = {
     });
     return { providers: [local, ...providers], diagnostics: [], generatedAt: new Date().toISOString() };
   },
-  list_skills: () => SKILLS,
+  // list_skills is not built in the real core; practice mode omits it too (CODE-48).
   read_directory: () => TREE,
   conversation_list: args => clone(mockConversationList(String(args.tabId))),
   conversation_load: args => {
@@ -378,8 +417,8 @@ async function runScript(runId: string, req: { tabId: string; conversationId: st
   await sleep(200);
   send({ type: 'toolResult', data: { callId: 'c1', output: `${APP_BEFORE}\n`, isError: false, truncated: false } });
   if (dead()) return stop();
-  send({ type: 'approvalRequired', data: { callId: 'c2', name: 'edit_file', category: 'edit', argumentsJson: '{"path":"src/App.tsx","target":"useState(0)","replacement":"useState(0)"}', resolvedTarget: target, argv: null, tainted: false } });
-  send({ type: 'approvalRequired', data: { callId: 'c3', name: 'run_terminal_command', category: 'shell', argumentsJson: '{"argv":["npm","test","--","--run"]}', resolvedTarget: MOCK_ROOT, argv: ['npm', 'test', '--', '--run', 'src/App.test.tsx'], tainted: true } });
+  send({ type: 'approvalRequired', data: { callId: 'c2', name: 'edit_file', category: 'edit', argumentsJson: '{"path":"src/App.tsx","old_string":"const [n, setN] = useState(0);","new_string":"const [count, setCount] = useState(0);\\nconst label = `Clicked ${count}`;"}', resolvedTarget: target, argv: null, tainted: false, replacesExisting: false } });
+  send({ type: 'approvalRequired', data: { callId: 'c3', name: 'run_terminal_command', category: 'shell', argumentsJson: '{"argv":["npm","test","--","--run"]}', resolvedTarget: MOCK_ROOT, argv: ['npm', 'test', '--', '--run', 'src/App.test.tsx'], tainted: true, replacesExisting: false } });
   const [d2, d3] = await Promise.all([ask(runId, 'c2'), ask(runId, 'c3')]);
   if (dead()) return stop();
   if (d2 === 'deny') {
@@ -401,7 +440,7 @@ async function runScript(runId: string, req: { tabId: string; conversationId: st
     await sleep(250);
     send({ type: 'toolResult', data: { callId: 'c3', output: 'Tests  1 passed (1)\n', isError: false, truncated: false } });
   }
-  for (const tok of ['\n\nDone. ', 'Review the diff ', 'in the Changes tab.']) { if (dead()) return stop(); send({ type: 'stream', data: { type: 'textDelta', data: tok } }); await sleep(30); }
+  for (const tok of ['\n\nDone. ', 'Review the diff ', 'in the Review tab.']) { if (dead()) return stop(); send({ type: 'stream', data: { type: 'textDelta', data: tok } }); await sleep(30); }
   send({ type: 'finished', data: { status: 'complete', usage: { promptEvalCount: 900, promptEvalCachedCount: 0, evalCount: 60, totalDurationNs: 2e9, evalDurationNs: 1e9 } } });
 }
 
@@ -436,6 +475,35 @@ mockHandlers.revert_hunk = args => {
   return null;
 };
 mockHandlers.revert_session = () => { MOCK_CHANGES.length = 0; return null; };
+
+/* ---------------- v0.5.1 support stand-ins (SURV-4, SURV-5, CODE-107) ---------------- */
+const MOCK_ALWAYS: { tool: string; target: string }[] = [];
+mockHandlers.list_always_approvals = () => MOCK_ALWAYS.map(a => ({ ...a }));
+mockHandlers.remove_always_approval = args => {
+  const i = MOCK_ALWAYS.findIndex(a => a.tool === String(args.tool) && a.target === String(args.target));
+  if (i < 0) return false;
+  MOCK_ALWAYS.splice(i, 1);
+  return true;
+};
+mockHandlers.clear_always_approvals = () => { const n = MOCK_ALWAYS.length; MOCK_ALWAYS.length = 0; return n; };
+mockHandlers.flush_done = () => null;
+mockHandlers.prune_old_snapshots = () => ({ removedFiles: 0, freedBytes: 0 });
+mockHandlers.checkpoint_usage = args => ({ count: MOCK_CHECKPOINTS.filter(c => c.tabId === String(args.tabId)).length, bytes: 0 });
+mockHandlers.delete_old_checkpoints = args => {
+  const tabId = String(args.tabId);
+  const keep = Math.max(0, Number(args.keepLatest ?? 0));
+  const mine = MOCK_CHECKPOINTS.filter(c => c.tabId === tabId);
+  const remove = mine.slice(keep);
+  for (const c of remove) MOCK_CHECKPOINTS.splice(MOCK_CHECKPOINTS.indexOf(c), 1);
+  return { deleted: remove.length, kept: Math.min(mine.length, keep), freedBytes: 0 };
+};
+mockHandlers.open_data_folder = () => '/mock/slate-data';
+mockHandlers.backup_data = args => ({ path: String(args.destPath ?? ''), files: mockConversations.size, bytes: 0 });
+mockHandlers.restore_backup = () => ({ files: mockConversations.size, asidePath: '/mock/slate-data-aside', restartRequired: true });
+mockHandlers.check_for_update = () => ({
+  currentVersion: '0.5.1', latestVersion: '0.5.1', updateAvailable: false,
+  releaseUrl: 'https://github.com/ibra-Tuna/Slate/releases/latest', publishedAt: null, notes: null,
+});
 
 /* ---------------- checkpoints / History (Tasks 3.5, 3.6) ---------------- */
 const MOCK_CHECKPOINTS: CheckpointRecord[] = [
@@ -506,6 +574,7 @@ mockHandlers.voice_set_mode = args => {
   mockVoiceSessions.get(String(args.sessionId ?? ''))?.({ type: 'state', data: mode === 'muted' ? 'idle' : 'listening' });
   return null;
 };
+mockHandlers.voice_set_gain = () => null;
 mockHandlers.model_catalog = () => ({
   modelRoot: 'E:\\Local Models\\models',
   rootExists: true,

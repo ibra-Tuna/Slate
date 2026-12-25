@@ -9,7 +9,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::error::AppError;
-use crate::models::{AgentEvent, AgentRunRequest, ApprovalDecision};
+use crate::models::{AgentEvent, AgentRunRequest, AlwaysApproval, ApprovalDecision};
 use crate::services::agent::run::{AgentDeps, run_agent};
 use crate::services::git::GitService;
 use crate::services::persistence::Persistence;
@@ -106,4 +106,28 @@ pub async fn agent_resolve_approval(
 pub async fn agent_abort(state: State<'_, AppState>, run_id: String) -> Result<(), AppError> {
     state.abort_agent_run(&run_id);
     Ok(())
+}
+
+/// Lists the persistent "Always" permissions remembered across restarts (CODE-107).
+#[tauri::command]
+pub async fn list_always_approvals(
+    state: State<'_, AppState>,
+) -> Result<Vec<AlwaysApproval>, AppError> {
+    Ok(state.approvals.list_always())
+}
+
+/// Removes one persistent "Always" permission; returns whether it existed (CODE-107).
+#[tauri::command]
+pub async fn remove_always_approval(
+    state: State<'_, AppState>,
+    tool: String,
+    target: String,
+) -> Result<bool, AppError> {
+    Ok(state.approvals.remove_always(&tool, &target))
+}
+
+/// Removes every persistent "Always" permission; returns how many were removed (CODE-107).
+#[tauri::command]
+pub async fn clear_always_approvals(state: State<'_, AppState>) -> Result<u32, AppError> {
+    Ok(state.approvals.clear_always() as u32)
 }

@@ -21,6 +21,11 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
   transition-timing-function: linear !important;
   scroll-behavior: auto !important;
 }
+/* Reduced motion keeps the real hold progress bar moving for the full hold time (CODE-95). */
+html[data-motion="reduce"] [data-hold-confirm][data-holding] [data-hold-fill] {
+  transition-duration: var(--hold-ms) !important;
+  transition-timing-function: linear !important;
+}
 /* Reduced motion keeps fades only: no translate, scale or blur in transitions. */
 html[data-motion="reduce"] [data-anim] { transform: none !important; translate: none !important; filter: none !important; }
 /* Motion sets inline transform/opacity; the global short transition duration above must not
@@ -33,6 +38,10 @@ html[data-motion="reduce"] [style*="transform"], html[data-motion="reduce"] [sty
     animation-iteration-count: 1 !important;
     transition-duration: min(var(--dur-1), 120ms) !important;
     scroll-behavior: auto !important;
+  }
+  html:not([data-motion="full"]) [data-hold-confirm][data-holding] [data-hold-fill] {
+    transition-duration: var(--hold-ms) !important;
+    transition-timing-function: linear !important;
   }
   html:not([data-motion="full"]) [data-anim] { transform: none !important; translate: none !important; filter: none !important; }
   html:not([data-motion="full"]) [style*="transform"], html:not([data-motion="full"]) [style*="opacity"] { transition-property: none !important; }

@@ -27,6 +27,11 @@ pub struct Options {
     pub install_webview2: Option<bool>,
     pub install_ollama: bool,
     pub relocated: bool,
+    /// CODE-44: allow a silent install to replace a newer Slate with this older setup.
+    pub allow_downgrade: bool,
+    /// CODE-45: true when the user passed an explicit desktop-shortcut flag, so an
+    /// update must not override their choice with the current shortcut state.
+    pub desktop_shortcut_set: bool,
 }
 
 impl Default for Options {
@@ -44,24 +49,45 @@ impl Default for Options {
             install_webview2: None,
             install_ollama: false,
             relocated: false,
+            allow_downgrade: false,
+            desktop_shortcut_set: false,
         }
     }
 }
 
+/// CODE-45: on an update, start from the shortcut that exists now instead of forcing the
+/// desktop shortcut back. A first install keeps the default (`true`); an explicit flag wins.
+pub fn apply_update_shortcut_default(opts: &mut Options, installed: bool, desktop_exists: bool) {
+    if opts.command == Command::Install && installed && !opts.desktop_shortcut_set {
+        opts.desktop_shortcut = desktop_exists;
+    }
+}
+
+// SEC-10: release builds ignore the SLATE_*_URL environment overrides so another program
+// running as the same user cannot redirect the downloaded installers. Explicit CLI flags
+// (--webview2-url / --ollama-url) still work and every URL is logged before download.
 pub fn default_webview2_url() -> String {
-    std::env::var("SLATE_WEBVIEW2_URL")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| WEBVIEW2_BOOTSTRAPPER_URL.to_string())
+    if cfg!(debug_assertions) {
+        std::env::var("SLATE_WEBVIEW2_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| WEBVIEW2_BOOTSTRAPPER_URL.to_string())
+    } else {
+        WEBVIEW2_BOOTSTRAPPER_URL.to_string()
+    }
 }
 
 pub fn default_ollama_url() -> String {
-    std::env::var("SLATE_OLLAMA_INSTALLER_URL")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| OLLAMA_INSTALLER_URL.to_string())
+    if cfg!(debug_assertions) {
+        std::env::var("SLATE_OLLAMA_INSTALLER_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| OLLAMA_INSTALLER_URL.to_string())
+    } else {
+        OLLAMA_INSTALLER_URL.to_string()
+    }
 }
 
 pub fn usage() -> String {
@@ -75,8 +101,8 @@ pub fn usage() -> String {
          \n\
          Install options:\n\
            --dir <path>              Install folder (default: %LOCALAPPDATA%\\Programs\\Slate)\n\
-           --no-desktop-shortcut     Do not create a Desktop shortcut\n\
-           --desktop-shortcut        Create a Desktop shortcut (default)\n\
+           --no-desktop-shortcut     Do not create a Desktop shortcut (default on first install)\n\
+           --desktop-shortcut        Create a Desktop shortcut\n\
            --no-start-menu-shortcut  Do not create a Start Menu shortcut\n\
            --start-menu-shortcut     Create a Start Menu shortcut (default)\n\
            --no-shortcuts            Do not create either shortcut\n\
@@ -86,11 +112,12 @@ pub fn usage() -> String {
            --no-webview2             Silent install: skip automatic WebView2 install\n\
            --install-webview2        Silent install: install WebView2 when missing (default)\n\
            --install-ollama          Silent install: download and install Ollama if missing\n\
+           --allow-downgrade         Silent install: allow installing an older version over a newer one\n\
          \n\
          Uninstall options:\n\
-           --purge-data              Also delete Slate settings and chat history\n\
-                                     (%APPDATA%\\dev.slate.workspace and\n\
-                                      %LOCALAPPDATA%\\dev.slate.workspace).\n\
+           --purge-data              Also delete Slate settings, chat history and saved cloud API keys\n\
+                                     (%APPDATA%\\dev.slate.workspace, %LOCALAPPDATA%\\dev.slate.workspace\n\
+                                      and Slate's Windows Credential Manager entries).\n\
                                      Workspaces, models and Ollama data are never deleted.\n\
          \n\
          General options:\n\
@@ -98,7 +125,7 @@ pub fn usage() -> String {
            --help, -h, /?            Show this help\n\
            --version, -V             Show version\n\
          \n\
-         Environment overrides: SLATE_WEBVIEW2_URL, SLATE_OLLAMA_INSTALLER_URL\n\
+         Environment overrides (development builds only): SLATE_WEBVIEW2_URL, SLATE_OLLAMA_INSTALLER_URL\n\
          Log file: %LOCALAPPDATA%\\Slate\\Logs\\SlateSetup.log\n",
         version = env!("SLATE_APP_VERSION")
     )
@@ -133,13 +160,20 @@ where
                     .ok_or_else(|| "Missing value for --dir".to_string())?;
                 opts.dir = Some(PathBuf::from(value));
             }
-            "--no-desktop-shortcut" => opts.desktop_shortcut = false,
-            "--desktop-shortcut" => opts.desktop_shortcut = true,
+            "--no-desktop-shortcut" => {
+                opts.desktop_shortcut = false;
+                opts.desktop_shortcut_set = true;
+            }
+            "--desktop-shortcut" => {
+                opts.desktop_shortcut = true;
+                opts.desktop_shortcut_set = true;
+            }
             "--no-start-menu-shortcut" => opts.start_menu_shortcut = false,
             "--start-menu-shortcut" => opts.start_menu_shortcut = true,
             "--no-shortcuts" => {
                 opts.desktop_shortcut = false;
                 opts.start_menu_shortcut = false;
+                opts.desktop_shortcut_set = true;
             }
             "--launch" => opts.launch = true,
             "--purge-data" => opts.purge_data = true,
@@ -147,6 +181,7 @@ where
             "--install-webview2" => opts.install_webview2 = Some(true),
             "--install-ollama" => opts.install_ollama = true,
             "--relocated" => opts.relocated = true,
+            "--allow-downgrade" => opts.allow_downgrade = true,
             "--webview2-url" => {
                 i += 1;
                 let value = args
@@ -253,6 +288,32 @@ mod tests {
                 .unwrap()
                 .command,
             Command::Help
+        );
+    }
+
+    #[test]
+    fn update_shortcut_default_follows_the_existing_shortcut() {
+        let mut o = parse_args(Vec::<String>::new()).unwrap();
+        assert!(!o.desktop_shortcut_set);
+        apply_update_shortcut_default(&mut o, false, false);
+        assert!(
+            o.desktop_shortcut,
+            "first install defaults to a desktop shortcut"
+        );
+        apply_update_shortcut_default(&mut o, true, false);
+        assert!(!o.desktop_shortcut, "an update keeps the shortcut deleted");
+        let mut explicit = parse_args(["--desktop-shortcut"]).unwrap();
+        apply_update_shortcut_default(&mut explicit, true, false);
+        assert!(explicit.desktop_shortcut, "an explicit flag wins");
+    }
+
+    #[test]
+    fn parses_allow_downgrade() {
+        assert!(!parse_args(Vec::<String>::new()).unwrap().allow_downgrade);
+        assert!(
+            parse_args(["--silent", "--allow-downgrade"])
+                .unwrap()
+                .allow_downgrade
         );
     }
 

@@ -1,5 +1,10 @@
 # Slate — Full Implementation Roadmap (revised 2026-12-11)
 
+> **Historical planning document, not the current status.** This is the original build plan and
+> per-task specification. It says "no product code has been written" because that was true when
+> the plan was written, not today. For what actually shipped and what is still open, see
+> `docs/PLAN.md` (current status) and `docs/RELEASE-PLAN.md` (release history).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use `superpowers:subagent-driven-development` (recommended) or `superpowers:executing-plans` to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a local-first Tauri v2 desktop AI workspace named **Slate** where Rust owns all Ollama traffic, the agent loop and every tool policy, streams tokens to React through typed IPC channels, sandboxes agent file access, and provides undoable Git-backed editing plus an embedded terminal and preview/dev-server viewer. The GUI follows the polished **Slate** prototype (§5).
@@ -10,7 +15,7 @@
 
 **Spec:** Original blueprint + guardrail addendum + doc-verified corrections (Ollama VRAM-tiered context defaults, `/api/show` thinking values, `/api/ps` `size_vram`, Tauri CSP/asset scope) + the 2026-12-11 backend review (C-01…C-42) and GUI review (Parts A–I) merged in place.
 
-**Status:** Planning artifact. No product code has been written. A throw-away scaffold (`npm create tauri-app`, React-TS template) was compiled in the Linux build container to verify pins (Appendix A).
+**Status (historical, at planning time):** Planning artifact. No product code had been written yet when this plan was drafted; v0.5.0 has since shipped — see `docs/PLAN.md`. A throw-away scaffold (`npm create tauri-app`, React-TS template) was compiled in the Linux build container to verify pins (Appendix A).
 
 ---
 

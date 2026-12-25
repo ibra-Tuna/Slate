@@ -6,6 +6,31 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+## [0.5.1-beta] - 2026-12-25
+
+The "audit remediation" pass, published as a **beta pre-release** (tag `v0.5.1-beta`). It closes the findings from the 25 December 2026 third-party audit (`Slate_Audit.md`): all 4 Critical and 12 High findings, and the Medium/Low findings across code, security, UI, data safety, performance and documentation. The finding-by-finding record is in `AUDIT_REMEDIATION.md`.
+
+### Security and data safety
+
+- **Git and project folders (SEC-1/3/7/8/20, CODE-29/106).** Git commands run with protocols disabled, no lazy fetch, `safe.bareRepository=explicit`, neutralised filters and hooks, private hook directories and gitlink exclusion. PowerShell arguments are quoted for straight and curly quotes; argv commands bypass PowerShell; Windows `.exe`/`.cmd`/`.bat` lookup resolves `PATH` and spawns with separate arguments.
+- **Checkpoints and restore (CODE-2/3/19/20/22/23/24/25/27/28, SURV-3, UI-34).** Restore leaves ignored files alone using current and target rules; whole-file revert checks hashes and saves a safety copy; hunk reverts record reverted hunks; corrupt change lists are quarantined; every revert saves a checkpoint. Checkpoint failure warns, skipped paths are recorded, subfolder-scoped restore is available, LFS and line endings are preserved, and old checkpoints can be pruned.
+- **Cloud and model boundaries (SEC-2/4/6/9/13–18/21/22, CODE-31, DRILL-2, AI-1/6).** Untrusted tool history is re-wrapped and taints the next run; malformed Markdown stays text; hidden and bidi characters are revealed in approval targets; external links confirm mismatched hosts; saved cloud keys are host-bound; stream sizes are bounded; provider error details are sanitised and distinguished.
+- **Installer and release (SEC-5/10/11/12/16, CODE-35/36/37/44/45, DATA-3/4/6/7, CODE-99/100/103/104).** The installer verifies downloaded installers, hardens DLL loading and folder DACLs, removes credential entries on full removal, refuses downgrades unless allowed, embeds and uninstalls `LICENSE` and notices, and reports rollback failures. Releases publish a SHA-256 checksum and build provenance with pinned actions.
+
+### Reliability and product fixes
+
+- **Conversations and files (CODE-1/7/8/12/13/18/21/25/26/30/47/50/52/54/55/57–69, SURV-1/2/4/5/6, DATA-1/2/5, FEAT-1/2/3).** Folder reopen restores its conversation; tabs keep their ids and history; CRLF files edit safely; attachments and `@` mentions reach the model; running answers are periodically saved; queued messages persist; save failures are visible with retry; deleted chats clean up attachments and snapshots; backup/restore and update checks are built in; long cloud chats note dropped turns.
+- **Terminal and agent loop (CODE-14/15/16/17/71/73/74/75/79, AI-2/3/4/5).** Terminal collapse keeps the session; DSR/DA queries are answered; IME and bracketed paste work; CSI repetitions and scrollback trimming are bounded. The agent loop repairs malformed tool calls repeatedly, counts each tool call against max steps, detects short cycles, and gives the directed helper bounded memory with arguments and environment context.
+- **Voice (CODE-10/11/32/33/34/38–43, UI-6/9/10).** Push-to-talk and dictation flush speech; playback echo is guarded; errors are fatal or non-fatal as appropriate; output-device notices appear; VAD uses voiced time; gain is live; stuck devices time out; STT runs in order and PCM samples are not dropped.
+- **UI and accessibility (UI-1–3/7/8/12–17/19–41, SPEED-1–8).** Review no longer approves unseen requests; approval cards show edit previews, full commands and hidden characters; error boundaries and plain-text Markdown fallback exist; focus returns on terminal and menu close; F6 cycles panes; the model picker is a Radix radio menu; faint text has higher contrast; shortcuts use physical key codes; zoom commands exist; startup is non-blocking; thread lists, reviews, diffs and chats are capped or virtualised; file-tree errors are shown and expanded folders remembered.
+- **Docs, handover and CI (HAND-1/2, PROM-1–11, DRILL-1/2).** README, SETUP, PLAN, ROADMAP, LOCAL_MODELS, SHORTCUTS and UI-CONTRACT reflect 0.5.1; the MIT licence and third-party notices are generated; SECURITY.md and private vulnerability reporting are live; CI runs the full browser suite, secret scan, dependency audit and bindings drift checks; the v0.5.1 plan is in the repository.
+
+### Fixed
+
+- Ollama older than 0.9.0 now surfaces its version error with a download link instead of failing silently.
+- Removed 16 unbuilt allowlist/capability commands; the built command surface matches the generated bindings.
+- Entry JS stays within the 240 KB gzip budget.
+
 ## [0.5.0] - 2026-12-24
 
 The "reviewers, models, voice, OS actions" pass. v0.4.1's whisper.cpp/Piper voice placeholder is retired; the v0.4.1 tag and asset are unchanged.

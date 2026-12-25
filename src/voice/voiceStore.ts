@@ -27,6 +27,8 @@ export interface VoiceUiState {
   ownerTabId: string | null;
   /** Last assistant reply handed to `voice_speak`. */
   lastReply: string;
+  /** Non-fatal notice shown in the voice window (e.g. replies cannot be played). */
+  notice: string | null;
   error: string | null;
 }
 
@@ -43,6 +45,7 @@ export const initialVoiceState: VoiceUiState = {
   dictating: false,
   ownerTabId: null,
   lastReply: '',
+  notice: null,
   error: null,
 };
 

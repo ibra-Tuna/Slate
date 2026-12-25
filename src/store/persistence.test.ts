@@ -174,4 +174,42 @@ describe('workspace auto-save', () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]!.messages[0]!.blocks[0]).toMatchObject({ content: 'hi there' });
   });
+
+  it('CODE-63: saves a queued follow-up with the draft in restore order', async () => {
+    vi.useFakeTimers();
+    const snapshots: WorkspaceSnapshot[] = [];
+    const store = makeStore({ backend: { persistWorkspace: s => { snapshots.push(s); }, persistWorkspaceDelayMs: 50 } });
+    const tab = store.getState().addTab({ title: 'alpha' });
+    attachPersistence(store, { delayMs: 50, listen: false });
+    store.getState().setDraft(tab, 'typed draft');
+    store.getState().setQueued(tab, { text: 'queued follow-up', attachments: [], queuedAt: 1 });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(snapshots.at(-1)!.drafts[tab]).toBe('queued follow-up\n\ntyped draft');
+  });
+
+  it('SURV-2: saves a running answer at most every 5 s as a stopped copy without changing the screen', async () => {
+    vi.useFakeTimers();
+    const saved: Conversation[] = [];
+    const store = makeStore({ backend: { saveConversation: c => { saved.push(c); } } });
+    const tab = store.getState().addTab({ title: 'alpha' });
+    const cid = store.getState().ensureConversation(tab);
+    store.getState().appendMessages(cid, msg('u1', 'question'), msg('a1', ''));
+    const ctl = attachPersistence(store, { conversationDelayMs: 30_000, listen: false });
+    store.getState().setStream(tab, { status: 'streaming', conversationId: cid, messageId: 'a1' });
+    store.getState().patchMessage(cid, 'a1', m => ({ ...m, blocks: [{ type: 'text', id: 'a1-b', content: 'partial answer' }] }));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(saved.length).toBe(1);
+    expect(saved[0]!.messages.find(m => m.id === 'a1')!.status).toBe('stopped');
+    // The on-screen message keeps streaming status complete until settle.
+    expect(store.getState().messages[cid]!.find(m => m.id === 'a1')!.status).toBe('complete');
+    // More tokens inside 5 s are not written more often than the throttle.
+    store.getState().patchMessage(cid, 'a1', m => ({ ...m, blocks: [{ type: 'text', id: 'a1-b', content: 'partial answer more' }] }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(saved.length).toBe(2);
+    expect(saved[1]!.messages.find(m => m.id === 'a1')!.blocks[0]).toMatchObject({ content: 'partial answer more' });
+    expect(saved[1]!.messages.find(m => m.id === 'a1')!.status).toBe('stopped');
+    ctl.dispose();
+  });
 });

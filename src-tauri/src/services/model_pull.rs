@@ -9,6 +9,7 @@ use crate::error::AppError;
 use crate::models::PullProgress;
 use crate::services::ollama_bridge::LineSplitter;
 use crate::services::ollama_meta::{OllamaMeta, map_error_status, validate_model_name};
+use crate::services::provider::{MAX_ERROR_BODY_BYTES, read_body_limited};
 
 /// Callback receiving each progress frame; an `Err` (webview gone) stops the pull.
 pub type ProgressSink<'a> = &'a mut (dyn FnMut(PullProgress) -> Result<(), AppError> + Send);
@@ -78,7 +79,10 @@ impl OllamaMeta {
         };
         let status = resp.status();
         if status != StatusCode::OK {
-            let body = resp.text().await.unwrap_or_default();
+            let bytes = read_body_limited(resp, MAX_ERROR_BODY_BYTES)
+                .await
+                .unwrap_or_default();
+            let body = String::from_utf8_lossy(&bytes);
             return Err(map_error_status(status, &body, Some(&model)));
         }
         let mut stream = resp.bytes_stream();
@@ -91,7 +95,7 @@ impl OllamaMeta {
                 n = stream.next() => n,
             };
             let Some(bytes) = next else { break };
-            let lines = splitter.push(&bytes?);
+            let lines = splitter.push(&bytes?)?;
             for line in lines {
                 if let Some(frame) = parse_progress(&model, &line) {
                     let err = frame.error.clone();
@@ -133,7 +137,10 @@ impl OllamaMeta {
         if status.is_success() {
             return Ok(());
         }
-        let body = resp.text().await.unwrap_or_default();
+        let bytes = read_body_limited(resp, MAX_ERROR_BODY_BYTES)
+            .await
+            .unwrap_or_default();
+        let body = String::from_utf8_lossy(&bytes);
         Err(map_error_status(status, &body, Some(model)))
     }
 }

@@ -22,10 +22,19 @@ export async function refreshModels(store: AppStore): Promise<void> {
     st().setModels(models);
     st().setHealth('ok');
     st().setModelsStatus({ loading: false, error: null });
+    // DRILL-1: call the existing version check on every successful connect/retry.
+    try {
+      await commands.ollamaVersionCheck();
+      st().setOllamaVersionError(null);
+    } catch (err) {
+      const view = toView(err);
+      st().setOllamaVersionError(view.kind === 'Config' ? view.message : null);
+    }
     await Promise.all(models.map(m =>
       commands.showModel(m.name).then(c => st().setCapabilities(c), () => {})));
   } catch (err) {
     st().setHealth('down');
+    st().setOllamaVersionError(null);
     st().setModelsStatus({ loading: false, error: toView(err) });
   }
 }

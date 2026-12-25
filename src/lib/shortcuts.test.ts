@@ -46,4 +46,12 @@ describe('shortcuts (SHORT-1)', () => {
     expect(formatCombo('Mod+Shift+K', true)).toBe('⌘⇧K');
     expect(comboKeys('Escape', false)).toEqual(['Esc']);
   });
+
+  it('CODE-66: uses the physical e.code for non-Latin layouts', () => {
+    // Russian "Л" and Greek "Ι" on the physical K key still trigger Ctrl+K.
+    expect(eventToCombo({ ...key('Л', { ctrlKey: true }), code: 'KeyK' }, false)).toBe('Mod+K');
+    expect(eventToCombo({ ...key('Ι', { ctrlKey: true }), code: 'KeyK' }, false)).toBe('Mod+K');
+    // Latin layouts keep e.key (the user's own layout mapping).
+    expect(eventToCombo({ ...key('a', { ctrlKey: true }), code: 'KeyQ' }, false)).toBe('Mod+A');
+  });
 });

@@ -13,8 +13,8 @@ export function gitErrorText(e: unknown, fallback: string): string {
 }
 
 export async function loadCheckpoints(tabId: string): Promise<CheckpointRecord[]> {
-  const list = await commands.listCheckpoints(tabId);
-  return [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Rust already returns newest first; sorting ISO strings breaks when clocks change (CODE-80).
+  return commands.listCheckpoints(tabId);
 }
 
 /** Saves a checkpoint of the working tree now. Returns it, or null after showing an error toast. */
@@ -35,11 +35,18 @@ export async function saveCheckpoint(store: AppStore, tabId: string, label: stri
  */
 export async function restoreWithUndo(store: AppStore, tabId: string, cp: CheckpointRecord, onDone: () => void): Promise<boolean> {
   try {
-    const safety = await commands.restoreCheckpoint(tabId, cp.id);
+    const outcome = await commands.restoreCheckpoint(tabId, cp.id);
+    const safety = outcome?.safety ?? (outcome as unknown as CheckpointRecord);
+    if (outcome?.rolledBack) {
+      store.getState().pushToast({ message: `Restore "${cp.label}" failed and was rolled back.`, tone: 'danger' });
+      void refreshChanges(store, tabId);
+      return false;
+    }
     void refreshChanges(store, tabId);
     onDone();
+    const detail = `${outcome?.restoredCount ?? 0} ${(outcome?.restoredCount ?? 0) === 1 ? 'file' : 'files'} restored${(outcome?.skippedFiles?.length ?? 0) ? `; ${outcome!.skippedFiles.length} LFS-tracked skipped` : ''}`;
     store.getState().pushToast({
-      message: `Restored "${cp.label}"`,
+      message: `Restored "${cp.label}" (${detail})`,
       tone: 'success',
       action: {
         label: 'Undo',

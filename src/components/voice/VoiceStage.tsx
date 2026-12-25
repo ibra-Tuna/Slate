@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { m } from 'motion/react';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { focusOldestApproval } from '../../lib/approvalFocus';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayer } from '../../primitives/LayerStackProvider';
@@ -12,7 +13,7 @@ import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { isBusy } from '../../store/slices/stream';
 import {
   beginPushToTalk, closeVoiceStage, endPushToTalk, interruptVoice,
-  retryVoiceSession, setVoiceMuted,
+  retryVoiceSession, setVoiceGain, setVoiceMuted,
 } from '../../voice/voiceRuntime';
 import {
   parseVoiceStyle, resolveVoiceVisualState, useVoiceStore, voiceLevels, type VoiceStageState, type VoiceStyle,
@@ -55,12 +56,18 @@ export function VoiceStage() {
   const partial = useVoiceStore(st => st.partial);
   const lastTranscript = useVoiceStore(st => st.lastTranscript);
   const lastReply = useVoiceStore(st => st.lastReply);
+  const notice = useVoiceStore(st => st.notice);
   const error = useVoiceStore(st => st.error);
 
   const chatBusy = useAppStore(st => {
     for (const stream of Object.values(st.streams)) if (isBusy(stream)) return true;
     return false;
   });
+  const approvals = useAppStore(st => st.approvals);
+  const oldestApproval = useMemo(
+    () => (approvals.length ? [...approvals].sort((a, b) => a.requestedAt - b.requestedAt)[0] : undefined),
+    [approvals],
+  );
   const style = useAppStore(st => parseVoiceStyle(st.settings.voice.style));
   const pushToTalk = useAppStore(st => st.settings.voice.pushToTalk);
   const autoSpeak = useAppStore(st => st.settings.voice.autoSpeak);
@@ -95,6 +102,10 @@ export function VoiceStage() {
         e.preventDefault();
         void setVoiceMuted(store, !useVoiceStore.getState().muted);
       } else if (e.code === 'Space') {
+        // UI-6: Space activates the focused control (button, switch, radio, slider); only an
+        // empty selection interrupts.
+        const target = e.target instanceof HTMLElement ? e.target : null;
+        if (target?.closest('button, input, [role="switch"], [role="radio"]')) return;
         e.preventDefault();
         if (!e.repeat) void interruptVoice(store);
       }
@@ -261,6 +272,40 @@ export function VoiceStage() {
             </p>
           </div>
 
+          {approvals.length > 0 && (
+            <div className={s.approvalPanel} role="status" data-testid="voice-approvals">
+              <div className={s.approvalText}>
+                <Icon name="shield" size={14} />
+                <span>Slate needs your approval{approvals.length > 1 ? ` (${approvals.length})` : ''}</span>
+              </div>
+              <div className={s.errorActions}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    // UI-4: minimize the stage first so the approval card is visible, then focus it.
+                    useVoiceStore.setState({ minimized: true });
+                    void focusOldestApproval(store, oldestApproval);
+                  }}
+                >
+                  Review
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {notice && (
+            <div className={s.noticePanel} role="status" data-testid="voice-notice">
+              <div className={s.noticeText}>
+                <Icon name="alert" size={14} />
+                <span>{notice}</span>
+              </div>
+              <div className={s.errorActions}>
+                <Button size="sm" variant="ghost" onClick={openSettings}>Output device settings</Button>
+              </div>
+            </div>
+          )}
+
           {error && (
             <div className={s.errorPanel} role="alert" data-testid="voice-error">
               <div className={s.errorText}>
@@ -331,7 +376,12 @@ export function VoiceStage() {
                     max={4}
                     step={0.1}
                     value={micGain}
-                    onChange={e => update({ voice: { micGain: Number(e.target.value) } })}
+                    onChange={e => {
+                      const gain = Number(e.target.value);
+                      update({ voice: { micGain: gain } });
+                      // CODE-42: apply the gain to the running capture stream, not only next time.
+                      setVoiceGain(gain);
+                    }}
                   />
                   <div className={s.popRow}>
                     <span className={s.popLabel}>INPUT LEVEL</span>

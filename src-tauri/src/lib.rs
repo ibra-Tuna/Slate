@@ -38,6 +38,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::ollama::health_check,
             commands::ollama::ollama_version,
+            commands::ollama::ollama_version_check,
             commands::ollama::list_models,
             commands::ollama::show_model,
             commands::ollama::list_running_models,
@@ -53,12 +54,17 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::agent::agent_run,
             commands::agent::agent_resolve_approval,
             commands::agent::agent_abort,
+            commands::agent::list_always_approvals,
+            commands::agent::remove_always_approval,
+            commands::agent::clear_always_approvals,
             commands::stream_chat,
             commands::abort_stream,
             commands::workspace::load_workspace,
             commands::workspace::save_workspace,
+            commands::workspace::flush_done,
             commands::workspace::update_settings,
             commands::workspace::open_workspace_tab,
+            commands::workspace::relocate_workspace_tab,
             commands::workspace::close_tab,
             commands::conversations::conversation_list,
             commands::conversations::conversation_load,
@@ -74,10 +80,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::changes::revert_file,
             commands::changes::revert_hunk,
             commands::changes::revert_session,
+            commands::changes::prune_old_snapshots,
             commands::git::git_status,
             commands::git::create_checkpoint,
             commands::git::list_checkpoints,
             commands::git::restore_checkpoint,
+            commands::git::checkpoint_usage,
+            commands::git::delete_old_checkpoints,
+            commands::manifest::default_model_root,
             commands::manifest::verify_model_manifest,
             commands::telemetry::gpu_status,
             commands::terminal::spawn_terminal,
@@ -98,9 +108,14 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::voice::voice_cancel,
             commands::voice::voice_speak,
             commands::voice::voice_set_mode,
+            commands::voice::voice_set_gain,
             commands::voice::start_voice_session,
             commands::voice::stop_voice_session,
-            commands::voice::voice_interrupt
+            commands::voice::voice_interrupt,
+            commands::maintenance::open_data_folder,
+            commands::maintenance::backup_data,
+            commands::maintenance::restore_backup,
+            commands::maintenance::check_for_update
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()
@@ -131,6 +146,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<RouteInfo>()
         .typ::<ApprovalDecision>()
         .typ::<VoiceEvent>()
+        .typ::<VoiceError>()
         .typ::<ModelCapabilities>()
         .typ::<RunningModel>()
         .typ::<ModelSummary>()
@@ -166,6 +182,15 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<PreviewItem>()
         .typ::<DiagnosticsBundle>()
         .typ::<AppNotice>()
+        .typ::<RestoreOutcome>()
+        .typ::<CheckpointUsage>()
+        .typ::<DeleteCheckpointsResult>()
+        .typ::<PruneSnapshotsResult>()
+        .typ::<AlwaysApproval>()
+        .typ::<BackupReport>()
+        .typ::<RestoreReport>()
+        .typ::<UpdateInfo>()
+        .typ::<DirectoryListing>()
 }
 
 /// Low-frequency events emitted by Rust (§4.2). Payload types are exported in the bindings.
@@ -174,12 +199,12 @@ pub mod events {
     /// `load_workspace`; earlier ones are in `WorkspaceSnapshot.notices`).
     pub const APP_NOTICE: &str = "APP_NOTICE";
     /// No payload. The main window is closing: flush pending state now (`save_workspace`,
-    /// `conversation_save`). Rust waits for the next `save_workspace` (max
-    /// `FLUSH_TIMEOUT`) before the window closes.
+    /// `conversation_save`), then call `flush_done`. Rust waits for `flush_done` (max
+    /// `FLUSH_TIMEOUT`) before the window closes (CODE-64).
     pub const FLUSH_REQUESTED: &str = "FLUSH_REQUESTED";
 }
 
-/// How long the close-window flush waits for the webview's `save_workspace`.
+/// How long the close-window flush waits for the webview's `flush_done`.
 pub const FLUSH_TIMEOUT: Duration = Duration::from_millis(800);
 
 /// The TypeScript exporter configuration used for `src/shared/bindings.ts`.
@@ -200,6 +225,18 @@ pub fn run() {
         eprintln!("slate: failed to export TypeScript bindings: {e}");
     }
 
+    let mut context = tauri::generate_context!();
+    // SEC-16: the main window is built in `setup` so it can install `on_new_window` denying
+    // every request (middle-clicked links and window.open must never create a Tauri window).
+    let main_window_config = context
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .cloned();
+    context.config_mut().app.windows.clear();
+
     tauri::Builder::default()
         // Must be registered first: a second launch focuses the existing window and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
@@ -214,7 +251,15 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::default())
         .invoke_handler(builder.invoke_handler())
-        .setup(|app| {
+        .setup(move |app| {
+            let mut window_builder = match &main_window_config {
+                Some(cfg) => tauri::WebviewWindowBuilder::from_config(app, cfg)?,
+                None => tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default()),
+            };
+            window_builder =
+                window_builder.on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+            window_builder.build()?;
+
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_local_data_dir()?;
             services::logging::install_panic_hook(app.path().app_log_dir()?);
@@ -258,6 +303,16 @@ pub fn run() {
                 data_dir.join("shadow-git"),
             )));
             app.manage(store);
+            // CODE-28 / SURV-4: prune old snapshot copies (30 days) and trashed conversations
+            // (30 days) in the background at start.
+            if let Some(snaps) = app.try_state::<Arc<services::snapshots::SnapshotStore>>() {
+                let snaps = snaps.inner().clone();
+                let p = persistence.clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let _ = p.prune_trash(30);
+                    let _ = snaps.prune_old_snapshots(30);
+                });
+            }
 
             // Start (or adopt) the local Ollama daemon in the background. Runs on a tokio
             // worker thread, which lives as long as the runtime (PR_SET_PDEATHSIG caveat in
@@ -273,7 +328,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(flush_on_close)
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building the Slate application")
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
@@ -287,7 +342,7 @@ pub fn run() {
 }
 
 /// Close of the main window: ask the webview to flush (`FLUSH_REQUESTED`), wait for its
-/// `save_workspace` (or `FLUSH_TIMEOUT`), then close for real.
+/// `flush_done` command (or `FLUSH_TIMEOUT`), then close for real (CODE-64).
 fn flush_on_close<R: tauri::Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
     static FLUSHED: AtomicBool = AtomicBool::new(false);
     let tauri::WindowEvent::CloseRequested { api, .. } = event else {

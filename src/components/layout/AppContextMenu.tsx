@@ -5,6 +5,7 @@ import { copyText } from '../../lib/clipboard';
 import { isEnabled, type AppCommand } from '../../lib/commands';
 import { openFileInPreview } from '../../lib/openFile';
 import { singleLineTitle } from '../../lib/sessionTitle';
+import { requestCloseTab } from '../../lib/tabActions';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { dropdownKit } from '../../primitives/Menu';
 import menuCss from '../../primitives/Menu.module.css';
@@ -50,6 +51,18 @@ export function AppContextMenu({ commands }: { commands: readonly AppCommand[] }
       const el = document.activeElement instanceof Element ? document.activeElement : null;
       if (!el) return;
       e.preventDefault();
+      // UI-5: elements inside [data-context-menu] own a local menu (e.g. threads with Delete).
+      // Forward the key to that element's contextmenu handler so its real menu opens instead of
+      // the generic page menu, and ContextMenu restores focus to this element on close.
+      const local = el.closest('[data-context-menu]');
+      if (local) {
+        const lr = el.getBoundingClientRect();
+        local.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true, cancelable: true, view: window,
+          clientX: lr.left + Math.min(16, lr.width / 2), clientY: lr.bottom,
+        }));
+        return;
+      }
       const r = el.getBoundingClientRect();
       open(r.left + Math.min(16, r.width / 2), r.bottom, el);
     };
@@ -115,7 +128,7 @@ function buildMenu(storeApi: ReturnType<typeof useAppStoreApi>, commands: readon
     if (store.tabs.length > 1) {
       items.push({
         id: 'ctx.closeTab', label: 'Close tab', icon: 'x',
-        onSelect: () => store.closeTab(id),
+        onSelect: () => { void requestCloseTab(storeApi, id); },
       });
       items.push({
         id: 'ctx.closeOthers', label: 'Close other tabs', icon: 'x',

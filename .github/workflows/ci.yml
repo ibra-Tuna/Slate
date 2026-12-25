@@ -4,9 +4,17 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+  # Weekly dependency audit (SEC-19); the full CI also runs on this schedule.
+  schedule:
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # CODE-99: include the workflow name so a release's checks do not cancel a normal CI run.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -22,11 +30,13 @@ jobs:
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             src-tauri
@@ -34,19 +44,22 @@ jobs:
       - name: Installer tests (Windows)
         if: runner.os == 'Windows'
         run: cargo test --manifest-path installer/Cargo.toml
-      - name: Installer format/clippy (Windows)
+      # CODE-103: format is its own step so a formatting failure cannot be hidden by clippy.
+      - name: Installer format (Windows)
         if: runner.os == 'Windows'
-        run: |
-          cargo fmt --manifest-path installer/Cargo.toml --check
-          $env:SLATE_INSTALLER_STUB_PAYLOAD = '1'
-          cargo clippy --manifest-path installer/Cargo.toml -- -D warnings
+        run: cargo fmt --manifest-path installer/Cargo.toml --check
+      - name: Installer clippy (Windows)
+        if: runner.os == 'Windows'
+        env:
+          SLATE_INSTALLER_STUB_PAYLOAD: '1'
+        run: cargo clippy --manifest-path installer/Cargo.toml -- -D warnings
       - name: Install Linux system deps
         if: runner.os == 'Linux'
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list  # runner image repo is unsigned/403; not needed
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libasound2-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -66,8 +79,10 @@ jobs:
     name: web
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -79,12 +94,32 @@ jobs:
       - run: node scripts/check-tokens.mjs
       - run: node scripts/build-icons.mjs --check
 
+  chromium-e2e:
+    name: chromium e2e (full suite)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # CODE-98: the whole Chromium suite (agent, files, history, settings, ...) runs on every
+      # change. `--no-deps` skips the perf project, which needs a quiet machine; the two perf
+      # specs are excluded from the chromium project as well.
+      - run: npx playwright test --project=chromium --no-deps
+
   a11y:
     name: accessibility (axe)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -100,8 +135,10 @@ jobs:
     # WebKit stands in for WebKitGTK (Linux); playwright.config.ts overrides the Safari UA so
     # platform detection and Ctrl shortcuts match the Linux target.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -115,9 +152,11 @@ jobs:
     name: bindings drift
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - name: Install Linux system deps
@@ -125,7 +164,7 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list  # runner image repo is unsigned/403; not needed
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libasound2-dev build-essential libssl-dev libayatana-appindicator3-dev librsvg2-dev
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -135,12 +174,35 @@ jobs:
       - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test bindings
       - run: node scripts/check-bindings.mjs
 
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: npm audit (high and above)
+        run: npm audit --audit-level=high
+      - name: cargo audit (src-tauri)
+        run: cargo audit --file src-tauri/Cargo.lock
+      - name: cargo audit (installer)
+        run: cargo audit --file installer/Cargo.lock
+
   secrets:
     name: secret scan
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: node scripts/scan-secrets.mjs --all

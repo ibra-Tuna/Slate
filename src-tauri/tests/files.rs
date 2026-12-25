@@ -180,13 +180,29 @@ fn listing_skips_git_node_modules_and_gitignored() {
     fs::write(sb.root().join("debug.log"), "x").unwrap();
     let root = sb.resolve("", Intent::List).unwrap();
     let top = list_directory(&sb, &root, 1).unwrap();
-    assert_eq!(names(&top), ["src", ".gitignore", "README.md"]);
-    assert!(top[0].is_dir && top[0].children.is_none(), "lazy children");
+    assert_eq!(names(&top.entries), ["src", ".gitignore", "README.md"]);
+    assert!(!top.truncated);
+    assert!(
+        top.entries[0].is_dir && top.entries[0].children.is_none(),
+        "lazy children"
+    );
     let deep = list_directory(&sb, &root, 2).unwrap();
-    assert_eq!(names(deep[0].children.as_ref().unwrap()), ["a.ts"]);
-    assert_eq!(deep[0].children.as_ref().unwrap()[0].path, "src/a.ts");
+    assert_eq!(names(deep.entries[0].children.as_ref().unwrap()), ["a.ts"]);
+    assert_eq!(
+        deep.entries[0].children.as_ref().unwrap()[0].path,
+        "src/a.ts"
+    );
     let sub = sb.resolve("src", Intent::List).unwrap();
-    assert_eq!(list_directory(&sb, &sub, 1).unwrap()[0].path, "src/a.ts");
+    assert_eq!(
+        list_directory(&sb, &sub, 1).unwrap().entries[0].path,
+        "src/a.ts"
+    );
+    // SPEED-8: hitting the entry cap sets `truncated`.
+    let small =
+        slate_lib::services::workspace::list_directory_with_limit(&sb, &root, 1, 1).unwrap();
+    assert_eq!(small.entries.len(), 1);
+    assert!(small.truncated);
+    assert_eq!(small.limit, 1);
 }
 
 #[test]
@@ -208,7 +224,7 @@ fn listing_outside_root_works_with_outside_access() {
     let dir = sb2
         .resolve(outside.to_str().unwrap(), Intent::List)
         .unwrap();
-    let nodes = list_directory(&sb2, &dir, 1).unwrap();
+    let nodes = list_directory(&sb2, &dir, 1).unwrap().entries;
     assert_eq!(names(&nodes), ["note.txt"]);
     assert!(nodes[0].path.ends_with("note.txt"));
 }

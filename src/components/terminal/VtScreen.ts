@@ -59,6 +59,8 @@ export class VtScreen {
   cursorVisible = true;
   /** Bumped by every mutation; the renderer compares it to skip no-op frames. */
   version = 0;
+  /** Answers standard terminal queries (cursor position, device attributes) (CODE-17). */
+  onReply: ((data: string) => void) | null = null;
 
   private styleIndex = new Map<string, number>([[JSON.stringify(PLAIN), 0]]);
   private buf: Buffer;
@@ -74,6 +76,7 @@ export class VtScreen {
   private params = '';
   private osc = '';
   private decoder = new TextDecoder('utf-8');
+  private bracketedPaste = false;
 
   constructor(cols = 80, rows = 24, private maxScrollback = DEFAULT_SCROLLBACK) {
     this.cols = Math.max(1, cols);
@@ -86,6 +89,7 @@ export class VtScreen {
   get isAlternate() { return this.alt; }
   get screenLines(): Line[] { return this.buf.lines; }
   get totalLines() { return this.scrollback.length + this.rows; }
+  get bracketedPasteEnabled() { return this.bracketedPaste; }
   lineAt(i: number): Line { return i < this.scrollback.length ? this.scrollback[i]! : this.buf.lines[i - this.scrollback.length]!; }
 
   private blank(): Line { return { c: new Array<string>(this.cols).fill(' '), s: new Array<number>(this.cols).fill(0) }; }
@@ -111,12 +115,28 @@ export class VtScreen {
     this.version++;
   }
 
+  /** Clears the screen and resets terminal modes (safe after a full-screen program) (CODE-79). */
   clear(): void {
+    this.reset();
+  }
+
+  /** Main screen, visible cursor, default colours, full scroll area, normal parsing mode. */
+  reset(): void {
     this.scrollback = [];
-    this.buf.lines = Array.from({ length: this.rows }, () => this.blank());
-    this.buf.x = 0;
-    this.buf.y = 0;
+    this.alt = false;
+    this.saved = null;
+    this.buf = { lines: Array.from({ length: this.rows }, () => this.blank()), x: 0, y: 0 };
+    this.top = 0;
+    this.bottom = this.rows - 1;
+    this.cur = 0;
+    this.pen = { ...PLAIN };
+    this.cursorVisible = true;
     this.wrapNext = false;
+    this.savedCursor = { x: 0, y: 0 };
+    this.mode = 'ground';
+    this.params = '';
+    this.osc = '';
+    this.bracketedPaste = false;
     this.version++;
   }
 
@@ -157,13 +177,17 @@ export class VtScreen {
     if (this.saved) apply(this.saved, true);
     this.top = 0;
     this.bottom = rows - 1;
+    this.savedCursor = { x: Math.min(this.cols - 1, Math.max(0, this.savedCursor.x)), y: Math.min(this.rows - 1, Math.max(0, this.savedCursor.y)) };
     this.wrapNext = false;
     this.version++;
   }
 
   private pushHistory(l: Line) {
     this.scrollback.push(l);
-    if (this.scrollback.length > this.maxScrollback) this.scrollback.splice(0, this.scrollback.length - this.maxScrollback);
+    // Drop old lines in blocks instead of moving the whole list on every new line (SPEED-6).
+    if (this.scrollback.length > this.maxScrollback + 1000) {
+      this.scrollback.splice(0, this.scrollback.length - this.maxScrollback);
+    }
   }
 
   private scrollUp(n = 1) {
@@ -227,11 +251,11 @@ export class VtScreen {
         else {
           this.mode = 'ground';
           if (ch === '7') this.savedCursor = { x: this.buf.x, y: this.buf.y };
-          else if (ch === '8') { this.buf.x = this.savedCursor.x; this.buf.y = this.savedCursor.y; }
+          else if (ch === '8') { this.buf.x = Math.min(this.cols - 1, Math.max(0, this.savedCursor.x)); this.buf.y = Math.min(this.rows - 1, Math.max(0, this.savedCursor.y)); }
           else if (ch === 'M') { if (this.buf.y === this.top) this.scrollDown(); else this.buf.y = Math.max(0, this.buf.y - 1); }
           else if (ch === 'D') this.lineFeed();
           else if (ch === 'E') { this.buf.x = 0; this.lineFeed(); }
-          else if (ch === 'c') { this.clear(); this.pen = { ...PLAIN }; this.cur = 0; }
+          else if (ch === 'c') { this.reset(); }
         }
         return;
       case 'charset':
@@ -261,6 +285,17 @@ export class VtScreen {
     const b = this.buf;
     const clampY = (y: number) => Math.min(this.rows - 1, Math.max(0, y));
     const clampX = (x: number) => Math.min(this.cols - 1, Math.max(0, x));
+    // Answer standard terminal queries using the exact parameter string so private
+    // forms such as ESC[>c never get a wrong reply (CODE-17).
+    if (final === 'n') {
+      if (raw === '6') this.onReply?.(`\x1b[${clampY(b.y) + 1};${clampX(b.x) + 1}R`);
+      else if (raw === '5') this.onReply?.('\x1b[0n');
+      return;
+    }
+    if (final === 'c') {
+      if (raw === '' || raw === '0') this.onReply?.('\x1b[?1;2c');
+      return;
+    }
     this.wrapNext = false;
     switch (final) {
       case 'A': b.y = Math.max(this.top <= b.y ? this.top : 0, b.y - n(0, 1)); break;
@@ -287,13 +322,21 @@ export class VtScreen {
         else this.eraseRow(b.y, 0, this.cols);
         break;
       }
-      case 'L': if (b.y >= this.top && b.y <= this.bottom) for (let i = 0; i < n(0, 1); i++) { b.lines.splice(this.bottom, 1); b.lines.splice(b.y, 0, this.blank()); } break;
-      case 'M': if (b.y >= this.top && b.y <= this.bottom) for (let i = 0; i < n(0, 1); i++) { b.lines.splice(b.y, 1); b.lines.splice(this.bottom, 0, this.blank()); } break;
+      case 'L': {
+        const k = Math.min(n(0, 1), this.bottom - b.y + 1);
+        if (b.y >= this.top && b.y <= this.bottom) for (let i = 0; i < k; i++) { b.lines.splice(this.bottom, 1); b.lines.splice(b.y, 0, this.blank()); }
+        break;
+      }
+      case 'M': {
+        const k = Math.min(n(0, 1), this.bottom - b.y + 1);
+        if (b.y >= this.top && b.y <= this.bottom) for (let i = 0; i < k; i++) { b.lines.splice(b.y, 1); b.lines.splice(this.bottom, 0, this.blank()); }
+        break;
+      }
       case 'P': { const l = b.lines[b.y]!; const k = Math.min(n(0, 1), this.cols - b.x); l.c.splice(b.x, k); l.s.splice(b.x, k); for (let i = 0; i < k; i++) { l.c.push(' '); l.s.push(0); } break; }
       case '@': { const l = b.lines[b.y]!; const k = Math.min(n(0, 1), this.cols - b.x); for (let i = 0; i < k; i++) { l.c.splice(b.x, 0, ' '); l.s.splice(b.x, 0, 0); } l.c.length = this.cols; l.s.length = this.cols; break; }
       case 'X': this.eraseRow(b.y, b.x, Math.min(this.cols, b.x + n(0, 1))); break;
-      case 'S': this.scrollUp(n(0, 1)); break;
-      case 'T': this.scrollDown(n(0, 1)); break;
+      case 'S': this.scrollUp(Math.min(n(0, 1), this.bottom - this.top + 1)); break;
+      case 'T': this.scrollDown(Math.min(n(0, 1), this.bottom - this.top + 1)); break;
       case 'r': {
         const t = n(0, 1) - 1;
         const bt = Number.isFinite(nums[1]!) && nums[1]! > 0 ? nums[1]! - 1 : this.rows - 1;
@@ -302,7 +345,7 @@ export class VtScreen {
         break;
       }
       case 's': this.savedCursor = { x: b.x, y: b.y }; break;
-      case 'u': b.x = this.savedCursor.x; b.y = this.savedCursor.y; break;
+      case 'u': b.x = clampX(this.savedCursor.x); b.y = clampY(this.savedCursor.y); break;
       case 'm': this.sgr(nums); break;
       case 'h': case 'l': {
         if (!priv) break;
@@ -310,6 +353,7 @@ export class VtScreen {
         for (const m of nums) {
           if (m === 25) this.cursorVisible = on;
           else if (m === 1049 || m === 1047 || m === 47) this.setAlt(on);
+          else if (m === 2004) this.bracketedPaste = on;
         }
         break;
       }

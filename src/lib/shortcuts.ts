@@ -36,13 +36,16 @@ export function canonical(combo: string): string | null {
 }
 
 /** Combo for a keydown, or null for a bare modifier press. */
-export function eventToCombo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>, mac = defaultIsMac): string | null {
+export function eventToCombo(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'> & { code?: string }, mac = defaultIsMac): string | null {
   if (['Control', 'Meta', 'Alt', 'Shift', 'AltGraph', 'CapsLock'].includes(e.key)) return null;
   const parts: string[] = [];
   if (mac ? e.metaKey : e.ctrlKey) parts.push('Mod');
   if (e.altKey) parts.push('Alt');
   if (e.shiftKey) parts.push('Shift');
-  parts.push(e.key);
+  // CODE-66: on Russian/Greek layouts e.key is not a Latin letter; use the physical key.
+  let key = e.key;
+  if (key.length === 1 && key.charCodeAt(0) > 127 && e.code && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+  parts.push(key);
   return canonical(parts.join('+'));
 }
 

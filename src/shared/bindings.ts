@@ -15,6 +15,12 @@ export const commands = {
 	healthCheck: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("health_check", undefined, options),
 	/** Daemon version string (`GET /api/version`). */
 	ollamaVersion: (options?: InvokeOptions) => __TAURI_INVOKE<string>("ollama_version", undefined, options),
+	/**
+	 * Checks the daemon version string (`GET /api/version`) against the minimum Slate supports
+	 * (DRILL-1). Returns the version when supported; otherwise a `Config` error naming the
+	 * installed and required versions for the UI banner.
+	 */
+	ollamaVersionCheck: (options?: InvokeOptions) => __TAURI_INVOKE<string>("ollama_version_check", undefined, options),
 	/** Installed models (`GET /api/tags`). */
 	listModels: (options?: InvokeOptions) => __TAURI_INVOKE<ModelSummary[]>("list_models", undefined, options),
 	/** Capabilities, thinking values and max context of one model (`POST /api/show`). */
@@ -70,6 +76,12 @@ export const commands = {
 	 * freed immediately so a follow-up message is not rejected as Busy while the old run unwinds.
 	 */
 	agentAbort: (runId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("agent_abort", { runId }, options),
+	/** Lists the persistent "Always" permissions remembered across restarts (CODE-107). */
+	listAlwaysApprovals: (options?: InvokeOptions) => __TAURI_INVOKE<AlwaysApproval[]>("list_always_approvals", undefined, options),
+	/** Removes one persistent "Always" permission; returns whether it existed (CODE-107). */
+	removeAlwaysApproval: (tool: string, target: string, options?: InvokeOptions) => __TAURI_INVOKE<boolean>("remove_always_approval", { tool, target }, options),
+	/** Removes every persistent "Always" permission; returns how many were removed (CODE-107). */
+	clearAlwaysApprovals: (options?: InvokeOptions) => __TAURI_INVOKE<number>("clear_always_approvals", undefined, options),
 	/**
 	 * Streams a chat completion from Ollama over `channel` (`POST /api/chat`, NDJSON).
 	 * 
@@ -94,6 +106,12 @@ export const commands = {
 	 */
 	saveWorkspace: (snapshot: WorkspaceSnapshot, options?: InvokeOptions) => __TAURI_INVOKE<null>("save_workspace", { snapshot }, options),
 	/**
+	 * Signals that the pre-close flush finished (CODE-64). `lib.rs` waits for this dedicated
+	 * signal instead of the first `save_workspace` call, so a conversation save still in flight
+	 * cannot be cut short by closing.
+	 */
+	flushDone: (options?: InvokeOptions) => __TAURI_INVOKE<null>("flush_done", undefined, options),
+	/**
 	 * Validates and persists settings, then applies the Ollama URL. A non-loopback URL without
 	 * `allowRemoteOllama` fails with `PermissionDenied` and nothing is saved.
 	 */
@@ -103,6 +121,8 @@ export const commands = {
 	 * Returns the existing tab when that folder is already open.
 	 */
 	openWorkspaceTab: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectTabState>("open_workspace_tab", { path }, options),
+	/** Moves a broken tab to a folder it was relocated to, keeping its id and history (CODE-18). */
+	relocateWorkspaceTab: (oldTabId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectTabState>("relocate_workspace_tab", { oldTabId, path }, options),
 	/** Closes a tab: aborts its chat stream, forgets its root and draft. Conversations stay. */
 	closeTab: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_tab", { tabId }, options),
 	/** Summaries for `tab_id`: pinned first, then most recently updated. */
@@ -111,7 +131,11 @@ export const commands = {
 	conversationLoad: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<Conversation>("conversation_load", { id }, options),
 	/** Atomically writes a conversation (`schemaVersion` is stamped by Rust). */
 	conversationSave: (conversation: Conversation, options?: InvokeOptions) => __TAURI_INVOKE<null>("conversation_save", { conversation }, options),
-	/** Deletes a conversation. Idempotent. */
+	/**
+	 * Deletes a conversation and (DATA-1) its attachment files not used by another chat plus its
+	 * snapshot change records and unreferenced file copies (SEC-17: in-flight saves for the id are
+	 * ignored after this).
+	 */
 	conversationDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("conversation_delete", { id }, options),
 	/**
 	 * Writes a diagnostics zip (versions, GPU probe, `/api/ps`, settings without secrets, last
@@ -123,7 +147,7 @@ export const commands = {
 	 * Lists one directory of the tab's workspace (`path` relative to the root, `""` = root).
 	 * `depth` defaults to 1: sub-folders come back with `children: null` and are loaded lazily.
 	 */
-	readDirectory: (tabId: string, path: string, depth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FileNode[]>("read_directory", { tabId, path, depth }, options),
+	readDirectory: (tabId: string, path: string, depth: number | null, options?: InvokeOptions) => __TAURI_INVOKE<DirectoryListing>("read_directory", { tabId, path, depth }, options),
 	/** Reads a text file (2 MB cap, `truncated` flag, `binary` flag). Lines are 1-based, inclusive. */
 	readFile: (tabId: string, path: string, startLine: number | null, endLine: number | null, options?: InvokeOptions) => __TAURI_INVOKE<FileRead>("read_file", { tabId, path, startLine, endLine }, options),
 	/**
@@ -145,6 +169,11 @@ export const commands = {
 	revertHunk: (tabId: string, changeId: string, hunkIndex: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_hunk", { tabId, changeId, hunkIndex }, options),
 	/** Reverts every open change of the conversation, newest first. */
 	revertSession: (tabId: string, conversationId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("revert_session", { tabId, conversationId }, options),
+	/**
+	 * Deletes snapshot copies that no open change uses once they are older than `max_age_days`
+	 * (default 30) (CODE-28).
+	 */
+	pruneOldSnapshots: (maxAgeDays: number | null, options?: InvokeOptions) => __TAURI_INVOKE<PruneSnapshotsResult>("prune_old_snapshots", { maxAgeDays }, options),
 	/** `isRepo=false` (not an error) for folders outside Git, so the UI can disable Git features. */
 	gitStatus: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<GitStatus>("git_status", { tabId }, options),
 	/**
@@ -159,10 +188,17 @@ export const commands = {
 	 * Takes a pre-restore safety checkpoint, then moves the working tree to `checkpoint_id`.
 	 * Returns the **safety checkpoint** (restore it to undo; `isPreRestore: true`).
 	 */
-	restoreCheckpoint: (tabId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointRecord>("restore_checkpoint", { tabId, checkpointId }, options),
+	restoreCheckpoint: (tabId: string, checkpointId: string, options?: InvokeOptions) => __TAURI_INVOKE<RestoreOutcome>("restore_checkpoint", { tabId, checkpointId }, options),
+	/** Disk space used by the tab's checkpoints (CODE-28). */
+	checkpointUsage: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<CheckpointUsage>("checkpoint_usage", { tabId }, options),
+	/** Deletes all but the newest `keep_latest` checkpoints of the tab (CODE-28). */
+	deleteOldCheckpoints: (tabId: string, keepLatest: number, options?: InvokeOptions) => __TAURI_INVOKE<DeleteCheckpointsResult>("delete_old_checkpoints", { tabId, keepLatest }, options),
+	/** The real default model folder for this user, not an example path (CODE-86). */
+	defaultModelRoot: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("default_model_root", undefined, options),
 	/**
 	 * Stream-hashes every file listed in `MANIFEST.json` (model root, or its parent) and reports
-	 * `ok | mismatch | missing | unlisted` per file. `model_root` defaults to `settings.modelRoot`.
+	 * `ok | mismatch | missing | unlisted` per file. `model_root` defaults to
+	 * `settings.modelRoot`, then `SLATE_MODEL_ROOT`.
 	 * Paths that leave the root are reported as `missing` and never opened.
 	 */
 	verifyModelManifest: (modelRoot: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ManifestFileStatus[]>("verify_model_manifest", { modelRoot }, options),
@@ -175,10 +211,16 @@ export const commands = {
 	writeTerminal: (tabId: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("write_terminal", { tabId, data }, options),
 	resizeTerminal: (tabId: string, cols: number, rows: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("resize_terminal", { tabId, cols, rows }, options),
 	killTerminal: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("kill_terminal", { tabId }, options),
-	/** Saves the API key for `provider` in the OS keychain; an empty `secret` deletes it. */
-	secretSet: (provider: string, secret: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_set", { provider, secret }, options),
-	/** `{ stored, hint }` for `provider`; `hint` is the last four characters, never the key. */
-	secretStatus: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<SecretStatus>("secret_status", { provider }, options),
+	/**
+	 * Saves the API key for `provider` in the OS keychain, bound to `base_url`'s host (SEC-18);
+	 * an empty `secret` deletes it.
+	 */
+	secretSet: (provider: string, secret: string, baseUrl: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_set", { provider, secret, baseUrl }, options),
+	/**
+	 * `{ stored, hint }` for `provider`; `hint` is the last four characters, never the key.
+	 * With `base_url`, a key saved for another host reports `stored: false` (SEC-18).
+	 */
+	secretStatus: (provider: string, baseUrl: string | null, options?: InvokeOptions) => __TAURI_INVOKE<SecretStatus>("secret_status", { provider, baseUrl }, options),
 	/** Deletes the key for `provider`. Idempotent. */
 	secretDelete: (provider: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("secret_delete", { provider }, options),
 	/**
@@ -217,9 +259,10 @@ export const commands = {
 	voiceStart: (request: VoiceSessionRequest, channel: Channel<VoiceEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("voice_start", { request, channel }, options),
 	/**
 	 * End a voice session: stops capture, cancels TTS, clears playback, emits final `idle` state.
-	 * Idempotent for unknown ids.
+	 * With `finish: true`, the unfinished phrase is transcribed and its `transcriptFinal` event is
+	 * emitted before the session ends. Idempotent for unknown ids.
 	 */
-	voiceStop: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_stop", { sessionId }, options),
+	voiceStop: (sessionId: string, finish: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_stop", { sessionId, finish }, options),
 	/**
 	 * Barge-in/cancel: stop current TTS generation + queued playback and discard the current
 	 * partial VAD segment. The session stays open and returns to `listening`.
@@ -236,12 +279,34 @@ export const commands = {
 	 * `state` event (`muted` → `idle`, otherwise `listening`).
 	 */
 	voiceSetMode: (sessionId: string, mode: VoiceMode, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_set_mode", { sessionId, mode }, options),
+	/**
+	 * Update microphone gain (`0.0..=4.0`) on a live session; takes effect on the next captured
+	 * buffer (CODE-42).
+	 */
+	voiceSetGain: (sessionId: string, gain: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_set_gain", { sessionId, gain }, options),
 	/** Contract alias for [`voice_start`] (Session 0's `start_voice_session` shape). */
 	startVoiceSession: (request: VoiceSessionRequest, channel: Channel<VoiceEvent>, options?: InvokeOptions) => __TAURI_INVOKE<string>("start_voice_session", { request, channel }, options),
 	/** Contract alias for [`voice_stop`]. */
-	stopVoiceSession: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_voice_session", { sessionId }, options),
+	stopVoiceSession: (sessionId: string, finish: boolean | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("stop_voice_session", { sessionId, finish }, options),
 	/** Contract alias for [`voice_cancel`] (barge-in). */
 	voiceInterrupt: (sessionId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("voice_interrupt", { sessionId }, options),
+	/** Opens the local data folder in the OS file manager and returns its path (SURV-4). */
+	openDataFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string>("open_data_folder", undefined, options),
+	/**
+	 * Writes a zip with settings, tabs, drafts, conversations and attachments to `dest_path`
+	 * (never API keys; SURV-4).
+	 */
+	backupData: (destPath: string, options?: InvokeOptions) => __TAURI_INVOKE<BackupReport>("backup_data", { destPath }, options),
+	/**
+	 * Restores a backup zip: validates names/sizes, moves the current data aside, then unpacks
+	 * (SURV-4). A restart is needed to load the restored data.
+	 */
+	restoreBackup: (archivePath: string, options?: InvokeOptions) => __TAURI_INVOKE<RestoreReport>("restore_backup", { archivePath }, options),
+	/**
+	 * Asks GitHub for the latest release version (SURV-5). Only called on user request; nothing is
+	 * downloaded or installed automatically.
+	 */
+	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo>("check_for_update", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -299,12 +364,25 @@ export type AgentEvent = { type: "stream"; data: OllamaStreamChunk } |
 	resolvedTarget?: string | null,
 	argv?: string[] | null,
 	tainted: boolean,
+	/**  True when `write_file` would overwrite an existing file (CODE-4). */
+	replacesExisting?: boolean | null,
+	/**  Whether "Always" may be offered for this call (computed by Rust; SEC-22). */
+	canAlways?: boolean | null,
 } } | { type: "toolResult"; data: {
 	callId: string,
 	output: string,
 	isError: boolean,
 	truncated: boolean,
-} } | { type: "fileChanged"; data: FileChangeRecord } | { type: "checkpoint"; data: CheckpointRecord } | { type: "stepLimitExceeded"; data: {
+} } | { type: "fileChanged"; data: FileChangeRecord } | { type: "checkpoint"; data: CheckpointRecord } | 
+/**
+ *  The automatic restore point could not be created before a file-changing tool (CODE-22).
+ *  Resolve the pending decision with `agent_resolve_approval(run_id, call_id, AllowOnce
+ *  to continue without a restore point | Deny to stop)`.
+ */
+{ type: "checkpointFailed"; data: {
+	callId: string,
+	reason: string,
+} } | { type: "stepLimitExceeded"; data: {
 	steps: number,
 } } | { type: "toolLoopDetected"; data: {
 	name: string,
@@ -325,6 +403,12 @@ export type AgentRunRequest = {
 	history: ApiMessage[],
 	mentions: string[],
 	think?: Value | null,
+};
+
+/**  One persistent "Always" permission (CODE-107). */
+export type AlwaysApproval = {
+	tool: string,
+	target: string,
 };
 
 export type ApiMessage = {
@@ -454,6 +538,13 @@ export type AudioChunk = {
 	isLast: boolean,
 };
 
+/**  Backup archive report (SURV-4). */
+export type BackupReport = {
+	path: string,
+	files: number,
+	bytes: number,
+};
+
 /**  How requests authenticate to a provider. `None` is local/no-auth. */
 export type CatalogAuthKind = "none" | "bearer" | "xApiKey";
 
@@ -495,6 +586,13 @@ export type CatalogModel = {
 	residency?: CatalogResidency | null,
 	/**  Non-fatal metadata warning for this model. */
 	metadataError?: string | null,
+	/**
+	 *  Ollama cloud model host (`remote_host` from `/api/tags`, or inferred for `-cloud` names;
+	 *  AI-3). `Some` means the model does not run on this machine.
+	 */
+	remoteHost?: string | null,
+	/**  Model name on the remote host, when reported by Ollama. */
+	remoteModel?: string | null,
 };
 
 /**  One provider in the normalized catalog. */
@@ -576,6 +674,17 @@ export type CheckpointRecord = {
 	createdAt: string,
 	label: string,
 	isPreRestore: boolean,
+	/**
+	 *  Files/folders left out of this checkpoint (large files and nested Git repositories);
+	 *  absent in older checkpoints (CODE-23).
+	 */
+	skippedPaths?: string[],
+};
+
+/**  Space used by one tab's checkpoints (CODE-28). */
+export type CheckpointUsage = {
+	count: number,
+	bytes: number,
 };
 
 /**  Cloud provider configuration sent to `provider_catalog` (keys stay in the keychain). */
@@ -649,6 +758,11 @@ export type Conversation = {
 	createdAt: string,
 	updatedAt: string,
 	pinned: boolean,
+	/**
+	 *  Project folder this thread belongs to (FEAT-2); `None` in older files and until the
+	 *  first save from a tab that has a folder.
+	 */
+	workspaceRoot?: string | null,
 	messages: ChatMessage[],
 };
 
@@ -660,6 +774,15 @@ export type ConversationSummary = {
 	pinned: boolean,
 	preview: string,
 	status?: string | null,
+	/**  Project folder the thread belongs to (FEAT-2); absent in older index entries. */
+	workspaceRoot?: string | null,
+};
+
+/**  Outcome of deleting old checkpoints (CODE-28). */
+export type DeleteCheckpointsResult = {
+	deleted: number,
+	kept: number,
+	freedBytes: number,
 };
 
 export type DevServerInfo = {
@@ -686,6 +809,13 @@ export type DiffLine = {
 
 export type DiffLineKind = "context" | "add" | "remove";
 
+/**  Result of listing a directory (SPEED-8): `truncated` is true when the entry cap was hit. */
+export type DirectoryListing = {
+	entries: FileNode[],
+	truncated: boolean,
+	limit: number,
+};
+
 export type FileChangeRecord = {
 	id: string,
 	tabId: string,
@@ -695,6 +825,8 @@ export type FileChangeRecord = {
 	preEditHash: string,
 	timestamp: string,
 	hunks: DiffHunk[],
+	/**  Which hunks are already reverted (CODE-27); absent in older records. */
+	revertedHunks?: boolean[] | null,
 };
 
 export type FileNode = {
@@ -926,6 +1058,13 @@ export type ModelSummary = {
 	modifiedAt: string,
 	sizeBytes: number,
 	details: ModelDetails,
+	/**
+	 *  Remote Ollama cloud host (`remote_host` from `/api/tags` or inferred for `-cloud`
+	 *  names; AI-3). `None` for models running on this machine.
+	 */
+	remoteHost?: string | null,
+	/**  Model id on the remote host, when reported. */
+	remoteModel?: string | null,
 };
 
 /**  One frame of `Channel<OllamaStreamChunk>`. Adjacently tagged: `{ "type": "textDelta", "data": "..." }`. */
@@ -935,7 +1074,14 @@ export type OllamaStreamChunk = { type: "thinkingDelta"; data: string } | { type
 	callId: string,
 	name: string,
 	argumentsJson: string,
-} } | { type: "done"; data: TokenUsage } | { type: "error"; data: AppErrorView };
+} } | { type: "done"; data: TokenUsage } | { type: "error"; data: AppErrorView } | 
+/**
+ *  Number of oldest whole turns left out of this request to fit the context budget
+ *  (CODE-26). Emitted once before the answer when it is greater than zero.
+ */
+{ type: "historyTrimmed"; data: {
+	droppedTurns: number,
+} };
 
 /**  Server-registered file/attachment id. */
 export type PreviewItem = {
@@ -977,6 +1123,12 @@ export type ProviderKind =
 /**  Anthropic `POST /messages`. */
 "anthropic";
 
+/**  Outcome of pruning old snapshot copies (CODE-28 / DATA-1). */
+export type PruneSnapshotsResult = {
+	removedFiles: number,
+	freedBytes: number,
+};
+
 export type PullProgress = {
 	model: string,
 	status: string,
@@ -984,6 +1136,30 @@ export type PullProgress = {
 	total?: number | null,
 	digest?: string | null,
 	error?: string | null,
+};
+
+/**
+ *  Result of restoring a checkpoint (CODE-20): the pre-restore safety checkpoint plus what
+ *  actually changed, what was skipped (LFS) and whether a failed restore was rolled back.
+ */
+export type RestoreOutcome = {
+	/**  The safety checkpoint taken before the restore (restore it to undo). */
+	safety: CheckpointRecord,
+	/**  Total files changed or removed inside the opened folder. */
+	restoredCount: number,
+	changedFiles: string[],
+	removedFiles: string[],
+	/**  LFS-tracked files deliberately left untouched by the restore (CODE-24). */
+	skippedFiles: string[],
+	/**  True when the restore failed and the safety checkpoint was put back automatically. */
+	rolledBack: boolean,
+};
+
+/**  Restore-from-backup report (SURV-4). The previous data was moved to `asidePath`. */
+export type RestoreReport = {
+	files: number,
+	asidePath: string,
+	restartRequired: boolean,
 };
 
 export type RightDrawerTab = "changes" | "preview" | "run" | "session";
@@ -1069,7 +1245,11 @@ export type TokenUsage = {
 	evalDurationNs: number,
 };
 
-export type ToolCallStatus = "pendingApproval" | "running" | "completed" | "denied" | "error";
+export type ToolCallStatus = "pendingApproval" | "running" | "completed" | "denied" | "error" | 
+/**  A run stopped while this action was executing (CODE-54). */
+"stopped" | 
+/**  A run stopped before this waiting action ever ran (CODE-54). */
+"notRun";
 
 /**
  *  How a run calls tools: native Ollama tool calling when the executor advertises tools,
@@ -1100,6 +1280,16 @@ export type UiPrefs = {
 	startup: string,
 };
 
+/**  Checked update result (SURV-5). Nothing is downloaded or installed automatically. */
+export type UpdateInfo = {
+	currentVersion: string,
+	latestVersion: string,
+	updateAvailable: boolean,
+	releaseUrl: string,
+	publishedAt?: string | null,
+	notes?: string | null,
+};
+
 export type Value = null | boolean | number | string | Value[] | { [key in string]: Value };
 
 /**
@@ -1116,12 +1306,27 @@ export type VoiceDevice = {
 	sampleRate: number,
 };
 
+/**
+ *  Voice error payload. `fatal` is `true` when the session cannot continue (lost microphone)
+ *  and `false` for a single failed phrase or spoken reply that leaves the session running.
+ */
+export type VoiceError = {
+	kind: string,
+	message: string,
+	fatal: boolean,
+};
+
 /**  One frame of `Channel<VoiceEvent>` (§4.3; Task 4.7 implements the producer). */
 export type VoiceEvent = { type: "state"; data: string } | 
 /**  Full current partial; replace, never append. */
 { type: "transcriptionDelta"; data: string } | { type: "transcriptFinal"; data: string } | { type: "speechAudioChunk"; data: AudioChunk } | 
 /**  ~30 Hz, 24 normalized values. */
-{ type: "audioLevel"; data: (number | null)[] } | { type: "error"; data: AppErrorView };
+{ type: "audioLevel"; data: (number | null)[] } | { type: "error"; data: VoiceError } | 
+/**
+ *  Non-fatal notice for the voice window (for example replies cannot be played because the
+ *  output device is missing). The session keeps running.
+ */
+{ type: "notice"; data: string };
 
 /**  Listening mode toggled by `voice_set_mode`. */
 export type VoiceMode = "handsFree" | "handsfree" | "vad" | "listening" | "listen" | "pushToTalk" | "push-to-talk" | "ptt" | "manual" | "muted" | "mute" | "idle";

@@ -39,11 +39,17 @@ npm test -- --run
 node scripts/check-tokens.mjs
 node scripts/check-bindings.mjs
 npm run build && node scripts/check-size.mjs
-npx playwright test --project=chromium
+npx playwright test --project=chromium --no-deps
 cargo fmt --check                # in src-tauri
 cargo clippy --all-targets -- -D warnings
 cargo test
 ```
+
+CI runs the same set on Ubuntu and Windows, plus the full Chromium browser suite on every
+pull request (`chromium e2e (full suite)`), the accessibility check, the WebKit subset, the
+installer format/clippy/tests, the secret scan and a weekly dependency audit (`npm audit` and
+`cargo audit`). `--no-deps` leaves the two frame-rate perf specs out of the normal suite
+because they need a quiet machine.
 
 Rust tests marked `#![cfg(unix)]` only run on Linux; they use a real `git` binary.
 
@@ -57,13 +63,16 @@ These are enforced by the token and size checks, and by review:
 - **Icons come from the icon set.** Source SVGs live in `icons/src`, the generated React
   components in `src/design/icons` (`npm run icons`). Never hand-edit generated files.
 - **Lazy-load panels.** The entry bundle budget is 240 KB gzip
-  (`scripts/check-size.mjs`, currently 235.1 KB with 4.9 KB headroom); every new panel
-  or heavy dependency is dynamically imported.
+  (`scripts/check-size.mjs`; `docs/PERF.md` and PLAN.md record the current measurement); every
+  new panel or heavy dependency is dynamically imported.
 - **Respect reduced motion.** Anything animated needs a `prefers-reduced-motion` path.
 - **Rust owns side effects.** Filesystem, network, process, git and agent policy live in
   Rust behind typed commands. React never talks to Ollama or the disk directly.
 - **Bindings are generated.** `src/shared/bindings.ts` comes from `cargo test`; do not
   edit it by hand. CI fails on drift.
+- **Third-party notices are generated.** Run `node scripts/generate-notices.mjs` after
+  changing dependencies and commit `THIRD-PARTY-NOTICES.txt`; the installer embeds and
+  installs it beside `slate.exe` along with `LICENSE`.
 
 ### Adding a Rust command
 
@@ -90,15 +99,33 @@ Then regenerate bindings with `cargo test --manifest-path src-tauri/Cargo.toml -
 
 Include the Slate version (Settings shows it), Windows version, whether WebView2 is
 current, the Ollama version, the model in use, and the diagnostics bundle
-(Settings > Diagnostics) if you can get one. Do **not** paste secrets or model files.
+(Settings > About > Create problem report) if you can get one. Do **not** paste secrets or model files.
 
 ## Security
 
-Report vulnerabilities privately, not in a public issue. Open a private security
-advisory on the repository if the option is available, or contact the maintainer
-directly. The threat model is documented in `docs/ARCHITECTURE.md`: untrusted model
-output, a sandboxed agent, and a local-only egress allowlist are the parts worth
-attacking.
+Report vulnerabilities privately, not in a public issue. Use GitHub's private vulnerability
+reporting form: https://github.com/ibra-Tuna/Slate/security/advisories/new. See
+[SECURITY.md](SECURITY.md) for supported versions, response times and what to include. Never
+paste API keys, tokens, passwords, certificates or private model data into an issue, PR, log or
+advisory; if a real secret was exposed, rotate it immediately. The threat model is documented in
+`docs/ARCHITECTURE.md`: untrusted model output, a sandboxed agent, and a local-only egress
+allowlist are the parts worth attacking.
+
+## Accounts and ownership
+
+No passwords or secret values belong in this file or anywhere in the repository; secrets live
+in the maintainers' password managers and the repository's GitHub Actions secrets.
+
+| Item | Owner | Second |
+| --- | --- | --- |
+| Repository (`github.com/ibra-Tuna/Slate`), releases and Actions settings | Ibra (`@ibra-Tuna`) | **Not yet named** — the owner must name a backup maintainer |
+| Code signing certificate (`WINDOWS_CERT_PFX_BASE64` / `WINDOWS_CERT_PASSWORD` secrets) | Not yet issued; when issued, held by the repository owner | **Not yet named** |
+| Design file (Penpot project "Karen Project", file `7d5e2cb5-c062-80eb-8009-092e4832bfa5`) | Repository owner | **Not yet named** |
+| Security reports | Repository owner via private advisory (see [SECURITY.md](SECURITY.md)) | **Not yet named** |
+
+Releases are unsigned until a certificate is obtained. Anyone with repository admin rights can
+publish releases and edit secrets, so keep the admin list minimal and add a second maintainer
+before relying on bus factor.
 
 ## License
 

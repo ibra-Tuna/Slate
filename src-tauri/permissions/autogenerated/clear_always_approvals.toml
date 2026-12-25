@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-clear-always-approvals"
+description = "Enables the clear_always_approvals command without any pre-configured scope."
+commands.allow = ["clear_always_approvals"]
+
+[[permission]]
+identifier = "deny-clear-always-approvals"
+description = "Denies the clear_always_approvals command without any pre-configured scope."
+commands.deny = ["clear_always_approvals"]

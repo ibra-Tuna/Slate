@@ -6,7 +6,6 @@ import { createAppStore } from '../../store/createAppStore';
 import { fireEvent } from '@testing-library/react';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from '../models/modelsRuntime';
-import { DEFAULT_MODEL_ROOT } from '../models/ModelsView';
 import { useTelemetry } from '../telemetry/telemetryStore';
 import { rowDomId, SETTING_ROWS, type SettingRowSpec } from './registry';
 import { SettingsView } from './SettingsView';
@@ -93,12 +92,15 @@ describe('settings view', () => {
     expect(screen.getByTestId('ollama-url-warning')).toHaveTextContent('Enter a full');
   });
 
-  it('model folder is editable and offers the default path verbatim', async () => {
+  it('model folder is editable and offers the real default path from the core', async () => {
+    mockBackend({
+      default_model_root: () => 'C:\\Users\\me\\Documents\\Slate-Models\\models',
+      update_settings: () => null, get_settings: () => ({}),
+    });
     const { user, store } = renderWithStore(<SettingsView />);
-    const input = screen.getByLabelText('Model folder');
-    expect(input).toHaveAttribute('placeholder', DEFAULT_MODEL_ROOT);
+    expect(await screen.findByRole('button', { name: 'Use default path' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Use default path' }));
-    expect(store.getState().settings.modelRoot).toBe(DEFAULT_MODEL_ROOT);
+    expect(store.getState().settings.modelRoot).toBe('C:\\Users\\me\\Documents\\Slate-Models\\models');
   });
 
   it('invalid Ollama URLs stay local until committed; valid URLs persist', async () => {

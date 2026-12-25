@@ -7,8 +7,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-#[cfg(windows)]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -163,6 +162,37 @@ enum End {
     Cancelled,
 }
 
+/// Resolve the executable for a direct argv spawn. On Windows, look up PATH with the
+/// executable extensions instead of wrapping the command in PowerShell (CODE-106).
+#[cfg(windows)]
+fn resolve_program(program: &str) -> PathBuf {
+    let p = Path::new(program);
+    if p.is_absolute() || p.components().count() > 1 {
+        return p.to_path_buf();
+    }
+    let exts: &[&str] = if p.extension().is_some() {
+        &[""]
+    } else {
+        &[".exe", ".cmd", ".bat"]
+    };
+    if let Some(path) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path) {
+            for ext in exts {
+                let candidate = dir.join(format!("{program}{ext}"));
+                if candidate.is_file() {
+                    return candidate;
+                }
+            }
+        }
+    }
+    p.to_path_buf()
+}
+
+#[cfg(not(windows))]
+fn resolve_program(program: &str) -> PathBuf {
+    PathBuf::from(program)
+}
+
 /// Runs the command. Must be called from an async task (not `spawn_blocking`): the Linux
 /// parent-death signal is tied to the spawning thread.
 pub async fn run(sb: &Sandbox, args: &Value, cancel: &CancellationToken) -> ToolOutput {
@@ -182,7 +212,7 @@ pub async fn run(sb: &Sandbox, args: &Value, cancel: &CancellationToken) -> Tool
     }
     let timeout = timeout_of(args);
 
-    let mut cmd = Command::new(&inv.exec_argv[0]);
+    let mut cmd = Command::new(resolve_program(&inv.exec_argv[0]));
     cmd.args(&inv.exec_argv[1..])
         .current_dir(&cwd)
         .env_clear()

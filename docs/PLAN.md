@@ -1,56 +1,60 @@
 # Slate. plan and status
 
-Last updated 2026-12-21 (stabilization closeout). The full spec is `docs/ROADMAP.md` (tasks 0.1 to 5.4); this file says where the build stands
-so you can continue from any machine. "Verified" means checked against the mock backend in the local Windows
-build or in CI; the installed app and a real Ollama remain the manual acceptance pass.
+Last updated 2026-12-25 (v0.5.1-beta audit remediation release; v0.5.0 is the newest stable release).
+status document. `docs/ROADMAP.md` is the historical implementation plan (tasks 0.1 to 5.4), and
+`docs/RELEASE-PLAN.md` records what shipped in each release.
 
-## Done (all verified on Linux unless noted)
+## Released
 
-| Area | Roadmap | What exists |
-|---|---|---|
-| Scaffold, config, CI | 0.1 | Tauri v2, React 19, TypeScript strict, Vite 8, Vitest, Playwright, size and token checks |
-| IPC contract | 0.2 | Rust models, `AppError`, specta bindings in `src/shared/bindings.ts` (52 commands), allowlist and capability checks |
-| Ollama client | 0.3 | version floor 0.9.0, capability detection, daemon health, process guard |
-| Design system | 0.4, 0.5 | 12 themes, tokens, rounded radius scale, primitives, overlay layer stack |
-| Icons | 0.6 | `icons/src` sources, generated React set in `src/design/icons`, animated variants |
-| Local models | 0.8 | `scripts/import-local-models.{ps1,sh}`, Modelfiles, preflight, manifest re-verify. PowerShell unrun |
-| Persistence | 1.1 | atomic versioned storage, conversations, tabs, logging, diagnostics bundle |
-| Chat | 1.2 to 1.4 | request builder with context trimming, NDJSON stream bridge, thinking parser, chat UI, composer with attachments, @ and / menus, queue, edit and resend, version switcher |
-| Telemetry | 1.5 | runtime chip, context ring, tok/s, Session pane, GPU status (nvidia-smi) |
-| Models and settings | 1.6, 1.7 | pull with progress, delete, unload, default model, settings persisted to disk |
-| Files | 2.0 to 2.5 | cap-std sandbox (Windows final-path check written, not run), file tree and watcher, grep_search, snapshots and revert, previewer |
-| Agent | 3.1 to 3.6, 3.8 | Rust agent loop, tool policy and approvals, shell tool, loop guards, JSON repair, git checkpoints with undoable restore, History pane, Changes pane with hunk revert |
-| Terminal | 4.1 | PTY manager in Rust (batched output, tree kill). Frontend is a small VT screen, mock-tested only |
-| UI revamp (`ui/revamp`) | 5 | static boot shell + milestone loader, splitter/panel rules, stream/scroll budgets, gated inspector Run, settings registry + search, tokenised motion, icon matrix, windowed 2,000-file tree, axe gate. Evidence in `docs/UI-REVAMP.md` (historical baseline) |
-| Motion pass (Phases 1–5) | | lazy overlays for bundle headroom, `motion/react` (`LazyMotion` + `m.*`) primitives, Open Props spacing/easing tokens, authored monogram hero, pill math, scroll masks, 12-theme verification. Evidence in `DECISIONS.md` and `docs/PERF.md` |
-| Post-motion stabilization | | composer trigger-menu portal and paperclip/press fixes, symmetric panel/terminal reveal with persistent drawer panes, empty-state visible headline/subline removed, optional Pixel Cascade hero preset (Ambient Wave rejected, documented), Ollama ownership docs + non-blocking WebKit CI job. Evidence in `DECISIONS.md` and `docs/PERF.md` |
-| Branding | | logo, banner, installer icons, screenshots in `docs/screenshots` (regenerated 2026-12-20 via `e2e/gallery.spec.ts`; `01-empty-state.png` updated 2026-12-21), README |
+**v0.5.0** — tag `14afe95`, published 2026-12-24. GitHub release:
+https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.0 — asset `SlateSetup.exe` (63,343,616 bytes,
+unsigned; SHA-256 `604d0321143e2ccef599dc4cad8aad16a178fb726d65849a38359652bfd160b0`).
 
-## Not done, in suggested order
+What v0.5.0 contains:
 
-1. **Run on real hardware (see `docs/LOCAL_MODELS.md` → Real Ollama verification matrix).** Install/start Ollama, run `scripts/preflight.ps1`, set `SLATE_MODEL_ROOT` or pass `-ModelRoot` to `scripts/import-local-models.ps1 -DryRun` and then the import (Ollama copies weights into its own `OLLAMA_MODELS`/default store; Slate's Model folder setting is only for `MANIFEST.json` re-verify), then `npm run tauri:dev`. Fix whatever Windows and real Ollama reveal. Manually verify model list/load/unload, a real `slate-chat` first-token turn, tool approval + execution (the chat model's tool support; `slate-tool` is unused), and check Qwen3.5 tool calling (upstream bug reports exist) and the vision model import (separate mmproj file is unverified).
-2. **Release build** (4.6). v0.3.0 (UI revamp) is tagged and `release.yml` publishes the installer; v0.2.0 remains the last "bring your own key" build. Remaining: install the v0.3.0 setup, run `npm run preflight`, use a real Ollama turn and the Groq path (see 1 and `RELEASE-PLAN.md`).
-3. **Voice** (4.7, 4.8). Pipeline in Rust with ONNX Runtime (Parakeet STT, Chatterbox TTS), then the voice UI. The model files are on disk (`stt\parakeet-ultra\`, `tts\chatterbox-nano-v2\`) but the ORT modules are future-only in `services/mod.rs`, there are no voice command handlers yet, and the mic button is disabled. GPU spike 0.7 must run on the GTX 1060.
-4. **Dev server runner, preview server and reverse proxy** (4.2, 4.3), element picker (4.3b).
-5. **Skills and MCP stdio host** (4.4), shortcuts recorder (4.5). The `/` menu reads skills from a stub.
-6. **Worktree tabs** (3.7).
-7. **Hardening** (5.1, 5.2, 5.4): e2e matrix on Windows, daemon lifecycle, acceptance pass, `InferenceProvider` adapters (5.3, optional).
+| Area | What shipped |
+|---|---|
+| Local voice | Parakeet Ultra ONNX speech-to-text (`parakeet-rs`, FP16 encoder accepted, 15–24 s silence chunker) and Chatterbox Nano v2 ONNX text-to-speech (four FP32 graphs, embedded MIT default voice) in Rust through ONNX Runtime DirectML. Composer dictation inserts into the draft without sending; `Ctrl+M` opens the voice stage. Legacy whisper/Piper code, engine ids and env vars are removed; old settings migrate to parakeet/chatterbox. |
+| Local model catalog | Read-only `modelRoot` scan (`model_catalog`) for Parakeet/Chatterbox ONNX, custom `slate-model.json`, loopback OpenAI-compatible `local-servers.json` and Ollama; Settings → Voice pickers use the catalog. |
+| OS-aware actions | Agent/chat/router receive live OS/shell/workspace context; `create_folder`, `open_app`, `open_path` and approval-gated `run_shell` with allowed-root policy, once/session/always approval rules and target/argv shown on approval cards. |
+| Agent, files, terminal, UI | Rust agent loop and tool policy, approval cards (with proposed edit preview), checkpoints/history, Changes pane, windowed file tree and preview, PTY terminal, 12 themes, settings search, accessibility gate, full OpenCode gap matrix in `docs/OPENCODE-GAP-MATRIX.md`. |
+| Installer | Custom branded per-user `SlateSetup.exe` with WebView2/Ollama detection, shortcuts, Add/Remove Programs registration, clean uninstall, embedded `DirectML.dll`, `LICENSE` and generated `THIRD-PARTY-NOTICES.txt`. |
+| Quality gates | Typecheck, unit tests (Vitest), full Chromium browser suite, WebKit subset, accessibility check, Rust tests on Linux/Windows, installer tests/fmt/clippy, secret scan, release live ONNX round-trip and catalog scan. Figures are recorded in `docs/RELEASE-PLAN.md` and `docs/PERF.md`. |
+
+## Open work
+
+1. **Audit remediation (shipped in v0.5.1-beta).** The 2026-12-25 third-party audit (`Slate_Audit.md`, 216 findings) is recorded finding by finding in `AUDIT_REMEDIATION.md`: **206 Fixed, 10 Partial, 0 Not changed**. The 10 partials are external owner steps (code-signing certificate, Penpot export, named second maintainer, legal review) or explicitly deferred follow-ups (restore preview/keep-new-files, opt-in weekly update check, UI-error log forwarding/crash notice, in-app licence list, GPU-required error kind, gallery screenshot refresh, full label audit, dependency upgrades). v0.5.1 is published as a **beta pre-release** (tag `v0.5.1-beta`); v0.5.0 remains the newest stable release.
+2. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
+   clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
+   turn, the 200% zoom/screen-reader pass and cold-start/first-token/React Profiler measurements
+   from a packaged build remain open.
+3. **Signing and distribution.** Releases are unsigned until a code signing certificate is
+   obtained and the workflow secrets are configured; each release now publishes a SHA-256 file and
+   a GitHub build attestation.
+4. **Voice performance and VRAM.** Warm TTS first chunk was 3.58 s / RTF 1.28 against 700 ms / 1.0
+   targets (recorded in `docs/PERF.md`). The full VRAM lease broker (unload/reload around TTS and
+   voice tenants in GPU telemetry) is not implemented; STT/TTS jobs share one inference permit;
+   the `parakeet-rs` preset still includes ORT's CPU fallback EP and strict node-placement
+   enforcement remains follow-up work.
+5. **Not built yet.** Dev-server runner, preview server and reverse proxy, element picker, worktree tabs, skills and MCP host, shortcuts recorder, runtime subagents. Cloud models are chat-only for now; the agent and images need a local model. Update checks are on demand in **Settings → About** (weekly automatic opt-in checks are not implemented yet).
+6. **Local model import script.** The GGUF import scripts and the PowerShell preflight are
+   covered by unit/manual checks where available, but a clean run on another machine with real
+   Ollama remains a manual acceptance step; router and tool models are optional.
 
 ## Known gaps and risks
 
 - `git::identical_tree_is_skipped_and_gc_keeps_checkpoints` (`src-tauri/tests/git.rs`) is flaky on the Linux runner: the dedupe assertion occasionally sees a different tree between two identical checkpoints. It passes on rerun; the cause is not diagnosed yet.
 - Sandbox I/O uses cap-std handles; the Windows `GetFinalPathNameByHandleW` check compiled in isolation only. macOS `F_GETPATH` untested.
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
-- Snapshots and checkpoints are never garbage-collected (checkpoints keep the newest 50 per tab).
-- Title bar at 760 px and narrower: fixed — the search pill hides below 900 px, so the tab strip no longer collides with it (verified at 760 x 800 against the running build).
-- Entry JS is 235.1 KB gzip against a 240 KB gate (4.9 KB headroom): lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
-- Ollama owns the blob/manifest store (`OLLAMA_MODELS` or `%USERPROFILE%\.ollama\models`); Slate never sets `OLLAMA_MODELS`, including when it spawns `ollama serve`. Settings `modelRoot` is read only by `verify_model_manifest` (Re-verify local manifest panel; requires `MANIFEST.json` in the root or its parent and fails cleanly when absent). The import script reads `-ModelRoot` / `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models`, copies weights into Ollama's store via `ollama create`, and is the only import path (`import_local_models` is allowlist/ACL-only with no Rust handler).
-- `docs/screenshots` was refreshed 2026-12-20 from the motion-pass build (17 captures, 1600×900; narrow 760×900); `01-empty-state.png` was updated 2026-12-21 after the empty-state cleanup. Review captures still land in `test-results/shots` (5 widths x 2 tones).
+- Old checkpoints and snapshots can be pruned (History → Delete old checkpoints keeps the newest 50; `prune_old_snapshots` removes unused snapshot copies older than 30 days at startup).
+- Entry JS is 234.1 KB gzip against a 240 KB gate (v0.5.1-beta); lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
+- Ollama owns the blob/manifest store (`OLLAMA_MODELS` or `%USERPROFILE%\.ollama\models`); Slate never sets `OLLAMA_MODELS`, including when it spawns `ollama serve`. The `modelRoot` setting is read by the manifest re-verify panel, the local model catalog and the local voice engines; it never imports models or configures Ollama. The import script reads `-ModelRoot` / `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models` and is the only import path (`import_local_models` is allowlist/ACL-only with no Rust handler).
 - The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
+- Dependency advisories: CI now runs `cargo audit` (src-tauri and installer) and `npm audit --audit-level=high` weekly and on changes; remediation and documented ignores for advisories without a fix remain follow-up work.
 
 ## How to work on it
 
-- Checks before every push: `npx tsc -b`, `npm test -- --run`, `node scripts/check-tokens.mjs`, `node scripts/build-icons.mjs --check`, `node scripts/check-bindings.mjs`, `npm run build && node scripts/check-size.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri`), `npx playwright test --project=chromium` (the axe spec alone: `npx playwright test e2e/a11y.spec.ts --project=chromium --no-deps`).
-- Add a Rust command in three places: `collect_commands!` in `lib.rs`, `allowlist.rs`, `capabilities/main.json`; then regenerate bindings with `cargo test`.
-- UI rules: tokens only (no raw hex, px radii or font sizes), radii from `--r-*`, icons from `src/design/icons`, panels lazy-loaded, reduced motion respected.
-- Where to read: `docs/ARCHITECTURE.md` (decisions), `docs/SETUP.md`, `docs/LOCAL_MODELS.md`, `docs/ROADMAP.md` (spec, per-task tests).
+- Checks before every push: `npx tsc -b`, `npm test -- --run`, `node scripts/check-tokens.mjs`, `node scripts/build-icons.mjs --check`, `node scripts/check-bindings.mjs`, `npm run build && node scripts/check-size.mjs`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (in `src-tauri`), `npx playwright test --project=chromium --no-deps`, `node scripts/scan-secrets.mjs --all`. CI runs the same set (including the full Chromium suite and a weekly dependency audit).
+- Add a Rust command in four places: the `#[tauri::command]`, `collect_commands!` in `lib.rs`, `allowlist.rs`, and `capabilities/main.json`; then regenerate bindings with `cargo test` and run `node scripts/check-bindings.mjs`.
+- UI rules live in `AGENTS.md` and `DESIGN.md`: tokens only, split components, settings registry, reduced motion respected. The design skill is `.opencode/skills/slate-design`.
+- Where to read: `docs/RELEASE-PLAN.md` (release history), `docs/ARCHITECTURE.md` (decisions), `docs/SETUP.md` (build and voice models), `docs/LOCAL_MODELS.md`, `docs/ROADMAP.md` (historical spec), `Slate_Audit.md` (audit findings).

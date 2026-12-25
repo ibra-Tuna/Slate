@@ -37,6 +37,7 @@ function setup(handlers: Parameters<typeof mockBackend>[0] = {}) {
     voice_cancel: () => null,
     voice_set_mode: () => null,
     voice_speak: () => null,
+    voice_set_gain: () => null,
     ...handlers,
   });
   const store = createAppStore();
@@ -96,7 +97,7 @@ describe('voice runtime', () => {
       resolveVoiceVisualState({ ...useVoiceStore.getState(), chatBusy: false }),
     ).toBe('thinking');
 
-    emit(channel(), [{ type: 'error', data: { kind: 'Config', message: 'bad parakeet model' } }]);
+    emit(channel(), [{ type: 'error', data: { kind: 'Config', message: 'bad parakeet model', fatal: true } }]);
     expect(useVoiceStore.getState().error).toBe('bad parakeet model');
 
     closeVoiceStage(store);
@@ -210,12 +211,92 @@ describe('voice runtime', () => {
     expect(store.getState().composers[tabId]?.draft).toBe('existing dictated words');
     expect(calls.some(c => c.cmd === 'stream_chat' || c.cmd === 'agent_run')).toBe(false);
     toggleDictation(store);
-    expect(useVoiceStore.getState().dictating).toBe(false);
+    await waitFor(() => expect(useVoiceStore.getState().dictating).toBe(false));
     expect(useVoiceStore.getState().sessionId).toBeNull();
     // A late transcript after cancel must not touch the draft.
     emit(channel(), [{ type: 'transcriptFinal', data: 'late words' }]);
     expect(store.getState().composers[tabId]?.draft).toBe('existing dictated words');
     await waitFor(() => expect(calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-1')).toBe(true));
+  });
+
+  it('stopping dictation flushes the last phrase into the draft before the session ends (CODE-10)', async () => {
+    let channel: unknown = null;
+    const { calls, store } = setup({
+      voice_start: args => { channel = args.channel; return 'voice-1'; },
+      voice_stop: () => {
+        // Rust emits the flushed transcriptFinal before acknowledging voice_stop(finish).
+        emit(channel, [{ type: 'transcriptFinal', data: 'last words' }]);
+        return null;
+      },
+    });
+    const tabId = store.getState().activeTabId!;
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().dictating).toBe(false));
+    expect(store.getState().composers[tabId]?.draft).toBe('last words');
+    const stop = calls.find(c => c.cmd === 'voice_stop')!;
+    expect(stop.args).toMatchObject({ sessionId: 'voice-1', finish: true });
+    expect(calls.some(c => c.cmd === 'stream_chat')).toBe(false);
+  });
+
+  it('dictation ignores push-to-talk and applies it only when promoted to the voice window (CODE-32)', async () => {
+    const { calls, store } = setup();
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    expect(useVoiceStore.getState().muted).toBe(false);
+    expect(useVoiceStore.getState().backendState).toBe('listening');
+    // CODE-38: dictation asks for no spoken replies, so starting needs only the STT model.
+    expect(calls.find(c => c.cmd === 'voice_start')!.args.request).toMatchObject({ autoSpeak: false });
+
+    // Switching push-to-talk on while dictating does not mute the dictation session.
+    act(() => { store.getState().updateSettings({ voice: { pushToTalk: true } }); });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(useVoiceStore.getState().muted).toBe(false);
+    expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'muted')).toBe(false);
+
+    // Promoting the dictation to the full voice window applies push-to-talk then.
+    openVoiceStage(store);
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'muted')).toBe(true));
+    await waitFor(() => expect(useVoiceStore.getState().muted).toBe(true));
+    expect(useVoiceStore.getState().dictating).toBe(false);
+    expect(useVoiceStore.getState().backendState).toBe('idle');
+  });
+
+  it('keeps the session live on a non-fatal error and shows the message (CODE-39)', async () => {
+    const { calls, store, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emit(channel(), [{
+      type: 'error', data: { kind: 'Config', message: 'No speech model found', fatal: false },
+    } as unknown as VoiceEvent]);
+    expect(useVoiceStore.getState().status).toBe('live');
+    expect(useVoiceStore.getState().sessionId).toBe('voice-1');
+    expect(useVoiceStore.getState().error).toBe('No speech model found');
+    expect(calls.some(c => c.cmd === 'voice_stop')).toBe(false);
+  });
+
+  it('stores a playback notice without ending the session (CODE-40)', async () => {
+    const { calls, store, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emit(channel(), [{ type: 'notice', data: 'Replies cannot be played: speaker not found' } as unknown as VoiceEvent]);
+    expect(useVoiceStore.getState().notice).toBe('Replies cannot be played: speaker not found');
+    expect(useVoiceStore.getState().status).toBe('live');
+    expect(useVoiceStore.getState().sessionId).toBe('voice-1');
+    expect(calls.some(c => c.cmd === 'voice_stop')).toBe(false);
+  });
+
+  it('ignores transcripts that arrive while reply playback is active (CODE-11)', async () => {
+    const { calls, store, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const pcm = new Int16Array(480).fill(4000);
+    const chunk: AudioChunk = { seq: 0, pcmBase64: base64Pcm(pcm), sampleRate: 24000, channels: 1, isLast: true };
+    emit(channel(), [{ type: 'speechAudioChunk', data: chunk }, { type: 'transcriptFinal', data: 'its own reply' }]);
+    expect(useVoiceStore.getState().playbackActive).toBe(true);
+    expect(calls.some(c => c.cmd === 'stream_chat')).toBe(false);
+    expect(store.getState().composers[store.getState().activeTabId!]?.draft ?? '').toBe('');
   });
 
   it('switching from a live voice stage to dictation inserts without sending', async () => {

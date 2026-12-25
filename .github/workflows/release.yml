@@ -1,9 +1,13 @@
 name: Release
 
-# Builds the custom branded Windows installer (SlateSetup.exe) and publishes it as a GitHub release.
+# Builds the custom branded Windows installer (SlateSetup.exe), writes its SHA-256 checksum,
+# attests build provenance and publishes both files as a GitHub release.
 # Runs on a version tag (v0.1.0 ...) or by hand from the Actions tab.
 #
-# Optional code signing (repository secrets, never committed):
+# CODE-99: the release depends on the same CI checks as every change.
+# SEC-11: build runs with contents: read; publishing is a separate job with contents: write.
+#
+# Optional code signing (repository secrets, never committed, only given to the signing steps):
 #   WINDOWS_CERT_PFX_BASE64  Base64-encoded Authenticode .pfx certificate
 #   WINDOWS_CERT_PASSWORD    Password for that certificate
 # Without those secrets the installer is built and published unsigned.
@@ -13,25 +17,39 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   windows-installer:
+    needs: checks
     runs-on: windows-latest
+    permissions:
+      contents: read
+      # SEC-5: build provenance attestation.
+      id-token: write
+      attestations: write
     env:
-      # Exposed at job level so step `if:` can test presence (GitHub Actions forbids the
-      # `secrets` context directly inside `if:` expressions).
-      WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
-      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+      # CODE-104: only a yes/no value lives at job level; the secrets themselves are passed
+      # to the individual decode/sign steps and never exposed to npm ci or the build.
+      HAS_CERT: ${{ secrets.WINDOWS_CERT_PFX_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             src-tauri
             installer
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -43,22 +61,28 @@ jobs:
         shell: bash
         run: |
           pkg=$(node -p "require('./package.json').version")
-          test "$GITHUB_REF_NAME" = "v$pkg" || {
-            echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg";
-            exit 1;
-          }
+          case "$GITHUB_REF_NAME" in
+            "v$pkg"|"v$pkg"-*) ;;
+            *) echo "Tag $GITHUB_REF_NAME does not match package.json version $pkg"; exit 1 ;;
+          esac
       - name: Installer unit tests
         run: npm run installer:test
       - name: Build Slate desktop executable (no installer bundle)
         run: npx tauri build --no-bundle
-      - name: Decode signing certificate
-        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+      # CODE-104: decode the certificate only for this signing pass, then delete it.
+      - name: Decode signing certificate (application)
+        if: env.HAS_CERT == 'true'
         shell: bash
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
         run: |
+          umask 077
           printf '%s' "$WINDOWS_CERT_PFX_BASE64" | base64 --decode > "$RUNNER_TEMP/slate-signing.pfx"
       - name: Sign Slate application executable
-        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        if: env.HAS_CERT == 'true'
         shell: pwsh
+        env:
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
@@ -69,13 +93,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "signtool sign app failed ($LASTEXITCODE)" }
           & $signtool.FullName verify /pa "src-tauri\target\release\slate.exe"
           if ($LASTEXITCODE -ne 0) { throw "signtool verify app failed ($LASTEXITCODE)" }
+      - name: Remove signing certificate (application)
+        if: env.HAS_CERT == 'true'
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/slate-signing.pfx"
       - name: Build custom SlateSetup.exe (embed signed app payload + branded bootstrapper)
         run: npm run installer:build
         env:
           SLATE_SKIP_APP_BUILD: '1'
+      # CODE-104: decode again right before signing the installer and delete right after.
+      - name: Decode signing certificate (installer)
+        if: env.HAS_CERT == 'true'
+        shell: bash
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$WINDOWS_CERT_PFX_BASE64" | base64 --decode > "$RUNNER_TEMP/slate-signing.pfx"
       - name: Sign SlateSetup.exe
-        if: env.WINDOWS_CERT_PFX_BASE64 != ''
+        if: env.HAS_CERT == 'true'
         shell: pwsh
+        env:
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
             Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
@@ -86,7 +125,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "signtool sign installer failed ($LASTEXITCODE)" }
           & $signtool.FullName verify /pa "dist\SlateSetup.exe"
           if ($LASTEXITCODE -ne 0) { throw "signtool verify installer failed ($LASTEXITCODE)" }
-      - name: Remove signing certificate
+      - name: Remove signing certificate (installer)
         if: always()
         shell: bash
         run: rm -f "$RUNNER_TEMP/slate-signing.pfx"
@@ -94,18 +133,57 @@ jobs:
         shell: bash
         run: |
           test -s dist/SlateSetup.exe || { echo "dist/SlateSetup.exe was not produced"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - name: Write SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath 'dist\SlateSetup.exe').Hash.ToLowerInvariant()
+          "$hash  SlateSetup.exe" | Set-Content -LiteralPath 'dist\SlateSetup.exe.sha256' -NoNewline -Encoding ascii
+          Write-Host "SHA-256: $hash"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          name: SlateSetup.exe
-          path: dist/SlateSetup.exe
+          subject-path: dist/SlateSetup.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SlateSetup-release
+          path: |
+            dist/SlateSetup.exe
+            dist/SlateSetup.exe.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: windows-installer
+    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: SlateSetup-release
+          path: dist
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/SlateSetup.exe \
-            --title "Slate $TAG" \
-            --notes "Slate $TAG. Custom branded Windows bootstrapper (SlateSetup.exe) with WebView2 and Ollama detection, per-user install, shortcuts, Add/Remove Programs registration and clean uninstall. See CHANGELOG.md for details." \
-            --verify-tag || gh release upload "$TAG" dist/SlateSetup.exe --clobber
+          if [[ "$TAG" == *-* ]]; then
+            PRE=(--prerelease --latest=false)
+            TITLE="Slate $TAG (Beta)"
+            KIND="This is a beta pre-release: back up your data from Settings > About before installing."
+          else
+            PRE=()
+            TITLE="Slate $TAG"
+            KIND=""
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # SEC-5: no --clobber; an already published asset is never replaced silently.
+            gh release upload "$TAG" dist/SlateSetup.exe dist/SlateSetup.exe.sha256
+          else
+            gh release create "$TAG" dist/SlateSetup.exe dist/SlateSetup.exe.sha256 \
+              --title "$TITLE" \
+              "${PRE[@]}" \
+              --notes "Slate $TAG. $KIND The audit remediation release: closes every finding in the 25 December 2026 third-party audit (4 Critical, 12 High, and the Medium/Low findings across security, data safety, UI, performance and docs). See CHANGELOG.md and AUDIT_REMEDIATION.md for the finding-by-finding record. SlateSetup.exe is the custom branded per-user Windows installer with WebView2 and Ollama detection, shortcuts, Add/Remove Programs registration and clean uninstall. Releases are currently unsigned; verify the SHA-256 in SlateSetup.exe.sha256 and the build attestation with gh attestation verify SlateSetup.exe --repo ibra-Tuna/Slate." \
+              --verify-tag
+          fi

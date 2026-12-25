@@ -12,6 +12,7 @@
 
 pub mod agent;
 pub mod attachments;
+pub mod backup;
 pub mod checkpoints;
 pub mod file_watcher;
 pub mod git;
@@ -37,5 +38,6 @@ pub mod request_builder;
 pub mod secrets;
 pub mod shell_policy;
 pub mod snapshots;
+pub mod update;
 pub mod voice;
 pub mod workspace;

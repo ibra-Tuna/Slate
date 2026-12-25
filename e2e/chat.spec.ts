@@ -8,7 +8,7 @@ test('send a message and see the streamed reply', async ({ page }) => {
   await page.goto('/');
   // model picker lists the mock models with slate-chat first
   await page.getByRole('button', { name: /Model: slate-chat/ }).click();
-  const options = page.getByRole('option');
+  const options = page.getByRole('menuitemradio');
   await expect(options.first()).toContainText('slate-chat');
   await expect(options.nth(1)).toContainText('slate-vision');
   await page.keyboard.press('Escape');

@@ -46,7 +46,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'general.ollamaAddress', section: 'general', label: 'Ollama address',
-    hint: 'Loopback by default. Point Slate at another machine only when you trust that network.',
+    hint: 'This computer by default. Point Slate at another machine only when you trust that network.',
     keys: ['ollamaBaseUrl', 'allowRemoteOllama'], keywords: 'server url host remote',
   },
   {
@@ -143,7 +143,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'agent.allowlist', section: 'agent', label: 'Shell allowlist',
-    hint: 'One exact argv prefix per line, e.g. npm test or git status. Matching commands skip the prompt.',
+    hint: 'One command per line, such as npm test. Commands that start this way can skip the question. Commands must match exactly; end an entry with * only if extra options should be allowed.',
     keys: ['shellAllowlist'], keywords: 'command prefix argv',
   },
   {
@@ -193,7 +193,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.mode', section: 'voice', label: 'Voice mode',
-    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Dictate from the composer mic button; open the stage with Ctrl+M.',
+    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Dictate from the composer mic button (recognition model only); open the stage with Ctrl+M to hear replies.',
     keys: [], keywords: 'microphone speech audio stage start',
   },
   {
@@ -203,17 +203,17 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.outputDevice', section: 'voice', label: 'Output device',
-    hint: 'Speaker used for spoken replies. When playback is unavailable, audio still reaches the stage.',
+    hint: 'Speaker used for spoken replies. Headphones are recommended: with speakers, listening pauses while Slate speaks so a reply is not heard as your next message. If playback is unavailable the voice window says so.',
     keys: ['voice.outputDeviceId'], keywords: 'speaker headphones playback output',
   },
   {
     id: 'voice.micGain', section: 'voice', label: 'Microphone gain',
-    hint: 'Applied to capture before voice activity detection.',
+    hint: 'Applied to capture before voice activity detection. Changes apply to a running voice session too.',
     keys: ['voice.micGain'], keywords: 'volume input level boost',
   },
   {
     id: 'voice.sttEngine', section: 'voice', label: 'Speech recognition engine',
-    hint: 'Only local Parakeet Ultra ONNX (Rust ort) is wired in this build; cloud STT engines are refused.',
+    hint: 'Speech is recognized on this computer.',
     keys: ['voice.sttEngine'], keywords: 'stt parakeet transcribe speech',
   },
   {
@@ -223,7 +223,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.ttsEngine', section: 'voice', label: 'Speech engine',
-    hint: 'Only local Chatterbox ONNX (Rust ort) is wired in this build; cloud TTS engines are refused.',
+    hint: 'Replies are read aloud while voice mode is open.',
     keys: ['voice.ttsEngine'], keywords: 'tts chatterbox speak synthesis',
   },
   {
@@ -248,12 +248,12 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.autoSpeak', section: 'voice', label: 'Speak replies',
-    hint: 'Reads completed assistant replies aloud through voice_speak while the voice stage is open.',
+    hint: 'Replies are read aloud while voice mode is open.',
     keys: ['voice.autoSpeak'], keywords: 'tts auto read aloud autoSpeak',
   },
   {
     id: 'voice.pushToTalk', section: 'voice', label: 'Push to talk',
-    hint: 'Hold the stage talk button to capture instead of hands-free listening.',
+    hint: 'Hold the stage talk button to capture instead of hands-free listening. Dictation from the composer microphone ignores this and toggles with its own button.',
     keys: ['voice.pushToTalk'], keywords: 'ptt hold manual push',
   },
   {
@@ -271,11 +271,31 @@ export const SETTING_ROWS = [
   },
   {
     id: 'about.ollama', section: 'about', label: 'Ollama',
-    hint: 'Slate talks to the local Ollama daemon. Nothing leaves this computer.',
+    hint: 'Nothing leaves this computer.',
     keys: [], keywords: 'daemon version status',
   },
   {
     id: 'about.license', section: 'about', label: 'License', keys: [], keywords: 'mit',
+  },
+  {
+    id: 'about.report', section: 'about', label: 'Problem report',
+    hint: 'Creates a diagnostics zip with versions, GPU probe, settings without secrets and the last log lines. Nothing is sent automatically.',
+    keys: [], keywords: 'diagnostics bundle crash log zip report bug',
+  },
+  {
+    id: 'about.updates', section: 'about', label: 'Updates',
+    hint: 'Checks GitHub for the newest release only when you press the button. Slate never downloads or installs an update by itself.',
+    keys: [], keywords: 'version upgrade github release check',
+  },
+  {
+    id: 'about.data', section: 'about', label: 'Your data',
+    hint: 'Everything Slate saves lives in one folder on this computer: settings, tabs, drafts, conversations and attachments. API keys stay in the OS keychain.',
+    keys: [], keywords: 'folder backup open path storage',
+  },
+  {
+    id: 'about.backup', section: 'about', label: 'Backup and restore',
+    hint: 'Back up everything to a zip (never API keys), or restore from a backup. Restore moves the current data aside first and asks for a restart.',
+    keys: [], keywords: 'export import zip restore backup',
   },
 ] as const satisfies readonly SettingRowSpec[];
 
@@ -300,18 +320,27 @@ export function gateReason(gate: RowGate): string {
   return 'capability' in gate ? unavailableReason(gate.capability) : gate.reason;
 }
 
-/** Registry-order matches across every section. Empty query matches nothing, on purpose. */
+/** Name matches first, then hint/keyword word matches; fuzzy search only on the label (UI-36). */
 export function searchSettingRows(query: string): SettingRowSpec[] {
   const q = query.trim();
   if (!q) return [];
   const needle = q.toLowerCase();
-  return ALL_ROWS.filter(row => {
-    const fields = [row.label, row.hint ?? '', row.keywords ?? '', ...row.keys];
-    if (fields.join(' ').toLowerCase().includes(needle)) return true;
-    // Identifiers with punctuation stay literal; plain words fall back to forgiving subsequences.
-    if (/[.:/_-]/.test(q)) return false;
-    return fields.some(field => fuzzyScore(q, field) !== null);
+  const scored: { row: SettingRowSpec; score: number; order: number }[] = [];
+  ALL_ROWS.forEach((row, order) => {
+    const label = row.label.toLowerCase();
+    let score = -1;
+    if (label === needle) score = 100;
+    else if (label.startsWith(needle)) score = 80;
+    else if (label.includes(needle)) score = 60;
+    else if (!/[.:/_-]/.test(q)) {
+      const fuzzy = fuzzyScore(q, row.label);
+      if (fuzzy !== null) score = 20 + fuzzy / 1000;
+    }
+    const rest = [row.hint ?? '', row.keywords ?? '', ...row.keys].join(' ').toLowerCase();
+    if (rest.includes(needle)) score = Math.max(score, 40);
+    if (score >= 0) scored.push({ row, score, order });
   });
+  return scored.sort((a, b) => b.score - a.score || a.order - b.order).map(x => x.row);
 }
 
 /**

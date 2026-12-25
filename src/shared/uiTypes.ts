@@ -36,7 +36,12 @@ export type ApprovalScope = 'once' | 'session';
 export interface PendingApproval {   // the authoritative record lives in Rust; this is the view model
   runId: string; callId: string; tabId: string; conversationId: string;
   toolName: string; category: ApprovalCategory; argumentsJson: string;
-  resolvedTarget: string | null; argv: string[] | null; tainted: boolean; requestedAt: number;
+  resolvedTarget: string | null; argv: string[] | null; tainted: boolean; replacesExisting?: boolean | null;
+  /** SEC-22: Rust decides whether "Always" may be offered for this call. */
+  canAlways?: boolean | null;
+  /** CODE-22: the automatic restore point failed; reason is shown on the card. */
+  checkpointFailed?: boolean; checkpointReason?: string;
+  requestedAt: number;
 }
 
 export interface ContextMeterState {
@@ -52,14 +57,18 @@ export interface PendingAttachment {
   localId: string; fileName: string; mimeType: string; sizeBytes: number;
   kind: 'image' | 'file' | 'pastedText';
   status: 'uploading' | 'ready' | 'error'; attachmentId?: string; error?: string;
-  /** pastedText chips keep their text here until sent or restored ("Show in field"). */
+  /** pastedText and UTF-8 file chips keep their text here until sent or restored. */
   text?: string;
+  /** Text was cut at MAX_ATTACHMENT_TEXT_CHARS; the chat shows a visible note (FEAT-1). */
+  textTruncated?: boolean;
   /** blob: URL for image thumbnails (revoked when the chip is removed or sent). */
   previewUrl?: string;
 }
-export interface QueuedMessage { text: string; attachments: PendingAttachment[]; queuedAt: number; conversationId?: string; }
+export interface QueuedMessage { text: string; attachments: PendingAttachment[]; queuedAt: number; conversationId?: string; mentions?: string[]; }
 export interface ComposerState {
   draft: string; attachments: PendingAttachment[]; trigger: ComposerTrigger | null; queued: QueuedMessage | null;
+  /** Paths explicitly picked from the @ menu (FEAT-1); never scraped from draft text. */
+  mentions?: string[];
 }
 
 export interface ScrollFollowState { following: boolean; showLatest: boolean; }

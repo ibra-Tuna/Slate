@@ -21,6 +21,14 @@ pub async fn ollama_version(state: State<'_, AppState>) -> Result<String, AppErr
     state.ollama.version().await
 }
 
+/// Checks the daemon version string (`GET /api/version`) against the minimum Slate supports
+/// (DRILL-1). Returns the version when supported; otherwise a `Config` error naming the
+/// installed and required versions for the UI banner.
+#[tauri::command]
+pub async fn ollama_version_check(state: State<'_, AppState>) -> Result<String, AppError> {
+    state.ollama.check_version().await
+}
+
 /// Installed models (`GET /api/tags`).
 #[tauri::command]
 pub async fn list_models(state: State<'_, AppState>) -> Result<Vec<ModelSummary>, AppError> {

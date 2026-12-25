@@ -11,11 +11,43 @@
 //! Scope (v1): plain text and thinking. Tool calls, images and `role: "tool"` history are
 //! rejected with `Config` instead of being silently dropped (the composer blocks them too).
 
+use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 
 use crate::error::AppError;
 use crate::models::{ApiMessage, CloudTarget, OllamaStreamChunk, ProviderKind, TokenUsage};
 use crate::services::agent::prompt::SYSTEM_PROMPT;
+
+/// Largest non-streaming reply body accepted from a model server or provider (SEC-9).
+pub const MAX_REPLY_BYTES: usize = 8 * 1024 * 1024;
+/// Largest error body read and shown (SEC-9).
+pub const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
+/// Largest single streamed line accepted from a model server or provider (SEC-9).
+pub const MAX_STREAM_LINE_BYTES: usize = 8 * 1024 * 1024;
+
+/// Reads a response body piece by piece and stops with an error once `limit` bytes arrived
+/// (SEC-9). Replaces unbounded `resp.text()` / `resp.bytes()`.
+pub async fn read_body_limited(resp: reqwest::Response, limit: usize) -> Result<Vec<u8>, AppError> {
+    if resp.content_length().is_some_and(|len| len > limit as u64) {
+        return Err(AppError::Http(format!(
+            "the server reply is too large (limit {} bytes)",
+            limit
+        )));
+    }
+    let mut out = Vec::new();
+    let mut stream = resp.bytes_stream();
+    while let Some(next) = stream.next().await {
+        let bytes = next.map_err(AppError::from)?;
+        if out.len() + bytes.len() > limit {
+            return Err(AppError::Http(format!(
+                "the server reply is too large (limit {} bytes)",
+                limit
+            )));
+        }
+        out.extend_from_slice(&bytes);
+    }
+    Ok(out)
+}
 
 /// Completion ceiling sent to providers that require one (Anthropic `max_tokens`).
 pub const MAX_OUTPUT_TOKENS: u32 = 4096;
@@ -51,6 +83,8 @@ pub struct CloudStreamState {
     done: bool,
     prompt_tokens: u32,
     completion_tokens: u32,
+    /// Provider stop reason (`finish_reason` / `stop_reason`), when one arrived (CODE-12).
+    stop_reason: Option<String>,
 }
 
 impl CloudStreamState {
@@ -59,12 +93,51 @@ impl CloudStreamState {
         self.done
     }
 
-    /// Emits exactly one `Done` frame per stream, with the usage seen so far.
+    /// Whether the provider told us why generation stopped.
+    pub fn has_stop_reason(&self) -> bool {
+        self.stop_reason.is_some()
+    }
+
+    pub fn set_stop_reason(&mut self, reason: Option<&str>) {
+        if let Some(r) = reason.filter(|r| !r.trim().is_empty()) {
+            self.stop_reason = Some(r.trim().to_ascii_lowercase());
+        }
+    }
+
+    /// Emits exactly one `Done` frame per stream, with the usage seen so far. Length/filter
+    /// stops become a visible error so a cut-off answer never looks complete (CODE-12).
     pub fn finish(&mut self) -> Option<OllamaStreamChunk> {
         if self.done {
             return None;
         }
         self.done = true;
+        if let Some(reason) = self.stop_reason.as_deref() {
+            let cut_off = matches!(
+                reason,
+                "length" | "max_tokens" | "max_output_tokens" | "model_length"
+            );
+            let filtered = matches!(
+                reason,
+                "content_filter" | "refusal" | "safety" | "stop_sequence_refusal"
+            );
+            if cut_off {
+                return Some(OllamaStreamChunk::Error(
+                    AppError::Config(
+                        "The answer was cut off at the model's length limit. Ask it to continue for the rest."
+                            .into(),
+                    )
+                    .view(),
+                ));
+            }
+            if filtered {
+                return Some(OllamaStreamChunk::Error(
+                    AppError::Config(
+                        "The answer was stopped by the provider's content filter.".into(),
+                    )
+                    .view(),
+                ));
+            }
+        }
         Some(OllamaStreamChunk::Done(TokenUsage {
             prompt_eval_count: self.prompt_tokens,
             prompt_eval_cached_count: None,
@@ -114,7 +187,10 @@ struct AnthropicProvider;
 /// are merged (Anthropic requires alternating turns) and empty messages dropped.
 fn chat_messages(messages: &[ApiMessage]) -> Result<Vec<(String, String)>, AppError> {
     let mut out: Vec<(String, String)> = Vec::new();
-    for m in messages {
+    // Images in older messages are replaced with a marker; only the newest user message
+    // is refused, because an old image must not break every later text turn (CODE-6).
+    let last_user = messages.iter().rposition(|m| m.role == "user");
+    for (i, m) in messages.iter().enumerate() {
         match m.role.as_str() {
             "user" | "assistant" => {}
             "tool" => {
@@ -130,17 +206,24 @@ fn chat_messages(messages: &[ApiMessage]) -> Result<Vec<(String, String)>, AppEr
                 )));
             }
         }
+        let mut content = m.content.trim_end().to_string();
         if !m.images.is_empty() {
-            return Err(AppError::Config(
-                "cloud models do not accept image attachments yet".into(),
-            ));
+            if Some(i) == last_user {
+                return Err(AppError::Config(
+                    "cloud models do not accept image attachments yet".into(),
+                ));
+            }
+            if content.trim().is_empty() {
+                content = "[image omitted]".into();
+            } else {
+                content.push_str("\n\n[image omitted]");
+            }
         }
         if m.tool_calls.as_ref().is_some_and(|c| !c.is_empty()) {
             return Err(AppError::Config(
                 "cloud models do not support tool calls yet".into(),
             ));
         }
-        let content = m.content.trim_end();
         if content.trim().is_empty() {
             continue;
         }
@@ -149,13 +232,13 @@ fn chat_messages(messages: &[ApiMessage]) -> Result<Vec<(String, String)>, AppEr
             && last.0 == m.role
         {
             last.1.push_str("\n\n");
-            last.1.push_str(content);
+            last.1.push_str(&content);
             merged = true;
         }
         if merged {
             continue;
         }
-        out.push((m.role.clone(), content.to_string()));
+        out.push((m.role.clone(), content));
     }
     if out.is_empty() {
         return Err(AppError::Config("no messages to send".into()));
@@ -189,12 +272,13 @@ impl InferenceProvider for OpenAiProvider {
         body.insert("messages".into(), Value::Array(out));
         body.insert("stream".into(), Value::Bool(true));
         body.insert("stream_options".into(), json!({ "include_usage": true }));
+        let mut headers = vec![("content-type", "application/json".into())];
+        if !api_key.is_empty() {
+            headers.push(("authorization", format!("Bearer {api_key}")));
+        }
         Ok(ProviderRequest {
             path: "chat/completions",
-            headers: vec![
-                ("content-type", "application/json".into()),
-                ("authorization", format!("Bearer {api_key}")),
-            ],
+            headers,
             body: Value::Object(body),
         })
     }
@@ -210,7 +294,20 @@ impl InferenceProvider for OpenAiProvider {
         let Ok(v) = serde_json::from_str::<Value>(data) else {
             return Vec::new();
         };
-        if let Some(err) = v.get("error") {
+        let first = v
+            .get("choices")
+            .and_then(Value::as_array)
+            .and_then(|c| c.first());
+        if let Some(reason) = first
+            .and_then(|c| c.get("finish_reason"))
+            .and_then(Value::as_str)
+        {
+            st.set_stop_reason(Some(reason));
+        }
+        if let Some(err) = v
+            .get("error")
+            .filter(|e| !e.is_null() && !e.as_str().is_some_and(|s| s.trim().is_empty()))
+        {
             return st.error(error_message(err));
         }
         if let Some(usage) = v.get("usage") {
@@ -218,11 +315,7 @@ impl InferenceProvider for OpenAiProvider {
             st.completion_tokens =
                 u32_field(usage, "completion_tokens").unwrap_or(st.completion_tokens);
         }
-        let delta = v
-            .get("choices")
-            .and_then(Value::as_array)
-            .and_then(|c| c.first())
-            .and_then(|c| c.get("delta"));
+        let delta = first.and_then(|c| c.get("delta"));
         let Some(delta) = delta else {
             return Vec::new();
         };
@@ -269,13 +362,16 @@ impl InferenceProvider for AnthropicProvider {
         body.insert("system".into(), json!(SYSTEM_PROMPT));
         body.insert("messages".into(), Value::Array(out));
         body.insert("stream".into(), Value::Bool(true));
+        let mut headers = vec![
+            ("content-type", "application/json".to_string()),
+            ("anthropic-version", "2023-06-01".to_string()),
+        ];
+        if !api_key.is_empty() {
+            headers.push(("x-api-key", api_key.to_string()));
+        }
         Ok(ProviderRequest {
             path: "messages",
-            headers: vec![
-                ("content-type", "application/json".into()),
-                ("x-api-key", api_key.to_string()),
-                ("anthropic-version", "2023-06-01".into()),
-            ],
+            headers,
             body: Value::Object(body),
         })
     }
@@ -316,6 +412,13 @@ impl InferenceProvider for AnthropicProvider {
                 }
             }
             "message_delta" => {
+                if let Some(reason) = v
+                    .get("delta")
+                    .and_then(|d| d.get("stop_reason"))
+                    .and_then(Value::as_str)
+                {
+                    st.set_stop_reason(Some(reason));
+                }
                 if let Some(u) = v.get("usage") {
                     st.completion_tokens =
                         u32_field(u, "output_tokens").unwrap_or(st.completion_tokens);
@@ -354,14 +457,34 @@ fn u32_field(v: &Value, key: &str) -> Option<u32> {
 /// Handles `\n` and `\r\n` line endings, `event:`/`id:` lines (ignored) and multi-line `data:`
 /// (joined with `\n`, per the SSE spec). Multi-byte UTF-8 split across network chunks survives
 /// because bytes are decoded only once a whole line is buffered.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct SseDecoder {
     line: Vec<u8>,
     data: Vec<String>,
+    max_line: usize,
+}
+
+impl Default for SseDecoder {
+    fn default() -> Self {
+        Self {
+            line: Vec::new(),
+            data: Vec::new(),
+            max_line: MAX_STREAM_LINE_BYTES,
+        }
+    }
 }
 
 impl SseDecoder {
-    pub fn push(&mut self, bytes: &[u8]) -> Vec<String> {
+    pub fn with_limit(max_line: usize) -> Self {
+        Self {
+            max_line,
+            ..Self::default()
+        }
+    }
+
+    /// Feeds bytes; returns complete `data:` payloads. A line (or combined event payload)
+    /// larger than the limit is an error instead of unbounded memory growth (SEC-9).
+    pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<String>, AppError> {
         let mut out = Vec::new();
         for &b in bytes {
             if b == b'\n' {
@@ -369,12 +492,26 @@ impl SseDecoder {
                     String::from_utf8_lossy(self.line.strip_suffix(b"\r").unwrap_or(&self.line))
                         .into_owned();
                 self.line.clear();
+                let buffered: usize = self.data.iter().map(String::len).sum();
+                if buffered + line.len() > self.max_line {
+                    self.data.clear();
+                    return Err(AppError::Http(
+                        "the provider sent an over-long stream event".into(),
+                    ));
+                }
                 self.handle(&line, &mut out);
             } else {
+                if self.line.len() >= self.max_line {
+                    self.line.clear();
+                    self.data.clear();
+                    return Err(AppError::Http(
+                        "the provider sent an over-long stream line".into(),
+                    ));
+                }
                 self.line.push(b);
             }
         }
-        out
+        Ok(out)
     }
 
     /// Flushes an unterminated frame at end of stream.
@@ -445,7 +582,7 @@ mod tests {
             .iter()
             .map(|f| format!("data: {f}\n\n"))
             .collect::<String>();
-        let mut out = dec.push(text.as_bytes());
+        let mut out = dec.push(text.as_bytes()).unwrap();
         out.extend(dec.finish());
         out
     }
@@ -527,10 +664,21 @@ mod tests {
     #[test]
     fn sse_decoder_survives_split_frames_and_crlf() {
         let mut dec = SseDecoder::default();
-        assert!(dec.push(b"data: {\"a\"").is_empty());
-        let out = dec.push(b":1}\r\n\r\ndata: [DONE]\r\n\r\n");
+        assert!(dec.push(b"data: {\"a\"").unwrap().is_empty());
+        let out = dec.push(b":1}\r\n\r\ndata: [DONE]\r\n\r\n").unwrap();
         assert_eq!(out, vec![r#"{"a":1}"#.to_string(), "[DONE]".to_string()]);
         assert!(dec.finish().is_empty());
+    }
+
+    #[test]
+    fn sse_decoder_rejects_an_oversized_line() {
+        let mut dec = SseDecoder::with_limit(64);
+        assert!(dec.push(b"data: ").unwrap().is_empty());
+        let err = dec.push(&vec![b'x'; 512]).unwrap_err();
+        assert!(
+            matches!(&err, AppError::Http(m) if m.contains("too large") || m.contains("over-long")),
+            "{err:?}"
+        );
     }
 
     #[test]
@@ -590,7 +738,17 @@ mod tests {
         assert_eq!(req.body["system"], SYSTEM_PROMPT);
         assert_eq!(req.body["max_tokens"], MAX_OUTPUT_TOKENS);
         assert_eq!(req.body["stream"], true);
-        assert_eq!(req.headers[1], ("x-api-key", "key".to_string()));
+        assert_eq!(
+            req.headers[0],
+            ("content-type", "application/json".to_string())
+        );
+        assert!(
+            req.headers
+                .iter()
+                .any(|(name, val)| *name == "x-api-key" && val == "key"),
+            "{:?}",
+            req.headers
+        );
 
         let mut small = target(ProviderKind::Anthropic);
         small.provider_max_context = Some(1024);

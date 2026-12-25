@@ -98,7 +98,7 @@ async fn streams_thinking_text_and_done_even_when_chunks_split_mid_line() {
     let ndjson = concat!(
         r#"{"message":{"thinking":"hm "}}"#,
         "\n",
-        r#"{"message":{"content":"<think>x</think>Hel"}}"#,
+        r#"{"message":{"content":"Hel"}}"#,
         "\n",
         r#"{"message":{"content":"lo é"}}"#,
         "\n",

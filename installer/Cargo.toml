@@ -1,11 +1,11 @@
 [package]
 name = "slate-installer"
-version = "0.5.0"
+version = "0.5.1"
 description = "Slate custom Windows bootstrapper: branded installer, prerequisite detection, per-user install and clean uninstall"
 authors = ["Slate contributors"]
 edition = "2024"
 rust-version = "1.88"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
 
 [[bin]]
@@ -24,6 +24,12 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_GdiPlus",
     "Win32_Networking_WinHttp",
     "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Credentials",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_Console",

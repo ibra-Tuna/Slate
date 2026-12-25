@@ -193,11 +193,8 @@ pub fn open_path(args: &Value, workspace_root: Option<&Path>) -> ToolOutput {
     if !abs.exists() {
         return ToolOutput::error(format!("Path does not exist: {}", abs.display()));
     }
-    if is_risky_path(&abs) {
-        return ToolOutput::error(format!(
-            "Refusing to open executable/script {} with the default handler; use open_app with approval or run_shell",
-            abs.display()
-        ));
+    if let Err(why) = check_open_path_allowed(&abs) {
+        return ToolOutput::error(why);
     }
     match tauri_plugin_opener::open_path(&abs, None::<&str>) {
         Ok(()) => ToolOutput::ok(format!("Opened {}", abs.display())),
@@ -317,10 +314,13 @@ const SHELL_HOSTS: &[&str] = &[
     "wt.exe",
 ];
 
-const RISKY_EXTENSIONS: &[&str] = &[
-    "exe", "com", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "msi",
-    "scr", "pif", "lnk", "reg", "jar", "hta", "cpl", "sh", "bash", "zsh", "py", "pyw", "rb", "pl",
-    "php", "appimage", "desktop", "command", "app", "url", "inf",
+/// Extensions `open_path` may hand to the OS default handler (SEC-22 allow-list: folders plus
+/// known document, image, spreadsheet, presentation and media types — not executables, scripts,
+/// installers, help files or macro-enabled formats).
+pub const OPEN_DOCUMENT_EXTENSIONS: &[&str] = &[
+    "txt", "md", "markdown", "log", "csv", "tsv", "rtf", "pdf", "epub", "png", "jpg", "jpeg",
+    "gif", "webp", "bmp", "ico", "tif", "tiff", "svg", "docx", "xlsx", "pptx", "odt", "ods", "odp",
+    "mp3", "wav", "m4a", "ogg", "mp4", "webm", "mov", "mkv",
 ];
 
 fn lower_name(p: &Path) -> String {
@@ -340,20 +340,50 @@ fn is_shell_host(p: &Path) -> bool {
     SHELL_HOSTS.contains(&name.as_str())
 }
 
-/// True for executables/scripts/installers that must not be silently opened via the default handler.
+fn has_executable_bit(p: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = p.metadata() {
+            return meta.permissions().mode() & 0o111 != 0;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = p;
+    false
+}
+
+/// SEC-22: folders and an explicit allow-list of document/image/media types may be opened with
+/// the OS default handler. Everything else (scripts, installers, help files, macro documents,
+/// unknown types) is refused with a clear message.
+pub fn check_open_path_allowed(p: &Path) -> Result<(), String> {
+    if p.is_dir() {
+        return Ok(());
+    }
+    let ext = extension_of(p);
+    if ext.is_empty() || !OPEN_DOCUMENT_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(format!(
+            "Refusing to open {} with the default handler: Slate only opens folders and document, image and media files (txt, md, pdf, png, jpg, csv, docx, xlsx, ...). Use open_app with approval or run_shell for other types",
+            p.display()
+        ));
+    }
+    if has_executable_bit(p) {
+        return Err(format!(
+            "Refusing to open executable {} with the default handler",
+            p.display()
+        ));
+    }
+    Ok(())
+}
+
+/// True for executables/scripts/installers/other types that must not be silently opened via the
+/// default handler (SEC-22 allow-list based).
 pub fn is_risky_path(p: &Path) -> bool {
     if p.is_dir() {
         return false;
     }
-    if RISKY_EXTENSIONS.contains(&extension_of(p).as_str()) {
+    if check_open_path_allowed(p).is_err() {
         return true;
-    }
-    #[cfg(unix)]
-    if let Ok(meta) = p.metadata() {
-        use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o111 != 0 {
-            return true;
-        }
     }
     false
 }
@@ -572,6 +602,43 @@ mod tests {
         #[cfg(not(windows))]
         let outside = resolve_allowed("/etc", Some(tmp.path()));
         assert!(outside.is_err());
+    }
+
+    #[test]
+    fn open_path_allows_only_document_image_and_media_types() {
+        for (name, ok) in [
+            ("x.pdf", true),
+            ("x.png", true),
+            ("x.md", true),
+            ("x.docx", true),
+            ("x.xlsx", true),
+            ("x.csv", true),
+            ("x.txt", true),
+            ("x.msc", false),
+            ("x.chm", false),
+            ("x.appref-ms", false),
+            ("x.msp", false),
+            ("x.wsc", false),
+            ("x.exe", false),
+            ("x.bat", false),
+            ("x.docm", false),
+            ("x.ps1", false),
+            ("x.iso", false),
+            ("x.vhdx", false),
+            ("x.xll", false),
+            ("x.unknown", false),
+        ] {
+            assert_eq!(
+                check_open_path_allowed(Path::new(name)).is_ok(),
+                ok,
+                "{name}"
+            );
+        }
+        let dir = tempfile::tempdir().unwrap();
+        assert!(
+            check_open_path_allowed(dir.path()).is_ok(),
+            "folders allowed"
+        );
     }
 
     #[test]

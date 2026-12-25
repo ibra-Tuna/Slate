@@ -6,6 +6,7 @@ import {
 import { applyChunks, type RunClock } from '../chat/applyChunks';
 import { newId } from '../chat/messages';
 import { createStreamController, type FrameScheduler } from '../chat/streamController';
+import { persistConversation } from '../store/persistence';
 import type { AppStore } from '../store/createAppStore';
 
 /** Backend seam. Defaults call the generated bindings (agent_run / agent_abort / agent_resolve_approval). */
@@ -61,6 +62,7 @@ export function applyAgentEvent(m: ChatMessage, ev: Exclude<AgentEvent, { type: 
     }
     case 'stepLimitExceeded': return { ...m, blocks, status: 'error', error: { kind: 'StepLimitExceeded', message: `Stopped after ${ev.data.steps} tool steps.` } };
     case 'toolLoopDetected': return { ...m, blocks, status: 'error', error: { kind: 'ToolLoopDetected', message: `Repeated ${ev.data.name} call.` } };
+    case 'checkpointFailed': return { ...m, blocks };
     case 'finished': return { ...m, blocks, status: ev.data.status, tokenUsage: ev.data.usage ?? m.tokenUsage };
     default: return { ...m, blocks };
   }
@@ -112,7 +114,7 @@ function parseArgs(json: string): unknown {
 
 export interface AgentRunParams {
   tabId: string; conversationId: string; messageId: string; model: string;
-  userMessage: ApiMessage; history?: ApiMessage[]; think?: AgentRunRequest['think'];
+  userMessage: ApiMessage; history?: ApiMessage[]; mentions?: string[]; think?: AgentRunRequest['think'];
   scheduler?: FrameScheduler; now?: () => number;
   onSettle: (status: MessageStatus, error: AppErrorView | null) => void;
 }
@@ -128,6 +130,8 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
   const now = p.now ?? (() => Date.now());
   const clock: RunClock = { thinkingStartedAt: null };
   let settled = false;
+  let stoppedByUser = false;
+  let lastStreamError: AppErrorView | null = null;
   let id: string | null = null;
 
   const patch = (fn: (m: ChatMessage) => ChatMessage) => store.setState(st => {
@@ -140,7 +144,7 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
   });
 
   const ctl = createStreamController((chunks: OllamaStreamChunk[]) => {
-    if (settled) return;
+    if (settled || stoppedByUser) return;
     const t = now();
     patch(m => applyChunks(m, chunks.filter(c => c.type !== 'done' && c.type !== 'error'), clock, t));
     const prev = S().streams[p.tabId];
@@ -152,6 +156,7 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
     ctl.flush();
     settled = true;
     ctl.dispose();
+    if (stoppedByUser) return; // the chat layer already settled this reply as stopped
     if (id) S().clearApprovals(id);
     // The run id can resolve after an early `finished` frame; clear any cards tied to it.
     void runIdP.then(r => S().clearApprovals(r)).catch(() => {});
@@ -160,8 +165,25 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
 
   const handle = (ev: AgentEvent) => {
     if (settled) return;
+    // After Stop, ignore text and approvals but keep handling late file changes and tool
+    // results until the run's `finished` frame arrives (CODE-105).
+    if (stoppedByUser) {
+      if (ev.type === 'fileChanged') {
+        S().upsertChange(ev.data);
+      } else if (ev.type === 'toolResult') {
+        patch(m => applyAgentEvent(m, ev));
+        void runIdP.then(runId => S().removeApproval(runId, ev.data.callId)).catch(() => {});
+        // SURV-2: a finished tool result is a good checkpoint for the running answer.
+        void persistConversation(store, p.conversationId);
+      } else if (ev.type === 'finished') {
+        settled = true;
+        ctl.dispose();
+      }
+      return;
+    }
     if (ev.type === 'stream') {
       ctl.push(ev.data);
+      if (ev.data.type === 'error') lastStreamError = ev.data.data;
       // Agent runs stream one model round per tool step: each round ends with `done`, but the
       // run itself ends with the non-stream `finished` frame. Keep the buffer open for the next
       // round so the post-tool reply is not dropped.
@@ -177,22 +199,38 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
         void runIdP.then(runId => {
           if (settled) return;
           S().addApproval({ runId, callId: d.callId, tabId: p.tabId, conversationId: p.conversationId, toolName: d.name, category: d.category,
-            argumentsJson: d.argumentsJson, resolvedTarget: d.resolvedTarget ?? null, argv: d.argv ?? null, tainted: d.tainted, requestedAt: now() });
+            argumentsJson: d.argumentsJson, resolvedTarget: d.resolvedTarget ?? null, argv: d.argv ?? null, tainted: d.tainted, replacesExisting: d.replacesExisting ?? false,
+            canAlways: d.canAlways ?? null, requestedAt: now() });
         });
         break;
       }
-      case 'toolResult': void runIdP.then(runId => S().removeApproval(runId, ev.data.callId)); break;
+      // CODE-22: a failed checkpoint waits for the user. Reuse the approval card with a clear
+      // Deny / Continue choice; AllowOnce tells Rust to continue without a restore point.
+      case 'checkpointFailed': {
+        const d = ev.data;
+        void runIdP.then(runId => {
+          if (settled) return;
+          S().addApproval({ runId, callId: d.callId, tabId: p.tabId, conversationId: p.conversationId, toolName: 'checkpoint', category: 'edit',
+            argumentsJson: '{}', resolvedTarget: null, argv: null, tainted: false, canAlways: false, checkpointFailed: true, checkpointReason: d.reason, requestedAt: now() });
+        });
+        break;
+      }
+      case 'toolResult':
+        void runIdP.then(runId => S().removeApproval(runId, ev.data.callId));
+        // SURV-2: save the running answer right after each tool result.
+        void persistConversation(store, p.conversationId);
+        break;
       case 'fileChanged': S().upsertChange(ev.data); break;
       case 'stepLimitExceeded': finish('error', { kind: 'StepLimitExceeded', message: `Stopped after ${ev.data.steps} tool steps.` }); break;
       case 'toolLoopDetected': finish('error', { kind: 'ToolLoopDetected', message: `Repeated ${ev.data.name} call.` }); break;
-      case 'finished': finish(ev.data.status === 'error' ? 'error' : ev.data.status, null); break;
+      case 'finished': finish(ev.data.status === 'error' ? 'error' : ev.data.status, ev.data.status === 'error' ? lastStreamError : null); break;
     }
   };
 
   const channel = deps.makeChannel();
   channel.onmessage = handle;
   const think = p.think == null || p.think === '' ? 'off' : p.think;
-  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: [], think };
+  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: p.mentions ?? [], think };
   const runIdP = deps.run(request, channel).then(r => { id = r; return r; });
   runIdP.catch(err => { const e = toErr(err); finish(e.kind === 'StreamAborted' ? 'stopped' : 'error', e.kind === 'StreamAborted' ? null : e); });
   // `agent_run` that resolves without a `finished` frame still ends the turn.
@@ -201,9 +239,10 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
   return {
     runId: runIdP,
     cancel() {
-      // Suppress late channel frames/approvals immediately; chatController settles the reply
-      // itself, so onSettle must not fire again after a user Stop.
-      settled = true;
+      // Chat settles the reply as stopped immediately. Keep listening for late fileChanged and
+      // toolResult frames until `finished` (CODE-105), but stop text chunks and approvals.
+      if (settled || stoppedByUser) return;
+      stoppedByUser = true;
       ctl.dispose();
       if (id) S().clearApprovals(id);
       void runIdP.then(r => {

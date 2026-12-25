@@ -156,8 +156,16 @@ impl WorkspaceStore {
                 .unwrap_or_else(|p| p.into_inner()) = Some(existing.id.clone());
             return Ok(existing);
         }
+        let remembered = self
+            .persistence
+            .load_tabs()
+            .folder_tabs
+            .into_iter()
+            .find(|f| same_folder(&f.folder, &root_str))
+            .map(|f| f.tab_id)
+            .filter(|id| validate_id(id).is_ok() && !tabs.iter().any(|t| t.id == *id));
         let tab = ProjectTabState {
-            id: uuid::Uuid::new_v4().to_string(),
+            id: remembered.unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
             title: root
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
@@ -213,6 +221,62 @@ impl WorkspaceStore {
         Ok(())
     }
 
+    /// Moves a broken/unavailable tab to its new folder while keeping its tab id (CODE-18).
+    /// If another open tab already owns the destination folder, that tab is returned instead.
+    pub fn relocate_tab(&self, old_tab_id: &str, path: &str) -> Result<ProjectTabState, AppError> {
+        let root = canonical_workspace_root(Path::new(path))?;
+        self.refuse_app_dirs(&root)?;
+        let root_str = root.to_string_lossy().into_owned();
+        let mut tabs = self.tabs.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(existing) = tabs
+            .iter()
+            .find(|t| same_folder(&t.workspace_root, &root_str) && t.id != old_tab_id)
+            .cloned()
+        {
+            return Ok(existing);
+        }
+        let Some(old) = tabs.iter().find(|t| t.id == old_tab_id).cloned() else {
+            // Unknown id: behave like opening a folder (reuses a remembered id if present).
+            drop(tabs);
+            return self.open_tab(path);
+        };
+        // For non-git folders, move the shadow history folder to the new path's key.
+        if !old.workspace_root.is_empty() && !same_folder(&old.workspace_root, &root_str) {
+            let base = self.persistence.data_dir().join("shadow-git");
+            let from = base.join(crate::services::git::shadow_key(&old.workspace_root));
+            let to = base.join(crate::services::git::shadow_key(&root_str));
+            if from.is_dir() && !to.exists() {
+                if let Some(parent) = to.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let _ = std::fs::rename(&from, &to);
+            }
+        }
+        let mut relocated = old;
+        relocated.workspace_root = root_str;
+        relocated.title = root
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| relocated.title.clone());
+        let next: Vec<_> = tabs
+            .iter()
+            .map(|t| {
+                if t.id == relocated.id {
+                    relocated.clone()
+                } else {
+                    t.clone()
+                }
+            })
+            .collect();
+        self.persistence.save_tabs(&next, Some(&relocated.id))?;
+        *tabs = next;
+        *self
+            .active_tab_id
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = Some(relocated.id.clone());
+        Ok(relocated)
+    }
+
     fn refuse_app_dirs(&self, root: &Path) -> Result<(), AppError> {
         for app_dir in [self.persistence.config_dir(), self.persistence.data_dir()] {
             let app_dir = dunce::canonicalize(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
@@ -224,6 +288,10 @@ impl WorkspaceStore {
         }
         Ok(())
     }
+}
+
+fn same_folder(a: &str, b: &str) -> bool {
+    !a.is_empty() && (a == b || (cfg!(windows) && a.eq_ignore_ascii_case(b)))
 }
 
 fn sanitize_loaded_tabs(tabs: Vec<ProjectTabState>) -> Vec<ProjectTabState> {
@@ -515,6 +583,55 @@ fn is_sensitive_name(name: &str) -> bool {
         || n.ends_with(".pem")
         || n.ends_with(".key")
         || n.starts_with("id_")
+        || matches!(
+            n.as_str(),
+            ".npmrc"
+                | ".pypirc"
+                | ".netrc"
+                | "_netrc"
+                | ".envrc"
+                | ".git-credentials"
+                | "credentials"
+                | ".htpasswd"
+        )
+        || [
+            ".pfx",
+            ".p12",
+            ".jks",
+            ".keystore",
+            ".kdbx",
+            ".tfstate",
+            ".tfvars",
+        ]
+        .iter()
+        .any(|ext| n.ends_with(ext))
+        || (n.starts_with("serviceaccount") && n.ends_with(".json"))
+        || n.starts_with("secrets.")
+}
+
+/// Sensitive locations, not only file names: `.git/config` and anything in key/tool dotfolders (SEC-6).
+fn is_sensitive_location(abs: &Path) -> bool {
+    let parts: Vec<String> = abs
+        .components()
+        .filter_map(|c| c.as_os_str().to_str())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    if parts.windows(2).any(|w| w[0] == ".git" && w[1] == "config") {
+        return true;
+    }
+    parts
+        .iter()
+        .any(|p| matches!(p.as_str(), ".ssh" | ".aws" | ".kube" | ".docker"))
+}
+
+/// True when any component of the resolved path is `.git` (case-insensitively), anywhere,
+/// including submodules and outside-workspace writes (SEC-7).
+fn contains_git_component(abs: &Path) -> bool {
+    abs.components().any(|c| {
+        c.as_os_str()
+            .to_str()
+            .is_some_and(|s| s.eq_ignore_ascii_case(".git"))
+    })
 }
 
 impl Sandbox {
@@ -564,13 +681,7 @@ impl Sandbox {
                 abs.display()
             )));
         }
-        if intent.mutates()
-            && rel.as_ref().is_some_and(|r| {
-                r.components()
-                    .next()
-                    .is_some_and(|c| c.as_os_str() == ".git")
-            })
-        {
+        if intent.mutates() && contains_git_component(&abs) {
             return Err(AppError::PermissionDenied(
                 "the .git folder is read-only".into(),
             ));
@@ -580,7 +691,8 @@ impl Sandbox {
         }
         let sensitive = abs
             .file_name()
-            .is_some_and(|n| is_sensitive_name(&n.to_string_lossy()));
+            .is_some_and(|n| is_sensitive_name(&n.to_string_lossy()))
+            || is_sensitive_location(&abs);
         Ok(Resolved {
             abs,
             rel,
@@ -914,7 +1026,7 @@ impl WorkspaceStore {
 // Task 2.1: directory listing and safe reads
 // ---------------------------------------------------------------------------------------------
 
-use crate::models::{FileNode, FileRead};
+use crate::models::{DirectoryListing, FileNode, FileRead};
 
 /// Max entries returned for one directory (the rest is dropped; the UI shows what fits).
 pub const MAX_DIR_ENTRIES: usize = 5_000;
@@ -925,7 +1037,22 @@ pub const ALWAYS_SKIP: &[&str] = &[".git", "node_modules"];
 
 /// Lists `dir` (gitignore-aware). `depth` 1 lists one level (directories get `children: None`
 /// so the UI loads them lazily); deeper levels are nested. Paths are workspace-relative with `/`.
-pub fn list_directory(sb: &Sandbox, dir: &Resolved, depth: u32) -> Result<Vec<FileNode>, AppError> {
+/// `truncated` is true when the entry cap (`MAX_DIR_ENTRIES`) was reached (SPEED-8).
+pub fn list_directory(
+    sb: &Sandbox,
+    dir: &Resolved,
+    depth: u32,
+) -> Result<DirectoryListing, AppError> {
+    list_directory_with_limit(sb, dir, depth, MAX_DIR_ENTRIES)
+}
+
+/// [`list_directory`] with an explicit entry cap (used by tests and the agent tool).
+pub fn list_directory_with_limit(
+    sb: &Sandbox,
+    dir: &Resolved,
+    depth: u32,
+    limit: usize,
+) -> Result<DirectoryListing, AppError> {
     if !dir.abs.is_dir() {
         return Err(AppError::Io(format!(
             "{} is not a folder",
@@ -949,11 +1076,13 @@ pub fn list_directory(sb: &Sandbox, dir: &Resolved, depth: u32) -> Result<Vec<Fi
         .build();
     // flat: (rel path, name, is_dir)
     let mut flat: Vec<(String, String, bool)> = Vec::new();
+    let mut truncated = false;
     for entry in walker.flatten() {
         if entry.depth() == 0 {
             continue;
         }
-        if flat.len() >= MAX_DIR_ENTRIES {
+        if flat.len() >= limit {
+            truncated = true;
             break;
         }
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
@@ -975,7 +1104,11 @@ pub fn list_directory(sb: &Sandbox, dir: &Resolved, depth: u32) -> Result<Vec<Fi
         // path; use its canonical absolute path as the listing base so children still match.
         None => dir.abs.to_string_lossy().replace('\\', "/"),
     };
-    Ok(build_nodes(&flat, &base, depth))
+    Ok(DirectoryListing {
+        entries: build_nodes(&flat, &base, depth),
+        truncated,
+        limit: limit.min(u32::MAX as usize) as u32,
+    })
 }
 
 fn build_nodes(flat: &[(String, String, bool)], parent: &str, depth_left: usize) -> Vec<FileNode> {

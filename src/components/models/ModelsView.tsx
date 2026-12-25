@@ -8,8 +8,7 @@ import { Odometer } from '../../primitives/Odometer';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { IMPORT_SCRIPT } from '../chat/blocks/ErrorBlock';
-import { CommandSnippet } from '../chat/CommandSnippet';
+
 import { useMainView } from '../settings/viewStore';
 import { formatVramBytes, gpuAdapterLabel, gpuMemoryLabel, offloadBytesOf, residencyOf } from '../../chat/telemetry';
 import { modelsApi, toView, friendlyError } from './api';
@@ -51,7 +50,7 @@ function CapList({ caps }: { caps: ModelCapabilities | undefined }) {
 const STATE_LABEL: Record<ManifestFileStatus['state'], string> = { ok: 'OK', mismatch: 'Mismatch', missing: 'Missing', unlisted: 'Not in manifest' };
 
 /** Re-verify: Rust stream-hashes every MANIFEST.json entry; no file content reaches the webview. */
-function ReverifyPanel({ root }: { root: string }) {
+function ReverifyPanel({ root }: { root: string | null }) {
   const [busy, setBusy] = useState(false);
   const [rows, setRows] = useState<ManifestFileStatus[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,8 +87,10 @@ function ReverifyPanel({ root }: { root: string }) {
 }
 
 function PullRow({ model, pull, morphTarget }: { model: string; pull: PullState; morphTarget: boolean }) {
+  const store = useAppStoreApi();
   const pct = percentOf(pull);
   const failed = !!pull.error;
+  const retry = () => { void cancelPull(model).then(() => pullModel(store, model)); };
   return (
     <li className={s.pull} data-failed={failed ? '' : undefined}>
       <div className={s.pullHead}>
@@ -100,6 +101,7 @@ function PullRow({ model, pull, morphTarget }: { model: string; pull: PullState;
             : <AnimatedIcon name="downloading" size={12} className={s.pullIcon} />}
           {failed ? 'Failed' : pct != null ? <>{pull.status} · <Odometer value={pct} suffix="%" /></> : pull.status}
         </span>
+        {failed && <Button size="sm" variant="ghost" onClick={retry} aria-label={`Retry ${model}`}>Retry</Button>}
         <Button size="sm" variant="ghost" className={s.pullCancel} onClick={() => void cancelPull(model)} aria-label={failed ? `Dismiss ${model}` : `Cancel pull of ${model}`}>
           {failed ? 'Dismiss' : 'Cancel'}
         </Button>
@@ -259,7 +261,12 @@ export function ModelsView() {
             <input
               className={s.input} value={name} onChange={e => changeName(e.target.value)}
               placeholder="qwen3.5:4b" spellCheck={false} autoComplete="off" aria-label="Model name"
+              aria-invalid={name.trim().length > 0 && !valid ? true : undefined}
+              aria-describedby={name.trim().length > 0 && !valid ? 'pull-name-hint' : undefined}
             />
+            {name.trim().length > 0 && !valid && (
+              <span id="pull-name-hint" className={s.pullError} role="status">Use a name like qwen3.5:4b (no spaces).</span>
+            )}
           </label>
           <span className={s.pullAction}>
             {!activePullName && doneModel ? (
@@ -315,11 +322,10 @@ export function ModelsView() {
             <span className={s.localFolders}>Folders: llm · router · stt · tool · tts · vision</span>
           </div>
           <p className={s.localText}>
-            GGUF files are imported into Ollama as slate-chat (llm), slate-router (router), slate-tool (tool) and slate-vision (vision). From the Slate folder in PowerShell:
+            Pull <code>qwen3.5:4b</code> from the Model field above. For importing local GGUF files as slate-chat, slate-router, slate-tool and slate-vision, see <code>docs/LOCAL_MODELS.md</code>.
           </p>
-          <CommandSnippet command={IMPORT_SCRIPT} />
           <p className={s.localText}>Models folder: <code className={s.path}>{modelRoot || DEFAULT_MODEL_ROOT}</code></p>
-          <ReverifyPanel root={modelRoot || DEFAULT_MODEL_ROOT} />
+          <ReverifyPanel root={modelRoot || null} />
         </aside>
       </div>
     </section>

@@ -18,15 +18,16 @@ export async function bootstrap(): Promise<AppStore> {
   }
   const store = createAppStore({
     backend: {
-      persistSettings: async settings => {
-        try { await commands.updateSettings(settings); } catch (e) { console.warn('settings not saved', e); }
-      },
+      // Errors must reach the settings slice so SURV-1/CODE-7 can show them and retry.
+      persistSettings: async settings => { await commands.updateSettings(settings); },
+      loadSettings: () => commands.getSettings(),
       persistWorkspace: async snapshot => { await commands.saveWorkspace(snapshot); },
       saveConversation: async conversation => { await commands.conversationSave(conversation); },
       loadConversation: id => commands.conversationLoad(id),
+      openWorkspaceTab: path => commands.openWorkspaceTab(path),
       closeTab: async id => { await commands.closeTab(id); },
-      secretSet: async (provider, secret) => { await commands.secretSet(provider, secret); },
-      secretStatus: provider => commands.secretStatus(provider),
+      secretSet: async (provider, secret, baseUrl) => { await commands.secretSet(provider, secret, baseUrl ?? ''); },
+      secretStatus: (provider, baseUrl) => commands.secretStatus(provider, baseUrl ?? null),
       secretDelete: async provider => { await commands.secretDelete(provider); },
       providerModels: (provider, kind, baseUrl) => commands.providerModels(provider, kind, baseUrl),
       deleteConversation: async id => { await commands.conversationDelete(id); },
@@ -65,6 +66,9 @@ async function applyWorkspaceSnapshot(store: AppStore, snapshot: WorkspaceSnapsh
   store.getState().hydrateLayout();
   for (const message of snapshot.notices ?? []) {
     store.getState().pushToast({ message, tone: 'danger', ms: 8000 });
+    if (/read-?only/i.test(message)) {
+      store.getState().setSaveIssue({ key: 'read-only', reason: message, readOnly: true });
+    }
   }
   store.getState().hydrateDrafts(snapshot.drafts ?? {});
   const summaries = [...(snapshot.conversations ?? [])];
