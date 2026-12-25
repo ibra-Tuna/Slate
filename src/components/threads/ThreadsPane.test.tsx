@@ -108,6 +108,22 @@ describe('ThreadsPane', () => {
     expect(relativeTime('2025-12-30T12:00:00Z', now)).toBe('2d');
   });
 
+  it('SPEED-2: caps the list at the newest 50 threads and loads more on demand', async () => {
+    mockBackend();
+    const store = createAppStore();
+    const conversations = Array.from({ length: 65 }, (_, i) => ({
+      id: `c-${i}`, tabId: `t-${i}`, title: `Thread ${String(i).padStart(2, '0')}`,
+      updatedAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(), pinned: false, preview: '', status: null,
+    }));
+    store.setState({ tabs: [], activeTabId: null, conversations });
+    renderWithStore(<ThreadsPane />, { store });
+    expect(screen.getAllByRole('list', { name: 'Threads' })[0]!.querySelectorAll('li')).toHaveLength(50);
+    expect(screen.getByTestId('threads-more')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('threads-more'));
+    expect(await screen.findByText('Thread 64')).toBeInTheDocument();
+    expect(screen.getAllByRole('list', { name: 'Threads' })[0]!.querySelectorAll('li')).toHaveLength(65);
+  });
+
   it('thread status matches approvals by tab/conversation even when stream runId differs', () => {
     mockBackend();
     const store = createAppStore();

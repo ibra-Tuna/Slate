@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 use crate::error::{AppError, redact_credentials};
 use crate::models::{ModelCapabilities, ModelDetails, ModelSummary, RunningModel};
 use crate::services::http_egress::{HttpEgress, META_TIMEOUT};
+use crate::services::provider::{MAX_REPLY_BYTES, read_body_limited};
 
 /// Minimum Ollama version (roadmap §1 said 0.40; lowered, see below).
 // Thinking support (`think` + /api/show thinking fields) landed in Ollama 0.9.0. The roadmap's 0.40 floor
@@ -255,6 +256,11 @@ struct WireTag {
     digest: Option<String>,
     #[serde(default)]
     details: Option<WireDetails>,
+    /// Ollama cloud model host (`remote_host`) and remote model name (AI-3).
+    #[serde(default)]
+    remote_host: Option<String>,
+    #[serde(default)]
+    remote_model: Option<String>,
 }
 
 /// One `/api/tags` entry with its content digest (used by digest-aware discovery caches).
@@ -317,11 +323,17 @@ fn pick_name(name: String, model: String) -> String {
 }
 
 fn map_tag(t: WireTag) -> ModelSummary {
+    let name = pick_name(t.name, t.model);
+    let remote_host = non_empty(t.remote_host).or_else(|| {
+        crate::services::model_roles::is_ollama_cloud_name(&name).then(|| "ollama.com".to_string())
+    });
     ModelSummary {
-        name: pick_name(t.name, t.model),
+        name,
         modified_at: t.modified_at,
         size_bytes: t.size,
         details: t.details.map(Into::into).unwrap_or_default(),
+        remote_host,
+        remote_model: non_empty(t.remote_model),
     }
 }
 
@@ -471,7 +483,9 @@ async fn read_json<T: DeserializeOwned>(
     model: Option<&str>,
 ) -> Result<T, AppError> {
     let status = resp.status();
-    let body = resp.text().await?;
+    // SEC-9: bounded read instead of `resp.text()` collecting an unbounded reply.
+    let bytes = read_body_limited(resp, MAX_REPLY_BYTES).await?;
+    let body = String::from_utf8_lossy(&bytes);
     if !status.is_success() {
         return Err(map_error_status(status, &body, model));
     }

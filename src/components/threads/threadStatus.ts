@@ -2,7 +2,7 @@ import type { ConversationSummary } from '../../shared/bindings';
 import type { AppState } from '../../store/types';
 import { messagesOf } from '../../store/slices/chat';
 
-export type ThreadStatusKind = 'running' | 'approval' | 'failed' | 'done' | 'idle';
+export type ThreadStatusKind = 'running' | 'approval' | 'failed' | 'stopped' | 'done' | 'idle';
 export interface ThreadStatus { kind: ThreadStatusKind; text: string }
 
 /** Derives a thread's status line from the agent run state (stream, approvals, file changes, last message). */
@@ -15,9 +15,12 @@ export function threadStatusOf(st: AppState, c: ConversationSummary): ThreadStat
     const n = (st.changes[c.tabId] ?? []).length;
     return { kind: 'running', text: n > 0 ? `running · ${n} file${n === 1 ? '' : 's'}` : 'running' };
   }
+  // A thread restored from an earlier session is not loaded yet: do not call it a draft (CODE-83).
+  if (st.messages[c.id] === undefined) return { kind: 'idle', text: c.preview ? c.preview.slice(0, 60) : '' };
   const msgs = messagesOf(st, c.id);
   const last = [...msgs].reverse().find(m => m.role === 'assistant');
   if (last?.status === 'error') return { kind: 'failed', text: last.error?.message ? `failed · ${last.error.message}` : 'failed' };
+  if (last?.status === 'stopped') return { kind: 'stopped', text: 'stopped' };
   if (!last) return { kind: 'idle', text: 'draft' };
   return { kind: 'done', text: `done · ${msgs.length} message${msgs.length === 1 ? '' : 's'}` };
 }

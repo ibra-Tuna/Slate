@@ -1,10 +1,15 @@
 import type { CloudTarget } from '../shared/bindings';
 import { parseCloudModel, type CloudProvider } from '../store/slices/cloud';
-import { providerMaxContextFor } from './providerContext';
+import { isLoopbackUrl, providerMaxContextFor } from './providerContext';
 
 export interface CloudTargetInfo {
   provider: CloudProvider;
   model: string;
+}
+
+/** A provider is ready with a key, or without one when its server is on this machine (CODE-88). */
+export function providerReady(p: Pick<CloudProvider, 'hasKey' | 'baseUrl'>): boolean {
+  return p.hasKey || isLoopbackUrl(p.baseUrl);
 }
 
 /**
@@ -15,7 +20,7 @@ export function cloudTargetFor(providers: readonly CloudProvider[], id: string |
   const parsed = parseCloudModel(id);
   if (!parsed) return null;
   const provider = providers.find(p => p.id === parsed.providerId);
-  if (!provider || !provider.hasKey) return null;
+  if (!provider || !providerReady(provider)) return null;
   return { provider, model: parsed.model };
 }
 

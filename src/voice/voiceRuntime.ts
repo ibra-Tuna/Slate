@@ -21,6 +21,7 @@ let sessionToken = 0;
 let activeStore: AppStore | null = null;
 let playbackTimer: ReturnType<typeof setTimeout> | null = null;
 let playbackUntil = 0;
+let finishing: Promise<void> | null = null;
 const spokenIds = new Set<string>();
 const attached = new WeakMap<AppStore, { signature: string }>();
 
@@ -70,6 +71,8 @@ function attachRuntime(store: AppStore): void {
     (pushToTalk, prev) => {
       if (activeStore !== store || !pushToTalk || pushToTalk === prev) return;
       const voice = useVoiceStore.getState();
+      // Dictation is toggled by its own button, so push-to-talk never mutes it (CODE-32).
+      if (voice.dictating) return;
       if (voice.status === 'live' && voice.sessionId && !voice.muted) void setVoiceMuted(store, true);
     },
   );
@@ -138,42 +141,64 @@ function handleSpeechChunk(chunk: AudioChunk, token: number): void {
   schedulePlaybackEnd(token);
 }
 
+type RawVoiceEvent = { type: string; data?: unknown };
+
 function handleVoiceEvent(store: AppStore, event: VoiceEvent, token: number): void {
   if (token !== sessionToken) return;
-  switch (event.type) {
+  // New events (`notice`, `error.fatal`) are read through a loose shape so the runtime also
+  // handles events before the generated bindings catch up.
+  const raw = event as unknown as RawVoiceEvent;
+  switch (raw.type) {
     case 'state': {
-      const next = normalizeVoiceStageState(event.data);
+      const next = normalizeVoiceStageState(raw.data);
       if (next) useVoiceStore.setState({ backendState: next });
       break;
     }
     case 'audioLevel': {
-      voiceLevels.mic.set(levelsFromAudioEvent(Array.isArray(event.data) ? event.data : []));
+      voiceLevels.mic.set(levelsFromAudioEvent(Array.isArray(raw.data) ? raw.data as number[] : []));
       break;
     }
     case 'transcriptionDelta': {
-      useVoiceStore.setState({ partial: typeof event.data === 'string' ? event.data : '' });
+      useVoiceStore.setState({ partial: typeof raw.data === 'string' ? raw.data : '' });
       break;
     }
     case 'transcriptFinal': {
-      const text = typeof event.data === 'string' ? event.data.trim() : '';
+      // CODE-11: while Slate is speaking, microphone text can only be echo of its own voice.
+      if (useVoiceStore.getState().playbackActive) {
+        useVoiceStore.setState({ partial: '' });
+        break;
+      }
+      const text = typeof raw.data === 'string' ? raw.data.trim() : '';
       useVoiceStore.setState({ partial: '', lastTranscript: text });
       if (text) sendVoiceTranscript(store, text);
       break;
     }
     case 'speechAudioChunk': {
-      handleSpeechChunk(event.data, token);
+      handleSpeechChunk(raw.data as AudioChunk, token);
+      break;
+    }
+    case 'notice': {
+      const message = typeof raw.data === 'string' ? raw.data.trim() : '';
+      if (message) useVoiceStore.setState({ notice: message });
       break;
     }
     case 'error': {
-      const data = event.data;
-      const message = data && typeof data.message === 'string' && data.message.trim()
+      const data = (raw.data && typeof raw.data === 'object' ? raw.data : null) as {
+        kind?: unknown; message?: unknown; fatal?: unknown;
+      } | null;
+      const message = typeof data?.message === 'string' && data.message.trim()
         ? data.message.trim()
-        : `Voice error (${data?.kind ?? 'unknown'})`;
+        : `Voice error (${typeof data?.kind === 'string' ? data.kind : 'unknown'})`;
+      // CODE-39: one failed phrase or reply only shows the message; the session keeps running.
+      if (data?.fatal === false) {
+        useVoiceStore.setState({ error: message });
+        break;
+      }
       const sessionId = useVoiceStore.getState().sessionId;
       sessionToken += 1;
       clearPlaybackTimer();
       resetVoiceLevels();
-      if (sessionId) void commands.voiceStop(sessionId).catch(() => {});
+      if (sessionId) void commands.voiceStop(sessionId, false).catch(() => {});
       useVoiceStore.setState({
         status: 'error',
         sessionId: null,
@@ -210,9 +235,12 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
     partial: '',
     lastTranscript: '',
     lastReply: '',
+    notice: null,
     error: null,
   });
   const voice = store.getState().settings.voice;
+  // CODE-32: dictation is started and stopped by its own button; push-to-talk only applies to
+  // the full voice window, so a dictation session is never muted at once.
   const request: VoiceSessionRequest = {
     sttEngine: voice.sttEngine,
     sttModel: voice.sttModel ?? null,
@@ -223,7 +251,8 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
     micGain: voice.micGain ?? 1,
     vadEnabled: voice.vadEnabled,
     vadSensitivity: voice.vadSensitivity ?? 0.5,
-    autoSpeak: voice.autoSpeak,
+    // CODE-38: dictation never speaks replies, so it must not require the TTS model at start.
+    autoSpeak: dictating ? false : voice.autoSpeak,
   };
   const channel = new Channel<VoiceEvent>();
   let sawState = false;
@@ -234,17 +263,18 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
   try {
     const sessionId = await commands.voiceStart(request, channel);
     if (token !== sessionToken) {
-      void commands.voiceStop(sessionId).catch(() => {});
+      void commands.voiceStop(sessionId, false).catch(() => {});
       return;
     }
-    const pushToTalk = store.getState().settings.voice.pushToTalk;
+    // Re-read the live store: opening the voice window while starting promotes dictation.
+    const applyPushToTalk = !useVoiceStore.getState().dictating && store.getState().settings.voice.pushToTalk;
     useVoiceStore.setState(s => ({
       sessionId,
       status: 'live',
-      backendState: pushToTalk ? 'idle' : sawState ? s.backendState : 'listening',
-      muted: pushToTalk ? true : s.muted,
+      backendState: applyPushToTalk ? 'idle' : sawState ? s.backendState : 'listening',
+      muted: applyPushToTalk ? true : s.muted,
     }));
-    if (pushToTalk) {
+    if (applyPushToTalk) {
       try {
         await commands.voiceSetMode(sessionId, 'muted');
       } catch (error) {
@@ -272,12 +302,12 @@ function stopSessionInternal(sessionId?: string | null): void {
   sessionToken += 1;
   clearPlaybackTimer();
   resetVoiceLevels();
-  if (id) void commands.voiceStop(id).catch(() => {});
+  if (id) void commands.voiceStop(id, false).catch(() => {});
   activeStore = null;
 }
 
 export function openVoiceStage(store: AppStore): void {
-  const { sessionId, status } = useVoiceStore.getState();
+  const { sessionId, status, dictating } = useVoiceStore.getState();
   const startMinimized = store.getState().settings.voice.startMinimized;
   // Opening the full stage from an active dictation converts the same session into voice mode.
   useVoiceStore.setState({ open: true, minimized: startMinimized, dictating: false, ownerTabId: null });
@@ -285,6 +315,10 @@ export function openVoiceStage(store: AppStore): void {
   else {
     attachRuntime(store);
     activeStore = store;
+    // CODE-32: push-to-talk applies now that the dictation became the full voice window.
+    if (dictating && sessionId && status === 'live' && store.getState().settings.voice.pushToTalk) {
+      void setVoiceMuted(store, true);
+    }
   }
 }
 
@@ -310,7 +344,7 @@ export function retryVoiceSession(store: AppStore): void {
   sessionToken += 1;
   clearPlaybackTimer();
   resetVoiceLevels();
-  if (id) void commands.voiceStop(id).catch(() => {});
+  if (id) void commands.voiceStop(id, false).catch(() => {});
   useVoiceStore.setState({
     sessionId: null,
     status: 'closed',
@@ -318,15 +352,63 @@ export function retryVoiceSession(store: AppStore): void {
     playbackActive: false,
     muted: false,
     partial: '',
+    notice: null,
     error: null,
   });
   void startVoiceSession(store);
 }
 
+/** Invoke `voice_stop` with the flush option (the checked-in binding predates `finish`). */
+function stopVoiceSession(sessionId: string, finish: boolean): Promise<unknown> {
+  return commands.voiceStop(sessionId, finish);
+}
+
+/**
+ * Stop dictation after flushing the unfinished phrase (CODE-10). The session token stays valid
+ * until the final transcript has arrived so the last words still reach the composer draft.
+ */
+export function finishVoiceSession(): Promise<void> {
+  if (finishing) return finishing;
+  const { sessionId } = useVoiceStore.getState();
+  const token = sessionToken;
+  clearPlaybackTimer();
+  resetVoiceLevels();
+  // The old session no longer accepts controls, but dictation stays active so the flushed
+  // transcript is inserted into the draft instead of being sent as a message.
+  if (sessionId) useVoiceStore.setState({ sessionId: null, backendState: 'idle', partial: '' });
+  finishing = (async () => {
+    if (sessionId) {
+      try {
+        await stopVoiceSession(sessionId, true);
+      } catch {
+        // The session already ended; nothing left to flush.
+      }
+    }
+    // Let queued channel events for this token run before retiring it.
+    await Promise.resolve();
+    if (token === sessionToken) {
+      sessionToken += 1;
+      activeStore = null;
+      useVoiceStore.setState({ ...initialVoiceState });
+    }
+  })().finally(() => {
+    finishing = null;
+  });
+  return finishing;
+}
+
+/** Apply a microphone-gain change to the running capture stream (CODE-42). */
+export function setVoiceGain(gain: number): void {
+  const sessionId = useVoiceStore.getState().sessionId;
+  if (!sessionId || !Number.isFinite(gain)) return;
+  void commands.voiceSetGain(sessionId, gain).catch(() => {});
+}
+
 /** Mutes/unmutes microphone capture. Push-to-talk only unmutes while the talk button is held. */
 export async function setVoiceMuted(store: AppStore, muted: boolean): Promise<void> {
   const state = useVoiceStore.getState();
-  const pushToTalk = store.getState().settings.voice.pushToTalk;
+  // CODE-32: dictation ignores the push-to-talk setting; its button toggles capture directly.
+  const pushToTalk = !state.dictating && store.getState().settings.voice.pushToTalk;
   if (pushToTalk && !muted) return;
   if (!state.sessionId) {
     if (!muted) void startVoiceSession(store);
@@ -403,6 +485,7 @@ export function resetVoiceRuntime(): void {
   clearPlaybackTimer();
   resetVoiceLevels();
   spokenIds.clear();
+  finishing = null;
   activeStore = null;
   useVoiceStore.setState({ ...initialVoiceState });
 }

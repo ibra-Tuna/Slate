@@ -17,12 +17,12 @@ import s from './TitleBar.module.css';
  * empty fill carry `data-tauri-drag-region` (Tauri also toggles maximize on their double-click);
  * menus, tabs, the voice pill slot and window controls are not drag regions.
  */
-export function TitleBar({ mac = isMac }: { mac?: boolean }) {
+export function TitleBar({ mac = isMac, inert = false }: { mac?: boolean; inert?: boolean }) {
   const [menu, setMenu] = useState('');
   // Hand over from the static boot title bar in the same frame the React shell appears.
   useLayoutEffect(() => { document.getElementById('slate-titlebar')?.remove(); }, []);
   return (
-    <header className={[s.bar, mac ? s.mac : ''].filter(Boolean).join(' ')} data-tauri-drag-region data-testid="titlebar">
+    <header className={[s.bar, mac ? s.mac : ''].filter(Boolean).join(' ')} data-tauri-drag-region data-testid="titlebar" inert={inert || undefined}>
       <div className={s.left}>
         <span className={s.brandSlot}><BrandMark /></span>
         <TitleMenus value={menu} onValueChange={setMenu} />

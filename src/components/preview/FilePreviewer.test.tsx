@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { mockBackend } from '../../test/ipc';
 import { renderWithStore } from '../../test/render';
@@ -10,17 +10,17 @@ const file = (over: object) => ({ path: 'a.ts', content: 'const x = 1;\nlet y;',
 describe('FilePreviewer', () => {
   it('renders read-only code with line numbers', async () => {
     mockBackend({ read_file: () => file({}) });
-    render(<FilePreviewer tabId="t" path="a.ts" markdownMode="source" />);
+    renderWithStore(<FilePreviewer tabId="t" path="a.ts" markdownMode="source" />);
     expect(await screen.findByRole('region', { name: 'File contents' })).toBeTruthy();
     expect(screen.getByText('2')).toBeTruthy();
     expect(document.querySelector('[class*="tok-"]')).toBeTruthy();
   });
   it('shows truncated and binary notices', async () => {
     mockBackend({ read_file: a => (a.path === 'b.bin' ? file({ binary: true, content: '' }) : file({ truncated: true, totalLines: 900 })) });
-    const { unmount } = render(<FilePreviewer tabId="t" path="a.ts" markdownMode="source" />);
-    expect((await screen.findByText(/of 900 lines/)).textContent).toContain('truncated');
+    const { unmount } = renderWithStore(<FilePreviewer tabId="t" path="a.ts" markdownMode="source" />);
+    expect((await screen.findByText(/first 2 MB/)).textContent).toContain('truncated');
     unmount();
-    render(<FilePreviewer tabId="t" path="b.bin" markdownMode="source" />);
+    renderWithStore(<FilePreviewer tabId="t" path="b.bin" markdownMode="source" />);
     expect(await screen.findByText('Binary file, not shown.')).toBeTruthy();
   });
   it('renders attachment images through attachment_url, opens the viewer and refuses other images', async () => {
@@ -31,7 +31,7 @@ describe('FilePreviewer', () => {
     expect(store.getState().imageViewer).toEqual({ src: 'data:image/png;base64,AA==', alt: 'p.png' });
     unmount();
     renderWithStore(<FilePreviewer tabId="t" path="docs/p.png" markdownMode="source" />);
-    expect(await screen.findByText(/outside attachments/)).toBeTruthy();
+    expect(await screen.findByText(/Slate cannot show this kind of file/) ).toBeTruthy();
   });
   it('strips the stored file extension when deriving an attachment id', () => {
     expect(attachmentId('attachments/p.png')).toBe('p');
@@ -46,7 +46,7 @@ describe('FilePreviewer', () => {
   });
   it('shows an error for unreadable files', async () => {
     mockBackend({ read_file: () => Promise.reject({ kind: 'NotFound', message: 'gone' }) });
-    render(<FilePreviewer tabId="t" path="a.ts" markdownMode="source" />);
+    renderWithStore(<FilePreviewer tabId="t" path="a.ts" markdownMode="source" />);
     expect(await screen.findByText('gone')).toBeTruthy();
     fireEvent.click(document.body);
   });

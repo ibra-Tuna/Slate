@@ -125,6 +125,46 @@ impl Default for Secrets {
     }
 }
 
+/// Envelope marker stored in the keychain: the host the key was entered for is saved with the
+/// secret so changing a provider's address never sends the old key to the new host (SEC-18).
+const HOST_PREFIX: &str = "slate-host-v1\n";
+
+/// Normalized origin (`scheme://host:port`) a saved key is bound to. Unparsable input falls back
+/// to a trimmed lowercase string; line breaks are removed so the envelope stays one entry.
+pub fn host_key(base_url: &str) -> String {
+    let trimmed = base_url.trim();
+    let key = match url::Url::parse(trimmed) {
+        Ok(u) => {
+            let scheme = u.scheme().to_ascii_lowercase();
+            let host = u.host_str().unwrap_or("").to_ascii_lowercase();
+            let port = u
+                .port_or_known_default()
+                .map(|p| format!(":{p}"))
+                .unwrap_or_default();
+            format!("{scheme}://{host}{port}")
+        }
+        Err(_) => trimmed.trim_end_matches('/').to_ascii_lowercase(),
+    };
+    key.replace(['\r', '\n'], "")
+}
+
+fn encode_hosted(host: &str, secret: &str) -> String {
+    format!("{HOST_PREFIX}{host}\n{secret}")
+}
+
+/// `None` for a legacy raw value saved without a host binding.
+fn decode_hosted(raw: &str) -> Option<(String, String)> {
+    let rest = raw.strip_prefix(HOST_PREFIX)?;
+    let (host, secret) = rest.split_once('\n')?;
+    Some((host.to_string(), secret.to_string()))
+}
+
+fn host_mismatch_error() -> AppError {
+    AppError::Secret(
+        "the saved API key belongs to a different provider address; enter the key again for this address".into(),
+    )
+}
+
 impl Secrets {
     /// The OS keychain. Inert until the first call: no keychain probe at startup.
     pub fn os() -> Self {
@@ -138,8 +178,14 @@ impl Secrets {
         Self { store }
     }
 
-    /// Stores (or, for an empty secret, deletes) the key for `provider`.
-    pub fn set(&self, provider: &str, secret: &str) -> Result<(), AppError> {
+    /// Stores (or, for an empty secret, deletes) the key for `provider`, bound to `base_url`'s
+    /// host origin (SEC-18).
+    pub fn set_for_host(
+        &self,
+        provider: &str,
+        secret: &str,
+        base_url: &str,
+    ) -> Result<(), AppError> {
         validate_id(provider)?;
         let secret = secret.trim();
         if secret.is_empty() {
@@ -152,28 +198,81 @@ impl Secrets {
                 secret.len()
             )));
         }
-        self.store.set(provider, secret)
+        if secret.contains('\n') || secret.contains('\r') {
+            return Err(AppError::Secret(
+                "the key must not contain line breaks".into(),
+            ));
+        }
+        self.store
+            .set(provider, &encode_hosted(&host_key(base_url), secret))
     }
 
-    /// The raw key, for outbound requests only.
-    pub fn get(&self, provider: &str) -> Result<String, AppError> {
+    /// The key for `provider` when it was saved for `base_url`'s host. A key saved for another
+    /// host (or a legacy unbound key) is refused before any request is made (SEC-18).
+    pub fn find_for_host(
+        &self,
+        provider: &str,
+        base_url: &str,
+    ) -> Result<Option<String>, AppError> {
         validate_id(provider)?;
-        self.store.get(provider)?.ok_or_else(|| {
+        let Some(raw) = self.store.get(provider)? else {
+            return Ok(None);
+        };
+        match decode_hosted(&raw) {
+            Some((host, secret)) => {
+                if host == host_key(base_url) {
+                    Ok(Some(secret))
+                } else {
+                    Err(host_mismatch_error())
+                }
+            }
+            None => Err(AppError::Secret(
+                "the saved API key is not bound to this address; enter the key again for this address".into(),
+            )),
+        }
+    }
+
+    /// The raw key, for outbound requests only (requires the matching host).
+    pub fn get_for_host(&self, provider: &str, base_url: &str) -> Result<String, AppError> {
+        self.find_for_host(provider, base_url)?.ok_or_else(|| {
             AppError::Secret(
                 "no API key is saved for this provider; add one in Settings → Cloud".into(),
             )
         })
     }
 
-    /// `{ stored, hint }`; the hint is the last four characters.
+    /// `{ stored, hint }` for `provider` when it matches `base_url`'s host; mismatched keys
+    /// report `stored: false` so the UI asks for the key again (SEC-18).
+    pub fn status_for_host(
+        &self,
+        provider: &str,
+        base_url: &str,
+    ) -> Result<SecretStatus, AppError> {
+        validate_id(provider)?;
+        match self.find_for_host(provider, base_url) {
+            Ok(Some(s)) if !s.is_empty() => Ok(SecretStatus {
+                stored: true,
+                hint: Some(last_chars(&s, HINT_CHARS)),
+            }),
+            Ok(_) | Err(_) => Ok(SecretStatus {
+                stored: false,
+                hint: None,
+            }),
+        }
+    }
+
+    /// Raw stored status regardless of host (legacy status view without an address).
     pub fn status(&self, provider: &str) -> Result<SecretStatus, AppError> {
         validate_id(provider)?;
         let secret = self.store.get(provider)?;
         Ok(match secret {
-            Some(s) if !s.is_empty() => SecretStatus {
-                stored: true,
-                hint: Some(last_chars(&s, HINT_CHARS)),
-            },
+            Some(raw) if !raw.is_empty() => {
+                let secret = decode_hosted(&raw).map(|(_, s)| s).unwrap_or(raw);
+                SecretStatus {
+                    stored: true,
+                    hint: Some(last_chars(&secret, HINT_CHARS)),
+                }
+            }
             _ => SecretStatus {
                 stored: false,
                 hint: None,
@@ -206,31 +305,102 @@ mod tests {
     #[test]
     fn roundtrip_reports_only_the_last_four_characters() {
         let secrets = memory();
-        secrets.set("cp-ab12", "  sk-test-9876  ").unwrap();
-        let status = secrets.status("cp-ab12").unwrap();
+        secrets
+            .set_for_host("cp-ab12", "  sk-test-9876  ", "https://api.example.com/v1")
+            .unwrap();
+        let status = secrets
+            .status_for_host("cp-ab12", "https://api.example.com/v1")
+            .unwrap();
         assert!(status.stored);
         assert_eq!(status.hint.as_deref(), Some("9876"));
-        assert_eq!(secrets.get("cp-ab12").unwrap(), "sk-test-9876");
+        assert_eq!(
+            secrets
+                .get_for_host("cp-ab12", "https://api.example.com/v1")
+                .unwrap(),
+            "sk-test-9876"
+        );
+        assert_eq!(
+            secrets.status("cp-ab12").unwrap().hint.as_deref(),
+            Some("9876")
+        );
 
         secrets.delete("cp-ab12").unwrap();
-        assert!(!secrets.status("cp-ab12").unwrap().stored);
-        assert!(matches!(secrets.get("cp-ab12"), Err(AppError::Secret(_))));
+        assert!(
+            !secrets
+                .status_for_host("cp-ab12", "https://api.example.com/v1")
+                .unwrap()
+                .stored
+        );
+        assert!(matches!(
+            secrets.get_for_host("cp-ab12", "https://api.example.com/v1"),
+            Err(AppError::Secret(_))
+        ));
         // idempotent
         secrets.delete("cp-ab12").unwrap();
     }
 
     #[test]
+    fn keys_are_bound_to_the_host_they_were_entered_for() {
+        let secrets = memory();
+        secrets
+            .set_for_host("cp-a", "sk-bound-key", "https://api.example.com/v1")
+            .unwrap();
+        // Same host, different path or explicit default port still matches.
+        assert_eq!(
+            secrets
+                .get_for_host("cp-a", "https://API.example.com:443/other")
+                .unwrap(),
+            "sk-bound-key"
+        );
+        // A different host must be refused before any request.
+        let err = secrets
+            .get_for_host("cp-a", "https://evil.example.net/v1")
+            .unwrap_err();
+        assert!(matches!(err, AppError::Secret(m) if m.contains("different provider address")));
+        assert!(
+            secrets
+                .find_for_host("cp-a", "https://evil.example.net")
+                .is_err()
+        );
+        let status = secrets
+            .status_for_host("cp-a", "https://evil.example.net")
+            .unwrap();
+        assert!(!status.stored);
+    }
+
+    #[test]
+    fn legacy_unbound_key_is_refused_for_hosted_requests() {
+        let secrets = memory();
+        // Simulate a key saved by an older build without a host envelope.
+        secrets.store.set("cp-old", "sk-legacy").unwrap();
+        assert!(matches!(
+            secrets.get_for_host("cp-old", "https://api.example.com/v1"),
+            Err(AppError::Secret(_))
+        ));
+        // Raw status still reports the stored key to the settings view.
+        assert!(secrets.status("cp-old").unwrap().stored);
+    }
+
+    #[test]
     fn empty_secret_clears_and_bad_ids_are_rejected() {
         let secrets = memory();
-        secrets.set("cp-a", "key").unwrap();
-        secrets.set("cp-a", "   ").unwrap();
+        secrets
+            .set_for_host("cp-a", "key", "https://api.example.com")
+            .unwrap();
+        secrets
+            .set_for_host("cp-a", "   ", "https://api.example.com")
+            .unwrap();
         assert!(!secrets.status("cp-a").unwrap().stored);
 
-        assert!(secrets.set("bad id", "key").is_err());
+        assert!(
+            secrets
+                .set_for_host("bad id", "key", "https://a.test")
+                .is_err()
+        );
         assert!(secrets.status("../escape").is_err());
         assert!(
             secrets
-                .set("cp-a", &"x".repeat(MAX_SECRET_LEN + 1))
+                .set_for_host("cp-a", &"x".repeat(MAX_SECRET_LEN + 1), "https://a.test")
                 .is_err()
         );
     }

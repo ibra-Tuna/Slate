@@ -1,6 +1,11 @@
-import type { ChatMessage, Conversation, ConversationSummary } from '../../shared/bindings';
+import { commands, type ChatMessage, type Conversation, type ConversationSummary } from '../../shared/bindings';
 import { messageText, newId, nowIso } from '../../chat/messages';
 import type { AppState, SliceCreator, StoreBackend } from '../types';
+import { makeTab } from './workspace';
+
+/** FEAT-2: optional workspace folder is stored with a conversation when the core schema has it. */
+export type ConversationWithRoot = Conversation & { workspaceRoot?: string | null };
+export type SummaryWithRoot = ConversationSummary & { workspaceRoot?: string | null };
 
 export interface ConversationMeta {
   id: string;
@@ -9,6 +14,8 @@ export interface ConversationMeta {
   createdAt: string;
   updatedAt: string;
   pinned: boolean;
+  /** Project folder this thread belongs to, so a closed-project thread can reopen it (FEAT-2). */
+  workspaceRoot?: string | null;
 }
 
 /**
@@ -49,16 +56,17 @@ export const activeConversationId = (st: AppState, tabId?: string | null): strin
 export const messagesOf = (st: AppState, conversationId: string | null): ChatMessage[] =>
   (conversationId && st.messages[conversationId]) || EMPTY_MESSAGES;
 
-function summaryOf(meta: ConversationMeta, messages: ChatMessage[]): ConversationSummary {
+function summaryOf(meta: ConversationMeta, messages: ChatMessage[]): SummaryWithRoot {
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
   const preview = lastUser ? messageText(lastUser).replace(/\s+/g, ' ').slice(0, 120) : '';
-  return { id: meta.id, tabId: meta.tabId, title: meta.title, updatedAt: meta.updatedAt, pinned: meta.pinned, preview, status: null };
+  return { id: meta.id, tabId: meta.tabId, title: meta.title, updatedAt: meta.updatedAt, pinned: meta.pinned, preview, status: null, workspaceRoot: meta.workspaceRoot ?? null };
 }
 
 /** Summary row for a conversation loaded from disk. */
 export function summaryFromConversation(c: Conversation): ConversationSummary {
+  const root = (c as ConversationWithRoot).workspaceRoot ?? null;
   return summaryOf(
-    { id: c.id, tabId: c.tabId, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, pinned: c.pinned },
+    { id: c.id, tabId: c.tabId, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, pinned: c.pinned, workspaceRoot: root },
     c.messages,
   );
 }
@@ -79,10 +87,12 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     const next = prev.catch(() => {}).then(async () => {
       // Read current summary inside the serialized chain so two rapid edits (pin then rename)
       // both persist instead of racing on a stale loaded snapshot.
-      const summary = get().conversations.find(c => c.id === conversationId);
+      const summary = get().conversations.find(c => c.id === conversationId) as SummaryWithRoot | undefined;
       if (!summary) return;
       const c = await load(conversationId);
-      await save({ ...c, title: summary.title, pinned: summary.pinned, updatedAt: summary.updatedAt });
+      const root = summary.workspaceRoot ?? (c as ConversationWithRoot).workspaceRoot ?? null;
+      const payload: ConversationWithRoot = { ...c, title: summary.title, pinned: summary.pinned, updatedAt: summary.updatedAt, workspaceRoot: root };
+      await save(payload);
     }).catch(e => {
       console.warn('conversation metadata not saved', e);
       get().pushToast({ message: 'Could not save that conversation change', tone: 'danger' });
@@ -115,8 +125,9 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
   const create = (tabId: string): string => {
     const id = newId('c');
     const at = nowIso();
+    const workspaceRoot = get().tabs.find(t => t.id === tabId)?.workspaceRoot || null;
     set(s => ({
-      convMeta: { ...s.convMeta, [id]: { id, tabId, title: 'New session', createdAt: at, updatedAt: at, pinned: false } },
+      convMeta: { ...s.convMeta, [id]: { id, tabId, title: 'New session', createdAt: at, updatedAt: at, pinned: false, workspaceRoot } },
       messages: { ...s.messages, [id]: [] },
       tabs: s.tabs.map(t => (t.id === tabId ? { ...t, activeConversationId: id } : t)),
     }));
@@ -129,16 +140,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     ensureConversation: tabId => {
       const cur = activeConversationId(get(), tabId);
       if (cur && get().convMeta[cur]) return cur;
-      if (cur) {
-        // Tab restored with a conversation id whose body is not loaded yet.
-        const at = nowIso();
-        const summary = get().conversations.find(c => c.id === cur);
-        set(s => ({
-          convMeta: { ...s.convMeta, [cur]: { id: cur, tabId, title: summary?.title ?? 'New session', createdAt: at, updatedAt: summary?.updatedAt ?? at, pinned: summary?.pinned ?? false } },
-          messages: { ...s.messages, [cur]: s.messages[cur] ?? [] },
-        }));
-        return cur;
-      }
+      // The tab points at an id whose body was never loaded: create a fresh conversation
+      // instead of hydrating an empty one under the old id, which would overwrite its file (CODE-1).
       return create(tabId);
     },
     newConversation: tabId => {
@@ -147,18 +150,57 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
       return create(tabId);
     },
     openConversation: (tabId, conversationId) => {
-      const target = get().tabs.some(t => t.id === tabId) ? tabId : get().activeTabId;
-      if (!target) return;
-      const seq = (openSeq.get(target) ?? 0) + 1;
-      openSeq.set(target, seq);
-      const activate = () => {
-        if (openSeq.get(target) !== seq) return;
+      const seq = (openSeq.get(conversationId) ?? 0) + 1;
+      openSeq.set(conversationId, seq);
+      const stale = () => openSeq.get(conversationId) !== seq;
+      // FEAT-2: if the thread's project tab is gone, reopen its folder (open_workspace_tab) and
+      // open the thread there. A missing folder gets a rootless tab marked unavailable instead
+      // of silently attaching the thread to whatever project is in front.
+      const ensureTarget = async (): Promise<string | null> => {
+        const st = get();
+        if (st.tabs.some(t => t.id === tabId)) return tabId;
+        const meta = st.convMeta[conversationId];
+        const summary = st.conversations.find(c => c.id === conversationId) as SummaryWithRoot | undefined;
+        const root = meta?.workspaceRoot ?? summary?.workspaceRoot ?? '';
+        if (root) {
+          const existing = get().tabs.find(t => t.workspaceRoot === root);
+          if (existing) { set({ activeTabId: existing.id }); return existing.id; }
+          try {
+            const open = backend.openWorkspaceTab ?? commands.openWorkspaceTab;
+            const opened = await open(root);
+            if (stale()) return null;
+            const cur = get().tabs.find(t => t.id === opened.id);
+            if (cur) { set({ activeTabId: cur.id }); return cur.id; }
+            const tab = makeTab({ ...opened, activeConversationId: null });
+            set(s => ({ tabs: [...s.tabs, tab], activeTabId: tab.id }));
+            return tab.id;
+          } catch {
+            if (stale()) return null;
+            const name = root.split(/[\\/]/).filter(Boolean).pop() || 'Missing project';
+            const tab = makeTab({ title: name, workspaceRoot: root });
+            set(s => ({ tabs: [...s.tabs, tab], activeTabId: tab.id, unavailableTabs: { ...s.unavailableTabs, [tab.id]: root } }));
+            get().pushToast({
+              message: `The project folder for this thread is missing (${root}). It is open without its folder; use Files to locate the folder.`,
+              tone: 'danger', ms: 8000,
+            });
+            return tab.id;
+          }
+        }
+        // Legacy thread without a recorded folder: never hijack an unrelated project tab.
+        const tab = makeTab();
+        set(s => ({ tabs: [...s.tabs, tab], activeTabId: tab.id }));
+        return tab.id;
+      };
+      const activate = async () => {
+        const target = await ensureTarget();
+        if (!target || stale()) return;
         set(s => {
           const meta = s.convMeta[conversationId];
           const reparent = meta && meta.tabId !== target;
           return {
+            activeTabId: target,
             tabs: s.tabs.map(t => (t.id === target ? { ...t, activeConversationId: conversationId } : t)),
-            ...(reparent ? {
+            ...(reparent && meta ? {
               convMeta: { ...s.convMeta, [conversationId]: { ...meta, tabId: target } },
               conversations: s.conversations.map(c => (c.id === conversationId ? { ...c, tabId: target } : c)),
             } : {}),
@@ -166,23 +208,28 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
         });
       };
       if (get().messages[conversationId] !== undefined || !backend.loadConversation) {
-        activate();
-        return;
+        return activate();
       }
-      return backend.loadConversation(conversationId).then(
+      const load = backend.loadConversation;
+      return load(conversationId).then(
         c => {
-          if (openSeq.get(target) !== seq) return;
+          if (stale()) return;
           get().hydrateConversation(c);
-          activate();
+          return activate();
         },
         () => {
-          if (openSeq.get(target) !== seq) return;
+          if (stale()) return;
           get().pushToast({ message: 'Could not load that conversation', tone: 'danger' });
         },
       );
     },
     hydrateConversation: c => {
-      const meta: ConversationMeta = { id: c.id, tabId: c.tabId, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, pinned: c.pinned };
+      const st = get();
+      const existing = st.convMeta[c.id];
+      const root = (c as ConversationWithRoot).workspaceRoot
+        ?? existing?.workspaceRoot
+        ?? (st.tabs.find(t => t.id === c.tabId)?.workspaceRoot || null);
+      const meta: ConversationMeta = { id: c.id, tabId: c.tabId, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, pinned: c.pinned, workspaceRoot: root || null };
       const summary = summaryOf(meta, c.messages);
       set(s => ({
         messages: { ...s.messages, [c.id]: c.messages },
@@ -190,7 +237,7 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
         conversations: c.messages.length === 0
           ? s.conversations.filter(x => x.id !== c.id)
           : s.conversations.some(x => x.id === c.id)
-            ? s.conversations.map(x => (x.id === c.id ? { ...x, tabId: c.tabId, title: c.title, updatedAt: c.updatedAt, pinned: c.pinned, preview: summary.preview } : x))
+            ? s.conversations.map(x => (x.id === c.id ? { ...x, tabId: c.tabId, title: c.title, updatedAt: c.updatedAt, pinned: c.pinned, preview: summary.preview, workspaceRoot: root || null } : x))
             : [summary, ...s.conversations],
       }));
     },

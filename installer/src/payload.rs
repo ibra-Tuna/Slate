@@ -7,6 +7,10 @@
 pub static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.bin"));
 /// Microsoft DirectML runtime DLL copied beside `slate.exe` for the ONNX voice engines.
 pub static DIRECTML: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/directml.bin"));
+/// Slate's MIT licence, installed beside `slate.exe` (DATA-3).
+pub static LICENSE_TEXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/license.bin"));
+/// Generated third-party licence and attribution notices, installed beside `slate.exe` (DATA-3).
+pub static THIRD_PARTY_NOTICES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/notices.bin"));
 
 pub const VERSION: &str = env!("SLATE_APP_VERSION");
 pub const EMBEDDED: bool = matches!(env!("SLATE_PAYLOAD_EMBEDDED").as_bytes(), b"1");

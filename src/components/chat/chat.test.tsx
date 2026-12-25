@@ -102,13 +102,24 @@ describe('chat screen', () => {
     await act(() => refreshModels(store));
     const btn = screen.getByRole('button', { name: 'Model: slate-chat' });
     await user.click(btn);
-    const opts = await screen.findAllByRole('option');
+    const opts = await screen.findAllByRole('menuitemradio');
     expect(opts.map(o => o.textContent)).toEqual([expect.stringContaining('slate-chat'), expect.stringContaining('slate-vision')]);
     expect(opts[0]).toHaveTextContent('Thinking');
     expect(opts[0]).toHaveTextContent('Tools');
     expect(opts[1]).toHaveTextContent('Vision');
-    await user.click(opts[1]!.querySelector('button')!);
+    await user.click(opts[1]!);
     expect(store.getState().settings.defaultModel).toBe('slate-vision');
+  });
+
+  it('ArrowUp in an empty composer edits the last sent message (PROM-11)', async () => {
+    const { user, store } = setup({ stream_chat: streamWith([{ type: 'textDelta', data: 'ok' }, done]) });
+    await act(() => refreshModels(store));
+    const input = screen.getByRole('textbox', { name: 'Message Slate' });
+    await user.type(input, 'first question{Enter}');
+    await screen.findByText('ok');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull());
+    await user.type(screen.getByRole('textbox', { name: 'Message Slate' }), '{ArrowUp}');
+    expect(await screen.findByRole('textbox', { name: 'Edit message' })).toHaveValue('first question');
   });
 
   it('daemon down: notice with copyable ollama serve and retry', async () => {
@@ -121,12 +132,31 @@ describe('chat screen', () => {
     await user.click(screen.getByRole('button', { name: /Retry/ }));
   });
 
-  it('no models: import script hint', async () => {
+  it('old Ollama: shows the core version error with a download link (DRILL-1)', async () => {
+    const { store } = setup({
+      ollama_version_check: () => Promise.reject({ kind: 'Config', message: 'Ollama 0.8.0 is too old; Slate needs 0.9.0 or newer' }),
+    });
+    await act(() => refreshModels(store));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Ollama 0.8.0 is too old; Slate needs 0.9.0 or newer');
+    expect(screen.getByRole('button', { name: 'Download Ollama' })).toBeInTheDocument();
+  });
+
+  it('current Ollama: no old-version notice', async () => {
+    const { store } = setup({ ollama_version_check: () => '0.17.4' });
+    await act(() => refreshModels(store));
+    expect(store.getState().ollamaVersionError).toBeNull();
+    expect(screen.queryByText(/too old/i)).toBeNull();
+  });
+
+  it('no models: recommends a model and links to Models (no source-only script)', async () => {
     const { store } = setup({ list_models: () => [] });
     await act(() => refreshModels(store));
     await screen.findByRole('status');
     expect(document.body).toHaveTextContent('No models installed');
-    expect(document.body).toHaveTextContent('scripts/import-local-models.ps1');
+    expect(document.body).toHaveTextContent('qwen3.5:4b');
+    expect(document.body).not.toHaveTextContent('import-local-models.ps1');
+    expect(screen.getByRole('button', { name: /Open Models/ })).toBeInTheDocument();
   });
 
   it('model-not-found error shows the cause and a Retry that regenerates', async () => {

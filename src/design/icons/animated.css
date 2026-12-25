@@ -1977,6 +1977,10 @@ html[data-motion="reduce"] .si-voice-idle.si.si.si * { animation: none; transiti
 .si-voice-orb .si-r1 { animation: si-voice-orb-ring 1.8s -1.6s var(--si-ease-io) infinite; }
 .si-voice-orb .si-r2 { animation: si-voice-orb-edge 1.8s -1.4s var(--si-ease-io) infinite; }
 .si-voice-orb.si-paused * { animation-play-state: paused; }
+
+.si-voice-orb.si-paused .si-r0,
+.si-voice-orb.si-paused .si-r1,
+.si-voice-orb.si-paused .si-r2 { animation: none; opacity: 1; transform: none; }
 @keyframes si-voice-orb-core {
   0%, 100% { opacity: .7; transform: scale(.8); }
   50% { opacity: 1; transform: scale(1); }

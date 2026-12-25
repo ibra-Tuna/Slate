@@ -39,6 +39,8 @@
   --status-warn: #FBBF24;
   --status-danger: #F87171;
   --status-on-danger: #09090B;
+  --status-warn-text: var(--status-warn);
+  --status-ok-text: var(--status-ok);
 
   --selection: rgba(250, 250, 250, .20);
   --scrollbar-thumb: rgba(255, 255, 255, .14);
@@ -85,6 +87,9 @@
 html[data-tone="light"] {
   color-scheme: light;
   --status-on-danger: #FFFFFF;
+  /* Darker amber/green for small text on light surfaces (UI-30, contrast >= 4.5). */
+  --status-warn-text: #92400E;
+  --status-ok-text: #166534;
   --selection: rgba(var(--ink-rgb), .16);
   --scrim: rgba(9, 9, 11, .28);
   --highlight-inset: inset 0 1px 0 rgba(255, 255, 255, .6);
@@ -310,7 +315,7 @@ html[data-theme="sand"] {
   --text-primary: #272522;
   --text-secondary: #48443E;
   --text-muted: #59544D;
-  --text-faint: #6A655E;
+  --text-faint: #5D5851; /* darkened for >=4.5 on --surface-rail (UI-14) */
   --text-inverse: #F7F5F0;
   --ink: #272522;
   --ink-rgb: 39, 37, 34;
@@ -338,7 +343,7 @@ html[data-theme="mist"] {
   --text-primary: #1E293B;
   --text-secondary: #3B495E;
   --text-muted: #4A5769;
-  --text-faint: #5C6879;
+  --text-faint: #4E5A6B; /* darkened for >=4.5 on --surface-rail (UI-14) */
   --text-inverse: #F4F7FA;
   --ink: #1E293B;
   --ink-rgb: 30, 41, 59;
@@ -366,7 +371,7 @@ html[data-theme="lavender"] {
   --text-primary: #221F2D;
   --text-secondary: #433E54;
   --text-muted: #555067;
-  --text-faint: #666178;
+  --text-faint: #56516B; /* darkened for >=4.5 on --surface-rail (UI-14) */
   --text-inverse: #F6F5FA;
   --ink: #221F2D;
   --ink-rgb: 34, 31, 45;

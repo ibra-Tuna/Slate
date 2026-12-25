@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { AnimatePresence, m } from 'motion/react';
-import { respondApproval } from '../../agent/agentClient';
+import { focusOldestApproval } from '../../lib/approvalFocus';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
@@ -9,16 +9,30 @@ import { changesOf } from '../../store/slices/approvals';
 import { Button } from '../../primitives/Button';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { Segmented } from '../../primitives/Segmented';
+import type { FileChangeRecord } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { EmptyState } from '../layout/EmptyState';
 import { createCheckpointQuiet } from '../history/historyApi';
-import { confirmRevertFile, confirmRevertHunk, refreshChanges, revertAllChanges } from './changesApi';
+import { confirmRevertGroup, confirmRevertHunk, refreshChanges, revertAllChanges, revertTurnChanges } from './changesApi';
 import { DiffView, diffStats, type DiffMode } from './DiffView';
 import s from './Changes.module.css';
 
 type Scope = 'session' | 'turn';
+interface FileGroup { filePath: string; changes: FileChangeRecord[] }
+const OPEN_FILES = 20;
 
-/** Changes tab: every open edit of the conversation, per-hunk and per-file revert, Revert all (confirmed). */
+/** Stable per-change diff wrapper so one new edit does not redraw every other file (SPEED-3). */
+const ChangeDiff = memo(function ChangeDiff({ change, mode }: { change: FileChangeRecord; mode: DiffMode }) {
+  const store = useAppStoreApi();
+  const onRevertHunk = useCallback((index: number) => { void confirmRevertHunk(store, change, index); }, [store, change]);
+  return <DiffView hunks={change.hunks} mode={mode} revertedHunks={change.revertedHunks} onRevertHunk={onRevertHunk} />;
+});
+
+/**
+ * Review tab: every open edit of the conversation, grouped by file (newest first), with
+ * per-hunk/per-file revert and Revert all. Approve only marks edits as reviewed; it never
+ * responds to waiting agent approvals that the panel does not show (UI-1, UI-12).
+ */
 export function SessionChanges() {
   const store = useAppStoreApi();
   const tabId = useAppStore(st => st.activeTabId);
@@ -29,7 +43,8 @@ export function SessionChanges() {
   const approvals = useAppStore(st => st.approvals);
   const pending = useMemo(() => approvals.filter(a => a.tabId === tabId), [approvals, tabId]);
   const [scope, setScope] = useState<Scope>('session');
-  const [approved, setApproved] = useState<ReadonlySet<string>>(new Set());
+  const [extraOpen, setExtraOpen] = useState<ReadonlySet<string>>(new Set());
+  const [reviewed, setReviewed] = useState<ReadonlySet<string>>(new Set());
   const [phase, setPhase] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
   const filesRef = useRef<HTMLDivElement>(null);
@@ -47,26 +62,49 @@ export function SessionChanges() {
   }, [store, tabId, attempt]);
 
   const list = useMemo(() => all.filter(c => (!conversationId || c.conversationId === conversationId) && (scope === 'session' || c.timestamp >= lastUserAt)), [all, conversationId, scope, lastUserAt]);
-  const totals = useMemo(() => list.reduce((t, c) => { const d = diffStats(c.hunks); return { add: t.add + d.add, remove: t.remove + d.remove }; }, { add: 0, remove: 0 }), [list]);
+  // Group repeated edits of one file into one card, newest first (CODE-70).
+  const groups = useMemo<FileGroup[]>(() => {
+    const map = new Map<string, FileChangeRecord[]>();
+    for (const c of [...list].sort((a, b) => b.timestamp.localeCompare(a.timestamp))) {
+      const arr = map.get(c.filePath);
+      if (arr) arr.push(c); else map.set(c.filePath, [c]);
+    }
+    return [...map.entries()].map(([filePath, changes]) => ({ filePath, changes }));
+  }, [list]);
+  const totals = useMemo(() => groups.reduce((t, g) => {
+    for (const c of g.changes) {
+      const d = diffStats(c.hunks, c.revertedHunks);
+      t.add += d.add; t.remove += d.remove;
+    }
+    return t;
+  }, { add: 0, remove: 0 }), [groups]);
+  const fileCount = groups.length;
+  const allReviewed = list.length > 0 && list.every(c => reviewed.has(c.id));
 
   const revertAll = async () => {
-    if (!conversationId) return;
-    const ok = await store.getState().requestConfirm({ title: 'Revert all changes?', body: `${list.length} ${list.length === 1 ? 'file' : 'files'} will be restored to how they were before Slate edited them. Slate saves a checkpoint of the current files first, so you can bring them back from History.`, confirmLabel: 'Revert all', danger: true });
+    if (!conversationId || !tabId) return;
+    const title = scope === 'turn' ? 'Revert the last turn?' : 'Revert the whole session?';
+    const what = scope === 'turn' ? 'The edits from the last turn' : 'Every open edit in this session';
+    const ok = await store.getState().requestConfirm({
+      title,
+      body: `${what} (${fileCount} ${fileCount === 1 ? 'file' : 'files'}) will be restored to how it was before Slate edited it. Slate saves a checkpoint of the current files first, so you can bring them back from History.`,
+      confirmLabel: 'Revert all',
+      danger: true,
+    });
     if (!ok) return;
-    const safety = tabId ? await createCheckpointQuiet(tabId, 'before revert all') : null;
+    const safety = await createCheckpointQuiet(tabId, 'before revert all');
     if (!safety) {
       store.getState().pushToast({ message: 'Could not save a safety checkpoint, so nothing was reverted.', tone: 'danger' });
       return;
     }
-    await revertAllChanges(store, conversationId);
+    if (scope === 'turn') await revertTurnChanges(store, list, conversationId);
+    else await revertAllChanges(store, conversationId);
   };
 
-  const allApproved = list.length > 0 && list.every(c => approved.has(c.id));
-  const approve = () => {
-    for (const a of pending) void respondApproval(store, a.runId, a.callId, 'allowOnce');
-    setApproved(new Set([...approved, ...list.map(c => c.id)]));
+  // Marking reviewed is purely local: it NEVER resolves a pending agent approval (UI-1).
+  const markReviewed = () => {
+    setReviewed(new Set([...reviewed, ...list.map(c => c.id)]));
   };
-  const jumpToFiles = () => { const el = filesRef.current; if (el) { el.scrollTo({ top: 0 }); el.querySelector<HTMLElement>('article')?.focus(); } };
 
   if (phase === 'loading' && all.length === 0) return <SkeletonRows className={s.loading} label="Loading changes" count={3} rowHeight={96} />;
   if (phase === 'error' && all.length === 0) {
@@ -91,27 +129,45 @@ export function SessionChanges() {
         <Segmented<DiffMode> label="Diff layout" value={mode} onChange={m => store.getState().setDiffMode(m)} options={[{ value: 'unified', label: 'Unified' }, { value: 'split', label: 'Split' }]} />
       </div>
       <div className={s.summary}>
-        <span>{list.length} {list.length === 1 ? 'file' : 'files'} · <span className={s.add}>+{totals.add}</span> <span className={s.del}>−{totals.remove}</span></span>
+        <span>{fileCount} {fileCount === 1 ? 'file' : 'files'} · <span className={s.add}>+{totals.add}</span> <span className={s.del}>−{totals.remove}</span></span>
         {phase === 'error' && <span className={s.stale} role="status"><Icon name="alert" size={12} /> Showing the last known changes</span>}
       </div>
       <div className={s.files} ref={setFilesNode}>
-        {list.map(c => {
-          const d = diffStats(c.hunks);
+        {groups.map((g, gi) => {
+          const groupStats = g.changes.reduce((t, c) => { const d = diffStats(c.hunks, c.revertedHunks); return { add: t.add + d.add, remove: t.remove + d.remove }; }, { add: 0, remove: 0 });
+          const folded = gi >= OPEN_FILES && !extraOpen.has(g.filePath);
+          const toggleFolded = () => setExtraOpen(prev => {
+            const next = new Set(prev);
+            if (next.has(g.filePath)) next.delete(g.filePath); else next.add(g.filePath);
+            return next;
+          });
           return (
-            <article key={c.id} className={s.file} aria-label={c.filePath} tabIndex={-1}>
+            <article key={g.filePath} className={s.file} aria-label={g.filePath} tabIndex={-1}>
               <header className={s.fileHead}>
                 <Icon name="file-code" size={14} className={s.fileIcon} />
-                <code className={s.path} title={c.filePath}>{c.filePath}</code>
-                <span className={s.counts}><span className={s.add}>+{d.add}</span> <span className={s.del}>−{d.remove}</span></span>
-                <Button size="sm" variant="ghost" onClick={() => void confirmRevertFile(store, c)} aria-label={`Revert ${c.filePath}`}>Revert file</Button>
+                <code className={s.path} title={g.filePath}>{g.filePath}</code>
+                <span className={s.counts}><span className={s.add}>+{groupStats.add}</span> <span className={s.del}>−{groupStats.remove}</span></span>
+                {gi >= OPEN_FILES && (
+                  <Button size="sm" variant="ghost" aria-expanded={!folded} onClick={toggleFolded} aria-label={`${folded ? 'Show' : 'Hide'} diff for ${g.filePath}`}>
+                    {folded ? 'Show diff' : 'Hide diff'}
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => void confirmRevertGroup(store, g.filePath, g.changes)} aria-label={`Revert ${g.filePath}`}>Revert file</Button>
               </header>
-              <DiffView hunks={c.hunks} mode={mode} onRevertHunk={i => void confirmRevertHunk(store, c, i)} />
+              {!folded && g.changes.map((c, i) => (
+                <div key={c.id} className={s.editBlock}>
+                  {g.changes.length > 1 && (
+                    <div className={s.editLabel}>Edit {g.changes.length - i} of {g.changes.length}</div>
+                  )}
+                  <ChangeDiff change={c} mode={mode} />
+                </div>
+              ))}
             </article>
           );
         })}
         {list.length === 0 && <p className={s.none}>No edits in the last turn.</p>}
         <AnimatePresence initial={false}>
-          {(pending.length > 0 || allApproved) && (
+          {(pending.length > 0 || allReviewed) && (
             <m.div
               layout
               key="changes-status"
@@ -123,17 +179,22 @@ export function SessionChanges() {
               exit={{ opacity: 0, scale: 0.98 }}
             >
               {pending.length > 0
-                ? <><AnimatedIcon name="approval-needed" size={16} /><span>Waiting for approval · {pending.length} {pending.length === 1 ? 'call' : 'calls'}</span></>
-                : <><AnimatedIcon name="approved" size={14} play={1} /><span>Approved · applying {list.length} {list.length === 1 ? 'file' : 'files'}</span></>}
+                ? (
+                  <>
+                    <AnimatedIcon name="approval-needed" size={16} />
+                    <span>Waiting for approval · {pending.length} {pending.length === 1 ? 'call' : 'calls'}</span>
+                    <Button size="sm" variant="ghost" onClick={() => void focusOldestApproval(store, pending[0])}>Review</Button>
+                  </>
+                )
+                : <><AnimatedIcon name="approved" size={14} play={1} /><span>Reviewed · {fileCount} {fileCount === 1 ? 'file' : 'files'}</span></>}
             </m.div>
           )}
         </AnimatePresence>
       </div>
       <footer className={s.foot} role="toolbar" aria-label="Review actions">
-        <Button size="sm" variant="ghost" icon="pencil" onClick={jumpToFiles}>Changes</Button>
-        <Button size="sm" variant="ghost" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Reject</Button>
-        <Button size="sm" variant="primary" className={s.footPrimary} disabled={list.length === 0 || allApproved} onClick={approve}>
-          <AnimatedIcon name="check-draw" size={14} play={allApproved ? 1 : undefined} />Approve
+        <Button size="sm" variant="ghost" icon="x" disabled={list.length === 0} onClick={() => void revertAll()}>Revert all</Button>
+        <Button size="sm" variant="primary" className={s.footPrimary} disabled={list.length === 0 || allReviewed} onClick={markReviewed}>
+          <AnimatedIcon name="check-draw" size={14} play={allReviewed ? 1 : undefined} />Mark as reviewed
         </Button>
       </footer>
     </m.div>

@@ -13,6 +13,7 @@ export function useFocusReturn(active: boolean) {
       const el = opener.current;
       opener.current = null;
       if (el && el.isConnected) el.focus({ preventScroll: true });
+      else if (document.getElementById('composer-input')) document.getElementById('composer-input')!.focus({ preventScroll: true });
     };
   }, [active]);
 }

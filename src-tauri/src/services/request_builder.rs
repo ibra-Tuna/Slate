@@ -294,12 +294,34 @@ pub fn resolve_think(requested: Option<&Value>, caps: &ModelCapabilities) -> Opt
     }
 }
 
+/// Number of whole oldest turns left out before `start` (CODE-26).
+pub fn dropped_turns(messages: &[ApiMessage], start: usize) -> u32 {
+    if start == 0 {
+        return 0;
+    }
+    let count = messages[..start.min(messages.len())]
+        .iter()
+        .filter(|m| m.role == "user")
+        .count();
+    count.max(1) as u32
+}
+
 /// Builds the `/api/chat` body (`stream: true`).
 pub fn build_payload(
     req: &ChatRequest,
     caps: &ModelCapabilities,
     opts: &BuildOptions,
 ) -> Result<Value, AppError> {
+    build_payload_with_trim(req, caps, opts).map(|(v, _)| v)
+}
+
+/// Like [`build_payload`] and also returns how many oldest whole turns were dropped to fit the
+/// context budget (CODE-26).
+pub fn build_payload_with_trim(
+    req: &ChatRequest,
+    caps: &ModelCapabilities,
+    opts: &BuildOptions,
+) -> Result<(Value, u32), AppError> {
     if req.model.trim().is_empty() {
         return Err(AppError::Config("no model selected".into()));
     }
@@ -326,7 +348,18 @@ pub fn build_payload(
         } else {
             None
         };
-        messages.push(wire_message(m, extra, caps, opts)?);
+        // Older images are omitted for a text-only model so one image does not break every
+        // later text turn; the newest message still reports the vision error (CODE-6).
+        let mut wire = m.clone();
+        if Some(i) != last_user && !caps.supports_vision() && !wire.images.is_empty() {
+            wire.images.clear();
+            wire.content = if wire.content.trim().is_empty() {
+                "[image omitted]".to_string()
+            } else {
+                format!("{}\n\n[image omitted]", wire.content.trim_end())
+            };
+        }
+        messages.push(wire_message(&wire, extra, caps, opts)?);
     }
     let mut body = Map::new();
     body.insert("model".into(), Value::String(req.model.clone()));
@@ -360,11 +393,11 @@ pub fn build_payload(
             .map_or_else(|_| Value::String(k.to_string()), Value::from);
         body.insert("keep_alive".into(), v);
     }
-    Ok(Value::Object(body))
+    Ok((Value::Object(body), dropped_turns(&req.messages, start)))
 }
 
 /// Rough token cost: ~3 bytes per token is deliberately pessimistic for code and non-English.
-fn est_tokens(bytes: usize) -> usize {
+pub(crate) fn est_tokens(bytes: usize) -> usize {
     bytes / 3 + 4
 }
 
@@ -384,7 +417,7 @@ pub fn history_budget(num_ctx: u32, tools: bool) -> usize {
 
 const IMAGE_TOKENS: usize = 1000;
 
-fn message_tokens(m: &ApiMessage) -> usize {
+pub(crate) fn message_tokens(m: &ApiMessage) -> usize {
     let calls: usize = m.tool_calls.as_ref().map_or(0, |c| {
         c.iter()
             .map(|c| c.function.name.len() + c.function.arguments.to_string().len())

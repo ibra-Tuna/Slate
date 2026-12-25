@@ -7,7 +7,9 @@ use std::sync::Arc;
 use tauri::State;
 
 use crate::error::AppError;
-use crate::models::{CheckpointRecord, GitStatus};
+use crate::models::{
+    CheckpointRecord, CheckpointUsage, DeleteCheckpointsResult, GitStatus, RestoreOutcome,
+};
 use crate::services::git::GitService;
 use crate::services::workspace::WorkspaceStore;
 
@@ -58,7 +60,30 @@ pub async fn restore_checkpoint(
     store: State<'_, Arc<WorkspaceStore>>,
     tab_id: String,
     checkpoint_id: String,
-) -> Result<CheckpointRecord, AppError> {
+) -> Result<RestoreOutcome, AppError> {
     git.restore_checkpoint(&root_of(&store, &tab_id)?, &tab_id, &checkpoint_id)
+        .await
+}
+
+/// Disk space used by the tab's checkpoints (CODE-28).
+#[tauri::command]
+pub async fn checkpoint_usage(
+    git: State<'_, Arc<GitService>>,
+    store: State<'_, Arc<WorkspaceStore>>,
+    tab_id: String,
+) -> Result<CheckpointUsage, AppError> {
+    git.checkpoint_usage(&root_of(&store, &tab_id)?, &tab_id)
+        .await
+}
+
+/// Deletes all but the newest `keep_latest` checkpoints of the tab (CODE-28).
+#[tauri::command]
+pub async fn delete_old_checkpoints(
+    git: State<'_, Arc<GitService>>,
+    store: State<'_, Arc<WorkspaceStore>>,
+    tab_id: String,
+    keep_latest: u32,
+) -> Result<DeleteCheckpointsResult, AppError> {
+    git.delete_old_checkpoints(&root_of(&store, &tab_id)?, &tab_id, keep_latest)
         .await
 }

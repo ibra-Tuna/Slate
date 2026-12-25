@@ -12,7 +12,7 @@ import { ChatStage } from '../../layout/ChatStage';
 const model = (name: string): ModelSummary => ({ name, modifiedAt: '', sizeBytes: 1, details: { format: 'gguf', family: 'q', families: ['q'], parameterSize: '4B', quantizationLevel: 'Q4' } });
 const caps = (name: string) => ({ name, capabilities: ['completion', 'vision'], thinkingValues: [], thinkingDefault: null });
 const done = { type: 'done', data: { promptEvalCount: 1, evalCount: 2, totalDurationNs: 1, evalDurationNs: 1 } } as OllamaStreamChunk;
-const file = (name: string, type: string, size = 4) => new File([new Uint8Array(size)], name, { type });
+const file = (name: string, type: string, size = 4) => new File([new TextEncoder().encode('a'.repeat(size))], name, { type });
 
 function setup(handlers: Parameters<typeof mockBackend>[0] = {}) {
   const calls = mockBackend({
@@ -117,9 +117,9 @@ describe('composer bar', () => {
   it('keeps the documented control order and accessible names', async () => {
     const { store } = setup();
     await act(() => refreshModels(store));
-    const names = within(screen.getByTestId('capsule')).getAllByRole('button').slice(0, 4)
+    const names = within(screen.getByTestId('capsule')).getAllByRole('button').slice(0, 3)
       .map(button => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['file', 'skill', 'Attach files', 'Commands']);
+    expect(names).toEqual(['file', 'Attach files', 'Commands']);
   });
 });
 
@@ -144,23 +144,20 @@ describe('composer menus', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('/ opens skills; ArrowDown selects the next; Enter inserts the command', async () => {
+  it('/ does not open a menu while skills are not built (CODE-48)', async () => {
     const { user, store } = setup();
     await act(() => refreshModels(store));
     await user.type(box(), '/');
-    const list = await screen.findByRole('listbox', { name: 'Slash commands' });
-    await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(2));
-    await user.keyboard('{ArrowDown}');
-    expect(within(list).getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
-    await user.keyboard('{Enter}');
-    expect(box()).toHaveValue('/test ');
+    expect(box()).toHaveValue('/');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(document.body).not.toHaveTextContent('Skills unavailable');
   });
 
   it('menus portal to document.body; hover and pointer pick keep textarea focus; blur closes', async () => {
     const { user, store } = setup();
     await act(() => refreshModels(store));
-    await user.type(box(), '/');
-    const list = await screen.findByRole('listbox', { name: 'Slash commands' });
+    await user.type(box(), '@');
+    const list = await screen.findByRole('listbox', { name: 'Files' });
     await waitFor(() => expect(within(list).getAllByRole('option')).toHaveLength(2));
     const menu = screen.getByTestId('trigger-menu');
     expect(menu.parentElement).toBe(document.body);
@@ -172,10 +169,10 @@ describe('composer menus', () => {
     expect(second).toHaveAttribute('aria-selected', 'true');
     expect(box()).toHaveFocus();
     fireEvent.mouseDown(second);
-    expect(box()).toHaveValue('/test ');
+    expect(box()).toHaveValue('@src/main.tsx ');
     await waitFor(() => expect(box()).toHaveFocus());
     expect(screen.queryByTestId('trigger-menu')).toBeNull();
-    await user.type(box(), '@');
+    await user.type(box(), ' @');
     await screen.findByRole('listbox', { name: 'Files' });
     fireEvent.blur(box());
     expect(screen.queryByTestId('trigger-menu')).toBeNull();
@@ -188,18 +185,13 @@ describe('composer menus', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('/ says Skills unavailable when the backend command is missing and retries after closing', async () => {
-    let attempts = 0;
-    const { user, store } = setup({
-      list_skills: () => { attempts += 1; return Promise.reject({ kind: 'Internal', message: 'unmocked command: list_skills' }); },
-    });
+  it('typing / never calls the missing list_skills command (CODE-48)', async () => {
+    const { user, store } = setup();
     await act(() => refreshModels(store));
     await user.type(box(), '/');
-    expect(await screen.findByRole('status')).toHaveTextContent('Skills unavailable');
-    await user.clear(box());
-    await user.type(box(), '/');
-    await waitFor(() => expect(attempts).toBeGreaterThanOrEqual(2));
-    expect(await screen.findByRole('status')).toHaveTextContent('Skills unavailable');
+    await user.type(box(), 'review');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(box()).toHaveValue('/review');
   });
 
   it('clears the file mention cache when switching project tabs', async () => {

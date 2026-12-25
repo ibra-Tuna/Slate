@@ -18,12 +18,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::AppError;
-use crate::models::{DiffHunk, DiffLine, DiffLineKind, FileChangeRecord};
+use crate::models::{DiffHunk, DiffLine, DiffLineKind, FileChangeRecord, PruneSnapshotsResult};
 use crate::services::persistence::{validate_id, write_atomic};
 use crate::services::workspace::{Intent, Sandbox, looks_binary};
 
@@ -108,6 +109,38 @@ impl SnapshotStore {
         }
     }
 
+    /// Loads the undo list for a new edit: missing is empty, an IO failure aborts before any
+    /// write, and damaged JSON is moved aside under `.corrupt-<ts>` (CODE-25).
+    fn load_for_write(&self, tab_id: &str) -> Result<ChangeFile, AppError> {
+        let path = self.tab_dir(tab_id)?.join(CHANGES_FILE);
+        match fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<ChangeFile>(&bytes) {
+                Ok(file) => Ok(file),
+                Err(e) => {
+                    let moved = path.with_file_name(format!(
+                        "{CHANGES_FILE}.corrupt-{}",
+                        chrono::Utc::now().timestamp_millis()
+                    ));
+                    fs::rename(&path, &moved).map_err(|re| {
+                        AppError::Io(format!(
+                            "change log is damaged ({e}) and could not be moved aside: {re}"
+                        ))
+                    })?;
+                    tracing::warn!("change log was damaged ({e}); moved to {}", moved.display());
+                    Ok(ChangeFile {
+                        schema_version: SCHEMA_VERSION,
+                        changes: Vec::new(),
+                    })
+                }
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(ChangeFile {
+                schema_version: SCHEMA_VERSION,
+                changes: Vec::new(),
+            }),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     fn save(&self, tab_id: &str, file: &ChangeFile) -> Result<(), AppError> {
         let path = self.tab_dir(tab_id)?.join(CHANGES_FILE);
         let bytes = serde_json::to_vec(file)?;
@@ -127,7 +160,20 @@ impl SnapshotStore {
         path: &str,
         content: &[u8],
     ) -> Result<FileChangeRecord, AppError> {
-        self.apply_with(sb, ctx, path, |_| Ok(content.to_vec()))
+        self.apply_with(sb, ctx, path, |old| {
+            // Keep the file's existing CRLF convention when replacing a Windows text file (CODE-13).
+            let Some(text) = old.and_then(|b| std::str::from_utf8(b).ok()) else {
+                return Ok(content.to_vec());
+            };
+            let Some(new_text) = std::str::from_utf8(content).ok() else {
+                return Ok(content.to_vec());
+            };
+            if has_crlf_only(text) {
+                Ok(to_crlf(new_text).into_bytes())
+            } else {
+                Ok(content.to_vec())
+            }
+        })
     }
 
     /// Replaces the single occurrence of `target` in the existing text file `path`.
@@ -147,8 +193,35 @@ impl SnapshotStore {
             let old = old.ok_or_else(|| AppError::Config(format!("{path} does not exist")))?;
             let text = std::str::from_utf8(old)
                 .map_err(|_| AppError::Config(format!("{path} is not UTF-8 text")))?;
-            match text.matches(target).count() {
-                1 => Ok(text.replacen(target, replacement, 1).into_bytes()),
+            // Match line endings without losing the file's convention (CODE-13).
+            let (target, replacement) = if has_crlf_only(text) {
+                (to_crlf(target), to_crlf(replacement))
+            } else {
+                (target.to_string(), replacement.to_string())
+            };
+            let count = text.matches(target.as_str()).count();
+            if count == 1 {
+                return Ok(text.replacen(target.as_str(), &replacement, 1).into_bytes());
+            }
+            // Mixed endings: exact search first, then one CRLF-normalised retry.
+            if count == 0 && text.contains("\r\n") {
+                let target_crlf = to_crlf(target.as_str());
+                let replacement_crlf = to_crlf(replacement.as_str());
+                if target_crlf != target {
+                    return match text.matches(target_crlf.as_str()).count() {
+                        1 => Ok(text
+                            .replacen(target_crlf.as_str(), &replacement_crlf, 1)
+                            .into_bytes()),
+                        0 => Err(AppError::Config(format!(
+                            "edit target was not found in {path}"
+                        ))),
+                        n => Err(AppError::Config(format!(
+                            "edit target matches {n} places in {path}; add more surrounding context"
+                        ))),
+                    };
+                }
+            }
+            match count {
                 0 => Err(AppError::Config(format!(
                     "edit target was not found in {path}"
                 ))),
@@ -197,6 +270,7 @@ impl SnapshotStore {
             pre_edit_hash: pre_hash.clone(),
             timestamp: chrono::Utc::now().to_rfc3339(),
             hunks: Vec::new(),
+            reverted_hunks: None,
         };
         if old.as_deref() == Some(new.as_slice()) {
             // Nothing changed: no snapshot, nothing to revert, nothing persisted.
@@ -219,10 +293,12 @@ impl SnapshotStore {
                 .into_owned();
         }
 
-        io::write_bytes(&target, &new)?;
-
-        let mut file = self.load(&ctx.tab_id).unwrap_or_default();
+        // Load the undo list before touching the user's file; an unreadable list stops the edit,
+        // and a damaged one is moved aside (CODE-25).
+        let mut file = self.load_for_write(&ctx.tab_id)?;
         file.schema_version = SCHEMA_VERSION;
+        record.reverted_hunks = Some(vec![false; record.hunks.len()]);
+        io::write_bytes(&target, &new)?;
         file.changes.push(StoredChange {
             record: record.clone(),
             tool_call_id: ctx.tool_call_id.clone(),
@@ -295,7 +371,10 @@ impl SnapshotStore {
             .into_iter()
             .filter(|c| !c.reverted)
             .filter(|c| conversation_id.is_none_or(|id| c.record.conversation_id == id))
-            .map(|c| c.record)
+            .map(|mut c| {
+                c.record.reverted_hunks = Some(c.reverted_hunks);
+                c.record
+            })
             .collect())
     }
 
@@ -320,50 +399,74 @@ impl SnapshotStore {
         let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let mut file = self.load(tab_id)?;
         let idx = find_change(&file, change_id)?;
-        let ch = &mut file.changes[idx];
-        if ch.reverted {
-            return Err(AppError::Conflict(
-                "this change was already reverted".into(),
-            ));
-        }
-        if hunk_index >= ch.record.hunks.len() {
-            return Err(match &ch.diff_skipped {
-                Some(why) => AppError::Config(format!(
-                    "no hunks for this change ({why}); revert the whole file"
-                )),
-                None => AppError::Config(format!("hunk {hunk_index} does not exist")),
-            });
-        }
-        if ch.reverted_hunks[hunk_index] {
-            return Err(AppError::Conflict("this hunk was already reverted".into()));
-        }
-        let target = io::resolve_for_write(sb, &ch.record.file_path)?;
-        let cur = io::read_existing(&target, MAX_SNAPSHOT_BYTES)?.ok_or_else(|| {
-            AppError::Conflict(format!("{} no longer exists", ch.record.file_path))
-        })?;
-        let text = std::str::from_utf8(&cur)
-            .map_err(|_| AppError::Conflict("the file is no longer UTF-8 text".into()))?;
-        let delta: i64 = ch
-            .record
-            .hunks
-            .iter()
-            .zip(&ch.reverted_hunks)
-            .take(hunk_index)
-            .filter(|(_, done)| **done)
-            .map(|(h, _)| i64::from(h.old_lines) - i64::from(h.new_lines))
-            .sum();
-        let out = revert_hunk_text(text, &ch.record.hunks[hunk_index], delta)?;
-        io::write_bytes(&target, out.as_bytes())?;
-        ch.current_hash = sha256_hex(out.as_bytes());
-        ch.reverted_hunks[hunk_index] = true;
-        if ch.reverted_hunks.iter().all(|d| *d) {
-            ch.reverted = true;
+        let (path, old_actual_hash, new_hash) = {
+            let ch = &mut file.changes[idx];
+            if ch.reverted {
+                return Err(AppError::Conflict(
+                    "this change was already reverted".into(),
+                ));
+            }
+            if hunk_index >= ch.record.hunks.len() {
+                return Err(match &ch.diff_skipped {
+                    Some(why) => AppError::Config(format!(
+                        "no hunks for this change ({why}); revert the whole file"
+                    )),
+                    None => AppError::Config(format!("hunk {hunk_index} does not exist")),
+                });
+            }
+            if ch.reverted_hunks[hunk_index] {
+                return Err(AppError::Conflict("this hunk was already reverted".into()));
+            }
+            let target = io::resolve_for_write(sb, &ch.record.file_path)?;
+            let cur = io::read_existing(&target, MAX_SNAPSHOT_BYTES)?.ok_or_else(|| {
+                AppError::Conflict(format!("{} no longer exists", ch.record.file_path))
+            })?;
+            let text = std::str::from_utf8(&cur)
+                .map_err(|_| AppError::Conflict("the file is no longer UTF-8 text".into()))?;
+            let delta: i64 = ch
+                .record
+                .hunks
+                .iter()
+                .zip(&ch.reverted_hunks)
+                .take(hunk_index)
+                .filter(|(_, done)| **done)
+                .map(|(h, _)| i64::from(h.old_lines) - i64::from(h.new_lines))
+                .sum();
+            let out = revert_hunk_text(text, &ch.record.hunks[hunk_index], delta)?;
+            // Only advance the recorded state when the file still matched what Slate expected.
+            // If the user changed the file by hand, keep the old hash so a whole-file revert is
+            // refused and their work is preserved (CODE-3).
+            let old_actual_hash = sha256_hex(&cur);
+            let matched = old_actual_hash == ch.current_hash;
+            let new_hash = sha256_hex(out.as_bytes());
+            io::write_bytes(&target, out.as_bytes())?;
+            if matched {
+                ch.current_hash = new_hash.clone();
+            }
+            ch.reverted_hunks[hunk_index] = true;
+            if ch.reverted_hunks.iter().all(|d| *d) {
+                ch.reverted = true;
+            }
+            if let Some(record_hunks) = ch.record.reverted_hunks.as_mut() {
+                record_hunks[hunk_index] = true;
+            }
+            (ch.record.file_path.clone(), old_actual_hash, new_hash)
+        };
+        // Keep newer open edits of the same file in step so Revert all / a newer Revert file
+        // does not fail on "changed since the edit" after a hunk revert (CODE-21).
+        for other in file.changes.iter_mut().skip(idx + 1) {
+            if !other.reverted
+                && other.record.file_path == path
+                && other.current_hash == old_actual_hash
+            {
+                other.current_hash = new_hash.clone();
+            }
         }
         self.save(tab_id, &file)
     }
 
     /// Reverts every open change of a conversation, newest first. Stops at the first
-    /// conflict (earlier reverts stay done; the error names the file).
+    /// conflict (earlier reverts stay done; the error names the file and how many were reverted).
     pub fn revert_session(
         &self,
         sb: &Sandbox,
@@ -374,19 +477,198 @@ impl SnapshotStore {
         let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
         let mut file = self.load(tab_id)?;
         let mut result = Ok(());
+        let mut reverted = 0u32;
         for i in (0..file.changes.len()).rev() {
             let ch = &mut file.changes[i];
             if ch.reverted || ch.record.conversation_id != conversation_id {
                 continue;
             }
             if let Err(e) = self.revert_whole(sb, tab_id, ch) {
-                result = Err(e);
+                result = Err(match e {
+                    AppError::Conflict(msg) => AppError::Conflict(format!(
+                        "reverted {reverted} file(s) before stopping at {}: {msg}",
+                        ch.record.file_path
+                    )),
+                    other => other,
+                });
                 break;
             }
+            reverted += 1;
         }
         // Persist what did get reverted, even on a conflict further back.
         self.save(tab_id, &file)?;
         result
+    }
+
+    /// DATA-1: removes a deleted conversation's change records and every stored snapshot copy no
+    /// remaining record points to. Returns what was removed.
+    pub fn purge_conversation(
+        &self,
+        conversation_id: &str,
+    ) -> Result<PruneSnapshotsResult, AppError> {
+        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let Ok(entries) = fs::read_dir(&self.root) else {
+            return Ok(PruneSnapshotsResult {
+                removed_files: 0,
+                freed_bytes: 0,
+            });
+        };
+        let mut out = PruneSnapshotsResult {
+            removed_files: 0,
+            freed_bytes: 0,
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let Some(tab_id) = dir.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
+                continue;
+            };
+            if validate_id(&tab_id).is_err() {
+                continue;
+            }
+            let changes_path = dir.join(CHANGES_FILE);
+            if !changes_path.is_file() {
+                continue;
+            }
+            let mut file = match self.load(&tab_id) {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            let before = file.changes.len();
+            file.changes
+                .retain(|c| c.record.conversation_id != conversation_id);
+            if file.changes.len() != before {
+                self.save(&tab_id, &file).map_err(|e| {
+                    AppError::Io(format!("could not save change log: {}", e.message()))
+                })?;
+            }
+            let referenced: std::collections::HashSet<String> = file
+                .changes
+                .iter()
+                .filter_map(|c| {
+                    Path::new(&c.record.snapshot_path)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                })
+                .collect();
+            let Ok(files) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for f in files.flatten() {
+                let name = f.file_name().to_string_lossy().into_owned();
+                if name == CHANGES_FILE || name.starts_with(&format!("{CHANGES_FILE}.")) {
+                    continue;
+                }
+                if referenced.contains(&name) {
+                    continue;
+                }
+                let path = f.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+                if fs::remove_file(&path).is_ok() {
+                    out.removed_files += 1;
+                    out.freed_bytes += size;
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// CODE-28: deletes stored snapshot copies that no open (non-reverted) change uses once they
+    /// are older than `max_age_days`. A corrupt change log never causes files to be removed.
+    pub fn prune_old_snapshots(&self, max_age_days: u32) -> Result<PruneSnapshotsResult, AppError> {
+        let _guard = self.lock.lock().unwrap_or_else(|p| p.into_inner());
+        let cutoff = SystemTime::now()
+            .checked_sub(Duration::from_secs(u64::from(max_age_days) * 86_400))
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let Ok(entries) = fs::read_dir(&self.root) else {
+            return Ok(PruneSnapshotsResult {
+                removed_files: 0,
+                freed_bytes: 0,
+            });
+        };
+        let mut out = PruneSnapshotsResult {
+            removed_files: 0,
+            freed_bytes: 0,
+        };
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if !dir.is_dir() {
+                continue;
+            }
+            let Some(tab_id) = dir.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
+                continue;
+            };
+            if validate_id(&tab_id).is_err() {
+                continue;
+            }
+            let changes_path = dir.join(CHANGES_FILE);
+            let referenced: std::collections::HashSet<String> = if changes_path.is_file() {
+                match self.load(&tab_id) {
+                    Ok(f) => f
+                        .changes
+                        .iter()
+                        .filter(|c| !c.reverted)
+                        .filter_map(|c| {
+                            Path::new(&c.record.snapshot_path)
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                        })
+                        .collect(),
+                    Err(_) => continue, // corrupt change log: keep everything in this folder
+                }
+            } else {
+                std::collections::HashSet::new()
+            };
+            let Ok(files) = fs::read_dir(&dir) else {
+                continue;
+            };
+            for f in files.flatten() {
+                let name = f.file_name().to_string_lossy().into_owned();
+                if name == CHANGES_FILE || name.starts_with(&format!("{CHANGES_FILE}.")) {
+                    continue;
+                }
+                if referenced.contains(&name) {
+                    continue;
+                }
+                let path = f.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let Ok(meta) = f.metadata() else {
+                    continue;
+                };
+                let modified = meta.modified().unwrap_or(SystemTime::now());
+                if modified >= cutoff {
+                    continue;
+                }
+                if fs::remove_file(&path).is_ok() {
+                    out.removed_files += 1;
+                    out.freed_bytes += meta.len();
+                }
+            }
+            // Remove an emptied tab folder (closed tab with no remaining snapshots or log).
+            if changes_path.exists() {
+                if let Ok(f) = self.load(&tab_id)
+                    && f.changes.is_empty()
+                    && fs::read_dir(&dir)
+                        .map(|mut d| d.next().is_none())
+                        .unwrap_or(false)
+                {
+                    let _ = fs::remove_dir(&dir);
+                }
+            } else if fs::read_dir(&dir)
+                .map(|mut d| d.next().is_none())
+                .unwrap_or(false)
+            {
+                let _ = fs::remove_dir(&dir);
+            }
+        }
+        Ok(out)
     }
 
     fn revert_whole(
@@ -408,6 +690,11 @@ impl SnapshotStore {
                 "{} changed since the edit; revert hunks or restore it by hand",
                 ch.record.file_path
             )));
+        }
+        // Preserve the current bytes before every whole-file revert (CODE-3).
+        if let Some(bytes) = cur.as_deref() {
+            let tab_dir = self.tab_dir(tab_id)?;
+            self.store_snapshot(&tab_dir, &cur_hash, bytes)?;
         }
         if ch.existed_before {
             let original = self.read_snapshot(tab_id, ch)?;
@@ -435,6 +722,22 @@ fn find_change(file: &ChangeFile, change_id: &str) -> Result<usize, AppError> {
 // ---------------------------------------------------------------------------------------------
 // Pure helpers (unit-tested, including Windows path shapes)
 // ---------------------------------------------------------------------------------------------
+
+/// True when `text` has at least one newline and every `\n` is part of `\r\n`.
+fn has_crlf_only(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.contains(&b'\n')
+        && bytes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| **b == b'\n')
+            .all(|(i, _)| i > 0 && bytes[i - 1] == b'\r')
+}
+
+/// Converts every lone `\n` to `\r\n` without doubling existing `\r\n`.
+fn to_crlf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
+}
 
 pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
@@ -652,11 +955,19 @@ pub fn revert_hunk_text(current: &str, hunk: &DiffHunk, delta: i64) -> Result<St
     if lines.len() < new_side.len() {
         return Err(conflict());
     }
-    let hint = i64::from(hunk.new_start.saturating_sub(1)) + delta;
-    let pos = (0..=lines.len() - new_side.len())
+    let _hint = i64::from(hunk.new_start.saturating_sub(1)) + delta;
+    let matches: Vec<usize> = (0..=lines.len() - new_side.len())
         .filter(|&p| lines[p..p + new_side.len()] == new_side[..])
-        .min_by_key(|&p| (p as i64 - hint).unsigned_abs())
-        .ok_or_else(conflict)?;
+        .collect();
+    // Never guess between identical places: with repeated blocks, editing the nearest one can
+    // change a copy the agent never touched (CODE-29).
+    if matches.len() > 1 {
+        return Err(AppError::Conflict(format!(
+            "the edit matches {} identical places in this file; nothing was written — open the file and revert by hand or revert the whole file",
+            matches.len()
+        )));
+    }
+    let pos = *matches.first().ok_or_else(conflict)?;
     let mut out: Vec<&str> = Vec::with_capacity(lines.len());
     out.extend_from_slice(&lines[..pos]);
     out.extend_from_slice(&old_side);

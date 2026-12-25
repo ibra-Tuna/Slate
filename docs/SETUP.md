@@ -1,9 +1,14 @@
-# Setting up Slate on Windows
+# Building and setting up Slate on Windows
 
-Target: Windows 10/11 with a GPU that supports the GPU-only policy (DXGI adapter with dedicated or shared GPU memory). Everything below is run in PowerShell.
+> **Only want to use Slate?** Download the latest `SlateSetup.exe` (and its `.sha256`) from
+> [the releases page](https://github.com/ibra-Tuna/Slate/releases/latest) and follow the first-run
+> steps in the [README](../README.md#get-slate-windows). You do not need Node, Rust or the build
+> tools below. This guide covers building from source, the installer, and the optional local voice models.
+
+Target: Windows 10/11 with a graphics card that Ollama supports. Shared graphics memory alone does not mean Ollama uses the card; without a supported GPU only cloud models work (chat only). Everything below is run in PowerShell, except where a command says Bash.
 The custom installer and PowerShell import/preflight scripts can be run on Windows; report anything that differs.
 
-## 1. Prerequisites
+## 1. Prerequisites (source builds)
 
 | Tool | Version | Notes |
 |---|---|---|
@@ -14,8 +19,8 @@ The custom installer and PowerShell import/preflight scripts can be run on Windo
 | Git | any | to clone the repository |
 
 Open a new terminal after installing so PATH is refreshed, then run `scripts\preflight.ps1`. If PowerShell blocks
-scripts: `powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1`. The script covers Node, Rust, Ollama and the
-local models; it does not check WebView2 or the Visual Studio C++ workload.
+scripts: `powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1`. The script covers Node (>= 22.12), Rust, Ollama and the
+local models (chat and vision required; router and tool optional warnings); it does not check WebView2 or the Visual Studio C++ workload.
 
 ## 2. Get the code
 
@@ -44,24 +49,58 @@ npm run installer:build   # builds slate.exe, embeds it, outputs dist/SlateSetup
 npm run installer:test    # bootstrapper unit tests (stub payload in debug)
 ```
 
-The custom setup window detects WebView2 Evergreen and Ollama (binary, startup/service, daemon), installs per-user to `%LOCALAPPDATA%\Programs\Slate` by default, creates Start Menu/Desktop shortcuts, writes Add/Remove Programs registration, and ships a clean uninstaller (`uninstall.exe --uninstall`, `--purge-data` to also remove Slate settings/history; workspaces, models, and Ollama data are never deleted). Double-clicking `uninstall.exe` defaults to uninstall. Prerequisite downloads require HTTPS and are only executed after a basic Windows-executable check; code signing is handled by the release workflow. Silent switches: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-desktop-shortcut`, `--no-start-menu-shortcut`, `--launch`, `--no-webview2`, `--install-ollama`, `--uninstall [--purge-data]`, `--help`, `--version`. Installer log: `%LOCALAPPDATA%\Slate\Logs\SlateSetup.log`.
+The custom setup window detects WebView2 Evergreen and Ollama (binary, startup/service, daemon), installs per-user to `%LOCALAPPDATA%\Programs\Slate` by default, creates Start Menu/Desktop shortcuts (an update keeps the Desktop shortcut if you deleted it), writes Add/Remove Programs registration, installs `LICENSE` and `THIRD-PARTY-NOTICES.txt` beside `slate.exe`, and ships a clean uninstaller (`uninstall.exe --uninstall`; `--purge-data` also removes Slate settings, chat history and Slate's saved cloud API keys from Windows Credential Manager; workspaces, models, and Ollama data are never deleted). Uninstall removes `slate.exe` first and stops before touching shortcuts or the Windows entry if Slate is still running. If a newer Slate is installed, the interactive setup asks before installing an older version and silent installs refuse unless `--allow-downgrade` is given. Double-clicking `uninstall.exe` defaults to uninstall. Prerequisite downloads (WebView2, and Ollama only with `--install-ollama`) require HTTPS, are saved to a fresh per-run folder, are kept locked while checked, and must pass both an executable-header check and a Windows Authenticode signature check for Microsoft Corporation (WebView2) or Ollama (Ollama); `SLATE_WEBVIEW2_URL` and `SLATE_OLLAMA_INSTALLER_URL` are read only by development builds. Silent switches: `--silent`, `--dir <path>`, `--no-shortcuts`, `--no-desktop-shortcut`, `--desktop-shortcut`, `--no-start-menu-shortcut`, `--launch`, `--no-webview2`, `--install-ollama`, `--allow-downgrade`, `--uninstall [--purge-data]`, `--help`, `--version`. Installer log: `%LOCALAPPDATA%\Slate\Logs\SlateSetup.log`.
 
-The interactive window is a single 720x542 card with the Slate pixel wordmark and version badge. It shows live WebView2 and Ollama status (with **Re-check**), an editable install path with a native folder picker, shortcut/launch options, and a progress panel. Install/uninstall failures and blocked actions (for example closing during an install or installing while Slate is running) appear as persistent inline error text beside the buttons and are also logged; there are no transient toasts. When installation finishes, the only remaining button is **Done**, which closes the window. Upgrades reuse the existing install folder and keep Slate user data.
+When you browse to a folder in the setup window, Slate is installed into a `Slate` subfolder of it (unless the folder is already named `Slate`). A typed folder that already contains another program's `uninstall.exe` or `DirectML.dll` but no `slate.exe` is refused. A custom install folder outside your user profile has its permissions restricted to the current user, SYSTEM and Administrators.
+
+The interactive window is a single 720x542 card with the Slate pixel wordmark and version badge. It shows live WebView2 and Ollama status (with **Re-check**), an editable install path with a native folder picker, shortcut/launch options, and a progress panel. Install/uninstall failures and blocked actions (for example closing during an install or installing while Slate is running) appear as persistent inline error text beside the buttons and are also logged; there are no transient toasts. Pressing **Cancel** is only possible before files start to be copied; once copying starts Cancel is disabled, and cancelling an update never uninstalls an existing Slate. When installation finishes, the only remaining button is **Done**, which closes the window (any warnings, such as an API key that could not be removed on uninstall, are shown there). Upgrades reuse the existing install folder and keep Slate user data.
 
 ### Local voice engines (Parakeet Ultra ONNX + Chatterbox Nano v2 ONNX, optional)
 
-Voice mode runs entirely locally in Rust through ONNX Runtime's **DirectML** execution provider; there is no Python runtime, no CLI engine and no cloud fallback. The Windows installer ships `DirectML.dll` beside `slate.exe`. Slate does not download models or silently substitute a cloud engine:
+Voice mode runs entirely locally in Rust through ONNX Runtime's **DirectML** execution provider; there is no Python runtime, no CLI engine and no cloud fallback. The Windows installer ships `DirectML.dll` beside `slate.exe`. Slate does not download models; both voice models are a separate download you place in your model folder:
 
-- **Model folder:** set **Settings ? General ? Model folder** (`modelRoot`) to a folder with `stt/` and `tts/` subfolders. On the owner's machine this is persisted as `E:\Local Models\models` (the code default stays portable/empty; there is no hardcoded drive letter in source).
+| Engine | Download page | Version / files | Download size | Licence |
+|---|---|---|---|---|
+| Speech-to-text: Parakeet Ultra ONNX (0.6B FastConformer TDT, English) | [huggingface.co/beshkenadze/parakeet-ultra-onnx](https://huggingface.co/beshkenadze/parakeet-ultra-onnx) | moondream post-train of NVIDIA `parakeet-tdt-0.6b-v3`; ONNX export from `Olicorne/parakeet-tdt-0.6b-v3-ultra-onnx`; `encoder-model.fp16.onnx` (1.22 GB), `decoder_joint-model.onnx` (72.5 MB), `vocab.txt`, `config.json` | about 1.3 GB | CC-BY-4.0 (attribution: NVIDIA Parakeet TDT, moondream, Olicorne, re-host) |
+| Text-to-speech: Chatterbox Nano v2 ONNX (110M, English) | [huggingface.co/KitsuMate/chatterbox-nano-v2-onnx](https://huggingface.co/KitsuMate/chatterbox-nano-v2-onnx) | community ONNX export of Resemble AI's Chatterbox Nano (checkpoint `71ccd1d`); FP32 / GPU layout in `onnx/`: `speech_encoder.onnx` (552 MB), `embed_tokens.onnx` (175 MB), `language_model.onnx` (386 MB), `conditional_decoder.onnx` + `conditional_decoder.onnx_data` (1.9 MB + 769 MB); `tokenizer.json`, `tokenizer_config.json` | about 1.9 GB | MIT (Resemble AI Chatterbox; default embedded voice `onnx-community/chatterbox-ONNX`) |
+
+Together the two folders are about 3.2 GB. Download the files from those pages (keep each model's `LICENSE` file) and arrange the Model folder like this:
+
+```
+<modelRoot>/
+  stt/
+    parakeet-ultra/
+      encoder-model.fp16.onnx
+      decoder_joint-model.onnx
+      vocab.txt
+      config.json
+      LICENSE
+  tts/
+    chatterbox-nano-v2/
+      onnx/
+        speech_encoder.onnx
+        embed_tokens.onnx
+        language_model.onnx
+        conditional_decoder.onnx
+        conditional_decoder.onnx_data
+      tokenizer.json
+      tokenizer_config.json
+      manifest.json
+      SHA256SUMS
+      LICENSE
+  default_voice.wav          (optional; overrides the embedded default reference voice)
+```
+
+Then configure Slate:
+
+- **Model folder:** set **Settings → General → Model folder** (`modelRoot`) to the folder above (the one containing `stt/` and `tts/`). On the owner's machine this is persisted as `E:\Local Models\models` (the code default stays portable/empty; there is no hardcoded drive letter in source). Slate reads this folder read-only for the local voice engines, the model catalog and `MANIFEST.json` verification.
 - **Speech-to-text:** a Parakeet-TDT ONNX folder under `<modelRoot>/stt`, e.g. `stt/parakeet-ultra/` containing `encoder-model*.onnx` (the installed FP16 encoder is accepted), `decoder_joint-model*.onnx`, `vocab.txt` and `config.json`.
 - **Text-to-speech:** a Chatterbox 4-graph ONNX folder under `<modelRoot>/tts`, e.g. `tts/chatterbox-nano-v2/` containing `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `.onnx_data`, `tokenizer.json` and `tokenizer_config.json`. The built-in default reference voice is embedded in Slate (MIT, `onnx-community/chatterbox-ONNX`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in this release.
-- **Catalog:** Settings ? Voice lists models from the read-only `model_catalog` scan. Custom folders can add `slate-model.json`; local OpenAI-compatible servers use `<modelRoot>/local-servers.json`. See [LOCAL_MODELS.md](LOCAL_MODELS.md) for schemas.
+- **Catalog:** **Settings → Voice** lists models from the read-only `model_catalog` scan; once both folders are right, Parakeet and Chatterbox show as ready. Custom folders can add `slate-model.json`; local OpenAI-compatible servers use `<modelRoot>/local-servers.json`. See [LOCAL_MODELS.md](LOCAL_MODELS.md) for schemas.
 - **Dictation:** the microphone button in the composer inserts finalized transcripts into the message draft without sending; click it again to stop/cancel. `Ctrl+M` opens the full voice stage (orb / wave / pillars, push-to-talk, VAD, auto-speak).
 - **GPU policy:** voice uses DirectML only; if DirectML or the model folder is missing, starting a session fails with a clear typed error instead of falling back to an old CLI engine. Old `whisper`/`piper` engine strings from v0.4.x settings are migrated to `parakeet`/`chatterbox` on load; `SLATE_WHISPER_*` / `SLATE_PIPER_*` overrides are no longer read.
 
-> **v0.4.1 errata:** v0.4.1 documented whisper.cpp/Piper CLI placeholders. They were never the intended stack and are removed in v0.5.0; voice is gated until the Parakeet/Chatterbox ONNX smoke passes.
-
-Release workflow `.github/workflows/release.yml` builds this artifact on Windows and verifies the tag matches `package.json`; optional code signing uses repository secrets `WINDOWS_CERT_PFX_BASE64` (base64 `.pfx`) and `WINDOWS_CERT_PASSWORD` with `signtool`, signing both `slate.exe` before embedding and `SlateSetup.exe` after wrapping.
+Release workflow `.github/workflows/release.yml` builds this artifact on Windows after the same CI checks as every change, verifies the tag matches `package.json`, writes `dist/SlateSetup.exe.sha256`, attests build provenance with GitHub's `actions/attest-build-provenance`, and publishes both files. Releases are **currently unsigned**: the signing steps only run when repository secrets `WINDOWS_CERT_PFX_BASE64` (base64 `.pfx`) and `WINDOWS_CERT_PASSWORD` are configured, and they are passed only to the decode/sign steps that need them (signing `slate.exe` before embedding and `SlateSetup.exe` after wrapping). Without a certificate Windows SmartScreen may warn; verify the SHA-256 and the attestation instead (`Get-FileHash .\SlateSetup.exe -Algorithm SHA256`, `gh attestation verify SlateSetup.exe --repo ibra-Tuna/Slate`).
 
 ## 5. Import your local models into Ollama
 
@@ -81,10 +120,10 @@ ollama show slate-chat                       # check details/capabilities
 scripts\preflight.ps1                        # everything green?
 ```
 
-`MANIFEST.json` is optional for the import script (it warns and skips checksum verification when absent) but required for Slate's Re-verify local manifest panel. Settings → General → Model folder is only for that panel and does not import models or configure Ollama; `import_local_models` is allowlist/ACL-only with no Rust handler yet, so importing is script-only.
+`MANIFEST.json` is optional for the import script (it warns and skips checksum verification when absent, and refuses a `MANIFEST.json` that exists but cannot be read), but it is required for Slate's Re-verify local manifest panel. Settings → General → Model folder is used by Slate's Re-verify panel, the local model catalog and the local voice engines; it does not import models or configure Ollama (`import_local_models` is allowlist/ACL-only with no Rust handler yet, so importing is script-only).
 
 Options: `-Force` (recreate), `-Only chat,vision`, `-SkipVerify` (ignore MANIFEST.json), `-NoFallback`, `-NoSmoke`.
-Re-running is safe: existing `slate-*` models are skipped.
+Re-running is safe: existing `slate-*` models are skipped. Router and tool models are optional: when no local GGUF is found they are reported as "skipped, optional" and do not fail the import; `preflight` reports them as warnings.
 Details, model table, ownership and the manual verification matrix: [LOCAL_MODELS.md](LOCAL_MODELS.md).
 
 Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/preflight.sh` (same options in `--kebab-case`).
@@ -97,9 +136,10 @@ Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/prefl
 - **"model root not found"**: the folder differs on your machine; set `SLATE_MODEL_ROOT`.
 - **"No GGUF found" for a model**: the script matches by name (`*Qwen3.5-4B*Q4_K_M*.gguf`, `*LFM2.5-230M*Q8_0*.gguf`,
   `*LFM2.5-1.2B*Nova*Q4_K_M*.gguf`, `*Qwen2.5-VL-3B*Q4_K_M*.gguf` + `*mmproj*Qwen2.5-VL-3B*Q8_0*.gguf`), searching sub-folders.
-  Check file names. Missing chat/vision models fall back to the official Ollama library models (needs internet).
+  Check file names. Missing chat/vision models fall back to the official Ollama library models (needs internet); missing router/tool models are skipped as optional.
 - **SHA-256 mismatch**: the file differs from `MANIFEST.json`. Re-copy it from the backup; do not import corrupted weights.
   `-SkipVerify` bypasses the check.
+- **"MANIFEST.json cannot be read"**: the file exists but is not valid JSON. Fix or replace it; the import stops instead of installing unchecked files. `-SkipVerify` bypasses the check.
 - **Re-verify fails with "no MANIFEST.json"**: expected when the model folder has no `MANIFEST.json`; the import script still works without it, Slate's Re-verify panel requires it.
 - **Ollama store on another drive**: set `OLLAMA_MODELS` in the user/Ollama service environment and restart Ollama before running the import; Slate does not set it, even when it spawns `ollama serve`.
 - **`ollama create` fails for slate-chat**: the script retries without `RENDERER`/`PARSER` lines. If it still fails, update Ollama.

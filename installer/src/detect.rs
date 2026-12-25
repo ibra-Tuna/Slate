@@ -245,6 +245,14 @@ pub fn compare_versions(a: &str, b: &str) -> Ordering {
     Ordering::Equal
 }
 
+/// CODE-36: Windows reports a running program as a sharing violation (32) or lock
+/// violation (33), which Rust maps to `Uncategorized`/other kinds rather than
+/// `PermissionDenied`. Some wrappers/redirectors still surface 5 (`PermissionDenied`).
+pub fn is_file_in_use_error(err: &std::io::Error) -> bool {
+    err.kind() == std::io::ErrorKind::PermissionDenied
+        || matches!(err.raw_os_error(), Some(32) | Some(33) | Some(5))
+}
+
 /// True when `path` exists and cannot be opened for writing, which on Windows
 /// usually means `slate.exe` is currently running.
 pub fn is_file_in_use(path: &Path) -> bool {
@@ -259,8 +267,17 @@ pub fn is_file_in_use(path: &Path) -> bool {
     }
     match std::fs::OpenOptions::new().write(true).open(path) {
         Ok(_) => false,
-        Err(e) => e.kind() == std::io::ErrorKind::PermissionDenied,
+        Err(e) => is_file_in_use_error(&e),
     }
+}
+
+/// CODE-44: `Some(installed)` when `setup_version` is older than the installed Slate.
+pub fn downgrade_from(installed: Option<&str>, setup_version: &str) -> Option<String> {
+    let installed = installed?.trim();
+    if installed.is_empty() {
+        return None;
+    }
+    (compare_versions(installed, setup_version) == Ordering::Greater).then(|| installed.to_string())
 }
 
 #[cfg(test)]
@@ -294,6 +311,29 @@ mod tests {
         assert!(webview2_version_valid("159.0.0.1"));
         assert!(!webview2_version_valid("0.0.0.0"));
         assert!(!webview2_version_valid("  "));
+    }
+
+    #[test]
+    fn downgrade_detection_compares_both_versions() {
+        assert_eq!(
+            downgrade_from(Some("0.5.0"), "0.4.1").as_deref(),
+            Some("0.5.0")
+        );
+        assert_eq!(downgrade_from(Some("0.5.0"), "0.5.0"), None);
+        assert_eq!(downgrade_from(Some("0.4.1"), "0.5.0"), None);
+        assert_eq!(downgrade_from(None, "0.5.0"), None);
+        assert_eq!(downgrade_from(Some(""), "0.5.0"), None);
+    }
+
+    #[test]
+    fn sharing_violations_count_as_in_use() {
+        use std::io::{Error, ErrorKind};
+        assert!(is_file_in_use_error(&Error::from_raw_os_error(32)));
+        assert!(is_file_in_use_error(&Error::from_raw_os_error(33)));
+        assert!(is_file_in_use_error(&Error::from(
+            ErrorKind::PermissionDenied
+        )));
+        assert!(!is_file_in_use_error(&Error::from(ErrorKind::NotFound)));
     }
 
     #[test]

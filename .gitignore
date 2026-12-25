@@ -21,9 +21,10 @@ installer/target/
 !.vscode/extensions.json
 *.swp
 *.log
-# Keep reusable reviewer subagents tracked; the rest of .opencode/ stays local.
+# Keep reusable reviewer subagents and the slate-design skill tracked; the rest of .opencode/ stays local.
 .opencode/*
 !.opencode/agents/
+!.opencode/skills/
 ref/
 
 # secrets

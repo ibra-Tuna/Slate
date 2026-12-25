@@ -33,18 +33,26 @@ export interface PersistenceController {
 
 const controllers = new WeakMap<AppStore, PersistenceController>();
 
+/** CODE-63: a queued follow-up is saved with the draft in restoreQueued's order (queued first). */
+function savedDraftOf(c: AppState['composers'][string] | undefined): string {
+  if (!c) return '';
+  return [c.queued?.text, c.draft].filter(Boolean).join('\n\n');
+}
+
 function draftSignature(composers: AppState['composers']): string {
   return Object.entries(composers)
-    .filter(([, c]) => c.draft.length > 0)
+    .map(([id, c]) => [id, savedDraftOf(c)] as const)
+    .filter(([, value]) => value.length > 0)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([id, c]) => `${id}\u0000${c.draft}`)
+    .map(([id, value]) => `${id}\u0000${value}`)
     .join('\u0001');
 }
 
 function snapshotOf(st: AppState): WorkspaceSnapshot {
   const drafts: Record<string, string> = {};
   for (const [tabId, composer] of Object.entries(st.composers)) {
-    if (composer.draft.length > 0) drafts[tabId] = composer.draft;
+    const text = savedDraftOf(composer);
+    if (text.length > 0) drafts[tabId] = text;
   }
   return {
     schemaVersion: WORKSPACE_SCHEMA_VERSION,
@@ -88,6 +96,55 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
   /** Conversations changed while streaming; saved on a forced close/blur flush. */
   const streamingDirty = new Set<string>();
   const conversationChains = new Map<string, Promise<void>>();
+  /** SURV-2: running answers are also written at most every 5 s so a crash keeps their text. */
+  const STREAM_SAVE_INTERVAL_MS = 5000;
+  const lastStreamSaveAt = new Map<string, number>();
+  const streamSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const clearStreamSaveTimer = (id: string) => {
+    const timer = streamSaveTimers.get(id);
+    if (timer) clearTimeout(timer);
+    streamSaveTimers.delete(id);
+  };
+  /** Failure banner/retry state per save channel (SURV-1). */
+  const failureTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const failureAttempts = new Map<string, number>();
+  const RETRY_DELAYS_MS = [5000, 15000, 60000];
+  const reasonOf = (e: unknown) => {
+    if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
+    return typeof e === 'string' ? e : 'Unknown save error';
+  };
+  const isReadOnlyError = (e: unknown) => {
+    const err = e as { kind?: unknown; message?: unknown } | null;
+    return err?.kind === 'Migration' || /read-?only|newer version/i.test(String(err?.message ?? ''));
+  };
+  const clearFailureTimer = (key: string) => {
+    const timer = failureTimers.get(key);
+    if (timer) clearTimeout(timer);
+    failureTimers.delete(key);
+  };
+  const clearSaveFailure = (key: string) => {
+    clearFailureTimer(key);
+    failureAttempts.delete(key);
+    if (store.getState().saveIssue?.key === key) store.getState().setSaveIssue(null);
+  };
+  const reportSaveFailure = (key: string, error: unknown, retry: () => Promise<void>) => {
+    const reason = reasonOf(error);
+    const readOnly = isReadOnlyError(error);
+    store.getState().setSaveIssue({ key, reason, readOnly, retry: readOnly ? undefined : retry });
+    if (disposed || readOnly || failureTimers.has(key)) return;
+    const attempt = failureAttempts.get(key) ?? 0;
+    const delay = RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)]!;
+    failureAttempts.set(key, attempt + 1);
+    const timer = setTimeout(() => {
+      failureTimers.delete(key);
+      if (!disposed) void retry();
+    }, delay);
+    failureTimers.set(key, timer);
+  };
+  const manualRetry = (key: string, retry: () => Promise<void>) => {
+    clearFailureTimer(key);
+    return retry();
+  };
 
   const flushWorkspace = (force = false): Promise<void> => {
     if (workspaceTimer) {
@@ -102,7 +159,15 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
     const persist = backend.persistWorkspace;
     const snapshot = snapshotOf(store.getState());
     const run = async () => {
-      try { await persist(snapshot); } catch (e) { console.warn('workspace not saved', e); }
+      try {
+        await persist(snapshot);
+        clearSaveFailure('workspace');
+      } catch (e) {
+        console.warn('workspace not saved', e);
+        const retry = () => manualRetry('workspace', () => { workspaceDirty = true; return flushWorkspace(false); });
+        workspaceDirty = true;
+        reportSaveFailure('workspace', e, retry);
+      }
     };
     workspaceChain = workspaceChain.then(run, run);
     return workspaceChain;
@@ -126,15 +191,63 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
     const next = prev.catch(() => {}).then(async () => {
       // Read the latest state inside the chain: if the conversation was deleted while an
       // earlier save was queued, never resurrect it from a stale capture.
-      const conversation = store.getState().conversationOf(id);
+      const st = store.getState();
+      const conversation = st.conversationOf(id);
       if (!conversation) return;
-      try { await save(conversation); } catch (e) { console.warn('conversation not saved', e); }
+      // SURV-2: while a reply is still streaming write a copy whose running message is marked
+      // stopped (not a new status), leaving the on-screen message untouched. The settle save
+      // later writes the final status.
+      let toSave = conversation;
+      if (conversationStreaming(st, id)) {
+        const running = new Set<string>();
+        for (const stream of Object.values(st.streams)) {
+          if (stream.conversationId === id && (stream.status === 'streaming' || stream.status === 'stopping') && stream.messageId) {
+            running.add(stream.messageId);
+          }
+        }
+        if (running.size > 0) {
+          toSave = {
+            ...conversation,
+            messages: conversation.messages.map(m => (running.has(m.id) ? { ...m, status: 'stopped' as const } : m)),
+          };
+        }
+      }
+      try {
+        await save(toSave);
+        clearSaveFailure(`conversation:${id}`);
+      } catch (e) {
+        console.warn('conversation not saved', e);
+        pendingConversations.add(id);
+        const key = `conversation:${id}`;
+        reportSaveFailure(key, e, () => manualRetry(key, () => saveConversationNow(id)));
+      }
     });
     conversationChains.set(id, next);
     void next.finally(() => {
       if (conversationChains.get(id) === next) conversationChains.delete(id);
     });
     return next;
+  };
+
+  const scheduleStreamingSave = (id: string) => {
+    if (streamSaveTimers.has(id) || disposed) return;
+    const wait = Math.max(0, STREAM_SAVE_INTERVAL_MS - (Date.now() - (lastStreamSaveAt.get(id) ?? 0)));
+    const timer = setTimeout(() => {
+      streamSaveTimers.delete(id);
+      if (disposed) return;
+      lastStreamSaveAt.set(id, Date.now());
+      const st = store.getState();
+      if (!st.convMeta[id]) return;
+      if (conversationStreaming(st, id)) {
+        pendingConversations.delete(id);
+        void saveConversationNow(id);
+      } else {
+        streamingDirty.delete(id);
+        pendingConversations.add(id);
+        scheduleConversationFlush();
+      }
+    }, wait);
+    streamSaveTimers.set(id, timer);
   };
 
   const scheduleConversationFlush = () => {
@@ -183,12 +296,18 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
       if (!conversation || conversation.messages.length === 0) {
         pendingConversations.delete(id);
         streamingDirty.delete(id);
+        clearStreamSaveTimer(id);
+        lastStreamSaveAt.delete(id);
         continue;
       }
       if (conversationStreaming(st, id)) {
         streamingDirty.add(id);
+        // SURV-2: throttle running-answer saves to one every 5 s while it streams.
+        scheduleStreamingSave(id);
         continue;
       }
+      clearStreamSaveTimer(id);
+      lastStreamSaveAt.delete(id);
       pendingConversations.add(id);
     }
     if (pendingConversations.size) scheduleConversationFlush();
@@ -300,6 +419,11 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
       disposed = true;
       if (workspaceTimer) clearTimeout(workspaceTimer);
       if (conversationTimer) clearTimeout(conversationTimer);
+      for (const timer of streamSaveTimers.values()) clearTimeout(timer);
+      streamSaveTimers.clear();
+      lastStreamSaveAt.clear();
+      for (const timer of failureTimers.values()) clearTimeout(timer);
+      failureTimers.clear();
       for (const fn of cleanups.splice(0)) fn();
       controllers.delete(store);
     },

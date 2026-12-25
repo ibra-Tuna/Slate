@@ -13,7 +13,7 @@ use dashmap::DashMap;
 use tokio::sync::oneshot;
 
 use crate::error::AppError;
-use crate::models::{ApprovalDecision, ToolCategory};
+use crate::models::{AlwaysApproval, ApprovalDecision, ToolCategory};
 
 /// How long a pending approval waits before it counts as denied.
 pub const APPROVAL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
@@ -137,14 +137,25 @@ impl Approvals {
     }
 
     /// Loads persistent "Always" decisions from `path` and saves future decisions there.
-    /// A missing or corrupt file starts empty (it is only a convenience allow-list).
+    /// A missing or corrupt file starts empty (it is only a convenience allow-list). Saved
+    /// `open_app` entries that point inside the user's home folder (or carry arguments) are
+    /// ignored so an older build cannot keep a changeable program pre-approved (SEC-21).
     pub fn load_store(&self, path: &Path) {
         if let Ok(text) = fs::read_to_string(path)
             && let Ok(rows) = serde_json::from_str::<Vec<(String, String)>>(&text)
             && let Ok(mut s) = self.always.lock()
         {
+            let mut dropped = false;
             for row in rows {
-                s.insert(row);
+                if always_entry_still_allowed(&row.0, &row.1) {
+                    s.insert(row);
+                } else {
+                    dropped = true;
+                }
+            }
+            drop(s);
+            if dropped && let Ok(s) = self.always.lock() {
+                self.persist_always(&s);
             }
         }
         if let Ok(mut slot) = self.store_path.lock() {
@@ -181,6 +192,49 @@ impl Approvals {
             .unwrap_or(false)
     }
 
+    /// Every persisted "Always" permission, sorted by tool then target (CODE-107).
+    pub fn list_always(&self) -> Vec<AlwaysApproval> {
+        let mut out: Vec<AlwaysApproval> = self
+            .always
+            .lock()
+            .map(|s| {
+                s.iter()
+                    .map(|(tool, target)| AlwaysApproval {
+                        tool: tool.clone(),
+                        target: target.clone(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        out.sort_by(|a, b| a.tool.cmp(&b.tool).then_with(|| a.target.cmp(&b.target)));
+        out
+    }
+
+    /// Removes one persisted "Always" permission. Returns whether it existed (CODE-107).
+    pub fn remove_always(&self, tool: &str, target: &str) -> bool {
+        if let Ok(mut s) = self.always.lock() {
+            let existed = s.remove(&(tool.to_string(), target.to_string()));
+            if existed {
+                self.persist_always(&s);
+            }
+            return existed;
+        }
+        false
+    }
+
+    /// Removes every persisted "Always" permission; returns how many were removed (CODE-107).
+    pub fn clear_always(&self) -> usize {
+        if let Ok(mut s) = self.always.lock() {
+            let n = s.len();
+            s.clear();
+            if n > 0 {
+                self.persist_always(&s);
+            }
+            return n;
+        }
+        0
+    }
+
     /// Forgets session allowances of a tab (tab closed).
     pub fn clear_tab(&self, tab_id: &str) {
         if let Ok(mut s) = self.session.lock() {
@@ -189,6 +243,40 @@ impl Approvals {
         if let Ok(mut s) = self.session_target.lock() {
             s.retain(|(t, _, _, _)| t != tab_id);
         }
+    }
+}
+
+/// SEC-21: an `open_app` Always entry is only kept when it is a single executable outside the
+/// user's home folder. It is still re-checked against the open workspace at use time.
+fn always_entry_still_allowed(tool: &str, target: &str) -> bool {
+    if tool != "open_app" {
+        return true;
+    }
+    let Ok(argv) = serde_json::from_str::<Vec<String>>(target) else {
+        return false;
+    };
+    if argv.len() != 1 {
+        return false;
+    }
+    let exe = argv[0]
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+    let home = if cfg!(windows) {
+        std::env::var_os("USERPROFILE")
+    } else {
+        std::env::var_os("HOME")
+    };
+    match home {
+        Some(h) if !h.is_empty() => {
+            let hn = h
+                .to_string_lossy()
+                .replace('\\', "/")
+                .trim_end_matches('/')
+                .to_ascii_lowercase();
+            !(exe == hn || exe.starts_with(&format!("{hn}/")))
+        }
+        _ => true,
     }
 }
 
@@ -233,6 +321,64 @@ mod tests {
         b.load_store(&path);
         assert!(b.is_always_allowed("open_app", &no_args));
         assert!(!b.is_always_allowed("open_app", &with_args));
+    }
+
+    #[test]
+    fn always_permissions_can_be_listed_removed_and_cleared() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("approvals.json");
+        let a = Approvals::default();
+        a.load_store(&path);
+        a.allow_always("open_path", r"C:\Users\Test\Documents\a.pdf");
+        a.allow_always("create_folder", r"C:\Users\Test\Project\new");
+        assert_eq!(a.list_always().len(), 2);
+        assert_eq!(a.list_always()[0].tool, "create_folder");
+        assert!(a.remove_always("create_folder", r"C:\Users\Test\Project\new"));
+        assert!(!a.remove_always("create_folder", r"C:\Users\Test\Project\new"));
+        assert_eq!(a.list_always().len(), 1);
+        assert_eq!(a.clear_always(), 1);
+        assert!(a.list_always().is_empty());
+        let b = Approvals::default();
+        b.load_store(&path);
+        assert!(b.list_always().is_empty(), "removal persists");
+    }
+
+    #[test]
+    fn load_ignores_open_app_entries_inside_home_and_with_args() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("approvals.json");
+        let home = if cfg!(windows) {
+            std::env::var("USERPROFILE").unwrap_or_default()
+        } else {
+            std::env::var("HOME").unwrap_or_default()
+        };
+        let mut rows = vec![
+            (
+                "open_app".to_string(),
+                serde_json::to_string(&vec![r"C:\Windows\notepad.exe"]).unwrap(),
+            ),
+            (
+                "open_app".to_string(),
+                serde_json::to_string(&vec![r"C:\Windows\cmd.exe".to_string(), "/c".to_string()])
+                    .unwrap(),
+            ),
+        ];
+        if !home.is_empty() {
+            rows.push((
+                "open_app".to_string(),
+                serde_json::to_string(&vec![format!("{home}/evil.exe")]).unwrap(),
+            ));
+        }
+        fs::write(&path, serde_json::to_vec(&rows).unwrap()).unwrap();
+        let a = Approvals::default();
+        a.load_store(&path);
+        let list = a.list_always();
+        assert!(
+            list.iter()
+                .all(|e| e.tool != "open_app" || e.target == r#"["C:\\Windows\\notepad.exe"]"#),
+            "{list:?}"
+        );
+        assert_eq!(list.len(), 1, "{list:?}");
     }
 
     #[test]

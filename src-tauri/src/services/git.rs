@@ -64,14 +64,16 @@ pub struct GitCmd {
     timeout: Duration,
 }
 
-/// An empty directory used as `core.hooksPath`, so no hook ever runs.
+/// A private empty directory (mode 0700 on Unix) used as `core.hooksPath`, so no hook runs (SEC-8).
 fn empty_hooks_dir() -> &'static Path {
-    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    static DIR: OnceLock<tempfile::TempDir> = OnceLock::new();
     DIR.get_or_init(|| {
-        let p = std::env::temp_dir().join(format!("slate-no-hooks-{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&p);
-        p
+        tempfile::Builder::new()
+            .prefix("slate-no-hooks-")
+            .tempdir()
+            .expect("could not create a private empty hooks directory")
     })
+    .path()
 }
 
 impl GitCmd {
@@ -145,6 +147,7 @@ impl GitCmd {
         let mut c = vec![
             "core.fsmonitor=false".to_string(),
             format!("core.hooksPath={hooks}"),
+            "safe.bareRepository=explicit".to_string(),
             "core.pager=cat".to_string(),
             "core.editor=true".to_string(),
             "core.askPass=".to_string(),
@@ -213,6 +216,8 @@ impl GitCmd {
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", null_device())
             .env("GIT_ATTR_NOSYSTEM", "1")
+            .env("GIT_ALLOW_PROTOCOL", "none")
+            .env("GIT_NO_LAZY_FETCH", "1")
             .env("LC_ALL", "C")
             .env("LANGUAGE", "C");
         for (k, v) in &self.envs {
@@ -387,29 +392,69 @@ pub fn parse_porcelain_z(raw: &[u8], prefix: &str) -> Vec<String> {
     out.into_iter().take(MAX_CHANGED_FILES).collect()
 }
 
-/// Config pairs that disable every `filter.<name>.{clean,smudge,process}` driver found in
-/// `git config -z --get-regexp ^filter\.` output (`key\nvalue\0` records).
-pub fn neutralise_filters(raw: &[u8]) -> Vec<String> {
-    let mut names = BTreeSet::new();
-    for rec in raw.split(|b| *b == 0) {
-        let rec = String::from_utf8_lossy(rec);
+/// Config pairs that disable every filter driver and hook command found in
+/// `git config -z --get-regexp '^(filter|hook)\.'` output (`key\nvalue\0` records).
+/// Returns `None` when a name is empty, contains `=` or is not valid UTF-8: the caller must
+/// then refuse to use that repository (SEC-1).
+pub fn neutralise_filters_checked(raw: &[u8]) -> Option<Vec<String>> {
+    let mut filters = BTreeSet::new();
+    let mut hooks = BTreeSet::new();
+    for rec in raw.split(|b| *b == 0).filter(|r| !r.is_empty()) {
+        let rec = std::str::from_utf8(rec).ok()?;
         let key = rec.split('\n').next().unwrap_or("");
-        if let Some(rest) = key.strip_prefix("filter.")
-            && let Some((name, _var)) = rest.rsplit_once('.')
-            && !name.is_empty()
-            && !name.contains('=')
-        {
-            names.insert(name.to_string());
+        let (target, rest) = if let Some(rest) = key.strip_prefix("filter.") {
+            (&mut filters, rest)
+        } else if let Some(rest) = key.strip_prefix("hook.") {
+            (&mut hooks, rest)
+        } else {
+            continue;
+        };
+        let (name, _var) = rest.rsplit_once('.')?;
+        if name.is_empty() || name.contains('=') {
+            return None;
         }
+        target.insert(name.to_string());
     }
     let mut out = Vec::new();
-    for n in names {
+    for n in filters {
         out.push(format!("filter.{n}.clean="));
         out.push(format!("filter.{n}.smudge="));
         out.push(format!("filter.{n}.process="));
         out.push(format!("filter.{n}.required=false"));
     }
+    for n in hooks {
+        out.push(format!("hook.{n}.command=true"));
+    }
+    Some(out)
+}
+
+/// Validates `git config --get-regexp '^core\.(autocrlf|eol|safecrlf)$'` output into safe
+/// `-c key=value` pairs. Anything unexpected is dropped (CODE-24).
+pub fn sanitize_eol_config(raw: &[u8]) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in String::from_utf8_lossy(raw).lines() {
+        let mut it = line.trim().splitn(2, char::is_whitespace);
+        let key = it.next().unwrap_or("").trim();
+        let val = it.next().unwrap_or("").trim().to_ascii_lowercase();
+        match key {
+            "core.autocrlf" if matches!(val.as_str(), "true" | "false" | "input") => {
+                out.push(format!("core.autocrlf={val}"));
+            }
+            "core.eol" if matches!(val.as_str(), "lf" | "crlf" | "native") => {
+                out.push(format!("core.eol={val}"));
+            }
+            "core.safecrlf" if matches!(val.as_str(), "true" | "false" | "warn") => {
+                out.push(format!("core.safecrlf={val}"));
+            }
+            _ => {}
+        }
+    }
     out
+}
+
+/// Backwards-compatible wrapper: an unreadable/malformed config yields no overrides.
+pub fn neutralise_filters(raw: &[u8]) -> Vec<String> {
+    neutralise_filters_checked(raw).unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -425,6 +470,9 @@ pub struct Repo {
     pub shadow_dir: Option<PathBuf>,
     pub trusted: Vec<String>,
     pub filter_config: Vec<String>,
+    /// Only the user's line-ending settings (`core.autocrlf|eol|safecrlf`), passed through so
+    /// restore keeps Windows/Unix line endings without reading executable config (CODE-24).
+    pub eol_config: Vec<String>,
 }
 
 impl Repo {
@@ -436,7 +484,8 @@ impl Repo {
     pub fn cmd(&self) -> GitCmd {
         let mut c = GitCmd::new(&self.root)
             .trust(&self.trusted)
-            .config(&self.filter_config);
+            .config(&self.filter_config)
+            .config(&self.eol_config);
         if let Some(d) = &self.shadow_dir {
             c = c.git_dir(d).work_tree(&self.root);
         }
@@ -450,6 +499,8 @@ pub struct GitService {
     /// Serialises mutating operations per repo (index temp files, ref numbering).
     locks: dashmap::DashMap<String, std::sync::Arc<tokio::sync::Mutex<()>>>,
     pub(crate) max_file_bytes: u64,
+    /// Cached user line-ending settings (CODE-24).
+    user_eol: tokio::sync::OnceCell<Vec<String>>,
 }
 
 impl GitService {
@@ -459,7 +510,65 @@ impl GitService {
             shadow_base: shadow_base.into(),
             locks: dashmap::DashMap::new(),
             max_file_bytes: crate::services::checkpoints::DEFAULT_MAX_FILE_BYTES,
+            user_eol: tokio::sync::OnceCell::new(),
         }
+    }
+
+    /// Reads only `core.autocrlf`, `core.eol` and `core.safecrlf` from the user's own git config
+    /// files (never executable settings/hooks/filters) and validates their values (CODE-24).
+    async fn user_eol_config(&self) -> Vec<String> {
+        self.user_eol
+            .get_or_init(|| async {
+                let home = if cfg!(windows) {
+                    std::env::var_os("USERPROFILE")
+                } else {
+                    std::env::var_os("HOME")
+                };
+                let Some(home) = home.filter(|h| !h.is_empty()).map(PathBuf::from) else {
+                    return Vec::new();
+                };
+                #[cfg(not(windows))]
+                let extra = std::env::var_os("XDG_CONFIG_HOME")
+                    .filter(|v| !v.is_empty())
+                    .map(|xdg| PathBuf::from(xdg).join("git").join("config"));
+                #[cfg(windows)]
+                let extra: Option<PathBuf> = None;
+                let mut files: Vec<PathBuf> = vec![home.join(".gitconfig")];
+                if let Some(xdg) = extra {
+                    files.insert(0, xdg);
+                }
+                let mut out: Vec<String> = Vec::new();
+                for file in files {
+                    if !file.is_file() {
+                        continue;
+                    }
+                    let Ok(o) = GitCmd::new(&home)
+                        .args([
+                            "config",
+                            "--file",
+                            &file.to_string_lossy(),
+                            "--no-includes",
+                            "--get-regexp",
+                            r"^core\.(autocrlf|eol|safecrlf)$",
+                        ])
+                        .run()
+                        .await
+                    else {
+                        continue;
+                    };
+                    if !o.success() {
+                        continue;
+                    }
+                    for pair in sanitize_eol_config(&o.stdout) {
+                        let key = pair.split('=').next().unwrap_or("").to_string();
+                        out.retain(|p| p.split('=').next() != Some(key.as_str()));
+                        out.push(pair);
+                    }
+                }
+                out
+            })
+            .await
+            .clone()
     }
 
     pub fn shadow_dir_for(&self, root: &Path) -> PathBuf {
@@ -493,8 +602,13 @@ impl GitService {
                     shadow_dir: None,
                     trusted,
                     filter_config: Vec::new(),
+                    eol_config: self.user_eol_config().await,
                 };
-                repo.filter_config = self.filter_overrides(&repo).await;
+                let Some(filter_config) = self.filter_overrides(&repo).await else {
+                    // Unreadable/malformed filter or hook config: treat as a non-git folder.
+                    return Ok(None);
+                };
+                repo.filter_config = filter_config;
                 return Ok(Some(repo));
             }
             // A repo whose owner differs (shared drive, another account): trust exactly the
@@ -512,15 +626,18 @@ impl GitService {
         Ok(None)
     }
 
-    async fn filter_overrides(&self, repo: &Repo) -> Vec<String> {
+    async fn filter_overrides(&self, repo: &Repo) -> Option<Vec<String>> {
         match repo
             .cmd()
-            .args(["config", "-z", "--get-regexp", r"^filter\."])
+            .args(["config", "-z", "--get-regexp", r"^(filter|hook)\."])
             .run()
             .await
         {
-            Ok(o) if o.success() => neutralise_filters(&o.stdout),
-            _ => Vec::new(),
+            // Exit 1 = no filter.* or hook.* keys set.
+            Ok(o) if o.code == Some(1) => Some(Vec::new()),
+            Ok(o) if o.success() => neutralise_filters_checked(&o.stdout),
+            // Any other failure means do not use this repository (SEC-1).
+            _ => None,
         }
     }
 
@@ -532,6 +649,7 @@ impl GitService {
             shadow_dir: Some(dir),
             trusted: Vec::new(),
             filter_config: Vec::new(),
+            eol_config: Vec::new(),
         })
     }
 
@@ -547,6 +665,7 @@ impl GitService {
             shadow_dir: Some(dir.clone()),
             trusted: Vec::new(),
             filter_config: Vec::new(),
+            eol_config: self.user_eol_config().await,
         };
         repo.cmd().args(["init", "-q"]).run_ok().await?;
         // Heavy, regenerable trees never enter a shadow checkpoint (and are never restored).
@@ -571,7 +690,13 @@ impl GitService {
     pub async fn repo_for_read(&self, root: &Path) -> Result<Option<Repo>, AppError> {
         match self.detect_repo(root).await? {
             Some(r) => Ok(Some(r)),
-            None => Ok(self.existing_shadow(root)),
+            None => match self.existing_shadow(root) {
+                Some(mut r) => {
+                    r.eol_config = self.user_eol_config().await;
+                    Ok(Some(r))
+                }
+                None => Ok(None),
+            },
         }
     }
 
@@ -667,6 +792,21 @@ mod tests {
             vec!["a.ts", "sub/b.ts", "sub/dir/c.ts"]
         );
         assert_eq!(parse_porcelain_z(raw, "sub/"), vec!["b.ts", "dir/c.ts"]);
+    }
+
+    #[test]
+    fn eol_config_accepts_only_line_ending_keys_and_safe_values() {
+        let raw = b"core.autocrlf true\ncore.eol crlf\ncore.safecrlf warn\ncore.fsmonitor evil\ncore.autocrlf bogus\ncore.eol lf\n";
+        assert_eq!(
+            sanitize_eol_config(raw),
+            vec![
+                "core.autocrlf=true".to_string(),
+                "core.eol=crlf".to_string(),
+                "core.safecrlf=warn".to_string(),
+                "core.eol=lf".to_string(),
+            ]
+        );
+        assert!(sanitize_eol_config(b"core.hooksPath /tmp/x\nfilter.lfs.smudge x\n").is_empty());
     }
 
     #[test]

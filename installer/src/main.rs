@@ -13,6 +13,14 @@ fn main() {
 fn main() {
     use slate_installer::cli::{Command, parse_args, usage};
 
+    // SEC-12: first line of main: resolve DLL dependencies only from System32, never
+    // from the folder SlateSetup.exe was launched from (build.rs sets the link flag too).
+    unsafe {
+        let _ = windows::Win32::System::LibraryLoader::SetDefaultDllDirectories(
+            windows::Win32::System::LibraryLoader::LOAD_LIBRARY_SEARCH_SYSTEM32,
+        );
+    }
+
     let mut raw_args: Vec<String> = std::env::args().skip(1).collect();
     // The installed copy is named uninstall.exe: defaulting to uninstall avoids accidentally
     // reinstalling when a user double-clicks it or runs it without switches.
@@ -29,7 +37,7 @@ fn main() {
     if exe_stem.eq_ignore_ascii_case("uninstall") && !explicit {
         raw_args.insert(0, "--uninstall".to_string());
     }
-    let opts = match parse_args(raw_args.clone()) {
+    let mut opts = match parse_args(raw_args.clone()) {
         Ok(o) => o,
         Err(err) => {
             slate_installer::log::log(&format!("Argument error: {err}"));
@@ -37,6 +45,15 @@ fn main() {
             std::process::exit(2);
         }
     };
+
+    // CODE-45: on an update, keep the desktop shortcut state that exists now.
+    if opts.command == Command::Install && !opts.desktop_shortcut_set {
+        let installed = slate_installer::detect::installed_info().is_some();
+        let desktop_exists = slate_installer::paths::desktop_shortcut_path()
+            .map(|p| p.exists())
+            .unwrap_or(true);
+        slate_installer::cli::apply_update_shortcut_default(&mut opts, installed, desktop_exists);
+    }
 
     match opts.command {
         Command::Help => {
@@ -92,9 +109,11 @@ fn emit_console(text: &str) {
 #[cfg(windows)]
 fn run_silent(opts: &slate_installer::cli::Options) -> i32 {
     use slate_installer::cli::Command;
-    use slate_installer::detect::installed_info;
+    use slate_installer::detect::{downgrade_from, installed_info};
     use slate_installer::envsetup::{ensure_ollama_silent, ensure_webview2_silent};
-    use slate_installer::install::{InstallOptions, UninstallOptions, install, uninstall};
+    use slate_installer::install::{
+        InstallOptions, UninstallOptions, check_install_target, install, uninstall,
+    };
     use slate_installer::log::log;
     use slate_installer::paths::{default_install_dir, validate_install_dir};
     use slate_installer::payload::{PAYLOAD, VERSION, directml_valid, payload_valid};
@@ -113,6 +132,19 @@ fn run_silent(opts: &slate_installer::cli::Options) -> i32 {
                 );
                 return 1;
             }
+            // CODE-44: silent installs refuse to replace a newer Slate without an explicit flag.
+            let installed_version = installed_info().and_then(|i| i.version);
+            if let Some(current) = downgrade_from(installed_version.as_deref(), VERSION) {
+                if !opts.allow_downgrade {
+                    log(&format!(
+                        "Silent install failed: Slate {current} is already installed; this setup is the older version {VERSION}. Pass --allow-downgrade to install it anyway."
+                    ));
+                    return 1;
+                }
+                log(&format!(
+                    "Warning: downgrading Slate from {current} to {VERSION} (--allow-downgrade)"
+                ));
+            }
             let dir = match opts
                 .dir
                 .clone()
@@ -126,6 +158,10 @@ fn run_silent(opts: &slate_installer::cli::Options) -> i32 {
                 }
             };
             if let Err(e) = validate_install_dir(&dir) {
+                log(&format!("Silent install failed: {e}"));
+                return 1;
+            }
+            if let Err(e) = check_install_target(&dir) {
                 log(&format!("Silent install failed: {e}"));
                 return 1;
             }
@@ -182,9 +218,15 @@ fn run_silent(opts: &slate_installer::cli::Options) -> i32 {
             match uninstall(&uopts, &|_, _| {}) {
                 Ok(outcome) => {
                     log(&format!(
-                        "Silent uninstall succeeded: installed={} removed_dir={} purged_data={}",
-                        outcome.was_installed, outcome.removed_dir, outcome.purged_data
+                        "Silent uninstall succeeded: installed={} removed_dir={} purged_data={} removed_credentials={}",
+                        outcome.was_installed,
+                        outcome.removed_dir,
+                        outcome.purged_data,
+                        outcome.removed_credentials
                     ));
+                    for w in &outcome.warnings {
+                        log(&format!("Silent uninstall warning: {w}"));
+                    }
                     0
                 }
                 Err(e) => {

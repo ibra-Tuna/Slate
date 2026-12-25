@@ -62,9 +62,19 @@
 .card[data-status="running"] .glyph { color: var(--text-primary); }
 .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--size-1); }
 .title { display: block; min-width: 0; font-size: var(--fs-ui); font-weight: var(--fw-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.renameInput {
+  width: 100%; min-width: 0; padding: var(--size-1) var(--size-2);
+  border: 1px solid var(--border-default); border-radius: var(--radius-1);
+  background: var(--surface-inset); color: var(--text-primary); font: inherit; font-size: var(--fs-ui);
+}
+.metaLine { display: flex; align-items: center; gap: var(--size-2); min-width: 0; }
 .status { min-width: 0; padding-inline-end: var(--hit-min); font-family: var(--font-sans); font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-.card[data-status="running"] .status { color: var(--status-warn); }
-.card[data-status="approval"] .status { color: var(--status-warn); }
+.metaLine .status { flex: 0 1 auto; padding-inline-end: 0; }
+/* FEAT-2: project name shown on each thread card. */
+.project { display: inline-flex; align-items: center; gap: var(--size-1); min-width: 0; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.project > svg { flex: none; }
+.card[data-status="running"] .status { color: var(--status-warn-text); }
+.card[data-status="approval"] .status { color: var(--status-warn-text); }
 .card[data-status="failed"] .status { color: var(--status-danger); }
 .time { flex: none; align-self: flex-start; margin-top: var(--size-1); color: var(--text-faint); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .pin {
@@ -75,3 +85,11 @@
 .card:hover .pin, .card:focus-within .pin, .pin[aria-pressed="true"] { opacity: 1; }
 .pin:hover { color: var(--text-primary); background: var(--surface-active); }
 @media (hover: none) { .pin { opacity: 1; } }
+/* SPEED-2: "Show more" control for lists beyond the newest 50 threads. */
+.more {
+  width: 100%; margin-top: var(--size-2); padding: var(--size-2) var(--size-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: transparent;
+  color: var(--text-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer;
+}
+.more:hover { background: var(--surface-hover); color: var(--text-primary); }
+.more:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

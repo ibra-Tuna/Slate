@@ -1,5 +1,5 @@
 import { Channel } from '@tauri-apps/api/core';
-import { type CSSProperties, type ClipboardEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react';
+import { type CSSProperties, type ClipboardEvent, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { commands, type TermEvent } from '../../shared/bindings';
 import { copyText } from '../../lib/clipboard';
 import { keyToBytes } from './keys';
@@ -71,6 +71,7 @@ export default function TerminalView({ tabId, visible }: Props) {
   const lastSize = useRef({ cols: 0, rows: 0 });
   const exitedRef = useRef(false);
   const [, force] = useReducer((n: number) => n + 1, 0);
+  const [pasteAsk, setPasteAsk] = useState<string | null>(null);
 
   const schedule = useCallback(() => {
     if (raf.current) return;
@@ -85,6 +86,7 @@ export default function TerminalView({ tabId, visible }: Props) {
   const start = useCallback(() => {
     const myGen = ++gen.current;
     exitedRef.current = false;
+    screen.onReply = send;
     setStatus(tabId, { state: 'starting' });
     const channel = new Channel<Wire>();
     channel.onmessage = (msg: Wire) => {
@@ -114,7 +116,7 @@ export default function TerminalView({ tabId, visible }: Props) {
         schedule();
       },
     );
-  }, [tabId, screen, schedule]);
+  }, [tabId, screen, schedule, send]);
 
   // Measure one character cell.
   const measure = useCallback(() => {
@@ -158,10 +160,11 @@ export default function TerminalView({ tabId, visible }: Props) {
     fit();
     const off = registerControls(tabId, {
       clear: () => { screen.clear(); schedule(); },
-      restart: () => { screen.clear(); stick.current = true; start(); },
+      restart: () => { screen.reset(); stick.current = true; start(); },
       focus: () => inputRef.current?.focus({ preventScroll: true }),
     });
-    return () => { ro.disconnect(); off(); clearTimeout(resizeTimer.current); cancelAnimationFrame(raf.current); raf.current = 0; gen.current++; };
+    // Do not invalidate the session on cleanup: collapsing only hides the panel (CODE-14).
+    return () => { ro.disconnect(); off(); clearTimeout(resizeTimer.current); cancelAnimationFrame(raf.current); raf.current = 0; };
   }, [tabId, fit, screen, schedule, start]);
 
   useEffect(() => { if (visible) fit(); }, [visible, fit]);
@@ -180,7 +183,14 @@ export default function TerminalView({ tabId, visible }: Props) {
     if (vp && stick.current) vp.scrollTop = vp.scrollHeight;
   });
 
+  const flushInput = (value: string) => {
+    if (!value) return;
+    stick.current = true;
+    send(value);
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     const sel = window.getSelection()?.toString() ?? '';
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); if (sel) void copyText(sel); return; }
@@ -190,7 +200,8 @@ export default function TerminalView({ tabId, visible }: Props) {
       void navigator.clipboard?.readText().then(send, () => {});
       return;
     }
-    if (e.ctrlKey && e.key === '`') return; // global toggle (BottomTerminal)
+    if (e.ctrlKey && (e.key === '`' || e.code === 'Backquote')) return; // global toggle (BottomTerminal)
+    if (e.ctrlKey && (e.key.toLowerCase() === 'j' || e.code === 'KeyJ')) return; // global toggle (UI-8)
     if (e.metaKey) return; // Cmd+V arrives as a paste event; other Cmd combos belong to the app
     if (e.ctrlKey && e.key.toLowerCase() === 'v') return; // paste event
     const bytes = keyToBytes(e);
@@ -202,8 +213,13 @@ export default function TerminalView({ tabId, visible }: Props) {
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     e.preventDefault();
+    // Strip ESC so pasted text cannot inject terminal control sequences (CODE-75).
+    const text = e.clipboardData.getData('text').replace(/\x1b/g, '').replace(/\r\n?/g, '\n').replace(/\n/g, '\r');
+    if (!text) return;
     stick.current = true;
-    send(e.clipboardData.getData('text'));
+    if (screen.bracketedPasteEnabled) send(`\x1b[200~${text}\x1b[201~`);
+    else if (text.includes('\r')) setPasteAsk(text);
+    else send(text);
   };
 
   const cur = screen.cursor;
@@ -238,9 +254,27 @@ export default function TerminalView({ tabId, visible }: Props) {
           spellCheck={false}
           onKeyDown={onKeyDown}
           onPaste={onPaste}
-          onChange={e => { e.currentTarget.value = ''; }}
+          onChange={e => {
+            const ae = e.nativeEvent as InputEvent;
+            if (ae.isComposing) return;
+            const value = e.currentTarget.value;
+            e.currentTarget.value = '';
+            flushInput(value);
+          }}
+          onCompositionEnd={e => {
+            const value = e.currentTarget.value;
+            e.currentTarget.value = '';
+            flushInput(value);
+          }}
         />
       </div>
+      {pasteAsk !== null && (
+        <div className={t.pasteAsk} role="alertdialog" aria-label="Paste multiple lines">
+          <span className={t.pasteAskText}>This shell does not mark pasted text. Paste {pasteAsk.split('\r').length} lines and run them?</span>
+          <button type="button" className={t.pasteAskBtn} onClick={() => { send(pasteAsk); setPasteAsk(null); }}>Paste</button>
+          <button type="button" className={t.pasteAskBtn} onClick={() => setPasteAsk(null)}>Cancel</button>
+        </div>
+      )}
       <span ref={measureRef} className={t.measure} aria-hidden="true">{'W'.repeat(10)}</span>
     </div>
   );

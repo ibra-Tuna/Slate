@@ -29,6 +29,7 @@ use crate::models::{
 use crate::services::http_egress::{self, HttpEgress};
 use crate::services::ollama_meta::CapabilityExt;
 use crate::services::placement::same_model;
+use crate::services::provider::read_body_limited;
 use crate::state::AppState;
 
 /// Hard caps so a hostile or broken provider cannot freeze the UI.
@@ -583,6 +584,8 @@ fn build_cloud_model(
         fit_context: None,
         residency: None,
         metadata_error: None,
+        remote_host: None,
+        remote_model: None,
     }
 }
 
@@ -647,10 +650,18 @@ async fn fetch_models_body(
 
     let mut req = client.get(url).timeout(MODELS_TIMEOUT);
     req = match kind {
-        ProviderKind::Openai => req.header("authorization", format!("Bearer {key}")),
-        ProviderKind::Anthropic => req
-            .header("x-api-key", key)
-            .header("anthropic-version", "2023-06-01"),
+        ProviderKind::Openai if !key.is_empty() => {
+            req.header("authorization", format!("Bearer {key}"))
+        }
+        ProviderKind::Openai => req,
+        ProviderKind::Anthropic => {
+            let req = req.header("anthropic-version", "2023-06-01");
+            if key.is_empty() {
+                req
+            } else {
+                req.header("x-api-key", key)
+            }
+        }
     };
 
     let resp = req.send().await.map_err(|e| {
@@ -659,31 +670,19 @@ async fn fetch_models_body(
             redact_credentials(&e.without_url().to_string())
         ))
     })?;
-    if resp
-        .content_length()
-        .is_some_and(|len| len > MAX_BODY as u64)
-    {
-        return Err(AppError::Http(
-            "the provider's model list is too large".into(),
-        ));
-    }
     let status = resp.status();
-    let bytes = resp.bytes().await.map_err(|e| {
+    // SEC-9: bounded read instead of `resp.bytes()` collecting an unbounded body.
+    let bytes = read_body_limited(resp, MAX_BODY).await.map_err(|e| {
         AppError::Http(format!(
             "could not read the provider reply: {}",
-            redact_credentials(&e.without_url().to_string())
+            e.message()
         ))
     })?;
-    if bytes.len() > MAX_BODY {
-        return Err(AppError::Http(
-            "the provider's model list is too large".into(),
-        ));
-    }
     if !status.is_success() {
         let body = String::from_utf8_lossy(&bytes);
         return Err(http_error(status, &body));
     }
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 /// Fetch the provider's model ids with `key`. This allows `base_url` on its own copy of
@@ -711,18 +710,40 @@ pub async fn fetch_catalog_models(
     parse_catalog_models(kind, base_url, provider_id, &bytes)
 }
 
-async fn read_secret(state: &AppState, provider: &str) -> Result<String, AppError> {
-    let secrets = state.secrets.clone();
-    let id = provider.to_string();
-    tokio::task::spawn_blocking(move || secrets.get(&id))
-        .await
-        .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))?
+/// Read a provider key; a loopback endpoint may intentionally have none (CODE-88).
+fn is_local_base(base_url: &str) -> bool {
+    url::Url::parse(base_url)
+        .map(|u| crate::services::http_egress::is_loopback(&u))
+        .unwrap_or(false)
 }
 
-async fn key_status(state: &AppState, provider: &str) -> crate::models::SecretStatus {
+async fn read_secret(state: &AppState, provider: &str, base_url: &str) -> Result<String, AppError> {
     let secrets = state.secrets.clone();
     let id = provider.to_string();
-    tokio::task::spawn_blocking(move || secrets.status(&id))
+    let url = base_url.to_string();
+    match tokio::task::spawn_blocking(move || secrets.find_for_host(&id, &url))
+        .await
+        .map_err(|e| AppError::Internal(format!("secret lookup failed: {e}")))?
+    {
+        Ok(Some(key)) => Ok(key),
+        Ok(None) if is_local_base(base_url) => Ok(String::new()),
+        Ok(None) => Err(AppError::Secret(
+            "no API key is saved for this provider; add one in Settings → Cloud".into(),
+        )),
+        // SEC-18: a key saved for another host is refused before any request goes out.
+        Err(e) => Err(e),
+    }
+}
+
+async fn key_status(
+    state: &AppState,
+    provider: &str,
+    base_url: &str,
+) -> crate::models::SecretStatus {
+    let secrets = state.secrets.clone();
+    let id = provider.to_string();
+    let url = base_url.to_string();
+    tokio::task::spawn_blocking(move || secrets.status_for_host(&id, &url))
         .await
         .ok()
         .and_then(Result::ok)
@@ -730,6 +751,18 @@ async fn key_status(state: &AppState, provider: &str) -> crate::models::SecretSt
             stored: false,
             hint: None,
         })
+}
+
+/// Whether any key exists for the provider, regardless of host (to tell a host change apart
+/// from a completely missing key in diagnostics).
+async fn any_key_stored(state: &AppState, provider: &str) -> bool {
+    let secrets = state.secrets.clone();
+    let id = provider.to_string();
+    tokio::task::spawn_blocking(move || secrets.status(&id))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .is_some_and(|s| s.stored)
 }
 
 /// Read the key from the OS keychain and list the provider's models. Missing key fails
@@ -740,7 +773,7 @@ pub async fn models_for(
     kind: ProviderKind,
     base_url: &str,
 ) -> Result<Vec<String>, AppError> {
-    let key = read_secret(state, provider).await?;
+    let key = read_secret(state, provider, base_url).await?;
     let egress = state.ollama.egress();
     fetch_models(&egress, kind, base_url, &key).await
 }
@@ -753,10 +786,24 @@ fn http_error(status: reqwest::StatusCode, body: &str) -> AppError {
         .unwrap_or_else(|| {
             redact_credentials(body.trim().chars().take(300).collect::<String>().as_str())
         });
+    let lower = detail.to_ascii_lowercase();
+    let quota =
+        lower.contains("insufficient_quota") || lower.contains("exceeded your current quota");
+    let suffix = |advice: &str| {
+        if detail.is_empty() {
+            advice.to_string()
+        } else {
+            format!("{advice}: {detail}")
+        }
+    };
     match status.as_u16() {
-        401 | 403 => AppError::Secret("the provider rejected this API key".into()),
+        401 => AppError::Secret("the provider rejected this API key".into()),
+        403 => AppError::Secret(suffix("the provider refused this request (403)")),
         404 => AppError::Config("this endpoint has no model list; type model ids instead".into()),
-        429 => AppError::Http("the provider is rate limiting requests; try again shortly".into()),
+        429 if quota => AppError::Http(suffix("the account has no credit or quota left")),
+        429 => AppError::Http(suffix(
+            "the provider is rate limiting requests; try again shortly",
+        )),
         code if detail.is_empty() => AppError::Http(format!("the provider returned HTTP {code}")),
         code => AppError::Http(format!("HTTP {code}: {detail}")),
     }
@@ -881,21 +928,41 @@ async fn local_provider(
         }
     };
 
-    let work: Vec<(String, Option<String>)> = tags
+    type TaggedSummary = (String, Option<String>, Option<String>, Option<String>);
+    type CapabilityResult = (
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Result<ModelCapabilities, AppError>,
+    );
+    let work: Vec<TaggedSummary> = tags
         .into_iter()
-        .map(|t| (t.summary.name, t.digest))
+        .map(|t| {
+            let remote_host = t.summary.remote_host.clone().or_else(|| {
+                crate::services::model_roles::is_ollama_cloud_name(&t.summary.name)
+                    .then(|| "ollama.com".to_string())
+            });
+            (
+                t.summary.name,
+                t.digest,
+                remote_host,
+                t.summary.remote_model,
+            )
+        })
         .collect();
-    let results: Vec<(String, Option<String>, Result<ModelCapabilities, AppError>)> =
-        stream::iter(work.into_iter().map(|(name, digest)| async move {
+    let results: Vec<CapabilityResult> = stream::iter(work.into_iter().map(
+        |(name, digest, remote_host, remote_model)| async move {
             let result = show_with_cache(state, &name, digest.as_deref()).await;
-            (name, digest, result)
-        }))
-        .buffered(SHOW_CONCURRENCY)
-        .collect()
-        .await;
+            (name, digest, remote_host, remote_model, result)
+        },
+    ))
+    .buffered(SHOW_CONCURRENCY)
+    .collect()
+    .await;
 
     let mut models = Vec::with_capacity(results.len());
-    for (name, _digest, result) in results {
+    for (name, _digest, remote_host, remote_model, result) in results {
         match result {
             Ok(caps) => {
                 let capabilities = capability_flags(&caps);
@@ -926,6 +993,8 @@ async fn local_provider(
                     fit_context: caps.fit_context,
                     residency,
                     metadata_error: None,
+                    remote_host: remote_host.clone(),
+                    remote_model: remote_model.clone(),
                 });
             }
             Err(e) => {
@@ -952,6 +1021,8 @@ async fn local_provider(
                     fit_context: None,
                     residency,
                     metadata_error: Some(e.message().to_string()),
+                    remote_host: remote_host.clone(),
+                    remote_model: remote_model.clone(),
                 });
             }
         }
@@ -1032,7 +1103,7 @@ async fn cloud_provider(
     let base_url = input.base_url.trim().trim_end_matches('/').to_string();
     let (local, valid) = location_of(state, &base_url);
     let remote = !local;
-    let status = key_status(state, &id).await;
+    let status = key_status(state, &id, &base_url).await;
     let has_key = status.stored;
     let mut error: Option<String> = None;
     let mut models: Vec<CatalogModel> = Vec::new();
@@ -1047,8 +1118,8 @@ async fn cloud_provider(
 
     let mut discovered: BTreeMap<String, ParsedEntry> = BTreeMap::new();
     if input.discover == Some(true) && config_ok {
-        if has_key {
-            match read_secret(state, &id).await {
+        if has_key || local {
+            match read_secret(state, &id, &base_url).await {
                 Ok(key) => {
                     let egress = state.ollama.egress();
                     match fetch_models_body(&egress, input.kind, &base_url, &key).await {
@@ -1094,7 +1165,11 @@ async fn cloud_provider(
                 }
             }
         } else {
-            let message = "no API key is saved; add one in Settings → Cloud".to_string();
+            let message = if any_key_stored(state, &id).await {
+                "the saved API key belongs to a different address; enter the key again for this address".to_string()
+            } else {
+                "no API key is saved; add one in Settings → Cloud".to_string()
+            };
             push_provider_diagnostic(diagnostics, "warn", "provider.secret", &name, &message);
             error = Some(message);
         }

@@ -3,10 +3,12 @@ import { AnimatePresence, m, useIsPresent } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
 import { Icon } from '../../design/icons/Icon';
 import { displayTitle, singleLineTitle } from '../../lib/sessionTitle';
+import { requestCloseTab } from '../../lib/tabActions';
 import { IconButton } from '../../primitives/IconButton';
 import { Menu } from '../../primitives/Menu';
 import type { ProjectTabState } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { useMainView } from '../settings/viewStore';
 import s from './ProjectTabs.module.css';
 
 /**
@@ -25,9 +27,7 @@ export function ProjectTabs() {
   const titlesKey = tabs.map(t => t.title).join('\u0000');
 
   const requestClose = (id: string) => {
-    const state = store.getState();
-    if (state.tabs.length <= 1) return;
-    state.closeTab(id);
+    void requestCloseTab(store, id);
   };
 
   useLayoutEffect(() => {
@@ -80,7 +80,7 @@ export function ProjectTabs() {
               active={t.id === activeTabId}
               unavailable={!!unavailableTabs[t.id]}
               canClose={tabs.length > 1}
-              onActivate={() => setActiveTab(t.id)}
+              onActivate={() => { useMainView.getState().closeView(); setActiveTab(t.id); }}
               onClose={() => requestClose(t.id)}
               onKeyDown={onKeyDown}
               onAux={onAux}
@@ -96,7 +96,7 @@ export function ProjectTabs() {
           items={[{
             type: 'radio', id: 'tabs', value: activeTabId ?? '',
             options: tabs.map(t => ({ value: t.id, label: displayTitle(t.title, 'New project') })),
-            onChange: setActiveTab,
+            onChange: id => { useMainView.getState().closeView(); setActiveTab(id); },
           }]}
         />
       )}

@@ -8,7 +8,7 @@ use windows::Win32::UI::Shell::{
     FOLDERID_UserProgramFiles, FOLDERID_Windows,
 };
 
-use crate::win::known_folder;
+use crate::win::{known_folder, wide};
 
 pub const APP_NAME: &str = "Slate";
 pub const APP_IDENTIFIER: &str = "dev.slate.workspace";
@@ -17,6 +17,8 @@ pub const APP_URL: &str = "https://github.com/ibra-Tuna/Slate";
 pub const APP_EXE: &str = "slate.exe";
 pub const DIRECTML_DLL: &str = "DirectML.dll";
 pub const UNINSTALLER_EXE: &str = "uninstall.exe";
+pub const LICENSE_FILE: &str = "LICENSE";
+pub const NOTICES_FILE: &str = "THIRD-PARTY-NOTICES.txt";
 pub const SHORTCUT_NAME: &str = "Slate.lnk";
 pub const ARP_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Slate";
 pub const APP_PATHS_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\App Paths\slate.exe";
@@ -88,6 +90,164 @@ pub fn installer_log_file() -> Option<PathBuf> {
 /// Installer scratch files in `%TEMP%\SlateSetup`.
 pub fn temp_work_dir() -> PathBuf {
     std::env::temp_dir().join("SlateSetup")
+}
+
+/// SEC-10: a fresh, unguessable per-run folder under the installer scratch directory.
+/// Downloads go here instead of a fixed `%TEMP%\SlateSetup\<name>` path that another
+/// program running as the same user could pre-create or swap.
+pub fn fresh_temp_work_dir() -> PathBuf {
+    use windows::Win32::Security::Cryptography::{
+        BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+    };
+    let mut bytes = [0u8; 16];
+    let status = unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) };
+    let unique = if status.0 >= 0 {
+        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    } else {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        format!("{nanos:032x}")
+    };
+    temp_work_dir().join(format!("run-{}-{unique}", std::process::id()))
+}
+
+/// True when `dir` is the default per-user install folder (already private to the user).
+pub fn is_default_install_dir(dir: &Path) -> bool {
+    default_install_dir()
+        .map(|d| normalize_for_compare(&d) == normalize_for_compare(dir))
+        .unwrap_or(false)
+}
+
+/// SEC-13: for a custom install folder, replace inherited permissions with an explicit
+/// DACL that only allows the current user, SYSTEM and Administrators (inheritable) to
+/// write. The default folder in the user's own profile is left untouched.
+/// Returns `true` when the folder was hardened, `false` for the default folder.
+pub fn harden_install_dir(dir: &Path) -> Result<bool, String> {
+    if is_default_install_dir(dir) {
+        return Ok(false);
+    }
+    tighten_install_dir_acl(dir)?;
+    Ok(true)
+}
+
+fn tighten_install_dir_acl(dir: &Path) -> Result<(), String> {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE, HLOCAL, LocalFree};
+    use windows::Win32::Security::Authorization::{
+        EXPLICIT_ACCESS_W, SE_FILE_OBJECT, SET_ACCESS, SetEntriesInAclW, SetNamedSecurityInfoW,
+        TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_IS_WELL_KNOWN_GROUP, TRUSTEE_W,
+    };
+    use windows::Win32::Security::{
+        ACE_FLAGS, ACL, CreateWellKnownSid, DACL_SECURITY_INFORMATION, GetTokenInformation,
+        PROTECTED_DACL_SECURITY_INFORMATION, PSID, TOKEN_QUERY, TOKEN_USER, TokenUser,
+        WinBuiltinAdministratorsSid, WinLocalSystemSid,
+    };
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    use windows::core::{PCWSTR, PWSTR};
+
+    const FILE_ALL_ACCESS: u32 = 0x001F_01FF;
+    // OBJECT_INHERIT_ACE (0x1) | CONTAINER_INHERIT_ACE (0x2)
+    const INHERIT: ACE_FLAGS = ACE_FLAGS(0x3);
+
+    struct Token(HANDLE);
+    impl Drop for Token {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)
+            .map_err(|e| format!("Could not open the current user token: {e}"))?;
+        let token = Token(token);
+        let mut len = 0u32;
+        let _ = GetTokenInformation(token.0, TokenUser, None, 0, &mut len);
+        if len == 0 {
+            return Err("Could not read the current user SID".to_string());
+        }
+        let mut user_buf = vec![0u8; len as usize];
+        GetTokenInformation(
+            token.0,
+            TokenUser,
+            Some(user_buf.as_mut_ptr() as *mut core::ffi::c_void),
+            len,
+            &mut len,
+        )
+        .map_err(|e| format!("Could not read the current user SID: {e}"))?;
+        let user_sid = (*(user_buf.as_ptr() as *const TOKEN_USER)).User.Sid;
+
+        let mut system_buf = [0u8; 68];
+        let mut system_len = system_buf.len() as u32;
+        CreateWellKnownSid(
+            WinLocalSystemSid,
+            None,
+            Some(PSID(system_buf.as_mut_ptr() as *mut core::ffi::c_void)),
+            &mut system_len,
+        )
+        .map_err(|e| format!("Could not build the SYSTEM SID: {e}"))?;
+        let system_sid = PSID(system_buf.as_mut_ptr() as *mut core::ffi::c_void);
+
+        let mut admins_buf = [0u8; 68];
+        let mut admins_len = admins_buf.len() as u32;
+        CreateWellKnownSid(
+            WinBuiltinAdministratorsSid,
+            None,
+            Some(PSID(admins_buf.as_mut_ptr() as *mut core::ffi::c_void)),
+            &mut admins_len,
+        )
+        .map_err(|e| format!("Could not build the Administrators SID: {e}"))?;
+        let admins_sid = PSID(admins_buf.as_mut_ptr() as *mut core::ffi::c_void);
+
+        let entry = |sid: PSID, kind: windows::Win32::Security::Authorization::TRUSTEE_TYPE| {
+            EXPLICIT_ACCESS_W {
+                grfAccessPermissions: FILE_ALL_ACCESS,
+                grfAccessMode: SET_ACCESS,
+                grfInheritance: INHERIT,
+                Trustee: TRUSTEE_W {
+                    TrusteeForm: TRUSTEE_IS_SID,
+                    TrusteeType: kind,
+                    ptstrName: PWSTR(sid.0 as *mut u16),
+                    ..Default::default()
+                },
+            }
+        };
+        let entries = [
+            entry(user_sid, TRUSTEE_IS_USER),
+            entry(system_sid, TRUSTEE_IS_WELL_KNOWN_GROUP),
+            entry(admins_sid, TRUSTEE_IS_WELL_KNOWN_GROUP),
+        ];
+        let mut new_acl: *mut ACL = std::ptr::null_mut();
+        let err = SetEntriesInAclW(Some(&entries), None, &mut new_acl);
+        if err != ERROR_SUCCESS {
+            return Err(format!(
+                "Could not build the install folder permissions (error {})",
+                err.0
+            ));
+        }
+        let path_w = wide(&dir.to_string_lossy());
+        let res = SetNamedSecurityInfoW(
+            PCWSTR(path_w.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(new_acl),
+            None,
+        );
+        let _ = LocalFree(Some(HLOCAL(new_acl as *mut core::ffi::c_void)));
+        if res != ERROR_SUCCESS {
+            return Err(format!(
+                "Could not restrict permissions on {} (error {})",
+                dir.display(),
+                res.0
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn start_menu_shortcut_path() -> Result<PathBuf, String> {
@@ -169,5 +329,49 @@ pub fn resolve_destination(selected: &Path) -> PathBuf {
         selected.to_path_buf()
     } else {
         selected.join(APP_NAME)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_destination_adds_slate_subfolder() {
+        assert_eq!(
+            resolve_destination(Path::new(r"D:\Programs")),
+            PathBuf::from(r"D:\Programs\Slate")
+        );
+        assert_eq!(
+            resolve_destination(Path::new(r"D:\Programs\Slate")),
+            PathBuf::from(r"D:\Programs\Slate")
+        );
+        assert_eq!(
+            resolve_destination(Path::new(r"D:\Programs\slate")),
+            PathBuf::from(r"D:\Programs\slate")
+        );
+    }
+
+    #[test]
+    fn custom_install_folder_permissions_are_restricted() {
+        let dir = std::env::temp_dir().join(format!("slate-acl-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let hardened = harden_install_dir(&dir).unwrap();
+        assert!(
+            hardened,
+            "a folder outside the default profile location is hardened"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fresh_temp_dirs_are_unique_and_under_scratch_root() {
+        let a = fresh_temp_work_dir();
+        let b = fresh_temp_work_dir();
+        assert_ne!(a, b);
+        let base = temp_work_dir();
+        assert!(a.starts_with(&base));
+        assert!(b.starts_with(&base));
     }
 }

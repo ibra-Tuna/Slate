@@ -71,11 +71,19 @@ pub fn list_dir(sb: &Sandbox, args: &Value) -> ToolOutput {
     let run = || -> Result<ToolOutput, AppError> {
         let dir = sb.resolve(arg_str(args, "path").unwrap_or(""), Intent::List)?;
         let depth = arg_u32(args, "depth").unwrap_or(1).clamp(1, 4);
-        let nodes = list_directory(sb, &dir, depth)?;
+        let listing = list_directory(sb, &dir, depth)?;
         let mut out = String::new();
-        render_tree(&nodes, 0, &mut out);
+        render_tree(&listing.entries, 0, &mut out);
         if out.is_empty() {
             out.push_str("(empty directory)");
+        }
+        if listing.truncated {
+            // SPEED-8: tell the model the listing is incomplete.
+            let _ = write!(
+                out,
+                "\n[only the first {} entries are shown; the listing is incomplete]",
+                listing.limit
+            );
         }
         Ok(ToolOutput::ok(out))
     };

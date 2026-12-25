@@ -50,7 +50,8 @@ describe('motion vocabulary', () => {
       for (const { value, where } of motionValues(file)) {
         const bare = value.replace(/var\(--[\w-]+\)/g, '');
         if (!/\b(ease|ease-in|ease-out|ease-in-out|linear|cubic-bezier|steps)\b/.test(bare)) continue;
-        if (/\bvisibility\b/.test(value)) continue;
+        // The hold-to-confirm progress bar must reflect real hold time (CODE-95).
+        if (/\bvisibility\b/.test(value) || /var\(--hold-ms\)/.test(value)) continue;
         bad.push(`${where} raw easing in "${value.trim()}"`);
       }
     }

@@ -24,8 +24,8 @@ export function PreviewPane() {
   return (
     <div className={s.pane}>
       <div className={s.bar}>
-        <div className={s.fileTab} role="tablist" aria-label="Open file">
-          <span className={s.fileName} role="tab" aria-selected="true" title={path}>
+        <div className={s.fileTab}>
+          <span className={s.fileName} title={path}>
             <Icon name="file" size={14} />
             <span className={s.fileLabel}>{path}</span>
           </span>

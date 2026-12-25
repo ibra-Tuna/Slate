@@ -36,20 +36,18 @@ pub struct Invocation {
 
 fn shell_wrap(text: &str) -> Vec<String> {
     if cfg!(windows) {
+        // Force UTF-8 output so accented names survive decoding (CODE-108). The prefix is
+        // added here, outside Invocation.text, so it never affects allowlist checks.
         vec![
             "powershell.exe".into(),
             "-NoProfile".into(),
             "-NonInteractive".into(),
             "-Command".into(),
-            text.into(),
+            format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; {text}"),
         ]
     } else {
         vec!["/bin/sh".into(), "-c".into(), text.into()]
     }
-}
-
-fn ps_quote(s: &str) -> String {
-    format!("'{}'", s.replace('\'', "''"))
 }
 
 /// POSIX-ish word splitting (quotes, backslash). `None` on unbalanced quotes.
@@ -118,14 +116,10 @@ pub fn parse_invocation(args: &Value) -> Result<Invocation, String> {
             return Err("`argv` must start with a program name".into());
         }
         let text = words.join(" ");
-        let exec_argv = if cfg!(windows) {
-            let q: Vec<String> = words.iter().map(|w| ps_quote(w)).collect();
-            shell_wrap(&format!("& {}", q.join(" ")))
-        } else {
-            words.clone()
-        };
+        // CODE-106: start programs directly with separate arguments on Windows too; the
+        // executor resolves .exe/.cmd/.bat in PATH (PowerShell is only for text commands).
         return Ok(Invocation {
-            exec_argv,
+            exec_argv: words.clone(),
             words: Some(words),
             text,
         });
@@ -317,17 +311,30 @@ pub fn destructive_reason(inv: &Invocation, root: Option<&Path>) -> Option<Strin
     None
 }
 
-/// `true` when the argv words start with an allowlist entry (entries are whitespace-split
-/// argv prefixes, e.g. `npm test`). Shell strings never match.
+/// `true` when argv words equal an allowlist entry, or start with an entry ending in `*`
+/// (opt-in extra words). Shell strings never match (SEC-20).
 pub fn is_allowlisted(inv: &Invocation, allowlist: &[String]) -> bool {
     let Some(words) = &inv.words else {
         return false;
     };
     allowlist.iter().any(|entry| {
-        let toks: Vec<&str> = entry.split_whitespace().collect();
-        !toks.is_empty()
-            && words.len() >= toks.len()
-            && toks.iter().zip(words).all(|(a, b)| *a == b.as_str())
+        let entry = entry.trim();
+        let wildcard = entry.ends_with('*');
+        let stem = if wildcard {
+            &entry[..entry.len() - 1]
+        } else {
+            entry
+        };
+        let toks: Vec<&str> = stem.split_whitespace().collect();
+        if toks.is_empty() {
+            return false;
+        }
+        let len_ok = if wildcard {
+            words.len() >= toks.len()
+        } else {
+            words.len() == toks.len()
+        };
+        len_ok && toks.iter().zip(words).all(|(a, b)| *a == b.as_str())
     })
 }
 
@@ -346,10 +353,27 @@ pub fn assess(
     tainted: bool,
     root: Option<&Path>,
 ) -> ShellAssessment {
+    assess_in(settings, inv, tainted, root, root)
+}
+
+/// Like [`assess`], but only auto-approves commands whose working directory is the project's
+/// main folder; a subfolder (e.g. node_modules/x) asks again (SEC-20).
+pub fn assess_in(
+    settings: &AppSettings,
+    inv: &Invocation,
+    tainted: bool,
+    root: Option<&Path>,
+    cwd: Option<&Path>,
+) -> ShellAssessment {
     let destructive = destructive_reason(inv, root);
     let allowlisted = is_allowlisted(inv, &settings.shell_allowlist);
+    let in_main_folder = match (root, cwd) {
+        (Some(r), Some(c)) => c == r,
+        (Some(_), None) => true,
+        (None, _) => cwd.is_none(),
+    };
     let eff = AppSettings {
-        auto_approve_shell: settings.auto_approve_shell && allowlisted,
+        auto_approve_shell: settings.auto_approve_shell && allowlisted && in_main_folder,
         ..settings.clone()
     };
     let classification = classify(&PolicyInput {
@@ -472,9 +496,15 @@ mod tests {
             &cmd("npm testing"),
             &["npm test".to_string()]
         ));
-        // argv form with literal metacharacters is safe and matches
+        // argv form with literal metacharacters is safe and needs an explicit wildcard now
         let argv = parse_invocation(&json!({"argv": ["npm", "test", "a;b"]})).unwrap();
-        assert!(is_allowlisted(&argv, &["npm test".to_string()]));
+        assert!(!is_allowlisted(&argv, &["npm test".to_string()]));
+        assert!(is_allowlisted(&argv, &["npm test *".to_string()]));
+        // Extra options are refused unless the entry ends in `*` (SEC-20)
+        let extra =
+            parse_invocation(&json!({"argv": ["npm", "test", "--script-shell=./x"]})).unwrap();
+        assert!(!is_allowlisted(&extra, &["npm test".to_string()]));
+        assert!(is_allowlisted(&extra, &["npm test*".to_string()]));
     }
 
     #[test]

@@ -8,7 +8,7 @@
 }
 .hold[data-holding] .fill {
   transform: scaleX(1);
-  transition: transform var(--hold-ms) var(--ease-out-3);
+  transition: transform var(--hold-ms) linear;
 }
 .hintSweep {
   position: absolute;

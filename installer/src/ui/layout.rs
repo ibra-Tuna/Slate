@@ -217,7 +217,7 @@ pub fn compute(app: &App, c: &Canvas) -> Layout {
         ],
         Mode::Uninstall => vec![(
             Elem::CheckPurge,
-            "Also remove Slate settings and chat history",
+            "Also remove Slate settings, chat history and saved API keys",
             app.purge_data,
         )],
     };
@@ -248,7 +248,13 @@ pub fn compute(app: &App, c: &Canvas) -> Layout {
             (Mode::Install, Phase::Idle | Phase::Checking) => {
                 ("Cancel", "Install", false, true, true)
             }
-            (Mode::Install, Phase::Installing) => ("Cancel", "Installing...", true, true, false),
+            (Mode::Install, Phase::Installing) => (
+                "Cancel",
+                "Installing...",
+                true,
+                !app.shared.commit_started(),
+                false,
+            ),
             (Mode::Install, Phase::Done) => ("", "Done", false, false, true),
             (Mode::Uninstall, Phase::Idle | Phase::Checking) => {
                 ("Cancel", "Uninstall", false, true, true)

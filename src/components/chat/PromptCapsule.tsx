@@ -10,10 +10,12 @@ import type { SkillInfo } from '../../shared/bindings';
 import type { MentionCandidate } from '../../shared/uiTypes';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { focusOldestApproval } from '../../lib/approvalFocus';
+import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { composerOf } from '../../store/slices/composer';
 import { isBusy, streamOf } from '../../store/slices/stream';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
+import { closeVoiceStage, toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
 import { useVoiceStore } from '../../voice/voiceStore';
 import { AttachmentChips } from './composer/AttachmentChips';
 import { DropOverlay } from './composer/DropOverlay';
@@ -39,6 +41,7 @@ export function PromptCapsule() {
   const voiceOpen = useVoiceStore(st => st.open);
   const dictatingAny = useVoiceStore(st => st.dictating);
   const dictatingOwner = useVoiceStore(st => st.dictating && st.ownerTabId === tabId);
+  const dictationPartial = useVoiceStore(st => st.partial);
   const voiceError = useVoiceStore(st => st.error);
   const showVoiceError = !voiceOpen && !!voiceError;
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -78,10 +81,13 @@ export function PromptCapsule() {
 
   // Lazy-load menu sources the first time their trigger opens.
   useEffect(() => {
-    if (!tabId || !trigger) {
-      if (!trigger) setSkillsUnavailable(false);
+    if (!trigger) {
+      // Clear the cached list on close so newly created files are found next time (CODE-52).
+      setFiles(null);
+      setSkillsUnavailable(false);
       return;
     }
+    if (!tabId) return;
     const seq = requestSeq.current;
     if (trigger.kind === '@' && files === null) {
       void listMentionCandidates(tabId).then(list => {
@@ -136,7 +142,8 @@ export function PromptCapsule() {
   const open = trigger !== null && dismissed !== trigger.start;
   const syncTrigger = useCallback((text: string, caret: number) => {
     const t = parseTrigger(text, caret);
-    setTrigger(t);
+    // Skills are not built yet, so typing "/" must not open an empty menu (CODE-48).
+    setTrigger(t && t.kind === '@' ? t : null);
     setActive(0);
     if (!t) setDismissed(null);
   }, []);
@@ -149,6 +156,8 @@ export function PromptCapsule() {
     const r = ctl.send(tabId);
     setNote(r === 'blocked' ? 'The selected model cannot read images. Pick a vision model or remove the images.' : '');
     if (voiceError) useVoiceStore.setState({ error: null });
+    // UI-9: sending turns the microphone off instead of leaving dictation listening.
+    if (dictatingOwner) closeVoiceStage();
   };
   const pick = (index: number) => {
     const el = ref.current; const it = items[index];
@@ -156,6 +165,7 @@ export function PromptCapsule() {
     const caret = el.selectionStart;
     const r = applyTrigger(draft, caret, trigger, trigger.kind === '@' ? `@${it.detail ?? it.label}` : it.label);
     store.getState().setDraft(tabId, r.text);
+    if (trigger.kind === '@') store.getState().addMention(tabId, it.detail ?? it.label);
     setTrigger(null);
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.caret, r.caret); });
   };
@@ -181,12 +191,36 @@ export function PromptCapsule() {
       if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && items.length) { e.preventDefault(); pick(active); return; }
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(trigger!.start); return; }
     }
+    // PROM-11: ArrowUp in an empty composer edits the last message you sent (when not busy).
+    if (e.key === 'ArrowUp' && !draft && !busy && !dictatingOwner) {
+      const st = store.getState();
+      const cid = activeConversationId(st, tabId);
+      const lastMine = cid ? [...messagesOf(st, cid)].reverse().find(m => m.role === 'user') : undefined;
+      if (lastMine) { e.preventDefault(); st.setEditing(lastMine.id); return; }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       // Settings → Interface → Send key: plain Enter, or Ctrl/⌘+Enter.
       const mod = e.metaKey || e.ctrlKey;
       if (sendKey === 'ctrlEnter' ? mod : true) { e.preventDefault(); submit(); }
     }
-    else if (e.key === 'Escape' && busy) { e.preventDefault(); ctl.stop(tabId); }
+    // UI-9: Escape stops dictation (flushing the last phrase into the draft) before anything else.
+    else if (e.key === 'Escape' && dictatingOwner) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleDictation(store);
+    }
+    else if (e.key === 'Escape' && busy) {
+      // With an approval waiting and an empty message box, Esc moves to the oldest card;
+      // it must not stop the whole run (UI-25).
+      const approval = !draft.trim() ? store.getState().approvals.find(a => a.tabId === tabId) : undefined;
+      if (approval) {
+        e.preventDefault();
+        void focusOldestApproval(store, approval);
+        return;
+      }
+      e.preventDefault();
+      ctl.stop(tabId);
+    }
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -210,7 +244,7 @@ export function PromptCapsule() {
         <label htmlFor="composer-input" className="sr-only">Message Slate</label>
         <textarea
           id="composer-input" ref={ref} className={s.input} rows={1} value={draft}
-          placeholder="Ask Slate... @ to add files, / for skills" aria-keyshortcuts={sendKey === 'ctrlEnter' ? 'Control+Enter' : 'Enter'}
+          placeholder="Ask Slate... @ to add files" aria-keyshortcuts={sendKey === 'ctrlEnter' ? 'Control+Enter' : 'Enter'}
           aria-controls={open ? MENU_ID : undefined} aria-autocomplete="list" aria-haspopup={open ? 'listbox' : undefined}
           aria-activedescendant={open && items.length ? `${MENU_ID}-${active}` : undefined}
           onChange={e => { store.getState().setDraft(tabId, e.target.value); setDismissed(null); syncTrigger(e.target.value, e.target.selectionStart); setNote(''); if (voiceError) useVoiceStore.setState({ error: null }); }}
@@ -219,6 +253,12 @@ export function PromptCapsule() {
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
+        {dictatingOwner && (
+          <p className={s.listenStatus} role="status" data-testid="dictation-status">
+            <span className={s.listenLabel}>Listening…</span>
+            {dictationPartial && <span className={s.listenPartial}>{dictationPartial}</span>}
+          </p>
+        )}
         {(note || showVoiceError || attachments.some(a => a.status === 'error')) && (
           <p className={cs.note} role="status">
             {note || (showVoiceError ? voiceError : null) || `Remove failed attachments to send. Files over ${formatBytes(MAX_ATTACHMENT_BYTES)} are not accepted.`}
@@ -228,7 +268,6 @@ export function PromptCapsule() {
           <input ref={fileRef} type="file" multiple hidden data-testid="file-input" onChange={onPick} />
           <div className={s.barLeft}>
             <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>file</span></button>
-            <button type="button" className={s.chipBtn} onClick={() => insertTrigger('/')}><Icon name="slash" size={14} /><span>skill</span></button>
             <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} animate /><span>Attach</span></button>
             <button type="button" className={s.chipBtn} aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} animate /><span>Commands</span></button>
           </div>

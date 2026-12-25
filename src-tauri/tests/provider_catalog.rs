@@ -215,7 +215,14 @@ async fn cloud_catalog_parses_limits_capabilities_and_auth_separately_from_local
     };
     let osrv = mock_ollama(ollama_router(mock)).await;
     let state = state_with_base(&osrv.base_url);
-    state.secrets.set("cp-cloud", "sk-test-1234").unwrap();
+    state
+        .secrets
+        .set_for_host(
+            "cp-cloud",
+            "sk-test-1234",
+            &format!("{}/v1", cloud.base_url),
+        )
+        .unwrap();
 
     let input = CloudProviderInput {
         id: "cp-cloud".into(),
@@ -356,7 +363,10 @@ async fn cloud_discovery_failure_is_reported_without_dropping_configured_models(
     };
     let osrv = mock_ollama(ollama_router(mock)).await;
     let state = state_with_base(&osrv.base_url);
-    state.secrets.set("cp-bad", "sk-wrong").unwrap();
+    state
+        .secrets
+        .set_for_host("cp-bad", "sk-wrong", &format!("{}/v1", cloud.base_url))
+        .unwrap();
 
     let input = CloudProviderInput {
         id: "cp-bad".into(),
@@ -424,7 +434,10 @@ async fn anthropic_discovery_sends_x_api_key_and_parses_display_names() {
     };
     let osrv = mock_ollama(ollama_router(mock)).await;
     let state = state_with_base(&osrv.base_url);
-    state.secrets.set("cp-ant", "sk-ant-test").unwrap();
+    state
+        .secrets
+        .set_for_host("cp-ant", "sk-ant-test", &format!("{}/v1", cloud.base_url))
+        .unwrap();
 
     let input = CloudProviderInput {
         id: "cp-ant".into(),

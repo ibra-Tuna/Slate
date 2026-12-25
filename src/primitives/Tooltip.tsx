@@ -1,5 +1,6 @@
 import * as RT from '@radix-ui/react-tooltip';
 import type { ReactElement, ReactNode } from 'react';
+import { useDialogContainer } from './Dialog';
 import { Kbd } from './Kbd';
 import s from './Tooltip.module.css';
 
@@ -24,10 +25,11 @@ export interface TooltipProps {
  * It repeats the control's aria-label; it never replaces it (§5.6).
  */
 export function Tooltip({ label, shortcut, side = 'bottom', children }: TooltipProps) {
+  const container = useDialogContainer();
   return (
     <RT.Root>
       <RT.Trigger asChild>{children}</RT.Trigger>
-      <RT.Portal>
+      <RT.Portal container={container ?? undefined}>
         <RT.Content className={s.tip} side={side} sideOffset={6} collisionPadding={8}>
           <span>{label}</span>
           {shortcut && <Kbd combo={shortcut} plain className={s.keys} />}

@@ -55,7 +55,7 @@ function ToastItem({ toast, dismiss, collapsed, pilePaused }: { toast: Toast; di
   const remaining = useRef(toast.ms);
   const startedAt = useRef(0);
   useEffect(() => {
-    if (hold) return;
+    if (hold || remaining.current <= 0) return;
     startedAt.current = Date.now();
     const timer = setTimeout(() => dismiss(id), remaining.current);
     return () => {

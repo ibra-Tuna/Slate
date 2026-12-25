@@ -19,6 +19,7 @@ pub mod ort_env;
 pub mod stt;
 pub mod tts;
 
+use std::collections::VecDeque;
 #[cfg(test)]
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -31,7 +32,7 @@ use tokio::sync::{Semaphore, mpsc};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
-use crate::models::{AudioChunk, VoiceEvent, VoiceMode, VoicePrefs, VoiceSessionRequest};
+use crate::models::{VoiceError, VoiceEvent, VoiceMode, VoicePrefs, VoiceSessionRequest};
 use crate::services::voice::devices::{CaptureHandle, CaptureMessage, PcmPlayer};
 use crate::services::voice::stt::{ParakeetStt, SttBackend, VadSegmenter, VadUpdate, rms};
 use crate::services::voice::tts::{ChatterboxTts, TtsBackend};
@@ -298,6 +299,22 @@ impl VoicePipeline {
         self.since_partial = 0;
     }
 
+    /// Take the unfinished audio for final recognition (push-to-talk release, muting/dictation
+    /// stop) and reset the pipeline (CODE-10). Returns `None` when nothing was recorded.
+    pub fn take_pending(&mut self) -> Option<Vec<f32>> {
+        let audio = if self.vad_enabled {
+            if self.vad.is_speaking() {
+                self.vad.current_audio().to_vec()
+            } else {
+                Vec::new()
+            }
+        } else {
+            self.fixed.clone()
+        };
+        self.reset();
+        (!audio.is_empty()).then_some(audio)
+    }
+
     pub fn push_frame(&mut self, frame: &[f32], muted: bool) -> Vec<PipelineSignal> {
         if muted {
             return vec![PipelineSignal::AudioLevel(vec![0.0; AUDIO_LEVEL_BINS])];
@@ -414,6 +431,10 @@ enum SessionCommand {
     },
     Cancel,
     SetMode(VoiceMode),
+    /// Flush the unfinished phrase, wait for its transcript, then end the session (CODE-10).
+    Finish {
+        ack: tokio::sync::oneshot::Sender<()>,
+    },
 }
 
 struct SpeakState {
@@ -421,10 +442,21 @@ struct SpeakState {
     cancel: CancellationToken,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SttKind {
+    Partial,
+    Final,
+}
+
 enum InternalEvent {
     SpeakDone {
         generation: u64,
         result: Result<(), AppError>,
+    },
+    Transcript {
+        epoch: u64,
+        kind: SttKind,
+        result: Result<String, AppError>,
     },
 }
 
@@ -437,8 +469,7 @@ struct VoiceSession {
 }
 
 impl VoiceSession {
-    async fn shutdown(&self) {
-        self.cancel.cancel();
+    fn stop_capture(&self) {
         if let Some(capture) = self
             .capture
             .lock()
@@ -447,13 +478,42 @@ impl VoiceSession {
         {
             capture.stop();
         }
-        if let Some(player) = &self.player {
-            player.clear();
-        }
+    }
+
+    async fn join_actor(&self) {
         let handle = self.actor.lock().unwrap_or_else(|p| p.into_inner()).take();
         if let Some(handle) = handle {
             let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
         }
+    }
+
+    async fn shutdown(&self) {
+        self.cancel.cancel();
+        self.stop_capture();
+        if let Some(player) = &self.player {
+            player.clear();
+        }
+        self.join_actor().await;
+    }
+
+    /// Stop capture, let the actor flush the last phrase to a `TranscriptFinal` event, and only
+    /// then cancel and clear playback (CODE-10).
+    async fn finish_and_shutdown(&self) {
+        self.stop_capture();
+        let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
+        let sent = self
+            .command_tx
+            .send(SessionCommand::Finish { ack: ack_tx })
+            .await
+            .is_ok();
+        if sent {
+            let _ = tokio::time::timeout(Duration::from_secs(10), ack_rx).await;
+        }
+        self.cancel.cancel();
+        if let Some(player) = &self.player {
+            player.clear();
+        }
+        self.join_actor().await;
     }
 }
 
@@ -487,26 +547,31 @@ impl VoiceService {
     /// Validate the local engines, start cpal capture, and spawn the session actor. Returns the
     /// session id; events flow on `sink` until `stop`.
     pub fn start(&self, config: VoiceConfig, sink: EventSink) -> Result<String, AppError> {
-        // Engine names are rejected before touching any audio device (no cloud escape hatch).
-        stt::validate_engine(&config.stt_engine)?;
-        tts::validate_engine(&config.tts_engine)?;
-        // Resolve both engines now so missing models/engines fail fast with an actionable Config
-        // error (TTS graphs still load lazily on first speak and stay cached).
-        let stt_backend = self.provider.stt(&config)?;
-        let _tts_backend = self.provider.tts(&config)?;
+        let stt_backend = resolve_engines(&self.provider, &config)?;
 
         let (frame_tx, frame_rx) = mpsc::channel::<CaptureMessage>(256);
         let capture =
             devices::start_capture(config.input_device_id.as_deref(), config.mic_gain, frame_tx)?;
-        // Playback is best-effort: if no output device exists the UI can still play the streamed
-        // `SpeechAudioChunk`s itself. Capture failures are always fatal.
-        let player = match devices::PcmPlayer::start(config.output_device_id.as_deref()) {
-            Ok(player) => Some(Arc::new(player)),
-            Err(e) => {
-                log::warn!("voice playback unavailable ({e}); streamed chunks still emitted");
-                None
-            }
+        // Playback is best-effort: if no output device exists the streamed `SpeechAudioChunk`s
+        // still reach the stage, and a notice explains why replies cannot be heard (CODE-40).
+        let notice_sink = sink.clone();
+        let on_output_error = move |message: String| {
+            notice_sink(VoiceEvent::Notice(format!(
+                "Replies cannot be played: {message}"
+            )));
         };
+        let player =
+            match devices::PcmPlayer::start(config.output_device_id.as_deref(), on_output_error) {
+                Ok(player) => Some(Arc::new(player)),
+                Err(e) => {
+                    log::warn!("voice playback unavailable ({e}); streamed chunks still emitted");
+                    sink(VoiceEvent::Notice(format!(
+                        "Replies cannot be played: {}",
+                        e.message()
+                    )));
+                    None
+                }
+            };
 
         let session_id = uuid::Uuid::new_v4().to_string();
         let cancel = CancellationToken::new();
@@ -549,26 +614,43 @@ impl VoiceService {
 
     /// Stop and forget a session. Idempotent.
     pub async fn stop(&self, session_id: &str) -> Result<(), AppError> {
+        self.stop_with(session_id, false).await
+    }
+
+    /// Stop and forget a session. With `finish`, the unfinished phrase is transcribed and its
+    /// `TranscriptFinal` is emitted before the session ends (CODE-10).
+    pub async fn stop_with(&self, session_id: &str, finish: bool) -> Result<(), AppError> {
         let Some((_, session)) = self.sessions.remove(session_id) else {
             return Ok(());
         };
-        session.shutdown().await;
+        if finish {
+            session.finish_and_shutdown().await;
+        } else {
+            session.shutdown().await;
+        }
         Ok(())
     }
 
     /// Barge-in / cancel the current TTS playback and partial VAD segment.
     pub async fn cancel(&self, session_id: &str) -> Result<(), AppError> {
         let session = self.session(session_id)?;
-        // Clear playback synchronously for low-latency barge-in, then let the actor cancel TTS
-        // generation and reset its pipeline.
-        if let Some(player) = &session.player {
-            player.clear();
-        }
+        // The actor cancels the speech job first and clears playback afterwards (CODE-33).
         session
             .command_tx
             .send(SessionCommand::Cancel)
             .await
             .map_err(|_| AppError::Config(format!("voice session `{session_id}` has ended")))?;
+        Ok(())
+    }
+
+    /// Update microphone gain on a live session; the capture callback reads it on the next
+    /// buffer (CODE-42).
+    pub async fn set_gain(&self, session_id: &str, gain: f32) -> Result<(), AppError> {
+        let session = self.session(session_id)?;
+        let capture = session.capture.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(capture) = capture.as_ref() {
+            capture.set_gain(gain);
+        }
         Ok(())
     }
 
@@ -634,6 +716,218 @@ fn emit_state(sink: &EventSink, current: &mut Option<&'static str>, next: &'stat
     }
 }
 
+fn error_event(err: AppError, fatal: bool) -> VoiceEvent {
+    VoiceEvent::Error(VoiceError::new(err.view(), fatal))
+}
+
+/// Validate engine names and resolve the recognition model. The speech model is only required
+/// when replies will be spoken: dictation starts with only the STT model installed (CODE-38).
+fn resolve_engines(
+    provider: &Arc<dyn VoiceEngineProvider>,
+    config: &VoiceConfig,
+) -> Result<Arc<dyn SttBackend>, AppError> {
+    // Engine names are rejected before touching any audio device (no cloud escape hatch).
+    stt::validate_engine(&config.stt_engine)?;
+    tts::validate_engine(&config.tts_engine)?;
+    let stt_backend = provider.stt(config)?;
+    if config.auto_speak {
+        // Fail fast with an actionable Config error when spoken replies are expected; TTS graphs
+        // still load lazily on first speak and stay cached.
+        let _tts_backend = provider.tts(config)?;
+    }
+    Ok(stt_backend)
+}
+
+/// Time after playback stops during which recognition stays suppressed so speaker echo cannot
+/// become a new user message (CODE-11).
+const ECHO_GRACE: Duration = Duration::from_millis(300);
+/// Upper bound on waiting for flushed phrases when a session is stopped with `finish`.
+const FINISH_STT_TIMEOUT: Duration = Duration::from_secs(8);
+/// 100 ms of 24 kHz audio: one playback/emit slice inside a synthesized sentence.
+const PLAYBACK_FRAME_SAMPLES: usize = 2_400;
+
+/// Run one transcription as its own task, acquiring the shared inference permit there, and send
+/// the result back to the session actor (CODE-33).
+fn spawn_stt_task(
+    epoch: u64,
+    kind: SttKind,
+    audio: Vec<f32>,
+    stt: Arc<dyn SttBackend>,
+    gate: Arc<Semaphore>,
+    cancel: CancellationToken,
+    internal_tx: mpsc::Sender<InternalEvent>,
+) {
+    tokio::spawn(async move {
+        let permit = tokio::select! {
+            _ = cancel.cancelled() => return,
+            permit = gate.acquire_owned() => match permit {
+                Ok(permit) => permit,
+                Err(_) => return,
+            },
+        };
+        let task_cancel = cancel.clone();
+        let result = tokio::select! {
+            _ = cancel.cancelled() => return,
+            joined = tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                stt.transcribe_cancellable(&audio, &task_cancel)
+            }) => match joined {
+                Ok(result) => result,
+                Err(err) => Err(AppError::Internal(format!("STT task failed: {err}"))),
+            },
+        };
+        let _ = internal_tx
+            .send(InternalEvent::Transcript {
+                epoch,
+                kind,
+                result,
+            })
+            .await;
+    });
+}
+
+/// Serializes phrase recognition: one task in flight, finals queued in order, partials skipped
+/// while the engine is busy so controls and speech are never blocked behind a slow phrase.
+struct SttRunner {
+    stt: Arc<dyn SttBackend>,
+    gate: Arc<Semaphore>,
+    cancel: CancellationToken,
+    internal_tx: mpsc::Sender<InternalEvent>,
+    pending: VecDeque<(SttKind, Vec<f32>)>,
+    in_flight: usize,
+    epoch: u64,
+}
+
+impl SttRunner {
+    fn new(
+        stt: Arc<dyn SttBackend>,
+        gate: Arc<Semaphore>,
+        cancel: CancellationToken,
+        internal_tx: mpsc::Sender<InternalEvent>,
+    ) -> Self {
+        Self {
+            stt,
+            gate,
+            cancel,
+            internal_tx,
+            pending: VecDeque::new(),
+            in_flight: 0,
+            epoch: 0,
+        }
+    }
+
+    fn is_idle(&self) -> bool {
+        self.in_flight == 0 && self.pending.is_empty()
+    }
+
+    fn push_final(&mut self, audio: Vec<f32>) {
+        self.pending.push_back((SttKind::Final, audio));
+        self.pump();
+    }
+
+    fn try_partial(&mut self, audio: Vec<f32>) {
+        // Skip a partial pass when a phrase is already running or speech holds the engine.
+        if self.in_flight > 0 || !self.pending.is_empty() || self.gate.available_permits() == 0 {
+            return;
+        }
+        self.pending.push_back((SttKind::Partial, audio));
+        self.pump();
+    }
+
+    fn pump(&mut self) {
+        if self.in_flight > 0 {
+            return;
+        }
+        let Some((kind, audio)) = self.pending.pop_front() else {
+            return;
+        };
+        self.in_flight += 1;
+        spawn_stt_task(
+            self.epoch,
+            kind,
+            audio,
+            self.stt.clone(),
+            self.gate.clone(),
+            self.cancel.clone(),
+            self.internal_tx.clone(),
+        );
+    }
+
+    /// Discard queued phrases and ignore in-flight results (Interrupt / cancel).
+    fn discard(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        self.pending.clear();
+    }
+
+    /// Handle a finished transcription. Returns true when the phrase was confirmed (not stale).
+    fn on_result(
+        &mut self,
+        epoch: u64,
+        kind: SttKind,
+        result: Result<String, AppError>,
+        sink: &EventSink,
+    ) -> bool {
+        self.in_flight = self.in_flight.saturating_sub(1);
+        let current = epoch == self.epoch;
+        if current {
+            match result {
+                Ok(text) => {
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        match kind {
+                            SttKind::Partial => {
+                                sink(VoiceEvent::TranscriptionDelta(text.to_string()))
+                            }
+                            SttKind::Final => sink(VoiceEvent::TranscriptFinal(text.to_string())),
+                        }
+                    }
+                }
+                Err(err) => {
+                    let cancelled = matches!(err, AppError::StreamAborted(_));
+                    if !cancelled {
+                        if kind == SttKind::Final {
+                            // One failed phrase never ends the session (CODE-39).
+                            sink(error_event(err, false));
+                        } else {
+                            log::warn!("partial transcription failed: {err}");
+                        }
+                    }
+                }
+            }
+        }
+        self.pump();
+        current
+    }
+}
+
+/// Feed capture frames still waiting in the queue into the pipeline and return every piece of
+/// audio ready for final recognition, including the unfinished segment (CODE-10).
+fn flush_pending_audio(
+    pipeline: &mut VoicePipeline,
+    frame_rx: &mut mpsc::Receiver<CaptureMessage>,
+    sink: &EventSink,
+) -> Vec<Vec<f32>> {
+    let mut finals = Vec::new();
+    while let Ok(message) = frame_rx.try_recv() {
+        match message {
+            CaptureMessage::Frame(frame) => {
+                for signal in pipeline.push_frame(&frame, false) {
+                    if let PipelineSignal::Final(audio) = signal {
+                        finals.push(audio);
+                    }
+                }
+            }
+            CaptureMessage::Error(err) => {
+                sink(error_event(AppError::Config(err), true));
+            }
+        }
+    }
+    if let Some(audio) = pipeline.take_pending() {
+        finals.push(audio);
+    }
+    finals
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn run_session_actor(
     config: VoiceConfig,
@@ -653,7 +947,12 @@ async fn run_session_actor(
     let mut current_state: Option<&'static str> = None;
     let mut speak_state: Option<SpeakState> = None;
     let mut generation = 0u64;
-    let (internal_tx, mut internal_rx) = mpsc::channel::<InternalEvent>(8);
+    let (internal_tx, mut internal_rx) = mpsc::channel::<InternalEvent>(16);
+    let mut stt_runner = SttRunner::new(stt, gate.clone(), cancel.clone(), internal_tx.clone());
+    // Echo guard (CODE-11): recognition is dropped while a reply is generated/played and for a
+    // short grace period after the playback queue drains.
+    let mut echo_until: Option<tokio::time::Instant> = None;
+    let mut playback_was_active = false;
 
     emit_state(
         &sink,
@@ -679,6 +978,10 @@ async fn run_session_actor(
                         if let Some(player) = &player {
                             player.clear();
                         }
+                        // Do not keep listening while the reply is generated and spoken.
+                        pipeline.reset();
+                        echo_until = None;
+                        playback_was_active = true;
                         generation = generation.wrapping_add(1);
                         let speak_cancel = CancellationToken::new();
                         emit_state(&sink, &mut current_state, "talking");
@@ -715,13 +1018,17 @@ async fn run_session_actor(
                         });
                     }
                     SessionCommand::Cancel => {
+                        // Cancel the speech job first, then clear the playback queue (CODE-33).
                         if let Some(previous) = speak_state.take() {
                             previous.cancel.cancel();
                         }
                         if let Some(player) = &player {
                             player.clear();
                         }
+                        stt_runner.discard();
                         pipeline.reset();
+                        echo_until = None;
+                        playback_was_active = false;
                         emit_state(
                             &sink,
                             &mut current_state,
@@ -729,117 +1036,114 @@ async fn run_session_actor(
                         );
                     }
                     SessionCommand::SetMode(next_mode) => {
+                        let was_push_to_talk = mode == VoiceMode::PushToTalk;
                         mode = next_mode;
-                        pipeline.reset();
+                        if was_push_to_talk && next_mode == VoiceMode::Muted {
+                            // Releasing push-to-talk finalizes the unfinished phrase instead of
+                            // discarding it; muting hands-free still discards (CODE-10).
+                            for audio in flush_pending_audio(&mut pipeline, &mut frame_rx, &sink) {
+                                stt_runner.push_final(audio);
+                            }
+                        } else {
+                            pipeline.reset();
+                        }
                         emit_state(
                             &sink,
                             &mut current_state,
                             if mode == VoiceMode::Muted { "idle" } else { "listening" },
                         );
                     }
+                    SessionCommand::Finish { ack } => {
+                        if let Some(previous) = speak_state.take() {
+                            previous.cancel.cancel();
+                        }
+                        if let Some(player) = &player {
+                            player.clear();
+                        }
+                        capture_stop.store(true, Ordering::SeqCst);
+                        for audio in flush_pending_audio(&mut pipeline, &mut frame_rx, &sink) {
+                            stt_runner.push_final(audio);
+                        }
+                        if !stt_runner.is_idle() && mode != VoiceMode::Muted {
+                            emit_state(&sink, &mut current_state, "thinking");
+                        }
+                        // Wait for the flushed phrase(s) to reach the sink before ending.
+                        let deadline = tokio::time::Instant::now() + FINISH_STT_TIMEOUT;
+                        while !stt_runner.is_idle() {
+                            tokio::select! {
+                                _ = cancel.cancelled() => break,
+                                _ = tokio::time::sleep_until(deadline) => break,
+                                event = internal_rx.recv() => {
+                                    match event {
+                                        Some(InternalEvent::Transcript { epoch, kind, result }) => {
+                                            stt_runner.on_result(epoch, kind, result, &sink);
+                                        }
+                                        Some(InternalEvent::SpeakDone { .. }) => {}
+                                        None => break,
+                                    }
+                                }
+                            }
+                        }
+                        let _ = ack.send(());
+                        break 'session;
+                    }
                 }
             }
             message = frame_rx.recv() => {
                 let Some(message) = message else {
                     if !cancel.is_cancelled() {
-                        sink(VoiceEvent::Error(
-                            AppError::Io("microphone capture ended unexpectedly".into()).view()
+                        // Lost microphone is fatal: the session cannot continue (CODE-39).
+                        sink(error_event(
+                            AppError::Io("microphone capture ended unexpectedly".into()),
+                            true,
                         ));
                     }
                     break;
                 };
                 match message {
                     CaptureMessage::Error(err) => {
-                        sink(VoiceEvent::Error(AppError::Config(err).view()));
+                        sink(error_event(AppError::Config(err), true));
                         break;
                     }
                     CaptureMessage::Frame(frame) => {
-                        let signals = pipeline.push_frame(&frame, mode == VoiceMode::Muted);
-                        for signal in signals {
-                            match signal {
-                                PipelineSignal::AudioLevel(levels) => {
+                        let now = tokio::time::Instant::now();
+                        let player_busy = player.as_ref().is_some_and(|p| !p.is_empty());
+                        let playback_active = speak_state.is_some() || player_busy;
+                        if playback_was_active && !playback_active && echo_until.is_none() {
+                            echo_until = Some(now + ECHO_GRACE);
+                        }
+                        playback_was_active = playback_active;
+                        if echo_until.is_some_and(|until| now >= until) {
+                            echo_until = None;
+                        }
+                        if mode == VoiceMode::Muted {
+                            for signal in pipeline.push_frame(&frame, true) {
+                                if let PipelineSignal::AudioLevel(levels) = signal {
                                     sink(VoiceEvent::AudioLevel(levels));
                                 }
-                                PipelineSignal::SpeechStarted => {
-                                    if speak_state.is_none() && mode != VoiceMode::Muted {
-                                        emit_state(&sink, &mut current_state, "listening");
+                            }
+                        } else if playback_active || echo_until.is_some() {
+                            // Keep the level meter alive but do not recognize Slate's own voice (CODE-11).
+                            sink(VoiceEvent::AudioLevel(compute_audio_level(&frame)));
+                        } else {
+                            let signals = pipeline.push_frame(&frame, false);
+                            for signal in signals {
+                                match signal {
+                                    PipelineSignal::AudioLevel(levels) => {
+                                        sink(VoiceEvent::AudioLevel(levels));
                                     }
-                                }
-                                PipelineSignal::Partial(audio) => {
-                                    let stt = stt.clone();
-                                    let stt_cancel = cancel.clone();
-                                    let permit = tokio::select! {
-                                        _ = cancel.cancelled() => break 'session,
-                                        p = gate.clone().acquire_owned() => p,
-                                    };
-                                    let Ok(permit) = permit else { break 'session; };
-                                    let result = tokio::select! {
-                                        _ = cancel.cancelled() => break 'session,
-                                        result = tokio::task::spawn_blocking(move || {
-                                            let _permit = permit;
-                                            stt.transcribe_cancellable(&audio, &stt_cancel)
-                                        }) => result,
-                                    };
-                                    match result {
-                                        Ok(Ok(text)) => {
-                                            let text = text.trim();
-                                            if !text.is_empty() {
-                                                sink(VoiceEvent::TranscriptionDelta(text.to_string()));
-                                            }
-                                        }
-                                        Ok(Err(err)) => {
-                                            log::warn!("partial transcription failed: {err}");
-                                        }
-                                        Err(err) => {
-                                            log::warn!("partial transcription task failed: {err}");
+                                    PipelineSignal::SpeechStarted => {
+                                        if speak_state.is_none() {
+                                            emit_state(&sink, &mut current_state, "listening");
                                         }
                                     }
-                                }
-                                PipelineSignal::Final(audio) => {
-                                    if mode != VoiceMode::Muted {
+                                    PipelineSignal::Partial(audio) => {
+                                        stt_runner.try_partial(audio);
+                                    }
+                                    PipelineSignal::Final(audio) => {
                                         emit_state(&sink, &mut current_state, "thinking");
+                                        stt_runner.push_final(audio);
                                     }
-                                    let stt = stt.clone();
-                                    let stt_cancel = cancel.clone();
-                                    let permit = tokio::select! {
-                                        _ = cancel.cancelled() => break 'session,
-                                        p = gate.clone().acquire_owned() => p,
-                                    };
-                                    let Ok(permit) = permit else { break 'session; };
-                                    let result = tokio::select! {
-                                        _ = cancel.cancelled() => break 'session,
-                                        result = tokio::task::spawn_blocking(move || {
-                                            let _permit = permit;
-                                            stt.transcribe_cancellable(&audio, &stt_cancel)
-                                        }) => result,
-                                    };
-                                    match result {
-                                        Ok(Ok(text)) => {
-                                            let text = text.trim();
-                                            if !text.is_empty() {
-                                                sink(VoiceEvent::TranscriptFinal(text.to_string()));
-                                            }
-                                        }
-                                        Ok(Err(err)) => {
-                                            sink(VoiceEvent::Error(err.view()));
-                                        }
-                                        Err(err) => {
-                                            sink(VoiceEvent::Error(
-                                                AppError::Internal(format!(
-                                                    "STT task failed: {err}"
-                                                ))
-                                                .view()
-                                            ));
-                                        }
-                                    }
-                                    let next = if mode == VoiceMode::Muted {
-                                        "idle"
-                                    } else if speak_state.is_some() {
-                                        "talking"
-                                    } else {
-                                        "listening"
-                                    };
-                                    emit_state(&sink, &mut current_state, next);
                                 }
                             }
                         }
@@ -849,6 +1153,22 @@ async fn run_session_actor(
             event = internal_rx.recv() => {
                 let Some(event) = event else { break; };
                 match event {
+                    InternalEvent::Transcript { epoch, kind, result } => {
+                        let current = epoch == stt_runner.epoch;
+                        stt_runner.on_result(epoch, kind, result, &sink);
+                        if kind == SttKind::Final && current {
+                            let next = if mode == VoiceMode::Muted {
+                                "idle"
+                            } else if !stt_runner.is_idle() {
+                                "thinking"
+                            } else if speak_state.is_some() {
+                                "talking"
+                            } else {
+                                "listening"
+                            };
+                            emit_state(&sink, &mut current_state, next);
+                        }
+                    }
                     InternalEvent::SpeakDone { generation: done_gen, result } => {
                         let is_current = speak_state
                             .as_ref()
@@ -863,8 +1183,14 @@ async fn run_session_actor(
                         if let Err(err) = result {
                             let cancelled = was_cancelled || matches!(err, AppError::StreamAborted(_));
                             if !cancelled {
-                                sink(VoiceEvent::Error(err.view()));
+                                // A failed spoken reply is non-fatal (CODE-38 / CODE-39).
+                                sink(error_event(err, false));
                             }
+                        }
+                        let player_busy = player.as_ref().is_some_and(|p| !p.is_empty());
+                        if !player_busy {
+                            echo_until = Some(tokio::time::Instant::now() + ECHO_GRACE);
+                            playback_was_active = false;
                         }
                         emit_state(
                             &sink,
@@ -901,50 +1227,108 @@ async fn run_tts_job(
     text: String,
 ) -> Result<(), AppError> {
     let config = config.with_voice(voice_id.as_deref());
-    let permit = tokio::select! {
-        _ = cancel.cancelled() => return Err(AppError::StreamAborted("voice cancelled".into())),
-        p = gate.acquire_owned() => p.map_err(|_| AppError::Internal("voice inference gate closed".into()))?,
-    };
-    if cancel.is_cancelled() {
-        drop(permit);
-        return Err(AppError::StreamAborted("voice cancelled".into()));
-    }
-    tokio::task::spawn_blocking(move || -> Result<(), AppError> {
-        let _permit = permit;
+    let sentences = tts::split_text_for_tts(&text);
+    let mut emitter = tts::AudioChunkEmitter::new();
+    let mut outcome: Result<(), AppError> = Ok(());
+    let aborted = || AppError::StreamAborted("voice cancelled".into());
+
+    'sentences: for sentence in sentences {
         if cancel.is_cancelled() {
-            return Err(AppError::StreamAborted("voice cancelled".into()));
+            outcome = Err(aborted());
+            break;
         }
-        let backend = provider.tts(&config)?;
-        if cancel.is_cancelled() {
-            return Err(AppError::StreamAborted("voice cancelled".into()));
-        }
-        let mut emitter = tts::AudioChunkEmitter::new();
-        let chunk_sink = sink.clone();
-        let mut on_pcm = |pcm: &[i16]| -> Result<(), AppError> {
-            if cancel.is_cancelled() {
+        // One permit per sentence: it is released between sentences and while waiting for
+        // playback room, so recognition and controls are not blocked by a long reply (CODE-33).
+        let permit = tokio::select! {
+            _ = cancel.cancelled() => {
+                outcome = Err(aborted());
+                break 'sentences;
+            }
+            permit = gate.clone().acquire_owned() => match permit {
+                Ok(permit) => permit,
+                Err(_) => {
+                    outcome = Err(AppError::Internal("voice inference gate closed".into()));
+                    break 'sentences;
+                }
+            },
+        };
+        let synth_cancel = cancel.clone();
+        let synth_provider = provider.clone();
+        let synth_config = config.clone();
+        let synthesis = tokio::task::spawn_blocking(move || -> Result<Vec<i16>, AppError> {
+            let _permit = permit;
+            if synth_cancel.is_cancelled() {
                 return Err(AppError::StreamAborted("voice cancelled".into()));
             }
-            if let Some(player) = &player {
-                player.push_pcm16(pcm);
+            let backend = synth_provider.tts(&synth_config)?;
+            if synth_cancel.is_cancelled() {
+                return Err(AppError::StreamAborted("voice cancelled".into()));
             }
-            emitter.push(pcm, &mut |chunk| {
-                chunk_sink(VoiceEvent::SpeechAudioChunk(chunk));
-            });
-            Ok(())
+            let mut pcm: Vec<i16> = Vec::new();
+            backend.speak(&sentence, &synth_cancel, &mut |frame| {
+                if synth_cancel.is_cancelled() {
+                    return Err(AppError::StreamAborted("voice cancelled".into()));
+                }
+                pcm.extend_from_slice(frame);
+                Ok(())
+            })?;
+            Ok(pcm)
+        })
+        .await;
+        // The permit was dropped when the synthesis task finished.
+        let pcm = match synthesis {
+            Ok(Ok(pcm)) => pcm,
+            Ok(Err(err)) => {
+                outcome = Err(err);
+                break 'sentences;
+            }
+            Err(err) => {
+                outcome = Err(AppError::Internal(format!("TTS worker failed: {err}")));
+                break 'sentences;
+            }
         };
-        let speak_result = backend.speak(&text, &cancel, &mut on_pcm);
-        let finish_sink = sink.clone();
-        let mut emit_last = |chunk: AudioChunk| {
-            finish_sink(VoiceEvent::SpeechAudioChunk(chunk));
-        };
-        if !cancel.is_cancelled() {
-            // Always close the frontend queue with an `is_last` chunk, even on mid-stream error.
-            emitter.finish(&mut emit_last);
+        if pcm.is_empty() {
+            continue;
         }
-        speak_result
-    })
-    .await
-    .map_err(|err| AppError::Internal(format!("TTS worker failed: {err}")))?
+        // Push/emit in 100 ms slices: playback waits for room when the device queue is full
+        // (never dropping samples) and checks cancel at every step (CODE-34).
+        for frame in pcm.chunks(PLAYBACK_FRAME_SAMPLES) {
+            if cancel.is_cancelled() {
+                outcome = Err(aborted());
+                break 'sentences;
+            }
+            if let Some(player) = &player {
+                let wait_player = player.clone();
+                let wait_cancel = cancel.clone();
+                let wait_frame = frame.to_vec();
+                let pushed = tokio::task::spawn_blocking(move || {
+                    wait_player.push_pcm16(&wait_frame, &wait_cancel)
+                })
+                .await;
+                match pushed {
+                    Ok(Ok(())) => {}
+                    Ok(Err(err)) => {
+                        outcome = Err(err);
+                        break 'sentences;
+                    }
+                    Err(err) => {
+                        outcome = Err(AppError::Internal(format!("playback worker failed: {err}")));
+                        break 'sentences;
+                    }
+                }
+            }
+            emitter.push(frame, &mut |chunk| {
+                sink(VoiceEvent::SpeechAudioChunk(chunk));
+            });
+        }
+    }
+    if !cancel.is_cancelled() {
+        // Always close the frontend queue with an `is_last` chunk, even on mid-stream error.
+        emitter.finish(&mut |chunk| {
+            sink(VoiceEvent::SpeechAudioChunk(chunk));
+        });
+    }
+    outcome
 }
 
 #[cfg(test)]
@@ -1435,5 +1819,615 @@ mod tests {
             Err(err) => err,
         };
         assert!(matches!(err, AppError::Config(_)));
+    }
+
+    fn recording_sink() -> (Arc<Mutex<Vec<VoiceEvent>>>, EventSink) {
+        let events: Arc<Mutex<Vec<VoiceEvent>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink_events = events.clone();
+        let sink: EventSink = Arc::new(move |event| {
+            sink_events
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(event);
+        });
+        (events, sink)
+    }
+
+    async fn wait_until<F: Fn(&[VoiceEvent]) -> bool>(
+        events: &Arc<Mutex<Vec<VoiceEvent>>>,
+        pred: F,
+    ) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+        loop {
+            {
+                let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+                if pred(&guard) {
+                    return;
+                }
+                if tokio::time::Instant::now() > deadline {
+                    panic!("timed out waiting for voice events: {guard:?}");
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
+
+    struct RecordingStt {
+        calls: Arc<Mutex<Vec<usize>>>,
+        fail: bool,
+    }
+
+    impl SttBackend for RecordingStt {
+        fn transcribe(&self, pcm_16k: &[f32]) -> Result<String, AppError> {
+            self.calls
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .push(pcm_16k.len());
+            if self.fail {
+                Err(AppError::Internal("recognition failed".into()))
+            } else {
+                Ok("hello from local parakeet".into())
+            }
+        }
+
+        fn description(&self) -> String {
+            "recording-stt".into()
+        }
+    }
+
+    struct SlowStt;
+
+    impl SttBackend for SlowStt {
+        fn transcribe(&self, _pcm_16k: &[f32]) -> Result<String, AppError> {
+            std::thread::sleep(Duration::from_millis(400));
+            Ok("slow phrase".into())
+        }
+
+        fn description(&self) -> String {
+            "slow-stt".into()
+        }
+    }
+
+    struct SlowTts;
+
+    impl TtsBackend for SlowTts {
+        fn speak(
+            &self,
+            _text: &str,
+            cancel: &CancellationToken,
+            on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
+        ) -> Result<(), AppError> {
+            let deadline = std::time::Instant::now() + Duration::from_secs(3);
+            while std::time::Instant::now() < deadline {
+                if cancel.is_cancelled() {
+                    return Err(AppError::StreamAborted("voice cancelled".into()));
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            on_pcm24(&vec![100i16; 480])?;
+            Ok(())
+        }
+
+        fn description(&self) -> String {
+            "slow-tts".into()
+        }
+    }
+
+    struct ProviderWith {
+        stt: Arc<dyn SttBackend>,
+        tts_error: Option<String>,
+        tts: Option<Arc<dyn TtsBackend>>,
+        tts_calls: Arc<Mutex<usize>>,
+    }
+
+    impl ProviderWith {
+        fn new(stt: Arc<dyn SttBackend>) -> Self {
+            Self {
+                stt,
+                tts_error: None,
+                tts: Some(Arc::new(FakeTts)),
+                tts_calls: Arc::new(Mutex::new(0)),
+            }
+        }
+    }
+
+    impl VoiceEngineProvider for ProviderWith {
+        fn stt(&self, _config: &VoiceConfig) -> Result<Arc<dyn SttBackend>, AppError> {
+            Ok(self.stt.clone())
+        }
+
+        fn tts(&self, _config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError> {
+            *self.tts_calls.lock().unwrap_or_else(|p| p.into_inner()) += 1;
+            if let Some(message) = &self.tts_error {
+                return Err(AppError::Config(message.clone()));
+            }
+            Ok(self
+                .tts
+                .clone()
+                .unwrap_or_else(|| Arc::new(SlowTts) as Arc<dyn TtsBackend>))
+        }
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn spawn_test_actor(
+        stt: Arc<dyn SttBackend>,
+        provider: Arc<dyn VoiceEngineProvider>,
+        initial_mode: VoiceMode,
+    ) -> (
+        Arc<Mutex<Vec<VoiceEvent>>>,
+        mpsc::Sender<CaptureMessage>,
+        mpsc::Sender<SessionCommand>,
+        CancellationToken,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let (events, sink) = recording_sink();
+        let (frame_tx, frame_rx) = mpsc::channel::<CaptureMessage>(4096);
+        let (command_tx, command_rx) = mpsc::channel::<SessionCommand>(16);
+        let cancel = CancellationToken::new();
+        let cfg = VoiceConfig {
+            push_to_talk: initial_mode == VoiceMode::PushToTalk,
+            ..VoiceConfig::default()
+        };
+        let handle = tokio::spawn(run_session_actor(
+            cfg,
+            initial_mode,
+            stt,
+            provider,
+            Arc::new(Semaphore::new(1)),
+            sink,
+            None,
+            Arc::new(AtomicBool::new(false)),
+            frame_rx,
+            command_rx,
+            cancel.clone(),
+        ));
+        (events, frame_tx, command_tx, cancel, handle)
+    }
+
+    async fn send_frames(frame_tx: &mpsc::Sender<CaptureMessage>, voiced: usize, silent: usize) {
+        let voiced_frame = voiced_frame();
+        let silence = vec![0.0f32; FRAME_SAMPLES_16K];
+        for _ in 0..voiced {
+            frame_tx
+                .send(CaptureMessage::Frame(voiced_frame.clone()))
+                .await
+                .unwrap();
+        }
+        for _ in 0..silent {
+            frame_tx
+                .send(CaptureMessage::Frame(silence.clone()))
+                .await
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn push_to_talk_release_flushes_pending_speech() {
+        let calls: Arc<Mutex<Vec<usize>>> = Arc::new(Mutex::new(Vec::new()));
+        let stt: Arc<dyn SttBackend> = Arc::new(RecordingStt {
+            calls: calls.clone(),
+            fail: false,
+        });
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::PushToTalk))
+            .await
+            .unwrap();
+        // Still "listening" (push-to-talk starts unmuted); give the actor a moment to apply it.
+        tokio::time::sleep(Duration::from_millis(40)).await;
+
+        // 4 s of continuous speech, then release the talk button (PushToTalk -> Muted).
+        for _ in 0..133 {
+            frame_tx
+                .send(CaptureMessage::Frame(voiced_frame()))
+                .await
+                .unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::Muted))
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::TranscriptFinal(t) if t.contains("hello")))
+        })
+        .await;
+        {
+            let recorded = calls.lock().unwrap_or_else(|p| p.into_inner()).clone();
+            assert!(
+                recorded.iter().any(|&len| len >= 60_000),
+                "release must flush the whole ~4 s phrase, got {recorded:?}"
+            );
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            let count = guard
+                .iter()
+                .filter(|e| matches!(e, VoiceEvent::TranscriptFinal(_)))
+                .count();
+            assert!(count >= 1);
+        }
+
+        // Muting hands-free still discards the unfinished phrase.
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::HandsFree))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let before = events
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|e| matches!(e, VoiceEvent::TranscriptFinal(_)))
+            .count();
+        for _ in 0..40 {
+            frame_tx
+                .send(CaptureMessage::Frame(voiced_frame()))
+                .await
+                .unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::Muted))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        let after = events
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|e| matches!(e, VoiceEvent::TranscriptFinal(_)))
+            .count();
+        assert_eq!(
+            after, before,
+            "hands-free mute must keep discarding unfinished speech"
+        );
+
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn finish_flushes_pending_speech_before_the_session_ends() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        for _ in 0..50 {
+            frame_tx
+                .send(CaptureMessage::Frame(voiced_frame()))
+                .await
+                .unwrap();
+        }
+        let (ack_tx, ack_rx) = tokio::sync::oneshot::channel();
+        command_tx
+            .send(SessionCommand::Finish { ack: ack_tx })
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(2), ack_rx)
+            .await
+            .expect("finish acknowledged in time")
+            .unwrap();
+        {
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            let final_at = guard
+                .iter()
+                .position(|e| matches!(e, VoiceEvent::TranscriptFinal(_)))
+                .expect("transcript must be emitted on finish");
+            let idle_at = guard
+                .iter()
+                .rposition(|e| matches!(e, VoiceEvent::State(s) if s == "idle"))
+                .expect("idle state after finish");
+            assert!(
+                final_at < idle_at,
+                "transcript must arrive before the session closes: {guard:?}"
+            );
+        }
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .expect("actor exits after finish")
+            .unwrap();
+        let _ = (cancel, frame_tx);
+    }
+
+    #[tokio::test]
+    async fn slow_transcription_does_not_block_commands() {
+        let stt: Arc<dyn SttBackend> = Arc::new(SlowStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        // 600 ms voiced + 750 ms silence ends a phrase; the recognizer then takes 400 ms.
+        send_frames(&frame_tx, 20, 25).await;
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "thinking"))
+        })
+        .await;
+        let started = std::time::Instant::now();
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::Muted))
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "idle"))
+        })
+        .await;
+        assert!(
+            started.elapsed() < Duration::from_millis(200),
+            "mute must not wait for transcription, took {:?}",
+            started.elapsed()
+        );
+        // The in-flight phrase still arrives afterwards.
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::TranscriptFinal(t) if t.contains("slow phrase")))
+        })
+        .await;
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn interrupt_during_slow_speech_returns_to_listening_within_200ms() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith {
+            stt: stt.clone(),
+            tts_error: None,
+            tts: None,
+            tts_calls: Arc::new(Mutex::new(0)),
+        });
+        let (events, _frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        command_tx
+            .send(SessionCommand::Speak {
+                text: "hello slow reply".into(),
+                voice_id: None,
+            })
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "talking"))
+        })
+        .await;
+        let started = std::time::Instant::now();
+        command_tx.send(SessionCommand::Cancel).await.unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        assert!(
+            started.elapsed() < Duration::from_millis(200),
+            "cancel must be handled while speech is generating, took {:?}",
+            started.elapsed()
+        );
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        {
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(
+                !guard
+                    .iter()
+                    .any(|e| matches!(e, VoiceEvent::SpeechAudioChunk(_))),
+                "cancelled speech must not emit audio"
+            );
+            assert!(!guard.iter().any(|e| matches!(e, VoiceEvent::Error(_))));
+        }
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn recognition_is_suppressed_during_and_shortly_after_playback() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        command_tx
+            .send(SessionCommand::Speak {
+                text: "hello reply".into(),
+                voice_id: None,
+            })
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter().any(|e| {
+                matches!(
+                    e,
+                    VoiceEvent::SpeechAudioChunk(chunk) if chunk.is_last
+                )
+            })
+        })
+        .await;
+
+        let levels_before = events
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter(|e| matches!(e, VoiceEvent::AudioLevel(_)))
+            .count();
+        // Within the 300 ms grace after playback: echo is ignored, levels keep flowing.
+        send_frames(&frame_tx, 10, 25).await;
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        {
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(
+                !guard
+                    .iter()
+                    .any(|e| matches!(e, VoiceEvent::TranscriptFinal(_))),
+                "playback echo must not become a transcript"
+            );
+            let levels_after = guard
+                .iter()
+                .filter(|e| matches!(e, VoiceEvent::AudioLevel(_)))
+                .count();
+            assert!(
+                levels_after > levels_before,
+                "the level meter must keep updating while echo is ignored"
+            );
+        }
+
+        // After the grace period the same phrase is recognized normally.
+        tokio::time::sleep(Duration::from_millis(320)).await;
+        send_frames(&frame_tx, 10, 25).await;
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::TranscriptFinal(t) if t.contains("hello")))
+        })
+        .await;
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[test]
+    fn start_only_requires_the_speech_model_when_auto_speak_is_on() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let tts_calls = Arc::new(Mutex::new(0usize));
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith {
+            stt,
+            tts_error: Some("no Chatterbox ONNX model found".into()),
+            tts: None,
+            tts_calls: tts_calls.clone(),
+        });
+        let dictation = VoiceConfig {
+            auto_speak: false,
+            ..VoiceConfig::default()
+        };
+        assert!(resolve_engines(&provider, &dictation).is_ok());
+        assert_eq!(*tts_calls.lock().unwrap_or_else(|p| p.into_inner()), 0);
+
+        let spoken = VoiceConfig {
+            auto_speak: true,
+            ..VoiceConfig::default()
+        };
+        let err = match resolve_engines(&provider, &spoken) {
+            Ok(_) => panic!("missing speech model must fail when autoSpeak is on"),
+            Err(err) => err,
+        };
+        assert!(err.message().contains("Chatterbox"));
+        assert_eq!(*tts_calls.lock().unwrap_or_else(|p| p.into_inner()), 1);
+    }
+
+    #[tokio::test]
+    async fn missing_speech_model_is_a_non_fatal_error_and_keeps_the_session() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith {
+            stt: stt.clone(),
+            tts_error: Some("no Chatterbox ONNX model found".into()),
+            tts: None,
+            tts_calls: Arc::new(Mutex::new(0)),
+        });
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        command_tx
+            .send(SessionCommand::Speak {
+                text: "hello reply".into(),
+                voice_id: None,
+            })
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::Error(err) if !err.fatal && err.message.contains("Chatterbox")))
+        })
+        .await;
+        // The session stays live after the non-fatal error and still transcribes speech.
+        tokio::time::sleep(Duration::from_millis(360)).await;
+        send_frames(&frame_tx, 10, 25).await;
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::TranscriptFinal(_)))
+        })
+        .await;
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn failed_phrase_is_a_non_fatal_error_and_keeps_the_session() {
+        let stt: Arc<dyn SttBackend> = Arc::new(RecordingStt {
+            calls: Arc::new(Mutex::new(Vec::new())),
+            fail: true,
+        });
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        send_frames(&frame_tx, 10, 25).await;
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::Error(err) if !err.fatal && err.message.contains("recognition failed")))
+        })
+        .await;
+        // Still alive: session commands keep working and idle is reached.
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::Muted))
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "idle"))
+        })
+        .await;
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn capture_errors_are_fatal() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, _command_tx, _cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        frame_tx
+            .send(CaptureMessage::Error("microphone unplugged".into()))
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::Error(err) if err.fatal && err.message.contains("microphone unplugged")))
+        })
+        .await;
+        tokio::time::timeout(Duration::from_secs(2), handle)
+            .await
+            .expect("actor exits on fatal capture error")
+            .unwrap();
     }
 }

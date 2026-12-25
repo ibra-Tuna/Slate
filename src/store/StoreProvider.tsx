@@ -9,6 +9,10 @@ export function StoreProvider({ store, children }: { store: AppStore; children: 
   return <StoreContext value={store}>{children}</StoreContext>;
 }
 
+export function useOptionalAppStoreApi(): AppStore | null {
+  return use(StoreContext);
+}
+
 export function useAppStoreApi(): AppStore {
   const store = use(StoreContext);
   if (!store) throw new Error('useAppStore outside <StoreProvider>');

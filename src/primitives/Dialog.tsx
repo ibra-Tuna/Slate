@@ -1,8 +1,15 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createContext, use, useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { m } from 'motion/react';
 import { useLayer } from './LayerStackProvider';
 import { IconButton } from './IconButton';
 import s from './Dialog.module.css';
+
+/**
+ * CODE-97: floating parts (tooltip, popover, menu, submenu) portal into the open dialog so they
+ * stay in the browser's top layer. `useDialogContainer()` returns null outside a dialog.
+ */
+const DialogContainerContext = createContext<HTMLElement | null>(null);
+export const useDialogContainer = () => use(DialogContainerContext);
 
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -39,6 +46,11 @@ export function Dialog(props: DialogProps) {
 
 function DialogInner({ onClose, title, description, children, footer, initialFocus, size = 'md', hideClose, className, bare, labelledBy }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [dialogEl, setDialogEl] = useState<HTMLDialogElement | null>(null);
+  const setDialogRef = useCallback((el: HTMLDialogElement | null) => {
+    ref.current = el;
+    setDialogEl(el);
+  }, []);
   const titleId = useId();
   const descId = useId();
   // push before focusing so the opener is the element that had focus
@@ -66,7 +78,7 @@ function DialogInner({ onClose, title, description, children, footer, initialFoc
 
   return (
     <m.dialog
-      ref={ref}
+      ref={setDialogRef}
       className={[s.dialog, size === 'wide' ? s.wide : '', className].filter(Boolean).join(' ')}
       aria-labelledby={labelledBy ?? titleId}
       aria-describedby={description ? descId : undefined}
@@ -77,19 +89,21 @@ function DialogInner({ onClose, title, description, children, footer, initialFoc
       onCancel={e => e.preventDefault()}
       onMouseDown={e => { if (e.target === ref.current) onClose(); }}
     >
-      {bare ? children : (
-        <>
-          <div className={s.head}>
-            <div className={s.headText}>
-              <h2 id={titleId} className={s.title}>{title}</h2>
-              {description && <p id={descId} className={s.desc}>{description}</p>}
+      <DialogContainerContext value={dialogEl}>
+        {bare ? children : (
+          <>
+            <div className={s.head}>
+              <div className={s.headText}>
+                <h2 id={titleId} className={s.title}>{title}</h2>
+                {description && <p id={descId} className={s.desc}>{description}</p>}
+              </div>
+              {!hideClose && <IconButton className={s.close} icon="x" iconSize={14} size="sm" label="Close" onClick={onClose} tooltip={false} />}
             </div>
-            {!hideClose && <IconButton className={s.close} icon="x" iconSize={14} size="sm" label="Close" onClick={onClose} tooltip={false} />}
-          </div>
-          {children && <div className={s.body}>{children}</div>}
-          {footer && <div className={s.foot}>{footer}</div>}
-        </>
-      )}
+            {children && <div className={s.body}>{children}</div>}
+            {footer && <div className={s.foot}>{footer}</div>}
+          </>
+        )}
+      </DialogContainerContext>
     </m.dialog>
   );
 }

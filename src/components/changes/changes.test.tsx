@@ -37,13 +37,13 @@ describe('SessionChanges (CHG-1)', () => {
   it('Revert all asks first and calls revert_session; declining does nothing', async () => {
     const no = setup(false);
     const r1 = renderWithStore(<SessionChanges />, { store: no.store });
-    await r1.user.click(screen.getByRole('button', { name: 'Reject' }));
+    await r1.user.click(screen.getByRole('button', { name: 'Revert all' }));
     await new Promise(r => setTimeout(r, 20));
     expect(no.calls.some(c => c.cmd === 'revert_session')).toBe(false);
     r1.unmount();
     const yes = setup(true);
     const r2 = renderWithStore(<SessionChanges />, { store: yes.store });
-    await r2.user.click(screen.getByRole('button', { name: 'Reject' }));
+    await r2.user.click(screen.getByRole('button', { name: 'Revert all' }));
     await waitFor(() => expect(yes.calls.find(c => c.cmd === 'revert_session')?.args).toMatchObject({ conversationId: yes.cid }));
     expect(yes.calls.map(c => c.cmd).filter(c => c === 'create_checkpoint' || c === 'revert_session')).toEqual(['create_checkpoint', 'revert_session']);
   });
@@ -60,7 +60,7 @@ describe('SessionChanges (CHG-1)', () => {
       revert_session: () => null,
     });
     const { user } = renderWithStore(<SessionChanges />, { store });
-    await user.click(screen.getByRole('button', { name: 'Reject' }));
+    await user.click(screen.getByRole('button', { name: 'Revert all' }));
     await waitFor(() => expect(store.getState().toasts.some(t => t.tone === 'danger')).toBe(true));
     expect(store.getState().toasts[0]?.message).toMatch(/safety checkpoint/i);
     expect(calls.some(c => c.cmd === 'revert_session')).toBe(false);
@@ -79,9 +79,9 @@ describe('Review footer', () => {
   it('Approve shows the approved status chip and disables itself', async () => {
     const h = setup();
     const { user } = renderWithStore(<SessionChanges />, { store: h.store });
-    await user.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Approved · applying 2 files');
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Mark as reviewed' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Reviewed · 2 files');
+    expect(screen.getByRole('button', { name: 'Mark as reviewed' })).toBeDisabled();
   });
 });
 
@@ -95,7 +95,7 @@ describe('InlineDiff', () => {
     expect(box).toHaveTextContent('+3');
     expect(box).toHaveTextContent('−1');
     expect(box).toHaveTextContent('2 hunks');
-    await user.click(screen.getByRole('button', { name: 'Open in Changes' }));
+    await user.click(screen.getByRole('button', { name: 'Open in Review' }));
     expect(h.store.getState().tabs[0]!.rightDrawerTab).toBe('changes');
     await user.click(screen.getByRole('button', { name: 'Revert' }));
     await waitFor(() => expect(h.calls.some(c => c.cmd === 'revert_file')).toBe(true));

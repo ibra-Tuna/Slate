@@ -9,6 +9,7 @@
 
 pub mod canvas;
 pub mod cli;
+pub mod credentials;
 pub mod detect;
 pub mod download;
 pub mod envsetup;

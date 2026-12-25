@@ -149,7 +149,8 @@ async function run() {
     const bar = page.locator('[data-testid="titlebar"]');
     if (await bar.count()) {
       check('titlebar', 'height', await styleNum(bar, 'height'), layout.titleH);
-      check('titlebar', 'padding-left', await styleNum(bar, 'paddingLeft'), space(3));
+      // CODE-98: the title bar's left padding is intentionally 0 (the rail column aligns the brand).
+      check('titlebar', 'padding-left', await styleNum(bar, 'paddingLeft'), 0);
       check('titlebar', 'padding-right', await styleNum(bar, 'paddingRight'), space(2));
       check('titlebar', 'gap', await styleNum(bar, 'gap'), space(3));
       const menubar = page.locator('[role="menubar"]');

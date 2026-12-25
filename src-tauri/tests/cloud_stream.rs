@@ -102,7 +102,10 @@ async fn cloud_stream_uses_the_keychain_key_and_the_ollama_chunk_union() {
     let seen = Seen::default();
     let srv = mock_ollama(provider_router(parts, seen.clone())).await;
     let state = state_for();
-    state.secrets.set("cp-test", "sk-test-1234").unwrap();
+    state
+        .secrets
+        .set_for_host("cp-test", "sk-test-1234", &format!("{}/v1", srv.base_url))
+        .unwrap();
 
     let base = format!("{}/v1", srv.base_url);
     let (got, r) = collect(&state, &request(&base)).await;
@@ -143,7 +146,10 @@ async fn a_rejected_key_becomes_a_secret_error_chunk() {
     );
     let srv = mock_ollama(router).await;
     let state = state_for();
-    state.secrets.set("cp-test", "sk-wrong").unwrap();
+    state
+        .secrets
+        .set_for_host("cp-test", "sk-wrong", &format!("{}/v1", srv.base_url))
+        .unwrap();
 
     let base = format!("{}/v1", srv.base_url);
     let (got, r) = collect(&state, &request(&base)).await;
@@ -157,12 +163,9 @@ async fn a_rejected_key_becomes_a_secret_error_chunk() {
 
 #[tokio::test]
 async fn a_missing_key_fails_before_any_request() {
-    let router = Router::new().route("/v1/chat/completions", post(|| async { StatusCode::OK }));
-    let srv = mock_ollama(router).await;
     let state = state_for();
-
-    let base = format!("{}/v1", srv.base_url);
-    let (got, r) = collect(&state, &request(&base)).await;
+    // A non-loopback provider needs a stored key; the error must arrive before any request.
+    let (got, r) = collect(&state, &request("https://example.invalid/v1")).await;
     r.unwrap();
     let OllamaStreamChunk::Error(view) = &got[0] else {
         panic!("{got:?}")

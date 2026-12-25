@@ -6,6 +6,8 @@
 .file { border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset); overflow: clip; }
 .file:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .fileIcon { flex: none; color: var(--text-muted); }
+.editBlock + .editBlock { border-top: 1px solid var(--border-subtle); }
+.editLabel { padding: var(--size-1) var(--size-3); font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); background: var(--surface-inset); border-bottom: 1px solid var(--border-subtle); }
 .fileHead { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-2) var(--size-3); border-bottom: 1px solid var(--border-subtle); background: var(--surface-elevated); }
 .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary); }
 .counts { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -25,14 +27,16 @@
 
 .diffView { display: flex; flex-direction: column; }
 .hunk + .hunk { border-top: 1px solid var(--border-subtle); }
+.hunk[data-reverted] { opacity: .55; }
+.revertedLabel { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); padding: var(--size-1) var(--size-2); }
 .hunkHead { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); padding: var(--size-1) var(--size-2) var(--size-1) var(--size-3); background: transparent; }
 .range { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
-.lines { margin: 0; padding: var(--size-2) 0; overflow-x: auto; font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code); }
-.line { display: block; padding: 0 var(--size-3); white-space: pre; }
-.gutter { display: inline-flex; gap: var(--size-2); margin-inline-end: var(--size-3); color: var(--text-faint); user-select: none; }
-.ln { display: inline-block; flex: none; min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-faint); }
-.sign { display: inline-block; width: 1ch; color: var(--text-faint); }
-.text { white-space: pre; }
+.lines { margin: 0; padding: var(--size-2) 0; overflow-x: hidden; font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code); }
+.line { display: flex; align-items: flex-start; padding: 0 var(--size-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.gutter { display: inline-flex; flex: none; gap: var(--size-2); margin-inline-end: var(--size-3); color: var(--text-faint); user-select: none; vertical-align: top; }
+.ln { display: inline-block; flex: none; min-width: 2.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.sign { display: inline-block; flex: none; width: 1ch; color: var(--text-faint); }
+.text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .line[data-kind='add'] { background: var(--surface-hover); color: var(--text-primary); }
 .line[data-kind='add'] .sign { color: var(--text-primary); }
 .line[data-kind='remove'] { background: transparent; color: var(--text-muted); }
@@ -52,3 +56,11 @@
 .cell[data-kind='remove'] { background: transparent; color: var(--text-muted); }
 .cell[data-kind='remove'] .sign { color: var(--text-muted); }
 .cell[data-kind='context'] { color: var(--text-muted); }
+/* SPEED-3: hunk paging control for very long diffs. */
+.showAll {
+  display: block; margin: var(--size-1) var(--size-3) var(--size-2);
+  padding: var(--size-1) var(--size-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
+  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); cursor: pointer;
+}
+.showAll:hover { background: var(--surface-hover); color: var(--text-primary); }
+.showAll:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

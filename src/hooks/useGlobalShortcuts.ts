@@ -25,12 +25,13 @@ export function useGlobalShortcuts(commands: readonly AppCommand[]) {
       const combo = eventToCombo(e);
       if (!combo) return;
       const typing = isTextField(document.activeElement);
-      if (typing && !/^(Mod\+|F\d{1,2}$)/.test(combo)) return;
+      if (typing && !/^(Mod\+|(?:Shift\+)?F\d{1,2}$)/.test(combo)) return;
       const cmd = ref.current.find(c => c.shortcut && (c.scope ?? 'global') === 'global' && canonical(c.shortcut) === combo);
       if (!cmd) return;
       // A modal/sheet/popover/menu owns the keyboard while it is open. The voice stage is
       // itself a layer, but its documented global Voice commands (toggle/end) still apply.
-      const layers = stack.list();
+      // UI-27: a side panel is not a dialog; shortcuts stay alive while it covers the chat.
+      const layers = stack.list().filter(l => l.kind !== 'panel');
       if (layers.length > 0) {
         const voiceStageOnly = layers.every(l => l.kind === 'voiceStage');
         if (!(voiceStageOnly && cmd.group === 'Voice')) return;

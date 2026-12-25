@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { copyText } from '../../lib/clipboard';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { Button } from '../../primitives/Button';
@@ -20,6 +21,15 @@ const Skeleton = () => <SkeletonRows className={s.skeleton} label="Loading previ
 const Notice = ({ children }: { children: string }) => <div className={s.notice} role="status">{children}</div>;
 const message = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not read that file');
 
+function Unsupported({ path }: { path: string }) {
+  return (
+    <div className={s.notice} role="status">
+      <span>Slate cannot show this kind of file.</span>
+      <Button size="sm" variant="ghost" icon="copy" onClick={() => void copyText(path)}>Copy path</Button>
+    </div>
+  );
+}
+
 function ImageView({ path }: { path: string }) {
   const id = attachmentId(path);
   const [url, setUrl] = useState<string | null>(null);
@@ -34,7 +44,7 @@ function ImageView({ path }: { path: string }) {
     );
     return () => { live = false; };
   }, [id]);
-  if (!id) return <Notice>Images outside attachments are not previewable yet. Asset access is limited to the attachments folder.</Notice>;
+  if (!id) return <Unsupported path={path} />;
   if (err) return <Notice>Could not load this image.</Notice>;
   if (!url) return <Skeleton />;
   const alt = path.split('/').pop() ?? path;
@@ -54,6 +64,14 @@ export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: st
   const [state, setState] = useState<{ key: string; file?: FileRead; error?: string }>({ key: '' });
   const [attempt, setAttempt] = useState(0);
   const key = `${tabId}\0${path}`;
+  // Re-read when the agent edits this open file (CODE-76).
+  const changeStamp = useAppStore(st => {
+    let latest = '';
+    for (const list of Object.values(st.changes)) {
+      for (const c of list) if (c.filePath === path && c.timestamp > latest) latest = c.timestamp;
+    }
+    return latest;
+  });
   useEffect(() => {
     if (!needsRead) return;
     let live = true;
@@ -63,10 +81,10 @@ export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: st
       e => { if (live) setState({ key, error: message(e) }); },
     );
     return () => { live = false; };
-  }, [tabId, path, key, needsRead, attempt]);
+  }, [tabId, path, key, needsRead, attempt, changeStamp]);
 
   if (kind === 'image') return <ImageView path={path} />;
-  if (kind === 'media' || kind === 'pdf') return <Notice>Preview available after Task 4.3.</Notice>;
+  if (kind === 'media' || kind === 'pdf') return <Unsupported path={path} />;
   if (state.key !== key) return <Skeleton />;
   if (state.error) {
     return (
@@ -81,7 +99,7 @@ export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: st
   if (file.binary) return <Notice>Binary file, not shown.</Notice>;
   return (
     <Suspense fallback={<Skeleton />}>
-      {file.truncated && <div className={s.banner} role="status">Showing {file.content.split('\n').length} of {file.totalLines} lines. The rest is truncated.</div>}
+      {file.truncated && <div className={s.banner} role="status">Showing the first 2 MB of this file. The rest is truncated.</div>}
       {kind === 'markdown' && markdownMode === 'rendered'
         ? <div className={s.markdown}><Markdown content={file.content} /></div>
         : <CodeView path={path} content={file.content} startLine={file.startLine} />}

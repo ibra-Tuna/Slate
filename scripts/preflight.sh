@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Check that this machine can build and run Slate: node >= 22, rust, ollama (PATH + daemon + version >= 0.9.0)
-# and the four slate-* models. Exit code 1 if any required check fails.
+# Check that this machine can build and run Slate: node >= 22.12, rust, ollama (PATH + daemon + version >= 0.9.0)
+# and the slate-* models (chat and vision required; router and tool optional). Exit code 1 if any required check fails.
 # Env: SLATE_OLLAMA_URL (default http://127.0.0.1:11434), OLLAMA_BIN (default ollama)
 set -u
 URL="${SLATE_OLLAMA_URL:-http://127.0.0.1:11434}"
@@ -16,9 +16,9 @@ ver_ge() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$2" ]; }
 
 # node
 if command -v node >/dev/null 2>&1; then
-  nv="$(node --version | sed 's/^v//')"; major="${nv%%.*}"
-  if [ "$major" -ge 22 ] 2>/dev/null; then ok "node $nv"; else bad "node $nv is too old, need >= 22 (https://nodejs.org)"; fi
-else bad "node not found on PATH (need >= 22)"; fi
+  nv="$(node --version | sed 's/^v//')"
+  if ver_ge "$nv" "22.12"; then ok "node $nv"; else bad "node $nv is too old, need >= 22.12 (https://nodejs.org)"; fi
+else bad "node not found on PATH (need >= 22.12)"; fi
 
 # rust
 if command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1; then
@@ -50,7 +50,12 @@ if command -v "$OLLAMA" >/dev/null 2>&1; then
   have="$("$OLLAMA" list 2>/dev/null | awk 'NR>1{print $1}')"
   for m in slate-chat slate-router slate-tool slate-vision; do
     if printf '%s\n' "$have" | grep -qE "^$m(:latest)?$"; then ok "model $m"
-    else bad "model $m missing (run scripts/import-local-models.sh)"; fi
+    else
+      case "$m" in
+        slate-router|slate-tool) warn "optional model $m not found (import local GGUF or skip; run scripts/import-local-models.sh)" ;;
+        *) bad "model $m missing (run scripts/import-local-models.sh)" ;;
+      esac
+    fi
   done
 fi
 

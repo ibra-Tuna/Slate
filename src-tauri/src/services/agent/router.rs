@@ -20,6 +20,7 @@ use crate::models::{ApiMessage, AppSettings, ChatRequest, OllamaStreamChunk, Rou
 use crate::services::agent::prompt::TOOLS_JSON;
 use crate::services::agent::registry::category_of;
 use crate::services::agent::repair::repair_tool_json;
+use crate::services::agent::tools::wrap_untrusted;
 use crate::services::model_roles::is_cloud_model;
 use crate::services::ollama_bridge::{TurnTuning, stream_chat_turn_with_tuning};
 use crate::state::AppState;
@@ -537,24 +538,82 @@ pub fn parse_directed_tool_call(raw: &str) -> Result<DirectedDecision, AppError>
     Ok(DirectedDecision::Call { name, arguments })
 }
 
-fn directed_prompt(task: &str, previous: &[(String, String)]) -> String {
+/// One previous directed tool call (AI-2): name, arguments and raw result. Kept so the helper
+/// model can see which files it already touched and with what arguments.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DirectedStep {
+    pub name: String,
+    pub arguments: Value,
+    pub result: String,
+}
+
+/// Prompt for the directed tool helper (AI-2). Includes the `<env>` block, recent turns and
+/// prior tool calls with arguments; each result is shortened *before* being wrapped as untrusted
+/// so the closing marker is never cut off, and older results are dropped to stay within the
+/// helper's own context memory.
+pub fn directed_prompt(
+    task: &str,
+    env: &str,
+    recent: &[(String, String)],
+    previous: &[DirectedStep],
+    context_length: u32,
+) -> String {
+    let ctx = context_length.clamp(2048, 8192) as usize;
+    // ~3 bytes per token (request_builder::est_tokens) with room kept for the reply.
+    let total_chars = ctx.saturating_sub(384) * 3;
     let mut out = String::new();
     out.push_str("Available tools:\n");
     out.push_str(TOOLS_JSON);
-    out.push_str("\n\nUser task:\n");
-    out.push_str(&truncate_chars(task.trim(), 3000));
-    if !previous.is_empty() {
-        out.push_str("\n\nPrevious tool results (already executed):\n");
-        for (name, result) in previous {
+    let env = env.trim();
+    if !env.is_empty() {
+        out.push_str("\n\n");
+        out.push_str(&truncate_chars(env, 1400));
+    }
+    if !recent.is_empty() {
+        out.push_str("\n\nRecent conversation:\n");
+        for (role, content) in recent {
             out.push_str(&format!(
-                "- {name}: {}\n",
-                truncate_chars(result.trim(), 2000)
+                "{role}: {}\n",
+                truncate_chars(content.trim(), 300)
             ));
         }
     }
-    out.push_str(
-        "\nChoose the next tool call, or action \"none\" when enough information is available.",
-    );
+    out.push_str("\n\nUser task:\n");
+    let task_cap = (ctx * 3 / 4).clamp(600, 3000);
+    out.push_str(&truncate_chars(task.trim(), task_cap));
+    let tail =
+        "\nChoose the next tool call, or action \"none\" when enough information is available.";
+    let mut avail = total_chars.saturating_sub(out.len() + tail.len() + 64);
+    let per_result_cap = (ctx * 3).clamp(1200, 12_000);
+    let mut entries: Vec<String> = Vec::new();
+    for step in previous.iter().rev() {
+        let args = truncate_chars(&step.arguments.to_string(), 400);
+        let overhead = 48 + step.name.len() + args.len();
+        if avail <= overhead + 120 && !entries.is_empty() {
+            break;
+        }
+        let room = avail.saturating_sub(overhead).min(per_result_cap).max(120);
+        // Shorten before wrapping: the untrusted closing marker is always complete.
+        let raw = truncate_chars(step.result.trim(), room);
+        let entry = format!(
+            "- {} arguments: {}\n{}\n",
+            step.name,
+            args,
+            wrap_untrusted(&step.name, &raw)
+        );
+        if entry.len() > avail && !entries.is_empty() {
+            break;
+        }
+        avail = avail.saturating_sub(entry.len());
+        entries.push(entry);
+    }
+    if !entries.is_empty() {
+        out.push_str("\n\nPrevious tool calls (oldest kept first):\n");
+        for entry in entries.iter().rev() {
+            out.push_str(entry);
+        }
+    }
+    out.push_str(tail);
     out
 }
 
@@ -566,10 +625,13 @@ pub async fn run_directed_tool_turn(
     conversation_id: &str,
     caller_model: &str,
     task: &str,
-    previous: &[(String, String)],
+    env: &str,
+    recent: &[(String, String)],
+    previous: &[DirectedStep],
     context_length: u32,
     cancel: &CancellationToken,
 ) -> Result<DirectedDecision, ModelTurnError> {
+    let prompt = directed_prompt(task, env, recent, previous, context_length);
     let reply = run_constrained_turn(
         state,
         tab_id,
@@ -577,7 +639,7 @@ pub async fn run_directed_tool_turn(
         caller_model,
         DIRECTED_TOOL_SYSTEM_PROMPT,
         directed_tool_schema(),
-        directed_prompt(task, previous),
+        prompt,
         context_length,
         cancel,
     )

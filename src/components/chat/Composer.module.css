@@ -53,6 +53,14 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .voiceBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn[aria-pressed="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn:disabled { opacity: .5; cursor: default; }
+/* UI-9: dictation status line above the composer buttons (tokens only). */
+.listenStatus {
+  display: flex; align-items: baseline; gap: var(--size-2);
+  margin: 0; padding: var(--size-1) var(--size-3) 0;
+  color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body);
+}
+.listenLabel { flex: none; color: var(--text-primary); font-weight: var(--fw-medium); }
+.listenPartial { min-width: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
 /* Labels need ~340px and the model group up to ~390px; below that the bar would wrap and
    strand one chip on a second row. Collapse to icon-only chips before the squeeze starts.
    The label stays in the accessibility tree (display:none would leave an unnamed button),

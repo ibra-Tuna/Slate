@@ -32,6 +32,7 @@ export function useTitleMenuModel(): { id: TitleMenuId; label: string; items: Me
           ...c('view.drawer'), ...c('view.inspector'), ...c('view.terminal'), sep('v1'),
           { type: 'sub', id: 'theme', label: 'Theme', items: [{ type: 'radio', id: 'themes', value: theme, options: THEMES.map(t => ({ value: t.id, label: t.label })), onChange: v => setAppearance({ theme: v, followSystem: false }) }] },
           { type: 'sub', id: 'font', label: 'Font size', items: [{ type: 'radio', id: 'fonts', value: String(fontSize), options: [13, 14, 15, 16].map(n => ({ value: String(n), label: `${n}px` })), onChange: v => setAppearance({ fontSize: Number(v) }) }] },
+          sep('v3'), ...c('view.zoomIn'), ...c('view.zoomOut'), ...c('view.zoomReset'),
           sep('v2'), ...c('view.fullscreen'),
         ],
       },
@@ -50,6 +51,10 @@ export function useTitleMenuModel(): { id: TitleMenuId; label: string; items: Me
 export function TitleMenus({ value, onValueChange }: { value: string; onValueChange: (v: string) => void }) {
   const model = useTitleMenuModel();
   const stack = useLayerStack();
+  const baseSize = useRef(0);
+  const prevValue = useRef('');
+  if (value && !prevValue.current) baseSize.current = stack.size;
+  prevValue.current = value;
   useLayer(value !== '', { kind: 'menu', returnFocus: false, onEscape: () => onValueChange('') });
 
   const triggerEls = useRef(new Map<string, HTMLElement>());
@@ -240,7 +245,7 @@ export function TitleMenus({ value, onValueChange }: { value: string; onValueCha
               onPointerLeave={onContentLeave}
               // Keep the menu open while the pointer/focus travels to the next menubar trigger.
               onFocusOutside={e => e.preventDefault()}
-              onCloseAutoFocus={e => { if (stack.size > 0) e.preventDefault(); }}
+              onCloseAutoFocus={e => { if (stack.size > baseSize.current) e.preventDefault(); }}
             >
               {renderEntries(kit, m.items)}
             </RM.Content>

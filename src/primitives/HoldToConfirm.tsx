@@ -15,6 +15,8 @@ export interface HoldToConfirmProps {
   describedBy?: string;
   autoFocus?: boolean;
   disabled?: boolean;
+  /** Called after a short click so the dialog can make its hold hint stand out (CODE-94). */
+  onNudge?: () => void;
 }
 
 /** Time the success morph stays on screen before the store settles. */
@@ -28,12 +30,14 @@ const SUCCESS_MS = 200;
  * "Delete" rather than "Hold to delete". A faded sweeping bar inside the button is the visual
  * hold hint (no external "hold to confirm" text).
  */
-export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = 'Done', describedBy, autoFocus, disabled = false }: HoldToConfirmProps) {
+export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = 'Done', describedBy, autoFocus, disabled = false, onNudge }: HoldToConfirmProps) {
   const [holding, setHolding] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [armed, setArmed] = useState(false);
   const holdTimer = useRef<number | undefined>(undefined);
   const successTimer = useRef<number | undefined>(undefined);
   const done = useRef(false);
+  const attemptedHold = useRef(false);
 
   const clearTimers = useCallback(() => {
     if (holdTimer.current !== undefined) { window.clearTimeout(holdTimer.current); holdTimer.current = undefined; }
@@ -50,6 +54,7 @@ export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = '
 
   const begin = () => {
     if (disabled || done.current || holdTimer.current !== undefined || successTimer.current !== undefined) return;
+    attemptedHold.current = true;
     setHolding(true);
     holdTimer.current = window.setTimeout(() => {
       holdTimer.current = undefined;
@@ -84,6 +89,24 @@ export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = '
     e.currentTarget.setPointerCapture?.(e.pointerId);
     begin();
   };
+  // Assistive technology sends a plain click (event.detail === 0): the first one arms a
+  // second-click confirmation, the next confirms. A short mouse/key click only nudges.
+  const onClick = () => {
+    if (disabled || done.current) return;
+    const atClick = attemptedHold.current === false;
+    attemptedHold.current = false;
+    if (atClick) {
+      if (armed) {
+        done.current = true;
+        setArmed(false);
+        onConfirm();
+      } else {
+        setArmed(true);
+      }
+      return;
+    }
+    if (!success) onNudge?.();
+  };
 
   return (
     <Button
@@ -92,6 +115,7 @@ export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = '
       style={{ '--hold-ms': `${holdMs}ms` } as CSSProperties}
       data-holding={holding ? '' : undefined}
       data-success={success ? '' : undefined}
+      data-armed={armed ? '' : undefined}
       data-hold-confirm=""
       disabled={disabled || success}
       aria-describedby={describedBy}
@@ -102,9 +126,10 @@ export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = '
       onPointerLeave={stop}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
+      onClick={onClick}
       onBlur={stop}
     >
-      <span className={s.fill} aria-hidden="true" />
+      <span className={s.fill} data-hold-fill="" aria-hidden="true" />
       {!success && <span className={s.hintSweep} aria-hidden="true" data-testid="hold-hint-sweep" />}
       {success ? (
         <m.span
@@ -118,7 +143,7 @@ export function HoldToConfirm({ label, onConfirm, holdMs = 650, successLabel = '
           <span>{successLabel}</span>
         </m.span>
       ) : (
-        <span className={s.label}>{label}</span>
+        <span className={s.label}>{armed ? `Click again to ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label}</span>
       )}
     </Button>
   );

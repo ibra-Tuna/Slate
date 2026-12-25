@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { FileNode } from '../../shared/bindings';
+import { createAppStore } from '../../store/createAppStore';
 import { emitToChannel, mockBackend } from '../../test/ipc';
+import { renderWithStore } from '../../test/render';
 import { FileTree } from './FileTree';
 
 const file = (path: string): FileNode => ({ path, name: path.split('/').pop()!, isDir: false, children: null });
@@ -71,6 +73,40 @@ describe('FileTree', () => {
     mockBackend({ read_directory: () => Promise.reject({ kind: 'Io', message: 'permission denied' }), watch_workspace: () => null, unwatch_workspace: () => null });
     render(<FileTree tabId="t1" />);
     expect((await screen.findByRole('alert')).textContent).toContain('permission denied');
+  });
+
+  it('CODE-81: remembers expanded folders per tab across pane switches', async () => {
+    const { calls } = backend({ '': [dir('src'), file('README.md')], src: [file('src/a.ts')] });
+    const store = createAppStore();
+    store.getState().addTab({ id: 't1', title: 'T', workspaceRoot: '/ws' });
+    const first = renderWithStore(<FileTree tabId="t1" />, { store });
+    fireEvent.click(await screen.findByRole('treeitem', { name: /src/ }));
+    await screen.findByRole('treeitem', { name: /a\.ts/ });
+    first.unmount();
+    renderWithStore(<FileTree tabId="t1" />, { store });
+    expect(await screen.findByRole('treeitem', { name: /src/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('treeitem', { name: /a\.ts/ })).toBeTruthy();
+    expect(calls.filter(c => c.cmd === 'read_directory').map(c => c.args.path)).toContain('src');
+  });
+
+  it('CODE-81: shows a retryable error row under a folder that cannot be read', async () => {
+    let fail = true;
+    mockBackend({
+      read_directory: a => {
+        const path = String(a.path);
+        if (path === 'src' && fail) return Promise.reject({ kind: 'Io', message: 'permission denied' });
+        return path === '' ? [dir('src')] : [file(`${path}/a.ts`)];
+      },
+      watch_workspace: () => null,
+      unwatch_workspace: () => null,
+    });
+    render(<FileTree tabId="t1" />);
+    fireEvent.click(await screen.findByRole('treeitem', { name: /src/ }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('permission denied');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('treeitem', { name: /a\.ts/ })).toBeTruthy();
   });
 
   it('windows a wide folder and keeps logical positions for the screen reader', async () => {

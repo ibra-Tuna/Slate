@@ -41,6 +41,7 @@ fn conversation(id: &str, tab: &str, updated: &str, text: &str) -> Conversation 
         created_at: "2026-12-01T00:00:00Z".into(),
         updated_at: updated.into(),
         pinned: false,
+        workspace_root: None,
         messages: vec![ChatMessage {
             id: format!("{id}-m1"),
             role: MessageRole::Assistant,
@@ -323,6 +324,22 @@ fn settings_round_trip_and_validation() {
 }
 
 // --- conversations ---------------------------------------------------------------------------
+
+#[test]
+fn conversation_workspace_root_roundtrips() {
+    let (_d, p) = setup();
+    let mut c = conversation("w", "t1", "2026-12-01T00:00:00Z", "hi");
+    c.workspace_root = Some("/repo/shop".into());
+    p.save_conversation(&c).unwrap();
+    let p2 = Persistence::new(p.config_dir(), p.data_dir()).unwrap();
+    let list = p2.list_conversations(Some("t1"));
+    assert_eq!(
+        list.first().and_then(|s| s.workspace_root.as_deref()),
+        Some("/repo/shop")
+    );
+    let loaded = p2.load_conversation("w").unwrap();
+    assert_eq!(loaded.workspace_root.as_deref(), Some("/repo/shop"));
+}
 
 #[test]
 fn conversations_crud_and_order() {

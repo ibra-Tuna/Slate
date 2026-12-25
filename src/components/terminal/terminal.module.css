@@ -5,7 +5,7 @@
   --tc-8: var(--text-faint); --tc-9: var(--status-danger); --tc-10: var(--status-ok); --tc-11: var(--status-warn);
   --tc-12: var(--text-primary); --tc-13: var(--text-secondary); --tc-14: var(--text-primary); --tc-15: var(--text-primary);
   position: relative; height: 100%; min-height: 0;
-  font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: var(--fs-code); line-height: var(--lh-code);
   color: var(--text-secondary); background: var(--surface-inset);
 }
 .root[hidden] { display: none; }
@@ -16,7 +16,7 @@
 .viewport:focus-within { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); border-radius: var(--radius-1); }
 :global(html[data-input-modality="pointer"]) .viewport:focus-within { outline: none; }
 .spacer { width: 1px; }
-.rows { position: absolute; left: var(--size-3); right: var(--size-3); margin: 0; white-space: pre; }
+.rows { position: absolute; left: var(--size-3); right: var(--size-3); margin: 0; white-space: pre; font: inherit; }
 .row { display: block; height: calc(var(--lh-code) * 1em); white-space: pre; }
 .input {
   position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; padding: 0; border: 0;
@@ -32,3 +32,14 @@
 .strike { text-decoration: line-through; }
 .inverse { background: var(--text-secondary); color: var(--surface-inset); }
 .root ::selection { background: var(--selection); }
+.pasteAsk {
+  position: absolute; inset-inline: var(--size-3); bottom: var(--size-3); z-index: var(--z-raised);
+  display: flex; align-items: center; gap: var(--size-2);
+  padding: var(--size-2); border: 1px solid var(--border-strong); border-radius: var(--radius-2);
+  background: var(--surface-elevated); color: var(--text-secondary); font-size: var(--fs-sm);
+}
+.pasteAskText { flex: 1; min-width: 0; }
+.pasteAskBtn {
+  padding: var(--size-1) var(--size-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
+  background: var(--surface-inset); color: var(--text-primary); font-size: var(--fs-sm);
+}

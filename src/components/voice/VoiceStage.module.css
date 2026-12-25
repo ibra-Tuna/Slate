@@ -73,6 +73,21 @@
 .errorText { display: flex; align-items: flex-start; gap: var(--size-2); color: var(--text-primary); font-size: var(--fs-sm); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .errorText > svg { flex: none; margin-top: 2px; color: var(--status-danger); }
 .errorActions { display: flex; align-items: center; gap: var(--size-2); flex-wrap: wrap; }
+.noticePanel {
+  width: min(100%, 520px); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: var(--size-2); padding: var(--size-3); border: 1px solid var(--border-default); border-radius: var(--radius-2);
+  background: var(--surface-elevated);
+}
+/* UI-4: waiting approvals are named in voice mode with a Review action that reveals the card. */
+.approvalPanel {
+  width: min(100%, 520px); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: var(--size-2); padding: var(--size-3); border: 1px solid var(--status-warn); border-radius: var(--radius-2);
+  background: var(--surface-elevated);
+}
+.approvalText { display: flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-size: var(--fs-sm); line-height: var(--lh-body); }
+.approvalText > svg { flex: none; color: var(--status-warn); }
+.noticeText { display: flex; align-items: flex-start; gap: var(--size-2); color: var(--text-primary); font-size: var(--fs-sm); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.noticeText > svg { flex: none; margin-top: 2px; color: var(--text-muted); }
 
 .dock {
   flex: none; display: flex; flex-direction: column; align-items: center; gap: var(--size-2);

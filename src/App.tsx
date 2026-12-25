@@ -3,9 +3,12 @@ import { LazyMotion, MotionConfig } from 'motion/react';
 import { AppShell } from './components/layout/AppShell';
 import { useAppearance } from './hooks/useAppearance';
 import { useInputModality } from './hooks/useInputModality';
+import { recoverToNewSession } from './lib/projectActions';
+import { ErrorBoundary } from './primitives/ErrorBoundary';
 import { LayerStackProvider } from './primitives/LayerStackProvider';
 import { TooltipProvider } from './primitives/Tooltip';
 import { createAppStore, type AppStore } from './store/createAppStore';
+import { flushPersistence } from './store/persistence';
 import { StoreProvider } from './store/StoreProvider';
 
 /** Motion features load as a separate chunk so entry JS stays inside its gzip budget. */
@@ -94,13 +97,19 @@ export default function App({ store: given, onShellReady, mac }: AppProps) {
     document.getElementById('root')?.toggleAttribute('inert', !booted);
   }, [booted]);
   useEffect(() => { onShellReady?.(); }, [onShellReady]);
+  const reload = async () => {
+    try { await flushPersistence(store, true); } catch { /* reload still recovers the view */ }
+    window.location.reload();
+  };
   return (
     <LazyMotion features={loadMotionFeatures}>
       <MotionPreferences>
         <StoreProvider store={store}>
           <LayerStackProvider>
             <TooltipProvider>
-              <AppShell mac={mac} booted={booted} />
+              <ErrorBoundary variant="app" onReload={reload} onStartNewSession={() => recoverToNewSession(store)}>
+                <AppShell mac={mac} booted={booted} />
+              </ErrorBoundary>
             </TooltipProvider>
           </LayerStackProvider>
         </StoreProvider>

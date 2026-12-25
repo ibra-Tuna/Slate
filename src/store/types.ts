@@ -16,6 +16,8 @@ export type AppState = WorkspaceSlice & SettingsSlice & LayoutSlice & ToastsSlic
 /** Side-effect seams. Tests pass spies; Task 1.1 wires `update_settings` / `save_workspace`. */
 export interface StoreBackend {
   persistSettings?: (settings: AppSettings) => void | Promise<void>;
+  /** `get_settings`: reload the persisted values after a refused save (CODE-7). */
+  loadSettings?: () => Promise<AppSettings>;
   /** Debounce for persistSettings (ms). §5.6: 300 ms. */
   persistDelayMs?: number;
   /** `conversation_save` (Task 1.1). Called after each turn settles. */
@@ -28,12 +30,14 @@ export interface StoreBackend {
   persistWorkspace?: (snapshot: WorkspaceSnapshot) => void | Promise<void>;
   /** Debounce for persistWorkspace (ms). Defaults to 400 ms. */
   persistWorkspaceDelayMs?: number;
+  /** `open_workspace_tab`: reopens a project folder for a thread whose tab was closed (FEAT-2). */
+  openWorkspaceTab?: (path: string) => Promise<import('../shared/bindings').ProjectTabState>;
   /** `close_tab`: aborts the tab stream and forgets its root/draft in Rust. */
   closeTab?: (tabId: string) => void | Promise<void>;
-  /** `secret_set` (Task 5.3): the key goes straight to the OS keychain. */
-  secretSet?: (provider: string, secret: string) => void | Promise<void>;
+  /** `secret_set` (Task 5.3): the key goes straight to the OS keychain, bound to the endpoint host (SEC-18). */
+  secretSet?: (provider: string, secret: string, baseUrl?: string) => void | Promise<void>;
   /** `secret_status` (Task 5.3): `{ stored, hint }`, never the key. */
-  secretStatus?: (provider: string) => Promise<SecretStatus>;
+  secretStatus?: (provider: string, baseUrl?: string | null) => Promise<SecretStatus>;
   /** `secret_delete` (Task 5.3). */
   secretDelete?: (provider: string) => void | Promise<void>;
   /** `provider_models` (v0.2.0): provider model ids; the key stays in Rust. */

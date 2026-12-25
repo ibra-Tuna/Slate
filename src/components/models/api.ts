@@ -37,7 +37,7 @@ export function friendlyError(err: AppErrorView, action: string): string {
       return `Could not ${action}: the download failed. Check your internet connection and try again.`;
     case 'Secret': return withDetail ?? `Could not ${action}: the provider rejected this API key.`;
     case 'Config': return withDetail ?? `Could not ${action}: check the settings and try again.`;
-    case 'Io': return `Could not ${action}: the disk is full or the models folder is not writable.`;
+    case 'Io': return withDetail ?? `Could not ${action}: the disk is full or the models folder is not writable.`;
     case 'Busy': return `Could not ${action}: that model is busy right now. Try again in a moment.`;
     case 'PermissionDenied': return `Could not ${action}: Slate is not allowed to do that.`;
     default: return withDetail ?? `Could not ${action}. Try again.`;

@@ -49,6 +49,8 @@ function setup(handlers: Parameters<typeof mockBackend>[0] = {}) {
     voice_cancel: () => null,
     voice_set_mode: () => null,
     voice_speak: () => null,
+    voice_set_gain: () => null,
+    stream_chat: () => null,
     ...handlers,
   });
   const store = createAppStore();
@@ -117,6 +119,10 @@ describe('VoiceStage', () => {
     const popover = screen.getByRole('dialog', { name: 'Audio settings' });
     fireEvent.change(screen.getByLabelText('MIC GAIN'), { target: { value: '2.5' } });
     expect(store.getState().settings.voice.micGain).toBe(2.5);
+    // CODE-42: the gain slider also updates the running capture stream.
+    await waitFor(() => expect(
+      calls.some(c => c.cmd === 'voice_set_gain' && c.args.sessionId === 'voice-1' && c.args.gain === 2.5),
+    ).toBe(true));
     await user.click(screen.getByRole('switch', { name: 'Speak replies automatically' }));
     expect(store.getState().settings.voice.autoSpeak).toBe(false);
     await user.click(screen.getByRole('radio', { name: 'Pillars' }));
@@ -152,8 +158,76 @@ describe('VoiceStage', () => {
     expect(useVoiceStore.getState().muted).toBe(true);
     styleButton.focus();
     act(() => { emitVoice(channel(), [{ type: 'state', data: 'thinking' }]); });
+    // UI-6: Space on a control activates that control instead of interrupting.
+    await user.keyboard(' ');
+    expect(calls.some(c => c.cmd === 'voice_cancel')).toBe(false);
+    // With no control focused, Space still interrupts.
+    screen.getByRole('dialog', { name: 'Voice mode' }).focus();
     await user.keyboard(' ');
     await waitFor(() => expect(calls.some(c => c.cmd === 'voice_cancel')).toBe(true));
+  });
+
+  it('Space on the focused Mute button mutes instead of interrupting (UI-6)', async () => {
+    const { calls, store } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const { user } = renderWithStore(<VoiceStage />, { store });
+    const mute = screen.getByRole('button', { name: 'Mute' });
+    mute.focus();
+    await user.keyboard(' ');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'muted')).toBe(true));
+    expect(useVoiceStore.getState().muted).toBe(true);
+    expect(calls.some(c => c.cmd === 'voice_cancel')).toBe(false);
+  });
+
+  it('shows a playback notice with a link to the output device settings (CODE-40)', async () => {
+    const { calls, store, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const { user } = renderWithStore(<VoiceStage />, { store });
+    act(() => {
+      emitVoice(channel(), [{
+        type: 'notice', data: 'Replies cannot be played: speaker not found',
+      } as unknown as VoiceEvent]);
+    });
+    expect(screen.getByTestId('voice-notice')).toHaveTextContent('Replies cannot be played: speaker not found');
+    expect(useVoiceStore.getState().status).toBe('live');
+    await user.click(screen.getByRole('button', { name: 'Output device settings' }));
+    expect(useMainView.getState().view).toBe('settings');
+    expect(useMainView.getState().section).toBe('voice');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_stop')).toBe(true));
+  });
+
+  it('shows dictation listening status and partial text, and stops on send and Esc (UI-9)', async () => {
+    const { calls, store, channel } = setup();
+    const { user } = renderWithStore(<AppShell booted={false} />, { store });
+    const dictate = screen.getByRole('button', { name: 'Dictate into message' });
+    await user.click(dictate);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    expect(await screen.findByTestId('dictation-status')).toHaveTextContent('Listening…');
+    act(() => { emitVoice(channel(), [{ type: 'transcriptionDelta', data: 'hello wor' }]); });
+    expect(screen.getByTestId('dictation-status')).toHaveTextContent('hello wor');
+    expect(screen.getByTestId('dictation-status')).toHaveAttribute('role', 'status');
+
+    // Sending the message turns the microphone off.
+    const tabId = store.getState().activeTabId!;
+    act(() => { store.getState().setDraft(tabId, 'hello'); });
+    const box = screen.getByRole('textbox', { name: 'Message Slate' });
+    box.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(useVoiceStore.getState().dictating).toBe(false));
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-1')).toBe(true));
+    expect(screen.queryByTestId('dictation-status')).toBeNull();
+
+    // Start again, then Esc stops dictation with the finish option.
+    await user.click(screen.getByRole('button', { name: 'Dictate into message' }));
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    box.focus();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(useVoiceStore.getState().dictating).toBe(false));
+    await waitFor(() => expect(
+      calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-1' && c.args.finish === true),
+    ).toBe(true));
   });
 
   it('error events mark the session dead so Retry and controls do not target it', async () => {
@@ -161,7 +235,7 @@ describe('VoiceStage', () => {
     openVoiceStage(store);
     await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
     const { user } = renderWithStore(<VoiceStage />, { store });
-    act(() => { emitVoice(channel(), [{ type: 'error', data: { kind: 'Io', message: 'microphone unplugged' } }]); });
+    act(() => { emitVoice(channel(), [{ type: 'error', data: { kind: 'Io', message: 'microphone unplugged', fatal: true } }]); });
     expect(useVoiceStore.getState().status).toBe('error');
     expect(useVoiceStore.getState().sessionId).toBeNull();
     expect(screen.getByTestId('voice-error')).toHaveTextContent('microphone unplugged');
@@ -226,6 +300,22 @@ describe('VoiceStage', () => {
     await user.keyboard('{Control>}m{/Control}');
     await waitFor(() => expect(useVoiceStore.getState().open).toBe(false));
     await waitFor(() => expect(calls.filter(c => c.cmd === 'voice_stop').length).toBeGreaterThanOrEqual(2));
+  });
+
+  it('UI-4: names waiting approvals in voice mode and Review minimizes the stage', async () => {
+    const { store } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const tabId = store.getState().activeTabId!;
+    store.getState().addApproval({
+      runId: 'r1', callId: 'c1', tabId, conversationId: 'conv',
+      toolName: 'edit_file', category: 'edit', argumentsJson: '{}', resolvedTarget: '/ws/a.ts',
+      argv: null, tainted: false, requestedAt: 1,
+    });
+    const { user } = renderWithStore(<VoiceStage />, { store });
+    expect(screen.getByTestId('voice-approvals')).toHaveTextContent('Slate needs your approval');
+    await user.click(screen.getByRole('button', { name: 'Review' }));
+    expect(useVoiceStore.getState().minimized).toBe(true);
   });
 
   it('opens minimized as a title-bar pill when startMinimized is set', async () => {

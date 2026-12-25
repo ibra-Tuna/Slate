@@ -60,9 +60,9 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .status::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .status[data-state="stopped"] { color: var(--text-faint); }
 
-/* Actions: secondary, demoted, revealed on hover or keyboard focus. */
-.actions { display: flex; align-items: center; gap: var(--size-1); opacity: .35; transition: opacity var(--dur-1) var(--ease-out-3); }
-.msg:hover .actions, .actions:focus-within { opacity: 1; }
+/* Actions: quiet by color (muted text), never by low opacity (UI-13). */
+.actions { display: flex; align-items: center; gap: var(--size-1); }
+.actions:focus-within { outline: none; }
 .act {
   display: inline-flex; align-items: center; gap: var(--size-1);
   height: var(--hit-min); padding: 0 var(--size-2);
@@ -84,7 +84,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 }
 .thinkHead:hover { color: var(--text-primary); }
 .thinkHead:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.thinkTime { margin-inline-start: auto; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
+.thinkTime { margin-inline-start: auto; color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
 .thinkLive .thinkLabel { display: inline-flex; align-items: center; gap: var(--size-2); }
 .thinkLive .thinkLabel::before { content: ''; width: 6px; height: 6px; border-radius: var(--r-pill); background: currentColor; opacity: .7; flex: none; }
 .thinkBody {
@@ -152,7 +152,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .actionChips { align-self: flex-start; gap: var(--size-1); padding: 0; border: 0; background: none; }
 .actionChips .act { border-radius: var(--radius-1); min-width: var(--hit-min); justify-content: center; }
 .act[data-on] { color: var(--text-primary); background: var(--surface-active); }
-.actionsUser { opacity: .35; }
+.actionsUser { }
 .act:disabled { opacity: .5; cursor: default; }
 .act > .icon[data-icon="play"] { translate: .5px 0; }
 .verBtn:active:not(:disabled) { background: var(--surface-active); }

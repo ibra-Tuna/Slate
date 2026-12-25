@@ -28,7 +28,7 @@ function flatten(nodes: FileNode[], out: MentionCandidate[] = []): MentionCandid
 }
 
 /** Walks the workspace breadth-first (read_directory lists one level; folders load lazily), capped for huge trees. */
-export async function listMentionCandidates(tabId: string, maxEntries = 2000, maxDirs = 120): Promise<MentionCandidate[]> {
+export async function listMentionCandidates(tabId: string, maxEntries = 20_000, maxDirs = 2_000): Promise<MentionCandidate[]> {
   const out: MentionCandidate[] = [];
   const queue: string[] = [''];
   let dirs = 0;

@@ -33,7 +33,23 @@
 }
 .link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; }
 .link:hover { text-decoration-color: currentColor; }
+.linkHost { color: var(--text-muted); font-size: var(--fs-sm); }
+.linkAsk {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--size-2);
+  margin-inline-start: var(--size-2); padding: var(--size-1) var(--size-2);
+  border: 1px solid var(--border-default); border-radius: var(--radius-1);
+  background: var(--surface-inset); color: var(--text-primary); font-size: var(--fs-sm);
+}
+.linkAsk code { font-size: var(--fs-meta); overflow-wrap: anywhere; }
+.linkAskBtn {
+  padding: var(--size-1) var(--size-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
+  background: var(--surface-elevated); color: var(--text-primary); font-size: var(--fs-sm);
+}
 .imgAlt { color: var(--text-faint); font-style: italic; }
+.plainBlock {
+  margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;
+  font-family: var(--font-sans); font-size: var(--fs-code); color: var(--text-secondary);
+}
 
 .tableWrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-2); }
 .tableWrap table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }

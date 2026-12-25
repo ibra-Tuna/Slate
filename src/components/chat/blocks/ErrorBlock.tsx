@@ -3,15 +3,18 @@ import type { AppErrorView } from '../../../shared/bindings';
 import { AnimatedIcon } from '../../../design/icons/AnimatedIcon';
 import { Button } from '../../../primitives/Button';
 import { CommandSnippet } from '../CommandSnippet';
+import { useMainView } from '../../settings/viewStore';
 import s from '../Message.module.css';
 
 export const OLLAMA_SERVE = 'ollama serve';
-export const IMPORT_SCRIPT = 'scripts/import-local-models.ps1';
+export const RECOMMENDED_MODEL = 'qwen3.5:4b';
 
 /** Reply failure (§5.6 Error row): one cause, one action, plus a copyable fix for first-run problems. */
-export function ErrorBlock({ error, onRetry }: { error: AppErrorView | null | undefined; onRetry?: () => void }) {
+export function ErrorBlock({ error, onRetry, onContinue }: { error: AppErrorView | null | undefined; onRetry?: () => void; onContinue?: () => void }) {
   const { cause, action } = errorCopy(error);
   const kind = error?.kind;
+  const canContinue = kind === 'StepLimitExceeded' || kind === 'ToolLoopDetected';
+  const act = canContinue ? (onContinue ?? onRetry) : onRetry;
   return (
     <div className={s.error} role="alert" data-error-kind={kind}>
       <div className={s.errorHead}>
@@ -27,11 +30,12 @@ export function ErrorBlock({ error, onRetry }: { error: AppErrorView | null | un
       )}
       {kind === 'ModelNotFound' && (
         <div className={s.errorRow}>
-          <span className={s.errorMsg}>Pick an installed model above, or import the local ones:</span>
-          <CommandSnippet command={IMPORT_SCRIPT} />
+          <span className={s.errorMsg}>Pull a small recommended model in Models, or run:</span>
+          <CommandSnippet command={`ollama pull ${RECOMMENDED_MODEL}`} />
+          <Button size="sm" onClick={() => useMainView.getState().setView('models')}>Open Models</Button>
         </div>
       )}
-      {onRetry && <Button size="sm" icon="refresh" onClick={onRetry}>{action}</Button>}
+      {act && <Button size="sm" icon={canContinue ? 'play' : 'refresh'} onClick={act}>{action}</Button>}
     </div>
   );
 }

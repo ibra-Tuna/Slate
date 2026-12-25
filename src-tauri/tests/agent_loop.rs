@@ -304,19 +304,38 @@ async fn identical_call_three_times_is_a_loop() {
 }
 
 #[tokio::test]
-async fn malformed_json_is_repaired_once_then_fails() {
+async fn malformed_json_is_repaired_every_time_and_three_hopeless_failures_end_the_run() {
+    // AI-4: two damaged but repairable calls in one run both execute.
     let m = mock(
         vec![
             call_step("read_file", json!("{\"path\":\"a.ts\",}"), 10),
             call_step("read_file", json!("{\"path\":\"b.ts\",}"), 10),
+            text_step("done", 20),
         ],
         false,
     )
     .await;
     let e = env(&m.base, |_| {});
-    std::fs::write(e.dir.path().join("a.ts"), "x").unwrap();
-    let ev = run(&e, request(&[]), "r4", |_| {}).await;
-    assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { output, is_error: false, .. } if output.contains('x'))));
+    std::fs::write(e.dir.path().join("a.ts"), "alpha").unwrap();
+    std::fs::write(e.dir.path().join("b.ts"), "beta").unwrap();
+    let ev = run(&e, request(&[]), "r4-ok", |_| {}).await;
+    assert_eq!(finished(&ev).0, MessageStatus::Complete);
+    assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { output, is_error: false, .. } if output.contains("alpha"))));
+    assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { output, is_error: false, .. } if output.contains("beta"))));
+
+    // Three hopeless malformed calls in a row end the run, returning errors to the model first.
+    let m = mock(
+        vec![call_step("read_file", json!("not json at all"), 10)],
+        false,
+    )
+    .await;
+    let e = env(&m.base, |_| {});
+    let ev = run(&e, request(&[]), "r4-bad", |_| {}).await;
+    let invalid_results = ev
+        .iter()
+        .filter(|x| matches!(x, AgentEvent::ToolResult { output, is_error: true, .. } if output.contains("not valid JSON")))
+        .count();
+    assert_eq!(invalid_results, 3);
     assert!(ev.iter().any(|x| matches!(x, AgentEvent::Stream(OllamaStreamChunk::Error(v)) if v.kind == "JsonRepairFailed")));
     assert_eq!(finished(&ev).0, MessageStatus::Error);
 }
@@ -453,21 +472,8 @@ async fn terminal_tool_asks_with_argv_and_unknown_resolve_is_denied() {
         }
     })
     .await;
-    // On Windows the approval shows the exact command line that would run: the PowerShell wrapper
-    // around the requested argv. Elsewhere it is the argv itself.
-    let expected: Vec<String> = if cfg!(windows) {
-        [
-            "powershell.exe",
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "& 'ls'",
-        ]
-        .map(String::from)
-        .to_vec()
-    } else {
-        vec!["ls".to_string()]
-    };
+    // CODE-106: argv commands show the exact argv that would run (no PowerShell wrapper).
+    let expected: Vec<String> = vec!["ls".to_string()];
     assert_eq!(argv_seen, Some(expected));
     assert!(ev.iter().any(|x| matches!(x, AgentEvent::ToolResult { is_error: true, output, .. } if output.contains("denied"))));
     assert!(matches!(
@@ -553,17 +559,33 @@ async fn history_reaches_the_model_in_order_after_the_system_prefix() {
         .map(|x| (x["role"].as_str().unwrap(), x["content"].as_str().unwrap()))
         .collect();
     assert_eq!(got[0].0, "system");
+    let roles: Vec<&str> = got.iter().map(|(r, _)| *r).collect();
     assert_eq!(
-        &got[1..got.len() - 1],
-        &[
-            ("user", "first question"),
-            ("assistant", "reading"),
-            ("tool", "let a = 1;"),
-            ("assistant", "first answer"),
-            ("user", "second question"),
-            ("assistant", "second answer"),
+        roles,
+        [
+            "system",
+            "user",
+            "assistant",
+            "tool",
+            "assistant",
+            "user",
+            "assistant",
+            "user"
         ]
     );
+    assert_eq!(got[1].1, "first question");
+    assert_eq!(got[2].1, "reading");
+    // SEC-2: historical tool output is re-wrapped as untrusted data.
+    assert!(
+        got[3]
+            .1
+            .contains("<tool_output tool=\"read_file\" untrusted>")
+    );
+    assert!(got[3].1.contains("let a = 1;"));
+    assert_eq!(got[4].1, "first answer");
+    assert_eq!(got[5].1, "second question");
+    assert_eq!(got[6].1, "second answer");
+    assert!(got[7].1.starts_with("go"), "{}", got[7].1);
     // The latest user turn carries the dynamic <env> block; earlier turns stay byte-stable.
     assert_eq!(got.last().unwrap().0, "user");
     assert!(got.last().unwrap().1.starts_with("go\n\n<context>"));

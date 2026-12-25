@@ -1,6 +1,5 @@
-import { memo, Suspense, useState } from 'react';
+import { memo, Suspense } from 'react';
 import { m as M } from 'motion/react';
-import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import type { ChatMessage, MessageBlock } from '../../shared/bindings';
@@ -28,6 +27,9 @@ export interface MessageItemProps {
   live?: boolean;
   onRetry: (id: string) => void;
   onContinue: (id: string) => void;
+  /** CODE-58: offers Rewind to here when later turns follow this assistant reply. */
+  canRewind?: boolean;
+  onRewind?: (id: string) => void;
   editing?: boolean;
   canEdit?: boolean;
   onEdit?: (id: string) => void;
@@ -39,7 +41,7 @@ export interface MessageItemProps {
 }
 
 /** One transcript turn. Memoized by message identity: only the streaming message re-renders per frame. */
-export const MessageItem = memo(function MessageItem({ message: m, streaming, live, onRetry, onContinue, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
+export const MessageItem = memo(function MessageItem({ message: m, streaming, live, onRetry, onContinue, canRewind, onRewind, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
   const text = messageText(m);
   const shownModel = m.model ? (parseCloudModel(m.model)?.model ?? m.model) : null;
   const versions = onVariant && m.variants.length > 1
@@ -124,28 +126,22 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
         )}
         {streaming && empty && <span className={s.status} data-state="waiting">Waiting for the model…</span>}
         {m.status === 'stopped' && <span className={s.status} data-state="stopped">Stopped</span>}
-        {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} />}
+        {m.status === 'error' && <ErrorBlock error={m.error} onRetry={() => onRetry(m.id)} onContinue={() => onContinue(m.id)} />}
       </div>
-      {(versions || (!streaming && (text || m.status === 'stopped' || m.status === 'complete'))) && (
+      {(versions || canRewind || (!streaming && (text || m.status === 'stopped' || m.status === 'complete'))) && (
         <div className={`${s.actions} ${s.actionChips}`} role="group" aria-label="Reply actions">
           {versions}
           {!streaming && text && <CopyButton text={() => text} label="Copy reply" compact />}
           {!streaming && m.status === 'stopped' && <button type="button" className={`${s.act} ${s.actCompact}`} onClick={() => onContinue(m.id)}><Icon name="play" size={13} /><span className={s.actLabel}>Continue</span></button>}
+          {!streaming && canRewind && onRewind && (
+            <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Rewind to here" title="Rewind to here (removes the later turns)" onClick={() => onRewind(m.id)}>
+              <Icon name="undo" size={13} /><span className={s.actLabel}>Rewind to here</span>
+            </button>
+          )}
           {!streaming && m.status !== 'error' && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Regenerate" title="Regenerate" onClick={() => onRetry(m.id)}><Icon name="refresh" size={13} animate /></button>}
-          {!streaming && text && <Rating />}
         </div>
       )}
     </M.article>
   );
 });
 
-/** Local-only thumbs: remembers the choice for this view, sends nothing anywhere. */
-function Rating() {
-  const [v, setV] = useState<'up' | 'down' | null>(null);
-  return (
-    <>
-      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Good reply" title="Good reply" aria-pressed={v === 'up'} data-on={v === 'up' ? '' : undefined} onClick={() => setV(v === 'up' ? null : 'up')}><AnimatedIcon name="thumb-toggle" size={13} state={v === 'up' ? 'on' : 'off'} /></button>
-      <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Poor reply" title="Poor reply" aria-pressed={v === 'down'} data-on={v === 'down' ? '' : undefined} onClick={() => setV(v === 'down' ? null : 'down')}><Icon name="thumbs-down" size={13} /></button>
-    </>
-  );
-}

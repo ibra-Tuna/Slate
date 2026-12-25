@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Check that this machine can build and run Slate: node >= 22, rust, ollama (PATH, daemon, version >= 0.9.0)
-  and the four slate-* models. Exit code 1 if any required check fails.
+  Check that this machine can build and run Slate: node >= 22.12, rust, ollama (PATH, daemon, version >= 0.9.0)
+  and the slate-* models (chat and vision required; router and tool optional). Exit code 1 if any required check fails.
 .PARAMETER OllamaUrl  Daemon URL. Default: $env:SLATE_OLLAMA_URL or http://127.0.0.1:11434
 #>
 [CmdletBinding()]
@@ -56,6 +56,7 @@ if ($haveOllama) {
   $names = @(& $Ollama list 2>$null | Select-Object -Skip 1 | ForEach-Object { ([string]$_ -split '\s+')[0] })
   foreach ($m in 'slate-chat', 'slate-router', 'slate-tool', 'slate-vision') {
     if (($names -contains $m) -or ($names -contains "${m}:latest")) { Ok "model $m" }
+    elseif ($m -in @('slate-router', 'slate-tool')) { Warn "optional model $m not found (import local GGUF or skip; run scripts\import-local-models.ps1)" }
     else { Bad "model $m missing (run scripts\import-local-models.ps1)" }
   }
 }

@@ -14,13 +14,13 @@
 //! - unparseable → moved aside to `<file>.corrupt-<timestamp>`, defaults load, and a notice is
 //!   queued for the user.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -37,12 +37,61 @@ pub const SETTINGS_FILE: &str = "settings.json";
 pub const TABS_FILE: &str = "tabs.json";
 pub const PROMPTS_FILE: &str = "prompts.json";
 pub const CONVERSATIONS_DIR: &str = "conversations";
+pub const TRASH_DIR: &str = "trash";
+pub const CONVERSATIONS_INDEX_FILE: &str = "conversations-index.json";
 /// Subdirectories of `$APPLOCALDATA` created on start.
-pub const DATA_SUBDIRS: &[&str] = &[CONVERSATIONS_DIR, "snapshots", "attachments", "logs"];
+pub const DATA_SUBDIRS: &[&str] = &[
+    CONVERSATIONS_DIR,
+    "snapshots",
+    "attachments",
+    "logs",
+    TRASH_DIR,
+];
 
 const TEMP_PREFIX: &str = ".slate-tmp-";
 const PERSIST_ATTEMPTS: u32 = 8;
+const READ_ATTEMPTS: u32 = 8;
 const PREVIEW_CHARS: usize = 140;
+
+/// One cached conversation summary plus the file stat it was built from (SPEED-7).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct IndexEntry {
+    summary: ConversationSummary,
+    size: u64,
+    modified_ms: i64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+struct IndexFile {
+    schema_version: u32,
+    entries: HashMap<String, IndexEntry>,
+}
+
+fn stat_stamp(path: &Path) -> (u64, i64) {
+    match fs::metadata(path) {
+        Ok(md) => {
+            let modified_ms = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            (md.len(), modified_ms)
+        }
+        Err(_) => (0, 0),
+    }
+}
+
+/// Remembered folder -> tab id so restore points and the undo list survive closing/reopening
+/// a project tab (CODE-18). Postdates schema v1; missing on old files is an empty list.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderTab {
+    pub folder: String,
+    pub tab_id: String,
+}
 
 /// `tabs.json`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -52,6 +101,9 @@ pub struct TabsFile {
     pub tabs: Vec<ProjectTabState>,
     /// Active tab id; optional so v1 files written before restore-last default to the first tab.
     pub active_tab_id: Option<String>,
+    /// Folder -> tab id history used by `open_tab` (CODE-18).
+    #[serde(default)]
+    pub folder_tabs: Vec<FolderTab>,
 }
 
 impl Default for TabsFile {
@@ -60,6 +112,7 @@ impl Default for TabsFile {
             schema_version: WORKSPACE_SCHEMA_VERSION,
             tabs: Vec::new(),
             active_tab_id: None,
+            folder_tabs: Vec::new(),
         }
     }
 }
@@ -162,8 +215,16 @@ pub struct Persistence {
     /// straight to the notifier (the `APP_NOTICE` event).
     notifier: RwLock<Option<Notifier>>,
     notifier_active: AtomicBool,
-    /// Lazily built conversation index (id → summary).
-    index: RwLock<Option<HashMap<String, ConversationSummary>>>,
+    /// Lazily built conversation index (id → summary + file stamp).
+    index: RwLock<Option<HashMap<String, IndexEntry>>>,
+    /// Root files whose startup read failed: the next save must copy the old file aside first
+    /// (CODE-8), never overwrite it with empty defaults.
+    unread: Mutex<HashSet<PathBuf>>,
+    /// Conversation ids deleted in this session; in-flight saves for them are ignored (SEC-17).
+    deleted: Mutex<HashSet<String>>,
+    /// Serialises conversation save vs delete so a delete cannot slip between the SEC-17 check
+    /// and the file write.
+    conv_lock: Mutex<()>,
 }
 
 impl std::fmt::Debug for Persistence {
@@ -193,7 +254,18 @@ impl Persistence {
             notifier: RwLock::default(),
             notifier_active: AtomicBool::new(false),
             index: RwLock::default(),
+            unread: Mutex::default(),
+            deleted: Mutex::default(),
+            conv_lock: Mutex::default(),
         })
+    }
+
+    pub fn trash_dir(&self) -> PathBuf {
+        self.data_dir.join(TRASH_DIR)
+    }
+
+    pub fn conversations_index_path(&self) -> PathBuf {
+        self.data_dir.join(CONVERSATIONS_INDEX_FILE)
     }
 
     pub fn config_dir(&self) -> &Path {
@@ -330,12 +402,32 @@ impl Persistence {
         tabs: &[ProjectTabState],
         active_tab_id: Option<&str>,
     ) -> Result<(), AppError> {
+        // Preserve remembered folder->tab ids for closed folders, and record every open rooted
+        // tab so reopening the same folder reuses its checkpoint/undo namespace (CODE-18).
+        let mut folder_tabs = self.load_tabs().folder_tabs;
+        folder_tabs.retain(|f| validate_id(&f.tab_id).is_ok() && !f.folder.is_empty());
+        for t in tabs.iter().filter(|t| !t.workspace_root.is_empty()) {
+            let same = |folder: &str| {
+                folder == t.workspace_root
+                    || (cfg!(windows) && folder.eq_ignore_ascii_case(&t.workspace_root))
+            };
+            if let Some(entry) = folder_tabs.iter_mut().find(|f| same(&f.folder)) {
+                entry.folder = t.workspace_root.clone();
+                entry.tab_id = t.id.clone();
+            } else {
+                folder_tabs.push(FolderTab {
+                    folder: t.workspace_root.clone(),
+                    tab_id: t.id.clone(),
+                });
+            }
+        }
         self.save_root(
             &self.tabs_path(),
             &TabsFile {
                 schema_version: migrations::current_version(FileKind::Tabs),
                 tabs: tabs.to_vec(),
                 active_tab_id: active_tab_id.map(str::to_owned),
+                folder_tabs,
             },
         )
     }
@@ -362,8 +454,48 @@ impl Persistence {
 
     fn save_root<T: Serialize>(&self, path: &Path, value: &T) -> Result<(), AppError> {
         self.ensure_writable()?;
+        self.quarantine_unread(path)?;
         let bytes = serde_json::to_vec_pretty(value)?;
         write_atomic(path, &bytes)?;
+        Ok(())
+    }
+
+    /// CODE-8: before saving over a root file whose startup read failed, keep the existing file
+    /// as `<file>.unread-<time>`. If that copy fails the save is refused (the old data stays).
+    fn quarantine_unread(&self, path: &Path) -> Result<(), AppError> {
+        let was_unread = self
+            .unread
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(path);
+        if !was_unread {
+            return Ok(());
+        }
+        if path.exists() {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let target = path.with_file_name(format!("{name}.unread-{}", timestamp_suffix()));
+            if let Err(e) = fs::copy(path, &target) {
+                return Err(AppError::Io(format!(
+                    "{} could not be read at startup and a backup copy could not be made ({e}); refusing to save over it",
+                    file_label(path)
+                )));
+            }
+            self.notice(format!(
+                "{} could not be read at startup; the previous file was kept as {} before saving new data.",
+                file_label(path),
+                target
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            ));
+        }
+        self.unread
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(path);
         Ok(())
     }
 
@@ -399,8 +531,14 @@ impl Persistence {
                 T::default()
             }
             Err(ReadError::Io(e)) => {
+                // Remember that this root file was not read (CODE-8): the next save copies the
+                // existing file aside instead of overwriting it with defaults.
+                self.unread
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(path.to_path_buf());
                 self.notice(format!(
-                    "Could not read {}: {e}. Using defaults.",
+                    "Could not read {}: {e}. Using defaults; the existing file is kept as a copy before any save.",
                     file_label(path)
                 ));
                 T::default()
@@ -411,7 +549,7 @@ impl Persistence {
     /// Reads `path`, handles schema versions (backup + migrate + rewrite, or read-only) and
     /// returns the JSON value at the current version. `Ok(None)` when the file does not exist.
     fn read_versioned(&self, path: &Path, kind: FileKind) -> Result<Option<Value>, ReadError> {
-        let bytes = match fs::read(path) {
+        let bytes = match read_retry(path) {
             Ok(b) => b,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(ReadError::Io(e)),
@@ -542,26 +680,123 @@ impl Persistence {
 
     pub fn save_conversation(&self, conversation: &Conversation) -> Result<(), AppError> {
         self.ensure_writable()?;
+        let _conv = self.conv_lock.lock().unwrap_or_else(|p| p.into_inner());
         let path = self.conversation_path(&conversation.id)?;
+        // SEC-17: a conversation deleted while a reply was running must not be resurrected by
+        // an in-flight save; saves for deleted ids are ignored for the rest of this session.
+        if self
+            .deleted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .contains(&conversation.id)
+        {
+            return Ok(());
+        }
         let mut c = conversation.clone();
         c.schema_version = migrations::current_version(FileKind::Conversation);
         let bytes = serde_json::to_vec(&c)?;
         write_atomic(&path, &bytes)?;
-        self.index_put(summarize(&c));
+        let (size, modified_ms) = stat_stamp(&path);
+        self.index_put(IndexEntry {
+            summary: summarize(&c),
+            size,
+            modified_ms,
+        });
         Ok(())
     }
 
-    /// Deletes a conversation file. Missing files are fine (idempotent).
+    /// Deletes a conversation file (SEC-17: marks the id deleted first so in-flight saves are
+    /// ignored; SURV-4: moves the chat JSON to the 30-day trash folder). Missing files are fine.
     pub fn delete_conversation(&self, id: &str) -> Result<(), AppError> {
         self.ensure_writable()?;
+        let _conv = self.conv_lock.lock().unwrap_or_else(|p| p.into_inner());
         let path = self.conversation_path(id)?;
-        match fs::remove_file(&path) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e.into()),
+        self.deleted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(id.to_string());
+        match fs::metadata(&path) {
+            Ok(md) if md.is_file() => {
+                let trash = self.trash_dir();
+                fs::create_dir_all(&trash)?;
+                let name = format!(
+                    "{}-{}.json",
+                    id,
+                    chrono::Utc::now().format("%Y%m%dT%H%M%S%.3fZ")
+                );
+                let target = trash.join(name);
+                if fs::rename(&path, &target).is_err() {
+                    // Different volume or transient lock: copy then remove.
+                    fs::copy(&path, &target)?;
+                    let _ = fs::remove_file(&path);
+                }
+            }
+            _ => {}
         }
         self.index_remove(id);
         Ok(())
+    }
+
+    /// Removes trashed conversation files older than `max_age_days` (SURV-4: 30 days).
+    pub fn prune_trash(&self, max_age_days: i64) -> u32 {
+        let cutoff = chrono::Utc::now() - chrono::Duration::days(max_age_days.max(0));
+        let cutoff_ms = cutoff.timestamp_millis();
+        let Ok(entries) = fs::read_dir(self.trash_dir()) else {
+            return 0;
+        };
+        let mut removed = 0;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let modified_ms = entry
+                .metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(i64::MAX);
+            if modified_ms < cutoff_ms && fs::remove_file(&path).is_ok() {
+                removed += 1;
+            }
+        }
+        removed
+    }
+
+    /// Whether any conversation other than `except_id` references attachment `att_id`.
+    pub fn other_conversation_uses_attachment(&self, att_id: &str, except_id: &str) -> bool {
+        let Ok(entries) = fs::read_dir(self.conversations_dir()) else {
+            return false;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if id == except_id || validate_id(id).is_err() {
+                continue;
+            }
+            let Ok(bytes) = fs::read(&path) else {
+                continue;
+            };
+            let Ok(c) = serde_json::from_slice::<Conversation>(&bytes) else {
+                continue;
+            };
+            let used = c.messages.iter().any(|m| {
+                m.attachment_ids.iter().any(|a| a == att_id)
+                    || m.blocks.iter().any(|b| {
+                        matches!(b, MessageBlock::ImageAttachment { attachment_id, .. } if attachment_id == att_id)
+                    })
+            });
+            if used {
+                return true;
+            }
+        }
+        false
     }
 
     /// Summaries for one tab (`None` = all tabs): pinned first, then most recently updated.
@@ -572,8 +807,8 @@ impl Persistence {
             .as_ref()
             .map(|m| {
                 m.values()
-                    .filter(|s| tab_id.is_none_or(|t| s.tab_id == t))
-                    .cloned()
+                    .filter(|s| tab_id.is_none_or(|t| s.summary.tab_id == t))
+                    .map(|s| s.summary.clone())
                     .collect()
             })
             .unwrap_or_default();
@@ -602,8 +837,10 @@ impl Persistence {
         }
     }
 
-    fn scan_conversations(&self) -> HashMap<String, ConversationSummary> {
-        let mut map = HashMap::new();
+    fn scan_conversations(&self) -> HashMap<String, IndexEntry> {
+        let persisted = self.read_index_file();
+        let mut map: HashMap<String, IndexEntry> = HashMap::new();
+        let mut dirty = persisted.is_empty();
         let Ok(entries) = fs::read_dir(self.conversations_dir()) else {
             return map;
         };
@@ -618,32 +855,82 @@ impl Persistence {
             if validate_id(id).is_err() {
                 continue;
             }
-            if let Ok(c) = self.load_conversation(id) {
-                map.insert(c.id.clone(), summarize(&c));
+            let (size, modified_ms) = stat_stamp(&path);
+            if let Some(old) = persisted.get(id)
+                && old.size == size
+                && old.modified_ms == modified_ms
+            {
+                map.insert(id.to_string(), old.clone());
+                continue;
             }
+            dirty = true;
+            if let Ok(c) = self.load_conversation(id) {
+                let (size, modified_ms) = stat_stamp(&path);
+                map.insert(
+                    c.id.clone(),
+                    IndexEntry {
+                        summary: summarize(&c),
+                        size,
+                        modified_ms,
+                    },
+                );
+            }
+        }
+        if dirty || map.len() != persisted.len() {
+            self.write_index_file(&map);
         }
         map
     }
 
-    fn index_put(&self, summary: ConversationSummary) {
-        if let Some(m) = self
-            .index
-            .write()
-            .unwrap_or_else(|p| p.into_inner())
-            .as_mut()
-        {
-            m.insert(summary.id.clone(), summary);
+    fn read_index_file(&self) -> HashMap<String, IndexEntry> {
+        let path = self.conversations_index_path();
+        let Ok(bytes) = fs::read(&path) else {
+            return HashMap::new();
+        };
+        match serde_json::from_slice::<IndexFile>(&bytes) {
+            Ok(f) if f.schema_version == 1 => f.entries,
+            _ => HashMap::new(),
+        }
+    }
+
+    fn write_index_file(&self, map: &HashMap<String, IndexEntry>) {
+        let file = IndexFile {
+            schema_version: 1,
+            entries: map.clone(),
+        };
+        if let Ok(bytes) = serde_json::to_vec(&file) {
+            let _ = write_atomic(&self.conversations_index_path(), &bytes);
+        }
+    }
+
+    fn index_put(&self, entry: IndexEntry) {
+        let mut slot = self.index.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(m) = slot.as_mut() {
+            m.insert(entry.summary.id.clone(), entry);
+            let snapshot = m.clone();
+            drop(slot);
+            self.write_index_file(&snapshot);
+        } else {
+            drop(slot);
+            let mut persisted = self.read_index_file();
+            persisted.insert(entry.summary.id.clone(), entry);
+            self.write_index_file(&persisted);
         }
     }
 
     fn index_remove(&self, id: &str) {
-        if let Some(m) = self
-            .index
-            .write()
-            .unwrap_or_else(|p| p.into_inner())
-            .as_mut()
-        {
+        let mut slot = self.index.write().unwrap_or_else(|p| p.into_inner());
+        if let Some(m) = slot.as_mut() {
             m.remove(id);
+            let snapshot = m.clone();
+            drop(slot);
+            self.write_index_file(&snapshot);
+        } else {
+            drop(slot);
+            let mut persisted = self.read_index_file();
+            if persisted.remove(id).is_some() {
+                self.write_index_file(&persisted);
+            }
         }
     }
 }
@@ -655,6 +942,23 @@ enum ReadError {
     Io(io::Error),
     Corrupt(String),
     Newer(Value),
+}
+
+/// Reads `path` with the same short retry loop used for atomic writes (Windows AV/indexer locks).
+/// `NotFound` is returned immediately as `NotFound` (the caller treats it as a missing file).
+fn read_retry(path: &Path) -> io::Result<Vec<u8>> {
+    let mut attempt = 0u32;
+    loop {
+        match fs::read(path) {
+            Ok(b) => return Ok(b),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(e),
+            Err(e) if attempt + 1 < READ_ATTEMPTS && is_transient(&e) => {
+                attempt += 1;
+                std::thread::sleep(Duration::from_millis(15 * u64::from(attempt)));
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 fn backup_path(path: &Path, version: u32) -> PathBuf {
@@ -721,6 +1025,7 @@ pub fn summarize(c: &Conversation) -> ConversationSummary {
         pinned: c.pinned,
         preview,
         status,
+        workspace_root: c.workspace_root.clone(),
     }
 }
 

@@ -7,7 +7,7 @@ use tauri::State;
 use tauri::ipc::Channel;
 
 use crate::error::AppError;
-use crate::models::{FileNode, FileRead};
+use crate::models::{DirectoryListing, FileRead};
 use crate::services::file_watcher::{self, FsChange};
 use crate::services::workspace::{Intent, WorkspaceStore, list_directory, read_text_file};
 
@@ -19,7 +19,7 @@ pub async fn read_directory(
     tab_id: String,
     path: String,
     depth: Option<u32>,
-) -> Result<Vec<FileNode>, AppError> {
+) -> Result<DirectoryListing, AppError> {
     let sb = store.sandbox_for_tab(&tab_id)?;
     let dir = sb.resolve(&path, Intent::List)?;
     tokio::task::spawn_blocking(move || list_directory(&sb, &dir, depth.unwrap_or(1)))
@@ -52,13 +52,20 @@ pub async fn watch_workspace(
     channel: Channel<Vec<FsChange>>,
 ) -> Result<(), AppError> {
     let sb = store.sandbox_for_tab(&tab_id)?;
-    file_watcher::watch(
-        &tab_id,
-        sb.root(),
-        Arc::new(move |batch| {
-            let _ = channel.send(batch);
-        }),
-    )
+    // SPEED-5: watch() may scan a large folder; keep it off the async runtime thread.
+    let root = sb.root().to_path_buf();
+    let tab = tab_id.clone();
+    tokio::task::spawn_blocking(move || {
+        file_watcher::watch(
+            &tab,
+            &root,
+            Arc::new(move |batch| {
+                let _ = channel.send(batch);
+            }),
+        )
+    })
+    .await
+    .map_err(|e| AppError::Internal(format!("watch_workspace: {e}")))?
 }
 
 /// Stops the tab's watcher. Idempotent.

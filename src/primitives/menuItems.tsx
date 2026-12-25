@@ -3,6 +3,7 @@ import type { ComponentType, ReactNode } from 'react';
 import { Icon, type IconName } from '../design/icons/Icon';
 import { isEnabled, type AppCommand } from '../lib/commands';
 import { ariaKeys, formatCombo } from '../lib/shortcuts';
+import { useDialogContainer } from './Dialog';
 import s from './Menu.module.css';
 
 /** Declarative menu model shared by Menu, Menubar and ContextMenu. */
@@ -32,13 +33,14 @@ export interface MenuKit {
   Sub: ComponentType<RDM.DropdownMenuSubProps>;
   SubTrigger: ComponentType<RDM.DropdownMenuSubTriggerProps>;
   SubContent: ComponentType<RDM.DropdownMenuSubContentProps>;
-  Portal: ComponentType<{ children?: ReactNode }>;
+  Portal: ComponentType<{ children?: ReactNode; container?: HTMLElement | null }>;
   RadioGroup: ComponentType<RDM.DropdownMenuRadioGroupProps>;
   RadioItem: ComponentType<RDM.DropdownMenuRadioItemProps>;
   ItemIndicator: ComponentType<RDM.DropdownMenuItemIndicatorProps>;
 }
 
 export function renderEntries(kit: MenuKit, entries: readonly MenuEntry[]): ReactNode {
+  const container = useDialogContainer();
   return entries.map(e => {
     switch (e.type) {
       case 'separator':
@@ -67,7 +69,7 @@ export function renderEntries(kit: MenuKit, entries: readonly MenuEntry[]): Reac
               <span className={s.label}>{e.icon && <Icon name={e.icon} size={14} className={s.itemIcon} animate />}{e.label}</span>
               <Icon name="chevron-right" size={12} className={s.chev} />
             </kit.SubTrigger>
-            <kit.Portal>
+            <kit.Portal container={container ?? undefined}>
               <kit.SubContent className={s.content} sideOffset={4} alignOffset={-4} collisionPadding={8}>
                 {renderEntries(kit, e.items)}
               </kit.SubContent>

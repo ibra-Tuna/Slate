@@ -20,7 +20,7 @@ export interface CloudSlice {
   cloud: { providers: CloudProvider[] };
   addCloudProvider: (preset?: Partial<CloudProvider>) => string;
   updateCloudProvider: (id: string, patch: Partial<Omit<CloudProvider, 'id'>>) => void;
-  removeCloudProvider: (id: string) => void;
+  removeCloudProvider: (id: string) => Promise<void>;
   /** Stores the key in the OS keychain; an empty value deletes it. */
   setCloudKey: (id: string, secret: string) => Promise<void>;
   /** Re-reads `secret_status` for every provider. */
@@ -116,13 +116,17 @@ export function readCloudProviders(): { providers: CloudProvider[]; legacyKeys: 
   }
 }
 
-/** Persists config only: keys are never written here. */
-const writeCloudProviders = (providers: CloudProvider[]) => {
+/** Persists config only: keys are never written here, except unmigrated legacy keys (CODE-67). */
+const writeCloudProviders = (providers: CloudProvider[], legacyKeys: { id: string; secret: string }[] = []) => {
   if (typeof localStorage === 'undefined') return;
-  const stored: StoredProvider[] = providers.map(({ id, name, kind, baseUrl, models, contextByModel }) => ({
-    id, name, kind, baseUrl, models,
-    ...(contextByModel && Object.keys(contextByModel).length ? { contextByModel } : {}),
-  }));
+  const stored: StoredProvider[] = providers.map(({ id, name, kind, baseUrl, models, contextByModel }) => {
+    const legacy = legacyKeys.find(k => k.id === id);
+    return {
+      id, name, kind, baseUrl, models,
+      ...(contextByModel && Object.keys(contextByModel).length ? { contextByModel } : {}),
+      ...(legacy ? { apiKey: legacy.secret } : {}),
+    };
+  });
   try { localStorage.setItem(CLOUD_STORAGE_KEY, JSON.stringify(stored)); } catch { /* private mode */ }
 };
 
@@ -147,23 +151,38 @@ export const createCloudSlice = (backend: StoreBackend): SliceCreator<CloudSlice
       };
       set(s => {
         const providers = [...s.cloud.providers, provider];
-        writeCloudProviders(providers);
+        writeCloudProviders(providers, legacyKeys);
         return { cloud: { ...s.cloud, providers } };
       });
       return provider.id;
     },
     updateCloudProvider: (id, patch) => set(s => {
       const providers = s.cloud.providers.map(p => (p.id === id ? { ...p, ...patch } : p));
-      writeCloudProviders(providers);
+      writeCloudProviders(providers, legacyKeys);
       return { cloud: { ...s.cloud, providers } };
     }),
-    removeCloudProvider: id => {
+    removeCloudProvider: async id => {
+      // Delete the key first; keep the provider if the key store refuses so the user can
+      // retry instead of leaving an unreachable key behind (CODE-61).
+      if (backend.secretDelete) {
+        try {
+          await backend.secretDelete(id);
+        } catch (e) {
+          const reason = e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+          get().pushToast({
+            message: `The key could not be deleted: ${reason}`,
+            tone: 'danger',
+            action: { label: 'Try again', run: () => { void get().removeCloudProvider(id); } },
+          });
+          return;
+        }
+      }
+      legacyKeys = legacyKeys.filter(k => k.id !== id);
       set(s => {
         const providers = s.cloud.providers.filter(p => p.id !== id);
-        writeCloudProviders(providers);
+        writeCloudProviders(providers, legacyKeys);
         return { cloud: { ...s.cloud, providers } };
       });
-      void Promise.resolve(backend.secretDelete?.(id)).catch(() => {});
       // A cloud model id points at one provider; drop the default when that provider goes away.
       const current = get().settings.defaultModel;
       if (current && parseCloudModel(current)?.providerId === id) get().updateSettings({ defaultModel: null });
@@ -171,7 +190,8 @@ export const createCloudSlice = (backend: StoreBackend): SliceCreator<CloudSlice
     setCloudKey: async (id, secret) => {
       const value = secret.trim();
       if (backend.secretSet) {
-        await backend.secretSet(id, value);
+        const provider = get().cloud.providers.find(p => p.id === id);
+        await backend.secretSet(id, value, provider?.baseUrl ?? '');
         await get().refreshCloudKeys();
         return;
       }
@@ -187,7 +207,7 @@ export const createCloudSlice = (backend: StoreBackend): SliceCreator<CloudSlice
       if (!backend.secretStatus) return;
       const providers = get().cloud.providers;
       const statuses = await Promise.all(providers.map(async p => {
-        try { return { id: p.id, status: await backend.secretStatus!(p.id) }; } catch { return { id: p.id, status: { stored: false, hint: null } }; }
+        try { return { id: p.id, status: await backend.secretStatus!(p.id, p.baseUrl) }; } catch { return { id: p.id, status: { stored: false, hint: null } }; }
       }));
       set(s => ({
         cloud: {
@@ -202,15 +222,21 @@ export const createCloudSlice = (backend: StoreBackend): SliceCreator<CloudSlice
     migrateLegacyCloudKeys: async () => {
       const keys = legacyKeys;
       if (!keys.length || !backend.secretSet) return;
-      let failed = false;
+      let failed = 0;
       for (const key of keys) {
-        try { await backend.secretSet(key.id, key.secret); } catch { failed = true; }
+        try {
+          const provider = get().cloud.providers.find(p => p.id === key.id);
+          await backend.secretSet(key.id, key.secret, provider?.baseUrl ?? '');
+          // Remove each key as soon as its move worked; keep the rest for retry (CODE-67).
+          legacyKeys = legacyKeys.filter(k => !(k.id === key.id && k.secret === key.secret));
+        } catch { failed += 1; }
       }
-      // Only drop the old copy once every key is safely in the keychain; a failed migration
-      // leaves the old value in place so the next launch can retry it.
-      if (!failed) {
-        legacyKeys = [];
-        writeCloudProviders(get().cloud.providers);
+      writeCloudProviders(get().cloud.providers, legacyKeys);
+      if (failed > 0) {
+        get().pushToast({
+          message: `${failed} old cloud ${failed === 1 ? 'key' : 'keys'} could not be moved to the system key store and will be retried next time.`,
+          tone: 'danger',
+        });
       }
       await get().refreshCloudKeys();
     },

@@ -6,8 +6,9 @@ import { ContextMenu } from '../../primitives/ContextMenu';
 import type { MenuEntry } from '../../primitives/menuItems';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
-import type { CheckpointRecord, GitStatus } from '../../shared/bindings';
+import type { CheckpointRecord, CheckpointUsage, GitStatus } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { formatBytes } from '../../chat/composerAttachments';
 import { EmptyState } from '../layout/EmptyState';
 import { gitErrorText, loadCheckpoints, restoreWithUndo, saveCheckpoint } from './historyApi';
 import s from './History.module.css';
@@ -32,6 +33,7 @@ export function HistoryPane() {
   const [git, setGit] = useState<GitStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<CheckpointUsage | null>(null);
   const [listRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
 
   const reload = useCallback(async () => {
@@ -47,6 +49,9 @@ export function HistoryPane() {
       if (stale()) return;
       setItems(list);
       setError(null);
+      void commands.checkpointUsage(target)
+        .then(u => { if (!stale()) setUsage(u); })
+        .catch(() => { if (!stale()) setUsage(null); });
     } catch (e) {
       if (stale()) return;
       setItems([]);
@@ -59,6 +64,7 @@ export function HistoryPane() {
     setGit(null);
     setError(null);
     setBusy(false);
+    setUsage(null);
     void reload();
     return () => { requestSeq.current += 1; };
   }, [reload]);
@@ -83,12 +89,46 @@ export function HistoryPane() {
     void reload();
   };
 
+  // CODE-28: delete checkpoints older than the newest 50 (the list always shows at most 50).
+  const deleteOld = async () => {
+    if (busy || !tabId) return;
+    const target = tabId;
+    const space = usage ? formatBytes(usage.bytes) : 'the space they use';
+    const ok = await store.getState().requestConfirm({
+      title: 'Delete old checkpoints?',
+      body: `Checkpoints older than the newest 50 are removed from this folder. Slate currently uses ${space} for checkpoints in this project; the newest 50 can still be restored.`,
+      confirmLabel: 'Delete old checkpoints',
+      danger: true,
+    });
+    if (!ok || tabIdRef.current !== target) return;
+    setBusy(true);
+    try {
+      const res = await commands.deleteOldCheckpoints(target, 50);
+      if (tabIdRef.current !== target) return;
+      if (res.deleted > 0) {
+        store.getState().pushToast({ message: `Deleted ${res.deleted} old checkpoint${res.deleted === 1 ? '' : 's'} (${formatBytes(res.freedBytes)} freed).`, tone: 'neutral' });
+      } else {
+        store.getState().pushToast({ message: 'No old checkpoints to delete.', tone: 'neutral' });
+      }
+      await reload();
+    } catch (e) {
+      if (tabIdRef.current === target) setError(gitErrorText(e, 'Could not delete old checkpoints'));
+    } finally {
+      if (tabIdRef.current === target) setBusy(false);
+    }
+  };
+
   const restore = async (cp: CheckpointRecord) => {
     if (busy || !tabId) return;
     const target = tabId;
+    // CODE-23: tell the user which large files or nested repositories the checkpoint left out.
+    const skipped = cp.skippedPaths ?? [];
+    const skipNote = skipped.length
+      ? ` This checkpoint left out ${skipped.length} path${skipped.length === 1 ? '' : 's'} (too large or a nested repository): ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? ', …' : ''}.`
+      : '';
     const ok = await store.getState().requestConfirm({
       title: `Restore "${cp.label}"?`,
-      body: 'Files in this folder go back to how they were at this checkpoint. Slate saves a safety checkpoint of your current files first, files you never committed to Git and ignored files such as .env are left alone, and you can Undo right after.',
+      body: `Files in this folder go back to how they were at this checkpoint. Slate saves a safety checkpoint of your current files first. Files made since then are removed and uncommitted changes go back to their old contents; both are kept in the safety copy and can be Undo right after. Ignored files such as .env stay.${skipNote}`,
       confirmLabel: 'Restore',
       danger: true,
     });
@@ -102,10 +142,14 @@ export function HistoryPane() {
   };
 
   return (
-    <div className={s.pane} data-testid="history-pane">
+    <div className={s.pane} data-testid="history-pane" data-pane="history">
       <div className={s.toolbar}>
-        <p className={s.subtitle}>Restore points</p>
+        <p className={s.subtitle}>
+          Restore points
+          {usage && <span data-testid="checkpoint-usage"> · {usage.count} · {formatBytes(usage.bytes)}</span>}
+        </p>
         <Button size="sm" variant="ghost" icon="plus" disabled={busy} onClick={() => void save()}>Save checkpoint</Button>
+        <Button size="sm" variant="ghost" icon="trash" disabled={busy || !usage || usage.count <= 50} onClick={() => void deleteOld()}>Delete old checkpoints</Button>
       </div>
       {git && !git.isRepo && (
         <p className={s.note} role="note">This folder is not a Git repository. Checkpoints are kept in Slate&apos;s own history, so your project folder gets no .git directory.</p>
@@ -125,7 +169,7 @@ export function HistoryPane() {
           )}
           {items.length > 0 && (
             <ul ref={listRef} className={s.list} aria-label="Checkpoints">
-              {items.map((cp, i) => {
+              {(() => { const latestId = items.find(cp => !cp.isPreRestore)?.id; return items.map((cp) => {
                 const menuItems: MenuEntry[] = [
                   { id: 'history.restore', label: 'Restore checkpoint', icon: 'history', onSelect: () => void restore(cp) },
                 ];
@@ -135,8 +179,9 @@ export function HistoryPane() {
                       <div className={s.meta}>
                         <span className={s.rowTitle}>
                           <span className={s.label} title={cp.label}>{cp.label}</span>
-                          {i === 0 && <span className={s.current}>current</span>}
+                          {cp.id === latestId && !cp.isPreRestore && <span className={s.current} title="Newest saved checkpoint">latest</span>}
                           {cp.isPreRestore && <span className={s.safety}>Safety copy</span>}
+                          {!!cp.skippedPaths?.length && <span className={s.safety} title={cp.skippedPaths.join('\n')}>{cp.skippedPaths.length} skipped</span>}
                         </span>
                         <span className={s.metaLine}>
                           <span>{when(cp.createdAt)}</span>
@@ -144,11 +189,11 @@ export function HistoryPane() {
                           <span className={s.sha}>{shortSha(cp)}</span>
                         </span>
                       </div>
-                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Restore ${cp.label}`} onClick={() => void restore(cp)}>Restore</Button>
+                      <Button size="sm" variant="ghost" disabled={busy} aria-label={`Restore ${cp.label}`} data-pane-first="" onClick={() => void restore(cp)}>Restore</Button>
                     </li>
                   </ContextMenu>
                 );
-              })}
+              }); })()}
             </ul>
           )}
         </div>

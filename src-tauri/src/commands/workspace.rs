@@ -16,7 +16,11 @@ use crate::state::AppState;
 pub async fn load_workspace(
     store: State<'_, Arc<WorkspaceStore>>,
 ) -> Result<WorkspaceSnapshot, AppError> {
-    Ok(store.snapshot())
+    // SPEED-7: snapshot() may read changed conversations; keep it off the async runtime thread.
+    let store = store.inner().clone();
+    tokio::task::spawn_blocking(move || store.snapshot())
+        .await
+        .map_err(|e| AppError::Internal(format!("load_workspace: {e}")))
 }
 
 /// Persists tabs and drafts. Rooted tabs keep their Rust-side `workspaceRoot`/worktree fields
@@ -29,6 +33,14 @@ pub async fn save_workspace(
     snapshot: WorkspaceSnapshot,
 ) -> Result<(), AppError> {
     store.save(&snapshot)?;
+    Ok(())
+}
+
+/// Signals that the pre-close flush finished (CODE-64). `lib.rs` waits for this dedicated
+/// signal instead of the first `save_workspace` call, so a conversation save still in flight
+/// cannot be cut short by closing.
+#[tauri::command]
+pub async fn flush_done(store: State<'_, Arc<WorkspaceStore>>) -> Result<(), AppError> {
     store.notify_saved();
     Ok(())
 }
@@ -76,6 +88,16 @@ pub async fn open_workspace_tab(
     path: String,
 ) -> Result<ProjectTabState, AppError> {
     store.open_tab(&path)
+}
+
+/// Moves a broken tab to a folder it was relocated to, keeping its id and history (CODE-18).
+#[tauri::command]
+pub async fn relocate_workspace_tab(
+    store: State<'_, Arc<WorkspaceStore>>,
+    old_tab_id: String,
+    path: String,
+) -> Result<ProjectTabState, AppError> {
+    store.relocate_tab(&old_tab_id, &path)
 }
 
 /// Closes a tab: aborts its chat stream, forgets its root and draft. Conversations stay.

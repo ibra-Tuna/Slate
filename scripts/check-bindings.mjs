@@ -3,6 +3,7 @@
 // src/shared/bindings.ts. Fails when:
 //  - a contract marker is missing (types, the Channel<T> parameter, u64 as number),
 //  - a generated command is not in the build-time allowlist (src-tauri/src/allowlist.rs),
+//  - an allowlisted command is not built/exported (no unused grants),
 //  - capabilities/main.json and the allowlist disagree,
 //  - the regenerated file differs from the committed one (drift).
 import { execFileSync } from 'node:child_process';
@@ -37,6 +38,8 @@ if (/_Serialize\b|_Deserialize\b/.test(ts)) errors.push('found phased `_Serializ
 const allowlist = [...readFileSync('src-tauri/src/allowlist.rs', 'utf8').matchAll(/^\s*"([a-z0-9_]+)",/gm)].map((m) => m[1]);
 const generated = [...ts.matchAll(/__TAURI_INVOKE<[^>]*>\("([a-z0-9_]+)"/g)].map((m) => m[1]);
 for (const cmd of generated) if (!allowlist.includes(cmd)) errors.push(`command \`${cmd}\` is not in src-tauri/src/allowlist.rs`);
+// PROM-10: the allowlist must only name commands that actually exist (no unused grants).
+for (const cmd of allowlist) if (!generated.includes(cmd)) errors.push(`allowlisted command \`${cmd}\` is not exported by the bindings (not built)`);
 
 const forbidden = ['write_file', 'edit_file', 'mcp_call_tool', 'secret_get', 'start_preview_server'];
 for (const cmd of forbidden) {

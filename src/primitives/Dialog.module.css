@@ -24,3 +24,14 @@
 }
 .close { margin: calc(var(--size-1) * -1) calc(var(--size-1) * -1) 0 0; }
 @keyframes fadeIn { from { opacity: 0; } }
+
+.holdHint {
+  margin: var(--size-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+.holdHint[data-nudge] {
+  color: var(--status-warn-text);
+  font-weight: var(--fw-medium);
+}
+
