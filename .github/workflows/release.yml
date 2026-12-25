@@ -186,6 +186,6 @@ jobs:
             gh release create "$TAG" dist/SlateSetup.exe dist/SlateSetup.exe.sha256 \
               --title "$TITLE" \
               "${PRE[@]}" \
-              --notes "Slate $TAG. $KIND The audit remediation release: closes every finding in the 25 December 2026 third-party audit (4 Critical, 12 High, and the Medium/Low findings across security, data safety, UI, performance and docs). See CHANGELOG.md and AUDIT_REMEDIATION.md for the finding-by-finding record. SlateSetup.exe is the custom branded per-user Windows installer with WebView2 and Ollama detection, shortcuts, Add/Remove Programs registration and clean uninstall. Releases are currently unsigned; verify the SHA-256 in SlateSetup.exe.sha256 and the build attestation with gh attestation verify SlateSetup.exe --repo ibra-Tuna/Slate." \
+              --notes "Slate $TAG. $KIND The audit remediation release: addresses all 216 findings in the 25 December 2026 third-party audit (207 fixed, 9 partial), including all 4 Critical and 12 High findings plus Medium/Low fixes across security, data safety, UI, performance and docs. See CHANGELOG.md and AUDIT_REMEDIATION.md for the finding-by-finding record. SlateSetup.exe is the custom branded per-user Windows installer with WebView2 and Ollama detection, shortcuts, Add/Remove Programs registration and clean uninstall. Releases are currently unsigned; verify the SHA-256 in SlateSetup.exe.sha256 and the build attestation with gh attestation verify SlateSetup.exe --repo ibra-Tuna/Slate." \
               --verify-tag
           fi

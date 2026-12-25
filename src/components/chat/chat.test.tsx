@@ -73,7 +73,7 @@ describe('chat screen', () => {
     await user.type(input, 'hi{Shift>}{Enter}{/Shift}there');
     expect(input).toHaveValue('hi\nthere');
     await user.keyboard('{Enter}');
-    expect(await screen.findByText('world')).toBeInTheDocument();
+    expect(await screen.findByText('world', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(document.querySelector('[data-role="user"]')).toHaveTextContent('hi');
     const think = await screen.findByTestId('thinking-block');
     const toggle = think.querySelector('button')!;

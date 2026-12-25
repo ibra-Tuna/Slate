@@ -9,7 +9,7 @@ This log accounts for **every finding ID in the audit** (216/216 rows below). St
 ## Verification summary (v0.5.1, 25 December 2026)
 
 - `npm run typecheck` — passed.
-- `npm test -- --run` — **69 files, 524 tests passed** (React Compiler enabled in Vitest, CODE-78).
+- `npm test -- --run` — **70 files, 527 tests passed** (React Compiler enabled in Vitest, CODE-78).
 - `npm run build` — passed.
 - `npm run check:size` — passed, entry JS gzip **234.1 KB** (under the 240 KB gate; initial-chunk split via Rolldown `$initial` group).
 - `npm run check:tokens` — passed (61 CSS files, 12 themes).

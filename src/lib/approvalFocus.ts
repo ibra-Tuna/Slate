@@ -22,8 +22,10 @@ export async function focusOldestApproval(store: AppStore, approval: PendingAppr
     await store.getState().openConversation(approval.tabId, approval.conversationId);
   }
   const key = approvalKeyOf(approval);
+  if (typeof document === 'undefined') return;
   let left = tries;
   const tryFocus = () => {
+    if (typeof document === 'undefined') return false;
     const el = document.querySelector<HTMLElement>(`[data-approval="${CSS.escape(key)}"]`);
     if (el) {
       el.scrollIntoView({ block: 'center' });
@@ -33,9 +35,12 @@ export async function focusOldestApproval(store: AppStore, approval: PendingAppr
     return false;
   };
   // Focus immediately when the card is already on screen (also keeps keyboard flows snappy);
-  // otherwise retry for a few frames after a panel closes / thread opens.
+  // otherwise retry for a few frames after a panel closes / thread opens. Stop if the document
+  // is torn down while retrying so no callback outlives the page.
   if (tryFocus()) return;
+  if (typeof requestAnimationFrame !== 'function') return;
   const next = () => {
+    if (typeof document === 'undefined') return;
     if (tryFocus() || --left <= 0) return;
     requestAnimationFrame(next);
   };

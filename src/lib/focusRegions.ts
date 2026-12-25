@@ -18,7 +18,9 @@ function focusFirst(selector: string, root: ParentNode = document, tries = 8): b
 
 /** Focuses the first useful control in a left pane (thread row, checkpoint row or file row). */
 export function focusPaneFirst(pane: 'threads' | 'history' | 'files'): void {
+  if (typeof document === 'undefined') return;
   const run = () => {
+    if (typeof document === 'undefined') return false;
     const root = document.querySelector<HTMLElement>(`[data-pane="${pane}"]`);
     if (!root) return false;
     const preferred = root.querySelector<HTMLElement>('[data-pane-first]')
@@ -31,12 +33,15 @@ export function focusPaneFirst(pane: 'threads' | 'history' | 'files'): void {
     return true;
   };
   // Wait for the panel to mount/open (lazy panes and folder reads may need a few frames).
+  // Stop quietly if the document is torn down (tests/unmount) so no timer outlives the page.
   let tries = 0;
   const attempt = () => {
+    if (typeof document === 'undefined') return;
     if (run() || ++tries >= 25) return;
     setTimeout(attempt, 25);
   };
-  requestAnimationFrame(attempt);
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(attempt);
+  else setTimeout(attempt, 0);
 }
 
 /** Focuses the file tree after opening a folder (CODE-81/UI-5). */

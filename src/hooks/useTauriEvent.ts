@@ -16,8 +16,11 @@ export function useTauriEvent<T>(name: string, handler: EventCallback<T>) {
     let unlisten: (() => void) | null = null;
     listen<T>(name, e => ref.current(e)).then(
       fn => {
-        if (disposed) fn();
-        else unlisten = fn;
+        if (disposed) {
+          try { fn(); } catch { /* bridge gone */ }
+        } else {
+          unlisten = fn;
+        }
       },
       () => {},
     );

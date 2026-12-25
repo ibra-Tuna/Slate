@@ -33,7 +33,7 @@ Baseline: `v0.5.0` (`14afe95`) plus the 25 December 2026 third-party audit (216 
 - [x] README updated for **0.5.1 Beta** (download link, audit summary, backup advice, Check for updates answer); CHANGELOG and RELEASE-PLAN aligned; stale v0.5.0 critical-issue warnings removed; MIT licence and generated `THIRD-PARTY-NOTICES.txt` shipped by the installer.
 - [x] SECURITY.md links live private vulnerability reporting; v0.5.1 plan and handover accounts recorded; Penpot export and named second maintainer remain owner actions.
 - [x] Versions aligned to 0.5.1 in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/`Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`.
-- [x] Local gates green: typecheck, 69 files / 524 unit tests, build + check:size (entry 234.1 KB / 240 KB), tokens/icons/secrets, cargo fmt/clippy/check/tests, installer tests, bindings regenerated; dependency audit green after `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46 upgrades.
+- [x] Local gates green: typecheck, 70 files / 527 unit tests, build + check:size (entry 234.1 KB / 240 KB), tokens/icons/secrets, cargo fmt/clippy/check/tests, installer tests, bindings regenerated; dependency audit green after `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46 upgrades.
 - [ ] Commit and push `main`; tag and push `v0.5.1`; Release workflow green with `SlateSetup.exe`, `.sha256` and build attestation, marked as a pre-release.
 - [ ] Post-release: verify GitHub release URL/assets and record the run id and checksum here.
 
