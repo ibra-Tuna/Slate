@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1-beta"><strong>Download Slate 0.5.1 Beta</strong></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1"><strong>Download Slate 0.5.1 Beta</strong></a>
   &nbsp;·&nbsp; <a href="#get-slate-windows">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
   &nbsp;·&nbsp; <a href="docs/SCREENSHOTS.md">Screenshots</a>
@@ -30,7 +30,7 @@
 
 ## Before you download (v0.5.1 Beta)
 
-**Release status:** this repository is on **v0.5.1 Beta** (tag `v0.5.1-beta`), the audit-remediation pass recorded in [CHANGELOG.md](CHANGELOG.md) and [AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md). It is marked as a **pre-release** and labelled `(Beta)` on the [releases page](https://github.com/ibra-Tuna/Slate/releases); older releases are also labelled `(Beta)`, and `releases/latest` points at v0.5.0 Beta until this pre-release is promoted. Download v0.5.1 Beta from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1-beta). Back up your data before upgrading and keep a copy of files you edit.
+**Release status:** this repository is on **v0.5.1 Beta** (tag `v0.5.1`), the audit-remediation pass recorded in [CHANGELOG.md](CHANGELOG.md) and [AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md). It is marked as a **pre-release** and labelled `(Beta)` on the [releases page](https://github.com/ibra-Tuna/Slate/releases); older releases are also labelled `(Beta)`, and `releases/latest` points at v0.5.0 Beta until this pre-release is promoted. Download v0.5.1 Beta from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1). Back up your data before upgrading and keep a copy of files you edit.
 
 - **System:** Windows 10 or 11 x64 with the Microsoft Edge WebView2 runtime (included in current Windows; the setup checks for it).
 - **Graphics card:** local Ollama models need a graphics card that Ollama supports (CUDA on an NVIDIA card is recommended). Without one, only cloud models work, and those are chat-only for now.
@@ -93,7 +93,7 @@ Because this is a beta, back up your data before upgrading (**Settings → About
 ## Get Slate (Windows)
 
 1. Install [Ollama](https://ollama.com/download/windows) (0.9.0 or newer) and start it.
-2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1-beta) and its `SlateSetup.exe.sha256` from the [v0.5.1 Beta release](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1-beta). The installer is **unsigned**, so Windows SmartScreen may warn. In PowerShell, next to the download, check the hash before running it:
+2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1) and its `SlateSetup.exe.sha256` from the [v0.5.1 Beta release](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.1). The installer is **unsigned**, so Windows SmartScreen may warn. In PowerShell, next to the download, check the hash before running it:
 
    ```powershell
    Get-FileHash .\SlateSetup.exe -Algorithm SHA256

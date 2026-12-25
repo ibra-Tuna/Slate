@@ -44,7 +44,7 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760,
       await page.screenshot({ path: shotPath(`agent-done-${w}-${theme}`) });
 
       // Changes tab: per-hunk revert, then revert all with confirmation.
-      await page.getByRole('button', { name: 'Open in Changes' }).click();
+      await page.getByRole('button', { name: 'Open in Review' }).click();
       const pane = page.getByTestId('session-changes');
       await expect(pane).toBeVisible();
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toBeVisible();
@@ -54,8 +54,10 @@ for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [1024, 700], [760,
       await expect(confirm).toContainText('discard the 2 changed lines in hunk 2');
       await holdToConfirm(page, confirm);
       await expect(pane.getByRole('button', { name: 'Revert hunk 2' })).toHaveCount(0);
-      await pane.getByRole('button', { name: 'Reject' }).click();
-      await page.getByRole('button', { name: 'Revert all' }).last().click();
+      await pane.getByRole('button', { name: 'Revert all' }).click();
+      const revertDialog = page.getByRole('dialog');
+      await expect(revertDialog).toContainText('Revert the whole session?');
+      await revertDialog.getByRole('button', { name: 'Revert all' }).click();
       await expect(page.getByText('No changes yet')).toBeVisible();
       expect(errors).toEqual([]);
     });

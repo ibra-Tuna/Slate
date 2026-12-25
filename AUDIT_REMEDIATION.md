@@ -1,12 +1,12 @@
 # Slate Audit Remediation Log
 
-Date: 25 December 2026 · Audit baseline: `Slate_Audit.md` (110 pages, 216 open findings: 4 Critical, 12 High, 104 Medium, 96 Low). Release: **v0.5.1-beta** (beta pre-release).
+Date: 25 December 2026 · Audit baseline: `Slate_Audit.md` (110 pages, 216 open findings: 4 Critical, 12 High, 104 Medium, 96 Low). Release: **v0.5.1** (beta pre-release).
 
 This log accounts for **every finding ID in the audit** (216/216 rows below). Status definitions: **Fixed** = code/docs changed and verified as far as this environment allows; **Partial** = material part implemented, remaining work stated; **Not changed** = still open, with no claim of completion.
 
-**Outcome:** 206 Fixed, 10 Partial (all remaining partials are external owner steps or explicitly deferred follow-ups), 0 Not changed.
+**Outcome:** 207 Fixed, 9 Partial (all remaining partials are external owner steps or explicitly deferred follow-ups), 0 Not changed.
 
-## Verification summary (v0.5.1-beta, 25 December 2026)
+## Verification summary (v0.5.1, 25 December 2026)
 
 - `npm run typecheck` — passed.
 - `npm test -- --run` — **69 files, 524 tests passed** (React Compiler enabled in Vitest, CODE-78).
@@ -21,6 +21,7 @@ This log accounts for **every finding ID in the audit** (216/216 rows below). St
 - `cargo test --manifest-path installer/Cargo.toml` — 37 passed; installer clippy clean; fmt clean.
 - `cargo fmt --check` (both manifests) — passed.
 - `node scripts/check-bindings.mjs` — allowlist/capabilities clean; regenerated `src/shared/bindings.ts` is committed with this release.
+- `npm audit --audit-level=high` — 0 vulnerabilities; `cargo audit --file src-tauri/Cargo.lock` and `cargo audit --file installer/Cargo.lock` — passed with only unmaintained-dependency warnings after upgrading `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46.
 - Platform limits: macOS/Linux runtime, real Ollama/cloud/audio hardware, Tauri runtime and the installed UI were not executed in this environment; `tests/git.rs` and `tests/pty.rs` are Unix-only and compile-checked via clippy on Windows but not run here.
 
 ## Critical findings — outcome
@@ -241,7 +242,7 @@ All 12 High findings have a code fix or material mitigation: **UI-1, CODE-9, COD
 | CODE-93 | Low | The stand-in backend accepts what the real core refuses | **Fixed** | Mock backend validates remote URL/query/steps, derives key state from secrets and cancels the previous stream instead of returning Busy; a binding-parity test records the small exception list. |
 | CODE-97 | Low | Button hints in the image viewer appear behind the window | **Fixed** | Dialog provides a portal container context used by Tooltip, Popover, Menu, ContextMenu and submenus so hints render above dialog content; image viewer allows overflow. |
 | SEC-9 | Low | A faulty model server can fill the computer's memory | **Fixed** | Model server stream lines and reply bodies are bounded before buffering, failing with a clear error instead of growing memory without limit. |
-| SEC-19 | Low | Nobody is warned when a used package gets a known hole | **Partial** | CI runs cargo audit and npm audit on changes and weekly; dependency upgrades and documented audit.toml ignores for unfixed advisories were not applied. |
+| SEC-19 | Low | Nobody is warned when a used package gets a known hole | **Fixed** | CI runs cargo audit and npm audit on changes and weekly; Rust advisories fixed by upgrading `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46, and `npm audit --audit-level=high` reports 0 vulnerabilities. |
 | SPEED-4 | Low | Long code or tables make Slate stutter while the reply arrives | **Fixed** | Streaming code fences render as plain text until finished; large streaming code/table tails (>200 lines) throttle to at most 5 updates per second. |
 | SPEED-7 | Low | Every start reads all saved conversations completely | **Fixed** | A conversations index cache stores each summary with file size and mtime, reuses unchanged entries on start, and workspace snapshot loading runs on a blocking thread. |
 | CODE-31 | Low, unconfirmed | Some compatible providers may fail because of an empty error field | **Fixed** | Empty-string/null provider error fields are ignored. |

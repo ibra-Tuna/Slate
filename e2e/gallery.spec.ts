@@ -93,7 +93,7 @@ test('agent approvals, finished run and the changes pane', async ({ page }) => {
   await expect(page.locator('[data-role="assistant"]')).toHaveAttribute('data-status', 'complete', { timeout: 15_000 });
   await shot(page, '04-agent-done');
 
-  await page.getByRole('button', { name: 'Open in Changes' }).click();
+  await page.getByRole('button', { name: 'Open in Review' }).click();
   await expect(page.getByTestId('session-changes')).toBeVisible();
   await shot(page, '05-review-changes');
 });

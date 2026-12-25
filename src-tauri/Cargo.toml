@@ -44,7 +44,7 @@ url = "2"
 process-wrap = { version = "11", features = ["tokio1", "propagate-thread-death"] }  # C-18 ProcessGuard
 regex = "1"                              # 1.1 log redaction
 base64 = "0.22"                          # 1.2 images for Ollama
-zip = { version = "7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }  # 1.1 diagnostics bundle
+zip = { version = "9.7.3", default-features = false, features = ["deflate-flate2-zlib-rs"] }  # 1.1 diagnostics bundle (9.7.x keeps MSRV 1.88)
 ignore = "0.4"
 notify = "9"
 notify-debouncer-full = "0.8"

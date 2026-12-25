@@ -50,7 +50,7 @@ test('WCAG A/AA: icon-only composer has no violations at 760', async ({ page }) 
   await booted(page);
   const capsule = page.getByTestId('capsule');
   // The labels are visually clipped but still name each chip.
-  for (const name of ['file', 'skill', 'Attach files', 'Commands']) {
+  for (const name of ['file', 'Attach files', 'Commands']) {
     await expect(capsule.getByRole('button', { name, exact: true })).toHaveCount(1);
   }
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();

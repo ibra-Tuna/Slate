@@ -47,3 +47,9 @@ Visual decisions are governed by `DESIGN.md`. Read `DESIGN.md` before any UI cha
 - Do not run shell commands that dump the environment or credentials (`env`, `set`, `echo $KEY`, `Get-ChildItem Env:`).
 - Pre-commit hook + CI block secrets: `git config core.hooksPath .githooks` (or `npm run hooks:install`), `npm run check:secrets`, and the `secrets` CI job. Test fixtures that resemble keys must be clearly fake and allowlisted in `scripts/scan-secrets.mjs`.
 - If a real secret is ever exposed, rotate it immediately; deleting a commit is not sufficient.
+
+## Windows logs and NUL bytes (hard rule)
+
+- CI logs in `%TEMP%\ci-logs` may be **UTF-16LE with a BOM** (Windows PowerShell 5.1 `>` / `Out-File` defaults to UTF-16LE). Never read them with Node `fs.readFileSync(..., 'utf8')` or print raw decoded bytes into tool output: the text contains U+0000, which providers reject with `Prompt text cannot contain a NUL (U+0000) character.` and permanently poisons that session.
+- Read logs with PowerShell `Get-Content -Raw` (auto-detects the BOM), Node `fs.readFileSync(p, 'utf16le').replace(/^\uFEFF/, '')`, or convert to UTF-8 first (`Get-Content file -Raw | Set-Content file.utf8.txt -Encoding utf8`).
+- When saving new logs, write UTF-8: `Out-File -Encoding utf8`, `cmd /c "... > file"`, or `pwsh` 7 (where `>` is UTF-8 by default).

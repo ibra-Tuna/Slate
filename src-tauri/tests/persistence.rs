@@ -643,7 +643,7 @@ fn diagnostics_zip_and_settings_redaction() {
     let mut zip = zip::ZipArchive::new(io::Cursor::new(bytes)).unwrap();
     assert_eq!(zip.len(), 2);
     let mut names: Vec<_> = (0..zip.len())
-        .map(|i| zip.by_index(i).unwrap().name().to_string())
+        .map(|i| zip.by_index(i).unwrap().name().unwrap().to_string())
         .collect();
     names.sort();
     assert_eq!(names, ["settings.json", "versions.txt"]);

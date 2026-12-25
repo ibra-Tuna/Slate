@@ -7,7 +7,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -166,7 +166,7 @@ enum End {
 /// executable extensions instead of wrapping the command in PowerShell (CODE-106).
 #[cfg(windows)]
 fn resolve_program(program: &str) -> PathBuf {
-    let p = Path::new(program);
+    let p = std::path::Path::new(program);
     if p.is_absolute() || p.components().count() > 1 {
         return p.to_path_buf();
     }
