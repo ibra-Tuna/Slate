@@ -8,7 +8,7 @@ Notable changes to Slate, newest first. Format follows
 
 ## [0.5.1] - 2026-12-25
 
-The "audit remediation" pass, published as a **beta pre-release** (tag `v0.5.1`, release title `Slate v0.5.1 (Beta)`). It closes the findings from the 25 December 2026 third-party audit (`Slate_Audit.md`): all 4 Critical and 12 High findings, and the Medium/Low findings across code, security, UI, data safety, performance and documentation. The finding-by-finding record is in `AUDIT_REMEDIATION.md`.
+The "audit remediation" pass, published as a **beta pre-release** (tag `v0.5.1`, release title `Slate v0.5.1 (Beta)`). It addresses all 216 findings from the 25 December 2026 third-party audit (`Slate_Audit.md`): 207 fixed and 9 partial (external owner steps or explicitly deferred follow-ups), including all 4 Critical and 12 High findings and the Medium/Low findings across code, security, UI, data safety, performance and documentation. The finding-by-finding record is in `AUDIT_REMEDIATION.md`.
 
 ### Security and data safety
 
