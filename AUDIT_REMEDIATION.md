@@ -22,7 +22,7 @@ This log accounts for **every finding ID in the audit** (216/216 rows below). St
 - `cargo fmt --check` (both manifests) — passed.
 - `node scripts/check-bindings.mjs` — allowlist/capabilities clean; regenerated `src/shared/bindings.ts` is committed with this release.
 - `npm audit --audit-level=high` — 0 vulnerabilities; `cargo audit --file src-tauri/Cargo.lock` and `cargo audit --file installer/Cargo.lock` — passed with only unmaintained-dependency warnings after upgrading `zip` 9.7.3, `time` 0.3.55, `quick-xml` 0.42.0, `plist` 1.11.0 and `chrono` 0.4.46.
-- Platform limits: macOS/Linux runtime, real Ollama/cloud/audio hardware, Tauri runtime and the installed UI were not executed in this environment; `tests/git.rs` and `tests/pty.rs` are Unix-only and compile-checked via clippy on Windows but not run here.
+- Platform limits: macOS/Linux runtime, real Ollama/cloud/audio hardware, Tauri runtime and the installed UI were not executed in this environment; `tests/git.rs` and `tests/pty.rs` are Unix-only and verified on the Linux CI runner.
 
 ## Critical findings — outcome
 
