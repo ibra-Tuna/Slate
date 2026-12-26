@@ -8,7 +8,7 @@
 .title { margin: 0; font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .01em; }
 .version { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .searchWrap { position: relative; margin-inline-start: auto; display: flex; align-items: center; }
-.searchIcon { position: absolute; inset-inline-start: var(--size-2); color: var(--text-faint); pointer-events: none; }
+.searchIcon { position: absolute; inset-inline-start: var(--size-2); inset-block-start: 50%; translate: 0 calc(-50% - 0.5px); color: var(--text-faint); pointer-events: none; }
 .search {
   height: var(--control-h); width: 240px; max-width: 40vw; padding: 0 var(--size-3) 0 var(--space-8);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset);
@@ -25,8 +25,7 @@
 }
 .navLabel {
   padding: var(--size-1) var(--size-2) var(--size-2);
-  color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro);
-  letter-spacing: var(--ls-label); text-transform: uppercase;
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-medium);
 }
 .navItem {
   position: relative; isolation: isolate; display: flex; align-items: center;
@@ -64,7 +63,7 @@
 .resultGroupTitle {
   margin-inline: 0; margin-block: var(--size-3) var(--size-1); padding: 0 var(--size-2);
   font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-medium);
-  color: var(--text-faint); text-transform: uppercase; letter-spacing: var(--ls-label);
+  color: var(--text-muted);
 }
 .result {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--size-3);
@@ -85,6 +84,7 @@
 .cardBody > .setRow:last-child, .cardBody > :last-child > .setRow:last-child { border-bottom: 0; }
 .setRow[data-wide] { flex-direction: column; align-items: stretch; gap: var(--size-2); }
 .setRow[data-wide] .setControl { max-width: none; justify-content: flex-start; }
+.setRow[data-wide] .rowMeta, .setRow[data-wide] .rowWarn { text-align: start; }
 .setRow[data-wide] .input { flex: 1; width: auto; min-width: 240px; }
 .setText { flex: 1; min-width: 0; }
 .setLabel { display: block; font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: var(--lh-tight); color: var(--text-primary); }
@@ -114,6 +114,7 @@
   color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-meta); line-height: var(--lh-code);
 }
 .textarea:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); border-color: var(--border-strong); }
+.profileIdentity { display: inline-flex; align-items: center; gap: var(--size-2); min-width: 0; }
 .inline { display: flex; align-items: center; gap: var(--size-2); flex-wrap: wrap; width: 100%; }
 .inline .input { flex: 1; width: auto; min-width: 180px; }
 .rangeWrap { display: flex; align-items: center; gap: var(--size-2); }
@@ -140,26 +141,49 @@
 .themeName { font-size: var(--fs-micro); text-align: center; color: var(--text-muted); }
 .theme[aria-checked="true"] .themeName { color: var(--text-primary); }
 
-/* Cloud provider cards: nested inset cards inside the Cloud section card. */
+/* Cloud providers: full-width expandable cards inside the Cloud section. */
+.cloudList { display: flex; flex-direction: column; gap: var(--size-2); margin-block: var(--size-2) var(--size-3); }
 .cloudCard {
-  display: flex; flex-direction: column; gap: var(--size-2);
-  max-width: 640px; margin-inline: 0; margin-block: var(--size-3); padding: var(--size-3);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
+  overflow: clip;
+  transition: border-color var(--dur-2) var(--ease-out-3);
 }
+.cloudCard[data-open] { border-color: var(--border-default); }
+.cloudSummary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--size-2) var(--size-3);
+  width: 100%; min-height: calc(var(--control-h) + var(--size-3));
+  padding: var(--size-2) var(--size-3); text-align: left; color: var(--text-primary);
+  transition: background-color var(--dur-1) var(--ease-out-3);
+}
+.cloudSummary:hover { background: var(--surface-hover); }
+.cloudSummary:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
+.cloudSummaryMain { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: var(--size-1); }
+.cloudName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text-primary); }
+.cloudKind { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
+.cloudSummaryMeta { margin-inline-start: auto; flex: none; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: var(--size-2); }
+.cloudCount { color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cloudChevron { color: var(--text-muted); translate: 0 -0.5px; transition: transform var(--dur-2) var(--ease-out-3); }
+.cloudCard[data-open] .cloudChevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .cloudCard, .cloudSummary, .cloudChevron { transition: none; } }
+:global(html[data-motion="reduce"]) .cloudCard, :global(html[data-motion="reduce"]) .cloudSummary, :global(html[data-motion="reduce"]) .cloudChevron { transition: none; }
+.cloudBody { display: flex; flex-direction: column; gap: var(--size-3); padding: var(--size-3); border-top: 1px solid var(--border-subtle); }
 .cloudHead { display: flex; align-items: center; gap: var(--size-2); flex-wrap: wrap; }
 .cloudHead .input { flex: 1; width: auto; min-width: 200px; font-family: var(--font-sans); font-size: var(--fs-md); font-weight: var(--fw-medium); }
 .cloudField { display: flex; flex-direction: column; gap: var(--size-1); }
 .cloudField .input { width: 100%; }
+.cloudFieldRow { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); }
 .cloudLabel { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: var(--fw-medium); display: flex; align-items: center; gap: var(--size-2); }
-.cloudHint { color: var(--text-faint); font-size: var(--fs-micro); }
+.cloudHint { color: var(--text-muted); font-size: var(--fs-micro); }
 .cloudNote { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body); text-wrap: pretty; }
 .cloudNote[role="alert"] { color: var(--status-danger); }
 .cloudActions {
-  display: flex; align-items: center; gap: var(--size-2); padding-top: var(--size-3);
-  border-top: 1px solid var(--border-subtle); background: var(--surface-inset);
+  display: flex; align-items: center; gap: var(--size-2);
+  padding: var(--size-2) var(--size-3); border-top: 1px solid var(--border-subtle);
+  background: var(--surface-inset);
 }
 .cloudActions .cloudSave { margin-inline-start: auto; }
 .cloudActions .cloudRemove, .cloudActions .cloudRemove:hover:not(:disabled) { color: var(--status-danger); }
+.guideWrap { margin-block-start: var(--size-2); }
 
 /* Provider guide */
 .guideFold { --fold-gap: var(--size-2); }

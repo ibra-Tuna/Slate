@@ -147,7 +147,7 @@
 :global(html[data-motion="reduce"]) .overlay,
 :global(html[data-motion="reduce"]) .scrim { transition: none; }
 
-.panelHead { display: flex; align-items: center; gap: var(--size-2); padding-block: var(--size-3) var(--space-3); padding-inline: var(--size-3); flex: none; }
+.panelHead { display: flex; align-items: center; gap: var(--size-2); min-height: calc(var(--control-h-sm) + var(--size-3) + var(--space-3)); padding-block: 0; padding-inline: var(--size-3); flex: none; }
 .panelTitle { margin-inline-end: auto; font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--size-2); }
 .paneScrollFade {

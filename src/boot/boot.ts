@@ -7,10 +7,14 @@ import { bootPalette, drawBootProgress } from '../components/brand/bootMark';
 
 export const BOOT = { fade: 150 } as const;
 
-/** Real readiness steps; weights sum to 1. Only hydration + mounted shell gate startup. */
+/** Real readiness steps; weights sum to 1. Boot waits for fonts, icons, hydration, child chunks, the mounted shell and panel data. */
 export const BOOT_STEPS = {
-  bootstrap: 0.6,
-  shell: 0.4,
+  fonts: 0.10,
+  icons: 0.05,
+  bootstrap: 0.15,
+  chunks: 0.30,
+  shell: 0.20,
+  prefetch: 0.20,
 } as const;
 export type BootStep = keyof typeof BOOT_STEPS;
 

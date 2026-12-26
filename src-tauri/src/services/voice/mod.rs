@@ -563,6 +563,18 @@ impl VoiceService {
     /// session id; events flow on `sink` until `stop`.
     pub fn start(&self, config: VoiceConfig, sink: EventSink) -> Result<String, AppError> {
         let stt_backend = resolve_engines(&self.provider, &config)?;
+        // TTS graphs load lazily on first speak; warm them in the background as soon as a
+        // speaking session starts so the first reply does not wait for all four graphs.
+        if config.auto_speak {
+            let warm_config = config.clone();
+            let warm_provider = self.provider.clone();
+            tokio::task::spawn_blocking(move || {
+                match warm_provider.tts(&warm_config).and_then(|tts| tts.warm()) {
+                    Ok(()) => log::info!("voice: speech model ready"),
+                    Err(e) => log::warn!("voice: speech model preload failed: {e}"),
+                }
+            });
+        }
 
         let (frame_tx, frame_rx) = mpsc::channel::<CaptureMessage>(256);
         let capture =
@@ -633,8 +645,8 @@ impl VoiceService {
     }
 
     /// Stop and forget a session. With `finish`, the unfinished phrase is transcribed and its
-    /// `TranscriptFinal` is emitted before the session ends (CODE-10). Releases cached engines
-    /// when the last session ends.
+    /// `TranscriptFinal` is emitted before the session ends (CODE-10). Cached engines stay warm
+    /// for the next session; the service releases them before a local chat turn needs the VRAM.
     pub async fn stop_with(&self, session_id: &str, finish: bool) -> Result<(), AppError> {
         self.stop_with_policy(session_id, finish, true).await
     }

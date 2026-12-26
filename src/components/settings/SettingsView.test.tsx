@@ -248,8 +248,35 @@ describe('settings view', () => {
             catalogFor(inputs, list.map(m => typeof m === 'string' ? catalogModel(input.id, m) : m)));
         },
       });
-      return renderWithStore(<SettingsView />, { store });
+      const view = renderWithStore(<SettingsView />, { store });
+      fireEvent.click(screen.getByTestId('cloud-provider-toggle'));
+      return view;
     };
+
+    it('existing provider cards start collapsed and expand from the summary', async () => {
+      useMainView.setState({ section: 'cloud' });
+      const store = createAppStore({ backend: {
+        secretStatus: async () => ({ stored: false, hint: null }),
+      } });
+      addGroq(store, ['openai/gpt-oss-20b']);
+      await store.getState().refreshCloudKeys();
+      renderWithStore(<SettingsView />, { store });
+      expect(screen.queryByLabelText('Groq models')).not.toBeInTheDocument();
+      const toggle = screen.getByTestId('cloud-provider-toggle');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(await screen.findByLabelText('Groq models')).toHaveValue('openai/gpt-oss-20b');
+    });
+
+    it('a newly added provider opens for editing', async () => {
+      useMainView.setState({ section: 'cloud' });
+      const { user } = renderWithStore(<SettingsView />);
+      await user.click(screen.getByRole('button', { name: 'Add' }));
+      const toggle = screen.getByTestId('cloud-provider-toggle');
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByLabelText('OpenAI API key')).toBeInTheDocument();
+    });
 
     it('fetch models fills the textarea and names the count', async () => {
       const { user } = await renderCloud({ fetch: async () => ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b'] });
@@ -342,6 +369,7 @@ describe('settings view', () => {
       });
       renderWithStore(<SettingsView />, { store });
       await waitFor(() => expect(releaseFirst).toBeTypeOf('function'));
+      fireEvent.click(screen.getByTestId('cloud-provider-toggle'));
       fireEvent.change(screen.getByLabelText('Base URL'), { target: { value: 'https://new.example/v1' } });
       const p = store.getState().cloud.providers[0]!;
       releaseFirst(catalogFor([{ id: p.id, name: p.name, kind: p.kind, baseUrl: 'https://old.example/v1', models: ['old-model'], discover: false }], []));

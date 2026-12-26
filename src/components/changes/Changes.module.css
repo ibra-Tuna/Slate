@@ -5,7 +5,7 @@
 .files { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--size-2); padding: var(--size-3); }
 .file { border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset); overflow: clip; }
 .file:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
-.fileIcon { flex: none; color: var(--text-muted); }
+.fileIcon { flex: none; color: var(--text-muted); translate: 0 -0.5px; }
 .editBlock + .editBlock { border-top: 1px solid var(--border-subtle); }
 .editLabel { padding: var(--size-1) var(--size-3); font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); background: var(--surface-inset); border-bottom: 1px solid var(--border-subtle); }
 .fileHead { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-2) var(--size-3); border-bottom: 1px solid var(--border-subtle); background: var(--surface-elevated); }
@@ -14,6 +14,7 @@
 .add { color: var(--text-primary); }
 .del { color: var(--text-muted); }
 .status { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--size-2); padding: var(--size-1) 0; color: var(--text-secondary); font-size: var(--fs-sm); }
+.status > :global(.icon) { translate: 0 -0.5px; }
 .foot {
   position: sticky; inset-block-end: 0; z-index: var(--z-sticky);
   flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-2);
@@ -23,7 +24,9 @@
 .none { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .loading { padding: var(--size-3); }
 .loadError { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-2); margin: 0; padding: var(--size-3); color: var(--status-danger); font-size: var(--fs-sm); }
+.loadError > :global(.icon) { translate: 0 -0.5px; }
 .stale { display: inline-flex; align-items: center; gap: var(--size-1); color: var(--text-faint); font-size: var(--fs-micro); }
+.stale > :global(.icon) { translate: 0 -0.5px; }
 
 .diffView { display: flex; flex-direction: column; }
 .hunk + .hunk { border-top: 1px solid var(--border-subtle); }

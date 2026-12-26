@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { m, useAnimationControls } from 'motion/react';
 import { useShallow } from 'zustand/react/shallow';
-import pkg from '../../../package.json';
 import { THEMES } from '../../design/themes';
 import { rememberThemeOrigin } from '../../design/applyAppearance';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
-import { applyProfile, createProfile, deleteProfile, useProfiles } from '../../lib/profiles';
+import { AVATAR_ACCEPT, applyProfile, createProfile, deleteProfile, readProfileAvatar, setProfileAvatar, useProfiles, type Profile } from '../../lib/profiles';
+import { ProfileAvatar } from '../profiles/ProfileAvatar';
 import { cloudModelId, modelLabel, parseCloudModel, type CloudProvider } from '../../store/slices/cloud';
 import { providerReady } from '../../chat/cloudTarget';
 import { createReport, type ReportResult } from '../../lib/diagnostics';
@@ -283,6 +283,7 @@ function Cloud() {
   const updateProvider = useAppStore(st => st.updateCloudProvider);
   const [presetId, setPresetId] = useState('openai');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const count = useRef(providers.length);
   const synced = useRef('');
   useEffect(() => {
@@ -332,7 +333,8 @@ function Cloud() {
             size="sm" variant={providers.length === 0 ? 'primary' : 'secondary'} icon="plus"
             onClick={() => {
               const p = CLOUD_PRESETS.find(x => x.id === presetId)!;
-              addProvider({ name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models });
+              const id = addProvider({ name: p.name, kind: p.kind, baseUrl: p.baseUrl, models: p.models });
+              setExpanded(prev => ({ ...prev, [id]: true }));
             }}
           >Add</Button>
         </div>
@@ -342,8 +344,19 @@ function Cloud() {
           <span className={s.value}>Local models only</span>
         </SettingRow>
       )}
-      {providers.map(p => <CloudCard key={p.id} provider={p} />)}
-      <div className={s.cloudField}>
+      {providers.length > 0 && (
+        <div className={s.cloudList}>
+          {providers.map(p => (
+            <CloudCard
+              key={p.id}
+              provider={p}
+              open={!!expanded[p.id]}
+              onToggle={() => setExpanded(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
+            />
+          ))}
+        </div>
+      )}
+      <div className={`${s.cloudField} ${s.guideWrap}`}>
         <div className={s.inline}>
           <Button
             size="sm" variant="ghost" aria-expanded={guideOpen} aria-controls="provider-guide"
@@ -372,7 +385,7 @@ function Cloud() {
   );
 }
 
-function CloudCard({ provider: p }: { provider: CloudProvider }) {
+function CloudCard({ provider: p, open, onToggle }: { provider: CloudProvider; open: boolean; onToggle: () => void }) {
   const update = useAppStore(st => st.updateCloudProvider);
   const remove = useAppStore(st => st.removeCloudProvider);
   const setCloudKey = useAppStore(st => st.setCloudKey);
@@ -469,87 +482,109 @@ function CloudCard({ provider: p }: { provider: CloudProvider }) {
       setFetching(false);
     }
   };
+  const bodyId = `cloud-card-${p.id}`;
+  const kindLabel = p.kind === 'anthropic' ? 'Anthropic' : 'OpenAI-compatible';
+  const modelCount = p.models.length === 1 ? '1 model' : `${p.models.length} models`;
   return (
-    <div className={s.cloudCard}>
-      <div className={s.cloudHead}>
-        <input data-provider-name className={s.input} value={p.name} aria-label="Provider name" onChange={e => patch({ name: e.target.value })} />
-        <select className={s.select} value={p.kind} aria-label="Provider API" onChange={e => patch({ kind: e.target.value === 'anthropic' ? 'anthropic' : 'openai', contextByModel: undefined })}>
-          <option value="openai">OpenAI-compatible</option>
-          <option value="anthropic">Anthropic</option>
-        </select>
-      </div>
-      <div className={s.cloudField}>
-        <span className={s.cloudLabel}>
-          API key{' '}
+    <div className={s.cloudCard} data-open={open ? '' : undefined}>
+      <button
+        type="button"
+        className={s.cloudSummary}
+        data-testid="cloud-provider-toggle"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+      >
+        <span className={s.cloudSummaryMain}>
+          <span className={s.cloudName}>{p.name.trim() || 'Untitled provider'}</span>
+          <span className={s.cloudKind}>{kindLabel}</span>
+        </span>
+        <span className={s.cloudSummaryMeta}>
           {p.hasKey
-            ? <Chip iconNode={<AnimatedIcon name="status-done" size={12} play={1} />} tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
+            ? <Chip iconNode={<AnimatedIcon name="status-done" size={12} play={savedSeq || undefined} />} tone="ok">{`Saved${p.hint ? ` \u00b7\u00b7\u00b7\u00b7${p.hint}` : ''}`}</Chip>
             : localServer
               ? <Chip icon="check" tone="ok">Optional</Chip>
               : <Chip icon="cloud-off" tone="warn">Missing</Chip>}
+          <span className={s.cloudCount}>{modelCount}</span>
+          <Icon name="chevron-down" size={14} className={s.cloudChevron} />
         </span>
-        <div className={s.inline}>
-          <input
-            className={s.input} type={showKey ? 'text' : 'password'} value={key} spellCheck={false} autoComplete="off"
-            placeholder={p.hasKey ? 'Replace key' : p.kind === 'anthropic' ? 'sk-ant-\u2026' : 'sk-\u2026'}
-            onChange={e => setKey(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter') void saveKey(); }}
-            aria-label={`${p.name} API key`}
-          />
-          <Button
-            size="sm" variant="ghost"
-            aria-label={showKey ? 'Hide key' : 'Show key'}
-            title={showKey ? 'Hide key' : 'Show key'}
-            onClick={() => setShowKey(v => !v)}
-          ><AnimatedIcon name="eye-toggle" size={14} state={showKey ? 'shown' : 'hidden'} /></Button>
+      </button>
+      <Foldout open={open} id={bodyId}>
+        <div className={s.cloudBody}>
+          <div className={s.cloudHead}>
+            <input data-provider-name className={s.input} value={p.name} aria-label="Provider name" onChange={e => patch({ name: e.target.value })} />
+            <select className={s.select} value={p.kind} aria-label="Provider API" onChange={e => patch({ kind: e.target.value === 'anthropic' ? 'anthropic' : 'openai', contextByModel: undefined })}>
+              <option value="openai">OpenAI-compatible</option>
+              <option value="anthropic">Anthropic</option>
+            </select>
+          </div>
+          <div className={s.cloudField}>
+            <span className={s.cloudLabel}>API key</span>
+            <div className={s.inline}>
+              <input
+                className={s.input} type={showKey ? 'text' : 'password'} value={key} spellCheck={false} autoComplete="off"
+                placeholder={p.hasKey ? 'Replace key' : p.kind === 'anthropic' ? 'sk-ant-\u2026' : 'sk-\u2026'}
+                onChange={e => setKey(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') void saveKey(); }}
+                aria-label={`${p.name} API key`}
+              />
+              <Button
+                size="sm" variant="ghost"
+                aria-label={showKey ? 'Hide key' : 'Show key'}
+                title={showKey ? 'Hide key' : 'Show key'}
+                onClick={() => setShowKey(v => !v)}
+              ><AnimatedIcon name="eye-toggle" size={14} state={showKey ? 'shown' : 'hidden'} /></Button>
+            </div>
+            {error && <p className={s.cloudNote} role="alert">{error}</p>}
+          </div>
+          <label className={s.cloudField}>
+            <span className={s.cloudLabel}>Base URL</span>
+            <input
+              className={s.input} value={p.baseUrl} spellCheck={false} autoComplete="off"
+              placeholder="https://api.openai.com/v1"
+              onChange={e => { patch({ baseUrl: e.target.value, contextByModel: undefined }); setNote(null); }}
+            />
+          </label>
+          <div className={s.cloudField}>
+            <div className={s.cloudFieldRow}>
+              <span className={s.cloudLabel}>Models <span className={s.cloudHint}>one per line</span></span>
+              <Button
+                size="sm" variant="ghost" onClick={() => void fetchModels()}
+                disabled={!ready || fetching}
+                aria-label="Fetch models from provider"
+                title={ready ? 'Ask the provider for its model ids' : 'Save a key first'}
+              >{fetching ? 'Fetching\u2026' : 'Fetch models'}</Button>
+            </div>
+            <textarea
+              className={s.textarea} rows={3} value={models} spellCheck={false}
+              onChange={e => { setModels(e.target.value); setNote(null); }}
+              onBlur={() => patch({ models: models.split('\n').map(v => v.trim()).filter(Boolean) })}
+              aria-label={`${p.name} models`}
+            />
+            {(() => {
+              const known = p.models
+                .map(model => ({ model, max: providerMaxContextFor(p, model) }))
+                .filter((item): item is { model: string; max: number } => typeof item.max === 'number');
+              if (known.length === 0) return null;
+              const shown = known.slice(0, 3).map(item => `${item.model} ${ctxLabel(item.max)}`).join(' \u00b7 ');
+              return (
+                <span className={s.cloudHint} data-testid="cloud-model-context">
+                  Max context: {shown}{known.length > 3 ? ` \u00b7 +${known.length - 3} more` : ''}
+                </span>
+              );
+            })()}
+            {note && <p className={s.cloudNote} role={note.ok ? undefined : 'alert'}>{note.text}</p>}
+          </div>
+          <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
         </div>
-        {error && <p className={s.cloudNote} role="alert">{error}</p>}
-      </div>
-      <label className={s.cloudField}>
-        <span className={s.cloudLabel}>Base URL</span>
-        <input
-          className={s.input} value={p.baseUrl} spellCheck={false} autoComplete="off"
-          placeholder="https://api.openai.com/v1"
-          onChange={e => { patch({ baseUrl: e.target.value, contextByModel: undefined }); setNote(null); }}
-        />
-      </label>
-      <div className={s.cloudField}>
-        <div className={s.inline}>
-          <span className={s.cloudLabel}>Models <span className={s.cloudHint}>one per line</span></span>
-          <Button
-            size="sm" variant="ghost" onClick={() => void fetchModels()}
-            disabled={!ready || fetching}
-            aria-label="Fetch models from provider"
-            title={ready ? 'Ask the provider for its model ids' : 'Save a key first'}
-          >{fetching ? 'Fetching\u2026' : 'Fetch models'}</Button>
+        <div className={s.cloudActions}>
+          {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
+          <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => void removeProvider()}>Remove</Button>
+          <Button size="sm" variant={key.trim() ? 'primary' : 'secondary'} className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>
+            <AnimatedIcon name="saved" size={14} play={savedSeq || undefined} />Save
+          </Button>
         </div>
-        <textarea
-          className={s.textarea} rows={3} value={models} spellCheck={false}
-          onChange={e => { setModels(e.target.value); setNote(null); }}
-          onBlur={() => patch({ models: models.split('\n').map(v => v.trim()).filter(Boolean) })}
-          aria-label={`${p.name} models`}
-        />
-        {(() => {
-          const known = p.models
-            .map(model => ({ model, max: providerMaxContextFor(p, model) }))
-            .filter((item): item is { model: string; max: number } => typeof item.max === 'number');
-          if (known.length === 0) return null;
-          const shown = known.slice(0, 3).map(item => `${item.model} ${ctxLabel(item.max)}`).join(' \u00b7 ');
-          return (
-            <span className={s.cloudHint} data-testid="cloud-model-context">
-              Max context: {shown}{known.length > 3 ? ` \u00b7 +${known.length - 3} more` : ''}
-            </span>
-          );
-        })()}
-        {note && <p className={s.cloudNote} role={note.ok ? undefined : 'alert'}>{note.text}</p>}
-      </div>
-      <p className={s.cloudNote}>The key is stored in the OS keychain and read by Slate's Rust core when a turn starts. It is never written to this app's storage or returned to the window.</p>
-      <div className={s.cloudActions}>
-        {p.hasKey && <Button size="sm" variant="ghost" icon="trash" onClick={() => void forgetKey()}>Forget</Button>}
-        <Button size="sm" variant="ghost" icon="trash" className={s.cloudRemove} aria-label={`Remove ${p.name}`} onClick={() => void removeProvider()}>Remove</Button>
-        <Button size="sm" variant={key.trim() ? 'primary' : 'secondary'} className={s.cloudSave} onClick={() => void saveKey()} disabled={!key.trim() || saving}>
-          <AnimatedIcon name="saved" size={14} play={savedSeq || undefined} />Save
-        </Button>
-      </div>
+      </Foldout>
     </div>
   );
 }
@@ -835,12 +870,44 @@ function Profiles() {
         </div>
       </SettingRow>
       {profiles.map(p => (
-        <SettingRow key={p.id} label={p.name} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ? modelLabel(store.getState(), p.defaultModel) : 'first installed model'}`}>
+        <SettingRow key={p.id} label={<span className={s.profileIdentity}><ProfileAvatar profile={p} /><span>{p.name}</span></span>} hint={`${THEMES.find(t => t.id === p.theme)?.label ?? p.theme} · ${p.density} · ${p.fontSize}px · ${p.defaultModel ? modelLabel(store.getState(), p.defaultModel) : 'first installed model'}`}>
+          <ProfileIconActions profile={p} />
           <span className={s.value}>{p.id === activeId ? 'Active' : ''}</span>
           {p.id !== activeId && <Button size="sm" icon="arrow-right" onClick={() => applyProfile(p.id, store)}>Switch</Button>}
           <Button size="sm" variant="ghost" icon="trash" disabled={profiles.length <= 1} aria-label={`Delete profile ${p.name}`} onClick={() => void removeProfile(p.id, p.name)} />
         </SettingRow>
       ))}
+    </>
+  );
+}
+
+/** Per-profile icon upload/remove controls (stored locally beside the profile look). */
+function ProfileIconActions({ profile }: { profile: Profile }) {
+  const store = useAppStoreApi();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      setProfileAvatar(profile.id, await readProfileAvatar(file));
+    } catch (err) {
+      store.getState().pushToast({ message: err instanceof Error ? err.message : 'Could not use that image.', tone: 'danger' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <input
+        ref={inputRef} type="file" accept={AVATAR_ACCEPT} hidden
+        aria-label={`Upload icon for ${profile.name}`}
+        onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void pick(file); }}
+      />
+      <Button size="sm" variant="ghost" icon="upload" disabled={busy} aria-label={`Change icon for ${profile.name}`} onClick={() => inputRef.current?.click()}>Icon</Button>
+      {profile.avatar && (
+        <Button size="sm" variant="ghost" icon="trash" aria-label={`Remove icon for ${profile.name}`} onClick={() => setProfileAvatar(profile.id, null)}>Remove icon</Button>
+      )}
     </>
   );
 }
@@ -1167,7 +1234,7 @@ function About() {
       : 'Nothing leaves this computer.';
   return (
     <>
-      <SettingRow setting="about.slate"><span className={s.value}>Version {pkg.version}</span></SettingRow>
+      <SettingRow setting="about.slate"><span className={s.value}>Version {__APP_VERSION__}</span></SettingRow>
       <SettingRow setting="about.ollama" hintOverride={privacy}>
         <span className={s.value}>{version ? `Version ${version}` : 'Version unknown'}</span>
         <Chip icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>{`Daemon: ${status}`}</Chip>
@@ -1266,7 +1333,7 @@ export function SettingsView() {
       <header className={s.head}>
         <Button size="sm" variant="ghost" icon="arrow-left" onClick={closeView}>Chat</Button>
         <h1 className={s.title}>Settings</h1>
-        <span className={s.version}>v{pkg.version}</span>
+        <span className={s.version}>v{__APP_VERSION__}</span>
         <div className={s.searchWrap} role="search">
           <Icon name="search" size={14} className={s.searchIcon} />
           <input

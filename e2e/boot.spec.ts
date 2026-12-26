@@ -97,22 +97,25 @@ test('single boot gate: one overlay, one canvas, one titlebar, hidden shell, rea
   expect(errors).toEqual([]);
 });
 
-test('panels load on demand after boot, not during startup', async ({ page }) => {
-  const requested: string[] = [];
-  const names = ['ModelsView.tsx', 'SettingsView.tsx', 'FilesPane.tsx', 'HistoryPane.tsx', 'SessionChanges.tsx', 'PreviewPane.tsx', 'SessionPane.tsx', 'TerminalView.tsx'];
+test('panels and overlays preload during the loading screen, not on demand', async ({ page }) => {
+  const requested = new Set<string>();
+  const names = ['ModelsView.tsx', 'SettingsView.tsx', 'FilesPane.tsx', 'HistoryPane.tsx', 'SessionChanges.tsx', 'PreviewPane.tsx', 'SessionPane.tsx', 'TerminalView.tsx', 'VoiceStage.tsx', 'ProjectPickerDialog.tsx', 'AttachmentPreviewDialog.tsx'];
   page.on('request', r => {
-    for (const name of names) if (r.url().includes(name)) requested.push(name);
+    for (const name of names) if (r.url().includes(name)) requested.add(name);
   });
   await page.goto('/');
   await waitReady(page);
-  for (const name of names) expect(requested, `${name} must not block startup`).not.toContain(name);
+  for (const name of names) expect(requested, `${name} must preload before the loading screen clears`).toContain(name);
+  const before = [...requested].sort();
   await page.keyboard.press('Control+i');
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(inspector.getByRole('tabpanel', { name: 'Review' })).toContainText('No changes yet');
+  await expect(inspector.getByText('Loading changes')).toHaveCount(0);
   await inspector.getByRole('tab', { name: 'Files' }).click();
   await expect(inspector.getByRole('tabpanel', { name: 'Files' })).toContainText('Nothing to preview');
   await inspector.getByRole('tab', { name: 'Session' }).click();
   await expect(inspector.getByRole('tabpanel', { name: 'Session' })).toContainText('Context');
+  expect([...requested].sort()).toEqual(before);
 });
 
 test('reduced motion still waits for real readiness before clearing', async ({ page }) => {

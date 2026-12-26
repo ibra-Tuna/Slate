@@ -63,7 +63,7 @@ describe('boot progress mapping', () => {
 });
 
 describe('boot readiness gate', () => {
-  it('waits for bootstrap and the mounted shell, completing all six letters at 100%', async () => {
+  it('waits for fonts, icons, bootstrap, chunks, the mounted shell and panel data', async () => {
     vi.useFakeTimers();
     document.documentElement.dataset.motion = 'reduce';
     makeOverlay();
@@ -80,8 +80,8 @@ describe('boot readiness gate', () => {
     expect(document.getElementById('slate-boot')).not.toBeNull();
     expect(document.documentElement.dataset.bootLetters).toBe('0');
 
-    // bootstrap(0.60) → 3 complete letters; panel chunks/data never gate boot.
-    gates.get('bootstrap')!.resolve();
+    // fonts + icons + bootstrap + chunks = 0.60 -> 3 complete letters; shell/prefetch still gate boot.
+    for (const step of ['fonts', 'icons', 'bootstrap', 'chunks'] as const) gates.get(step)!.resolve();
     await flush();
     expect(document.documentElement.dataset.boot).toBe('loading');
     expect(document.documentElement.dataset.bootProgress).toBe('0.600');
@@ -89,6 +89,12 @@ describe('boot readiness gate', () => {
     expect(document.getElementById('slate-boot')).not.toBeNull();
 
     gates.get('shell')!.resolve();
+    await flush();
+    expect(document.documentElement.dataset.boot).toBe('loading');
+    expect(document.documentElement.dataset.bootProgress).toBe('0.800');
+    expect(document.documentElement.dataset.bootLetters).toBe('4');
+
+    gates.get('prefetch')!.resolve();
     await boot.done;
     expect(document.documentElement.dataset.boot).toBe('ready');
     expect(document.documentElement.dataset.bootProgress).toBe('1.000');

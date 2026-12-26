@@ -49,6 +49,13 @@ interface Run {
   agent?: AgentHandle;
 }
 
+/** Appended to the latest user message only for voice-mode turns (keeps the frozen system prompt intact). */
+export const VOICE_TURN_GUIDANCE = 'Voice mode: reply in one or two short, direct sentences of plain spoken text. Be concrete and useful out loud. Never use emojis, Markdown, headings, lists, links or code blocks; describe code or file changes briefly instead of reading them aloud.';
+const withVoiceGuidance = (message: ApiMessage): ApiMessage => ({
+  ...message,
+  content: message.content.trim() ? `${message.content}\n\n${VOICE_TURN_GUIDANCE}` : VOICE_TURN_GUIDANCE,
+});
+
 export interface SendInput { text?: string; attachments?: PendingAttachment[]; source?: 'typed' | 'voice'; mentions?: string[] }
 export type SendResult = 'sent' | 'queued' | 'empty' | 'blocked';
 
@@ -205,15 +212,17 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     // still carries the <env> OS context).
     const tab = S().tabs.find(t => t.id === tabId);
     const lastUser = [...history].reverse().find(m => m.role === 'user');
+    const voiceTurn = lastUser?.source === 'voice';
     const actionRequest = !!lastUser && looksLikeOsAction(lastUser);
     const think = thinkingSettingOf(S().settings);
     // Agent continuations (stopped with tool calls, step limit, loop guard) include the partial
     // reply in history and use an explicit continuation prompt so the router keeps tools on
     // (CODE-5, CODE-50).
     if (!cloud && (opts.forceAgent || (!opts.continuation && lastUser && canUseAgentTools(S(), model) && (tab?.workspaceRoot || actionRequest)))) {
-      const userMessage: ApiMessage | undefined = opts.forceAgent && opts.continueText
+      const baseMessage: ApiMessage | undefined = opts.forceAgent && opts.continueText
         ? { role: 'user', content: opts.continueText, thinking: null, images: [], toolCalls: null, toolName: null }
         : (lastUser ? toApiMessages([lastUser]).slice(-1)[0] : undefined);
+      const userMessage = baseMessage && voiceTurn ? withVoiceGuidance(baseMessage) : baseMessage;
       // Earlier turns (visible variants only); for a continuation the partial reply is included.
       const prior = opts.forceAgent
         ? toAgentHistory(list.slice(0, idx + 1))
@@ -233,7 +242,14 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     channel.onmessage = chunk => ctl.push(chunk);
     const request: ChatRequest = {
       tabId, conversationId, model,
-      messages: toApiMessages(history),
+      messages: (() => {
+        const messages = toApiMessages(history);
+        if (!voiceTurn) return messages;
+        for (let i = messages.length - 1; i >= 0; i -= 1) {
+          if (messages[i]!.role === 'user') { messages[i] = withVoiceGuidance(messages[i]!); break; }
+        }
+        return messages;
+      })(),
       contextLength: S().settings.contextLength,
       think,
       cloud: cloud ? toCloudTarget(cloud) : null,

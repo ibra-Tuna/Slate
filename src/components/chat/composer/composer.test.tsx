@@ -54,6 +54,33 @@ describe('composer attachments', () => {
     expect(calls.some(c => c.cmd === 'remove_attachment')).toBe(true);
   });
 
+  it('clicking an attachment chip opens the preview modal (text, pasted text and image)', async () => {
+    const { user, store } = setup();
+    await act(() => refreshModels(store));
+    const text = new File(['hello attachment'], 'notes.txt', { type: 'text/plain' });
+    await user.upload(screen.getByTestId('file-input'), text);
+    await waitFor(() => expect(composerOf(store.getState(), tab(store)).attachments[0]?.status).toBe('ready'));
+    await user.click(screen.getByRole('button', { name: 'Preview notes.txt' }));
+    expect(await screen.findByTestId('attachment-preview')).toHaveTextContent('hello attachment');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('attachment-preview')).toBeNull());
+    await user.click(screen.getByRole('button', { name: 'Remove notes.txt' }));
+
+    const big = 'p'.repeat(4001);
+    fireEvent.paste(box(), { clipboardData: { files: [], getData: () => big } });
+    await user.click(await screen.findByRole('button', { name: /Preview Pasted text/ }));
+    expect(await screen.findByTestId('attachment-preview')).toHaveTextContent(big);
+    await user.click(within(screen.getByTestId('attachment-preview').closest('dialog')!).getByRole('button', { name: 'Show in field' }));
+    expect(box()).toHaveValue(big);
+    expect(screen.queryByTestId('attachment-preview')).toBeNull();
+
+    fireEvent.paste(box(), { clipboardData: { files: [file('shot.png', 'image/png')], getData: () => '' } });
+    await waitFor(() => expect(composerOf(store.getState(), tab(store)).attachments[0]?.status).toBe('ready'));
+    await user.click(await screen.findByRole('button', { name: 'Preview shot.png' }));
+    const preview = await screen.findByTestId('attachment-preview');
+    expect(preview.querySelector('img')).not.toBeNull();
+  });
+
   it('oversize file shows a size-limit message and blocks sending', async () => {
     const { user, store, calls } = setup();
     await act(() => refreshModels(store));
@@ -119,7 +146,7 @@ describe('composer bar', () => {
     await act(() => refreshModels(store));
     const names = within(screen.getByTestId('capsule')).getAllByRole('button').slice(0, 3)
       .map(button => button.getAttribute('aria-label') ?? button.textContent);
-    expect(names).toEqual(['file', 'Attach files', 'Commands']);
+    expect(names).toEqual(['File', 'Attach files', 'Commands']);
   });
 });
 

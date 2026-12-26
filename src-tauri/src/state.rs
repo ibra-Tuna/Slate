@@ -323,7 +323,7 @@ impl AppState {
             .unwrap_or_else(|_| "balanced".into())
     }
 
-    /// Low and Balanced release idle voice engines; Keep loaded leaves them cached.
+    /// Low and Balanced release idle voice engines before a local chat turn; Keep loaded leaves them cached.
     pub fn voice_evict_when_idle(&self) -> bool {
         self.memory_profile() != "keep"
     }

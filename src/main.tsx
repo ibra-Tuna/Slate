@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { startBoot } from './boot/boot';
-import { prefetchPanelData } from './boot/preload';
+import { prefetchPanelData, preloadChunks } from './boot/preload';
 import { bootstrap, hydrate } from './bootstrap';
 import { recoverToNewSession } from './lib/projectActions';
 import { ErrorBoundary } from './primitives/ErrorBoundary';
@@ -17,6 +17,19 @@ const PRELOAD_RELOAD_KEY = 'slate.preloadReloaded';
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('#root missing from index.html');
 
+/** Static icon sprite is inline in index.html; resolve once its symbols exist. */
+function iconsReady(): Promise<void> {
+  return new Promise(resolve => {
+    if (document.querySelector('.sprite symbol')) { resolve(); return; }
+    let frames = 0;
+    const tick = () => {
+      if (document.querySelector('.sprite symbol') || frames++ > 60) resolve();
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+}
+
 function reportBootFailure(reason: unknown): void {
   const detail = reason instanceof Error ? reason.message : String(reason ?? 'Unknown startup error');
   void commands.appBootEvent('error', detail).catch(() => {});
@@ -25,12 +38,17 @@ function reportBootFailure(reason: unknown): void {
 // Starts the static boot overlay from index.html before the module graph resolves.
 const boot = startBoot();
 window.addEventListener('vite:preloadError', event => {
-  // Reload at most once per app session; a persistent missing chunk must reach the error
-  // boundary/diagnostics instead of looping forever.
-  if (sessionStorage.getItem(PRELOAD_RELOAD_KEY)) return;
+  // Reload at most once per app session; a persistent missing chunk reaches the boot failure UI
+  // instead of looping forever.
   event.preventDefault();
-  sessionStorage.setItem(PRELOAD_RELOAD_KEY, '1');
-  window.location.reload();
+  if (!sessionStorage.getItem(PRELOAD_RELOAD_KEY)) {
+    sessionStorage.setItem(PRELOAD_RELOAD_KEY, '1');
+    window.location.reload();
+    return;
+  }
+  const err = new Error('A code chunk failed to load after an update. Reload Slate to try again.');
+  boot.fail(err);
+  watchdog?.fail?.(err);
 });
 
 if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
@@ -60,10 +78,14 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
   // If the module graph fails before this, Rust's short fallback timer shows the watchdog UI.
   void commands.appBootEvent('painted', '').catch(() => {});
 
+  // The loading screen is the real loading experience: fonts, icons, bootstrap, every child
+  // chunk and the panel data all settle before the overlay clears.
+  boot.track('fonts', document.fonts?.ready ?? Promise.resolve());
+  boot.track('icons', iconsReady());
+  boot.track('chunks', preloadChunks());
+
   const storePromise = bootstrap();
   const hydrationPromise = storePromise.then(store => hydrate(store));
-  // Only settings/workspace hydration + the mounted shell gate visibility. Chunks and panel
-  // data prefetch run after boot on idle so a slow disk/API never holds the overlay.
   boot.track('bootstrap', hydrationPromise.then(h => h.settings));
 
   void (async () => {
@@ -81,14 +103,10 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
           </ErrorBoundary>
         </StrictMode>,
       );
+      boot.track('prefetch', prefetchPanelData(store, hydration));
       void boot.done.then(() => {
+        sessionStorage.removeItem(PRELOAD_RELOAD_KEY);
         void commands.appBootEvent('ready', '').catch(() => {});
-        const idle = (fn: () => void) => {
-          const w = window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
-          if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(fn, { timeout: 3000 });
-          else window.setTimeout(fn, 600);
-        };
-        idle(() => { void prefetchPanelData(store, hydration).catch(() => {}); });
       });
     } catch (err) {
       fail(err);

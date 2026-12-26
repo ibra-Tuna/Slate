@@ -1,0 +1,21 @@
+/* Workspace strip under the composer. Tokens only. */
+.strip {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--size-2);
+  width: 100%; max-width: var(--read-w); margin: var(--size-2) auto 0;
+  min-width: 0; height: var(--hit-min); padding: 0 var(--size-2);
+  border: 1px solid transparent; border-radius: var(--radius-1); background: transparent;
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); line-height: 1;
+  cursor: pointer; text-align: left;
+  transition: background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
+}
+.strip:hover { background: var(--surface-hover); border-color: var(--border-subtle); color: var(--text-secondary); }
+.strip:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.left { display: inline-flex; align-items: center; gap: var(--size-1); flex: none; min-width: 0; white-space: nowrap; }
+.version { color: var(--text-muted); }
+.sep { color: var(--text-faint); }
+.branch { color: var(--text-secondary); }
+.path {
+  flex: 1 1 auto; min-width: 0; text-align: right; color: var(--text-faint);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.strip:hover .path { color: var(--text-muted); }

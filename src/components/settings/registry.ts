@@ -76,7 +76,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'general.memoryProfile', section: 'general', label: 'Memory profile',
-    hint: 'Low and Balanced release idle voice engines before a chat turn and after the last voice session; Keep loaded retains them. Low keeps 2 conversation bodies in RAM, Balanced 4, Keep loaded 8.',
+    hint: 'Low and Balanced release idle voice engines before a local chat turn (the cache stays warm between voice sessions); Keep loaded retains them. Low keeps 2 conversation bodies in RAM, Balanced 4, Keep loaded 8.',
     keys: ['memoryProfile'], keywords: 'vram ram unload keep resident profile',
   },
   {

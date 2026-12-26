@@ -9,6 +9,7 @@ import { IconButton } from '../../primitives/IconButton';
 import { useLayerStack } from '../../primitives/LayerStackProvider';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { useFocusReturn } from '../../hooks/useFocusReturn';
+import { prefersReducedMotion } from '../../lib/motionPref';
 import { commands } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
 import { forgetTab, useTerminalStatus } from '../terminal/sessions';
@@ -40,8 +41,16 @@ export function BottomTerminal() {
     open: st.settings.ui.terminalOpen, height: st.terminalHeight, toggle: st.toggleTerminal, tabs: st.tabs, activeTabId: st.activeTabId,
   })));
   const [visited, setVisited] = useState<string[]>([]);
+  const [settled, setSettled] = useState(open);
   const stack = useLayerStack();
   const presence = usePanelPresence(open, true);
+  // Terminal content keeps one stable viewport size while the panel height animates; fitting and
+  // PTY resizes wait until the open transition settles (reduced motion snaps immediately).
+  useEffect(() => {
+    if (!presence.open) { setSettled(false); return; }
+    const timer = window.setTimeout(() => setSettled(true), prefersReducedMotion() ? 0 : 240);
+    return () => window.clearTimeout(timer);
+  }, [presence.open]);
   const bodyVisible = open || presence.phase === 'closing';
   const active = tabs.find(t => t.id === activeTabId) ?? null;
   const activeId = active?.id ?? null;
@@ -98,7 +107,7 @@ export function BottomTerminal() {
       <div className={s.termBar}>
         <button type="button" className={s.termToggle} aria-expanded={open} aria-controls="terminal-body" aria-keyshortcuts={`${ariaKeys('Mod+J')} Control+\``} onClick={toggle}>
           <Icon name="terminal" size={14} animate />
-          <span className={s.termLabel}>TERMINAL</span>
+          <span className={s.termLabel}>Terminal</span>
           <span className={s.termMeta} data-terminal-state={status.state}>{statusText(status.state, status.code)}</span>
         </button>
         <span className={s.termFill} onClick={toggle} aria-hidden="true" />
@@ -134,7 +143,7 @@ export function BottomTerminal() {
               )}
               <Suspense fallback={<SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />}>
                 {visited.filter(id => tabs.some(t => t.id === id)).map(id => (
-                  <TerminalView key={id} tabId={id} visible={id === activeTabId} />
+                  <TerminalView key={id} tabId={id} visible={id === activeTabId} settled={presence.open && settled} />
                 ))}
               </Suspense>
             </div>

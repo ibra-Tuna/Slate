@@ -1,12 +1,15 @@
 import babel from '@rolldown/plugin-babel';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 // Tauri expects a fixed dev port and must not clear its own Rust output.
 const host = process.env.TAURI_DEV_HOST;
+const appVersion = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version as string;
 
 export default defineConfig(() => ({
   plugins: [react(), babel({ presets: [reactCompilerPreset()] })],
+  define: { __APP_VERSION__: JSON.stringify(appVersion) },
   clearScreen: false,
   server: {
     port: 1420,
@@ -14,11 +17,14 @@ export default defineConfig(() => ({
     host: host || false,
     hmr: host ? { protocol: 'ws', host, port: 1421 } : undefined,
     watch: { ignored: ['**/src-tauri/**'] },
-    // Boot no longer fetches lazy panel chunks up front, so warm their module graph in dev
-    // to keep the first click fast (and parallel Playwright workers from racing cold transforms).
+    // Boot preloads every lazy panel/overlay chunk during the loading screen; warm the module
+    // graph in dev too so parallel Playwright workers never race cold transforms.
     warmup: {
       clientFiles: [
         './src/components/layout/ChatStage.tsx',
+        './src/components/layout/WorkspaceStrip.tsx',
+        './src/components/layout/ProjectPickerDialog.tsx',
+        './src/components/chat/composer/AttachmentPreviewDialog.tsx',
         './src/components/layout/LeftDrawer.tsx',
         './src/components/layout/RightDrawer.tsx',
         './src/components/layout/BottomTerminal.tsx',

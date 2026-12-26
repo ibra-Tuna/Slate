@@ -3,6 +3,7 @@ import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { ContextMenu } from '../../primitives/ContextMenu';
+import { IconButton } from '../../primitives/IconButton';
 import type { MenuEntry } from '../../primitives/menuItems';
 import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
@@ -144,12 +145,21 @@ export function HistoryPane() {
   return (
     <div className={s.pane} data-testid="history-pane" data-pane="history">
       <div className={s.toolbar}>
-        <p className={s.subtitle}>
-          Restore points
-          {usage && <span data-testid="checkpoint-usage"> · {usage.count} · {formatBytes(usage.bytes)}</span>}
-        </p>
-        <Button size="sm" variant="ghost" icon="plus" disabled={busy} onClick={() => void save()}>Save checkpoint</Button>
-        <Button size="sm" variant="ghost" icon="trash" disabled={busy || !usage || usage.count <= 50} onClick={() => void deleteOld()}>Delete old checkpoints</Button>
+        <div className={s.summary}>
+          <span className={s.subtitle}>Restore points</span>
+          {usage && <span className={s.usage} data-testid="checkpoint-usage">{usage.count} · {formatBytes(usage.bytes)}</span>}
+        </div>
+        <div className={s.actions}>
+          <Button size="sm" variant="secondary" icon="plus" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Save checkpoint'}</Button>
+          <IconButton
+            icon="trash"
+            size="sm"
+            variant="outline"
+            label="Delete old checkpoints"
+            disabled={busy || !usage || usage.count <= 50}
+            onClick={() => void deleteOld()}
+          />
+        </div>
       </div>
       {git && !git.isRepo && (
         <p className={s.note} role="note">This folder is not a Git repository. Checkpoints are kept in Slate&apos;s own history, so your project folder gets no .git directory.</p>
@@ -179,7 +189,7 @@ export function HistoryPane() {
                       <div className={s.meta}>
                         <span className={s.rowTitle}>
                           <span className={s.label} title={cp.label}>{cp.label}</span>
-                          {cp.id === latestId && !cp.isPreRestore && <span className={s.current} title="Newest saved checkpoint">latest</span>}
+                          {cp.id === latestId && !cp.isPreRestore && <span className={s.current} title="Newest saved checkpoint">Latest</span>}
                           {cp.isPreRestore && <span className={s.safety}>Safety copy</span>}
                           {!!cp.skippedPaths?.length && <span className={s.safety} title={cp.skippedPaths.join('\n')}>{cp.skippedPaths.length} skipped</span>}
                         </span>

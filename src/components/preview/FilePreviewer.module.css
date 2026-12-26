@@ -15,6 +15,7 @@
   padding: 0; color: var(--text-secondary); font-family: var(--font-sans); font-size: var(--fs-meta); line-height: var(--lh-tight);
 }
 .fileLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fileName > :global(.icon) { translate: 0 -0.5px; }
 .body {
   flex: 1; min-height: 0; overflow: auto; background: var(--surface-inset);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
@@ -54,7 +55,7 @@
   display: flex; align-items: center; gap: var(--size-2); margin: 0;
   padding: var(--size-3); color: var(--status-danger); font-size: var(--fs-meta); line-height: var(--lh-body);
 }
-.error > svg { flex: none; }
+.error > svg { flex: none; translate: 0 -0.5px; }
 .errorText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .banner {
   padding: var(--size-2) var(--size-3); border-bottom: 1px solid var(--border-subtle);

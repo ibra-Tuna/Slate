@@ -216,7 +216,7 @@ test('terminal reveal/close keeps the 36px bar fixed, clips the body symmetrical
   expect(Math.round(opened.bar)).toBe(36);
   expect(Math.round(opened.body)).toBe(260);
   await expect(term).not.toHaveAttribute('data-closing');
-  const mainToggle = page.getByRole('button', { name: /TERMINAL/ });
+  const mainToggle = page.getByRole('button', { name: /Terminal/ });
   await expect(mainToggle).toHaveAttribute('aria-expanded', 'true');
   const collapse = page.getByRole('button', { name: 'Collapse terminal' });
   await expect(collapse).toHaveAttribute('aria-keyshortcuts', expect.stringContaining('J'));

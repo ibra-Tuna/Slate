@@ -82,10 +82,12 @@ pub async fn voice_stop(
     session_id: String,
     finish: Option<bool>,
 ) -> Result<(), AppError> {
-    let evict = state.voice_evict_when_idle();
+    // Keep the local STT/TTS engines cached between voice sessions so reopening voice mode is
+    // immediate. Balanced/Low release idle engines before the next local chat turn (and the
+    // manual Free GPU memory action always evicts them) so Ollama still gets the VRAM.
     state
         .voice
-        .stop_with_policy(&session_id, finish.unwrap_or(false), evict)
+        .stop_with_policy(&session_id, finish.unwrap_or(false), false)
         .await
 }
 
@@ -149,10 +151,9 @@ pub async fn stop_voice_session(
     session_id: String,
     finish: Option<bool>,
 ) -> Result<(), AppError> {
-    let evict = state.voice_evict_when_idle();
     state
         .voice
-        .stop_with_policy(&session_id, finish.unwrap_or(false), evict)
+        .stop_with_policy(&session_id, finish.unwrap_or(false), false)
         .await
 }
 

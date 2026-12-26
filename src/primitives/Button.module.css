@@ -23,3 +23,5 @@
 .danger:hover:not(:disabled) { background: var(--status-danger-soft); }
 .danger:focus-visible { outline: var(--focus-w) solid var(--status-danger); outline-offset: var(--focus-offset); }
 .icon { width: 14px; height: 14px; }
+/* Optical vertical room: Inter's cap centre sits ~0.75px above the line box centre. */
+.btn > :global(.icon) { translate: 0 -0.75px; }

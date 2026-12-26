@@ -1,6 +1,6 @@
 /* Composer capsule, first-run notices and the empty-state intro. Tokens only. */
 .dock {
-  position: relative; flex: none; z-index: var(--z-sticky);
+  position: relative; flex: none; z-index: var(--z-sticky); container-type: inline-size;
   padding: var(--space-3) var(--space-4) var(--space-4);
   pointer-events: none;
   background: var(--surface-canvas);
@@ -37,6 +37,10 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .barLeft { display: flex; align-items: center; gap: var(--size-1); min-width: 0; flex-wrap: wrap; }
 .barRight { margin-inline-start: auto; display: flex; align-items: center; gap: var(--size-2); flex: none; }
 .modelGroup { display: inline-flex; align-items: center; gap: var(--size-1); min-width: 0; }
+.barDivider { flex: none; width: 1px; height: var(--size-4); background: var(--border-default); }
+.actionGroup { display: inline-flex; align-items: center; gap: var(--size-1); flex: none; }
+.actionGroup > .send { margin-inline-start: var(--size-1); }
+@container (max-width: 520px) { .barDivider { display: none; } .bar { gap: var(--size-1); } .barRight { gap: var(--size-1); } }
 .chipBtn {
   display: inline-flex; align-items: center; gap: var(--size-2); height: var(--hit-min); padding: var(--size-1) var(--size-2);
   border: 0; border-radius: var(--radius-1); background: none;
@@ -44,6 +48,7 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 .chipBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.chipBtn > :global(.icon) { translate: 0 -0.5px; }
 .chipBtn:focus-visible, .voiceBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .voiceBtn {
   flex: none; display: grid; place-items: center; width: var(--hit-min); height: var(--hit-min);
@@ -87,49 +92,21 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .send:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 /* Press feedback is the inset highlight only: Motion's whileTap owns scale so the two never fight. */
 .send:active:not(:disabled) { box-shadow: var(--highlight-inset); }
-.send > .icon[data-icon="send-stop"] { translate: .35px 0; }
+.send > :global(.icon) { translate: 0 -0.5px; }
+.send > :global(.icon)[data-icon="send-stop"] { translate: .35px -0.5px; }
 .send[data-mode="stop"] { flex-direction: row-reverse; }
 .sendLabel { line-height: 1; }
 @container (max-width: 520px) { .sendLabel { display: none; } }
 
-/* Empty state: authored monogram hero (340x112 / 96 narrow) and three real prompt pills below the composer. */
+/* Empty state: authored monogram hero (340x112 / 96 narrow) above the composer. */
 .emptyIntro { display: flex; flex-direction: column; align-items: center; max-width: 620px; margin: 0 auto; }
 .emptyIntro .emptyHeroMark { width: 340px; max-width: 100%; height: 112px; color: var(--ink); }
 @media (max-width: 640px) { .emptyIntro .emptyHeroMark { height: 96px; } }
-/* Empty state: three compact prompt pills below the composer; they stay in one row and scroll
-   horizontally on narrow windows instead of wrapping into stacked lines.
-   Full-pill optical room: strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R).
-   The label gains the curved-end strip; the icon edge equals its vertical room so the icon
-   stays concentric with the round end. */
-.suggestions {
-  display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
-  gap: var(--size-2);
-  width: fit-content; max-width: 100%;
-  margin: var(--size-3) auto 0;
-  padding-block: var(--size-1);
-  overflow-x: auto; scrollbar-width: none;
+/* Empty state: project folder actions in their own centered row below the workspace strip. */
+.folderActions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--size-2);
+  margin-top: var(--size-3);
 }
-.suggestions::-webkit-scrollbar { display: none; }
-.suggestion {
-  --pill-h: var(--control-h-lg);
-  --pill-r: calc(var(--pill-h) / 2);
-  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
-  --pill-px: var(--size-2);
-  --pill-icon: 14px;
-  --pill-icon-edge: calc((var(--pill-h) - 2px - var(--pill-icon)) / 2 - var(--pill-px));
-  flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--size-2);
-  min-height: var(--pill-h); padding: var(--size-1) var(--size-2);
-  border: 1px solid var(--border-subtle); border-radius: var(--pill-r);
-  background: var(--surface-elevated); color: var(--text-secondary); cursor: pointer;
-  white-space: nowrap;
-  transition: background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
-}
-.suggestion:hover { background: var(--surface-hover); border-color: transparent; color: var(--text-primary); transition-timing-function: var(--ease-spring-2); }
-.suggestion:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
-.suggestionIcon { display: inline-flex; flex: none; color: var(--text-muted); --edge: var(--pill-icon-edge); }
-.suggestionTitle { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-primary); white-space: nowrap; --edge: var(--pill-strip); }
-.suggestion > :first-child { margin-inline-start: var(--edge); }
-.suggestion > :last-child { margin-inline-end: var(--edge); }
 
 /* First-run notice: small inline card above the composer, one action. */
 .notice {
@@ -140,6 +117,7 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
   font-size: var(--fs-md);
 }
 .noticeHead { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-weight: var(--fw-medium); }
+.noticeHead > :global(.icon) { translate: 0 -0.5px; }
 .noticeText { color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-prose); text-wrap: pretty; }
 .noticeText code { font-family: var(--font-sans); color: var(--text-secondary); }
 .noticeRow { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }

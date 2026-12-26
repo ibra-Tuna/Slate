@@ -5,8 +5,9 @@
 //! - [`ChatterboxTts`] loads the four FP32 graphs (`speech_encoder`, `embed_tokens`,
 //!   `language_model`, `conditional_decoder`) + `tokenizer.json` with `chatterbox-rs` on the
 //!   DirectML GPU provider, conditioned with the built-in default reference voice;
-//! - text is synthesized sentence-by-sentence so audio starts earlier and cancellation is
-//!   checked between sentences;
+//! - Markdown/code/emoji are stripped into clean spoken text before synthesis, then the text is
+//!   synthesized sentence-by-sentence so audio starts earlier and cancellation is checked between
+//!   sentences;
 //! - [`AudioChunkEmitter`] turns the 24 kHz mono PCM stream into `AudioChunk` frames (≤ 32 KB
 //!   base64 payloads).
 //!
@@ -37,6 +38,8 @@ pub const SAMPLE_RATE_24K: u32 = 24_000;
 pub const MAX_CHUNK_SAMPLES: usize = 12_000;
 const DSP_CALLBACK_FRAMES: usize = 2_400; // 100 ms at 24 kHz
 const MAX_TTS_CHARS: usize = 220;
+/// Upper bound on spoken text per reply; longer replies are cut at a sentence boundary.
+pub const MAX_SPEECH_CHARS: usize = 1000;
 
 /// Built-in default reference voice (MIT, onnx-community/chatterbox-ONNX); see
 /// `src-tauri/assets/voice/NOTICE.md`. Voice cloning is not implemented in this build.
@@ -54,6 +57,11 @@ pub trait TtsBackend: Send + Sync {
         cancel: &CancellationToken,
         on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
     ) -> Result<(), AppError>;
+
+    /// Loads/caches the synthesis graphs ahead of the first reply (best effort).
+    fn warm(&self) -> Result<(), AppError> {
+        Ok(())
+    }
 
     fn description(&self) -> String;
 }
@@ -325,9 +333,226 @@ pub fn resolve_chatterbox_model_dir(config: &VoiceConfig) -> Result<PathBuf, App
     )))
 }
 
+fn find_char(chars: &[char], from: usize, needle: char) -> Option<usize> {
+    (from..chars.len()).find(|&i| chars[i] == needle)
+}
+
+fn strip_code_blocks(input: &str) -> String {
+    let mut out = String::new();
+    let mut fence: Option<&'static str> = None;
+    for line in input.lines() {
+        let trimmed = line.trim_start();
+        if let Some(marker) = fence {
+            if trimmed.starts_with(marker) {
+                fence = None;
+            }
+            out.push('\n');
+            continue;
+        }
+        if trimmed.starts_with("```") {
+            fence = Some("```");
+            out.push('\n');
+            continue;
+        }
+        if trimmed.starts_with("~~~") {
+            fence = Some("~~~");
+            out.push('\n');
+            continue;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
+fn strip_links_and_urls(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let mut out = String::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        let img = chars[i] == '!' && chars.get(i + 1) == Some(&'[');
+        let bracket = if img { i + 1 } else { i };
+        if chars.get(bracket) == Some(&'[')
+            && let Some(close) = find_char(&chars, bracket + 1, ']')
+            && chars.get(close + 1) == Some(&'(')
+            && let Some(paren) = find_char(&chars, close + 2, ')')
+        {
+            let label: String = chars[bracket + 1..close].iter().collect();
+            let label = label.trim();
+            if !label.is_empty() {
+                out.push(' ');
+                out.push_str(label);
+                out.push(' ');
+            }
+            i = paren + 1;
+            continue;
+        }
+        if chars[i] == '<'
+            && let Some(gt) = find_char(&chars, i + 1, '>')
+        {
+            let inner: String = chars[i + 1..gt].iter().collect();
+            let t = inner.trim_start();
+            let looks_like_tag =
+                t.starts_with('/') || t.chars().next().is_some_and(|c| c.is_ascii_alphabetic());
+            if looks_like_tag && !inner.contains('\n') && inner.len() <= 200 {
+                out.push(' ');
+                i = gt + 1;
+                continue;
+            }
+        }
+        if (chars[i] == 'h' || chars[i] == 'H') && i + 8 <= chars.len() {
+            let head: String = chars[i..i + 8]
+                .iter()
+                .collect::<String>()
+                .to_ascii_lowercase();
+            if head.starts_with("http://") || head.starts_with("https:/") {
+                let boundary = i == 0
+                    || chars[i - 1].is_whitespace()
+                    || matches!(chars[i - 1], '(' | '[' | '<' | '"' | '\'');
+                if boundary {
+                    while i < chars.len() && !chars[i].is_whitespace() {
+                        i += 1;
+                    }
+                    out.push(' ');
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+fn strip_line_markers(line: &str) -> String {
+    let mut l = line.trim();
+    if l.is_empty() {
+        return String::new();
+    }
+    // Horizontal rules and table separator rows.
+    if l.chars()
+        .all(|c| matches!(c, '-' | '*' | '_' | ' ' | ':' | '|'))
+        && l.chars().filter(|c| matches!(c, '-' | '*' | '_')).count() >= 3
+    {
+        return String::new();
+    }
+    if let Some(rest) = l.strip_prefix('#') {
+        let had_heading = rest.starts_with(char::is_whitespace);
+        let stripped = rest.trim_start_matches('#');
+        if had_heading || stripped.starts_with(char::is_whitespace) {
+            l = stripped.trim_start();
+        }
+    }
+    if let Some(rest) = l.strip_prefix('>') {
+        l = rest.trim_start();
+    }
+    for marker in ["- ", "* ", "+ "] {
+        if let Some(rest) = l.strip_prefix(marker) {
+            l = rest;
+            break;
+        }
+    }
+    let digits = l.chars().take_while(|c| c.is_ascii_digit()).count();
+    if digits > 0 {
+        let rest = &l[digits..];
+        if let Some(next) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")) {
+            l = next;
+        }
+    }
+    l.trim().to_string()
+}
+
+fn strip_inline_markup(input: &str) -> String {
+    let replaced = input.replace("**", "").replace("__", "").replace("~~", "");
+    replaced
+        .chars()
+        .filter(|c| !matches!(c, '`' | '*'))
+        .collect()
+}
+
+fn is_emoji_like(c: char) -> bool {
+    let u = c as u32;
+    matches!(
+        u,
+        0x1F000..=0x1FAFF // pictographs, emoticons, transport, flags, skin tones
+            | 0x2600..=0x27BF // misc symbols and dingbats
+            | 0x2B00..=0x2BFF // stars and arrows emoji
+            | 0xFE0E
+            | 0xFE0F
+            | 0x200D
+            | 0x20E3
+            | 0xE0020..=0xE007F
+    )
+}
+
+fn cap_speech_text(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    if chars.len() <= MAX_SPEECH_CHARS {
+        return text.to_string();
+    }
+    let slice = &chars[..MAX_SPEECH_CHARS];
+    let mut sentence_end = 0usize;
+    for i in 0..slice.len() {
+        if matches!(slice[i], '.' | '!' | '?')
+            && (i + 1 == slice.len() || slice[i + 1].is_whitespace())
+            && i + 1 >= 200
+        {
+            sentence_end = i + 1;
+        }
+    }
+    if sentence_end >= 200 {
+        return slice[..sentence_end].iter().collect();
+    }
+    let word_end = slice
+        .iter()
+        .rposition(|c| c.is_whitespace())
+        .unwrap_or(slice.len());
+    let cut = if word_end >= 200 {
+        &slice[..word_end]
+    } else {
+        slice
+    };
+    let mut out: String = cut.iter().collect();
+    while out.ends_with(|c: char| c.is_whitespace() || matches!(c, ',' | ';' | ':')) {
+        out.pop();
+    }
+    if !out.ends_with(['.', '!', '?']) {
+        out.push('.');
+    }
+    out
+}
+
+/// Turns a Markdown assistant reply into clean spoken text: fenced code blocks are omitted,
+/// Markdown/HTML syntax, bare URLs and emojis are stripped, whitespace is collapsed and the
+/// result is capped at [`MAX_SPEECH_CHARS`] at a sentence boundary where possible.
+pub fn prepare_speech_text(text: &str) -> String {
+    if text.trim().is_empty() {
+        return String::new();
+    }
+    let no_code = strip_code_blocks(text);
+    let no_links = strip_links_and_urls(&no_code);
+    let lines: Vec<String> = no_links
+        .lines()
+        .map(strip_line_markers)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let inline = strip_inline_markup(&lines.join(" "));
+    let no_emoji: String = inline.chars().filter(|c| !is_emoji_like(*c)).collect();
+    let collapsed = no_emoji.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut normalized = String::with_capacity(collapsed.len());
+    for ch in collapsed.chars() {
+        if matches!(ch, ',' | '.' | ';' | ':' | '!' | '?') && normalized.ends_with(' ') {
+            normalized.pop();
+        }
+        normalized.push(ch);
+    }
+    cap_speech_text(normalized.trim())
+}
+
 /// Split text into sentence-sized synthesis chunks (≤ [`MAX_TTS_CHARS`]) without breaking
 /// words where avoidable. Each sentence is synthesized separately so playback can begin before
-/// the whole reply is rendered and cancellation is observed between sentences.
+/// the whole reply is rendered and cancellation is observed between sentences. Spoken text is
+/// sanitized first (see [`prepare_speech_text`]).
 pub fn split_text_for_tts(text: &str) -> Vec<String> {
     fn push_piece(out: &mut Vec<String>, piece: &str) {
         let piece = piece.trim();
@@ -353,7 +578,8 @@ pub fn split_text_for_tts(text: &str) -> Vec<String> {
             out.push(chunk);
         }
     }
-    let trimmed = text.trim();
+    let prepared = prepare_speech_text(text);
+    let trimmed = prepared.trim();
     if trimmed.is_empty() {
         return Vec::new();
     }
@@ -498,6 +724,11 @@ impl ChatterboxTts {
 }
 
 impl TtsBackend for ChatterboxTts {
+    fn warm(&self) -> Result<(), AppError> {
+        let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        self.ensure_loaded(&mut guard).map(|_| ())
+    }
+
     fn speak(
         &self,
         text: &str,
@@ -672,6 +903,41 @@ mod tests {
         let chunks = split_text_for_tts(&long);
         assert!(chunks.len() >= 2);
         assert!(chunks.iter().all(|c| c.chars().count() <= MAX_TTS_CHARS));
+    }
+
+    #[test]
+    fn speech_text_strips_markdown_code_links_and_emojis() {
+        let raw = "## Summary\n\n- Fixed **the bug** in [App.tsx](https://example.com/app) 🎉\n- See `npm test` 😀\n\n```ts\nconst secret = 1;\n```\nDone.";
+        let spoken = prepare_speech_text(raw);
+        assert!(spoken.contains("Summary"));
+        assert!(spoken.contains("Fixed the bug in App.tsx"));
+        assert!(spoken.contains("See npm test"));
+        assert!(spoken.contains("Done."));
+        assert!(!spoken.contains("const secret"));
+        assert!(!spoken.contains("http"));
+        assert!(!spoken.contains("**"));
+        assert!(!spoken.contains('🎉'));
+        assert!(!spoken.contains('😀'));
+        assert!(!spoken.contains('\n'));
+    }
+
+    #[test]
+    fn speech_text_caps_long_replies_at_sentence_boundary() {
+        let long = "This is a useful sentence. ".repeat(80);
+        let spoken = prepare_speech_text(&long);
+        assert!(spoken.chars().count() <= MAX_SPEECH_CHARS);
+        assert!(spoken.ends_with('.'));
+        assert!(
+            split_text_for_tts(&long)
+                .iter()
+                .all(|c| c.chars().count() <= MAX_TTS_CHARS)
+        );
+    }
+
+    #[test]
+    fn split_text_for_tts_returns_nothing_for_emoji_only_text() {
+        assert!(split_text_for_tts("🎉 🎉").is_empty());
+        assert_eq!(prepare_speech_text("  "), "");
     }
 
     #[test]

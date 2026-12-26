@@ -247,6 +247,12 @@ impl ParakeetStt {
             let mut exec = ExecutionConfig::default();
             exec.execution_provider = ExecutionProvider::DirectML;
             exec.environment = Some(env);
+            // Basic graph optimization avoids extended ORT rewrites on the large encoder graph
+            // during load; DirectML still compiles the compute-heavy partitions on the GPU.
+            exec.configure = Some(std::sync::Arc::new(|builder| {
+                use parakeet_rs::ort::session::builder::GraphOptimizationLevel;
+                Ok(builder.with_optimization_level(GraphOptimizationLevel::Level1)?)
+            }));
             // parakeet-rs's DirectML preset registers DirectML + CPU fallback; the preset does
             // not expose error_on_failure for DirectML. Model compute runs on DirectML; if
             // DirectML cannot initialize the model load fails in `from_pretrained`.

@@ -31,7 +31,7 @@ test('send a message and see the streamed reply', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('empty state keeps an accessible heading and suggestions without visible headline copy', async ({ page }) => {
+test('empty state keeps an accessible heading and folder actions without visible headline copy', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Escape');
   await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
@@ -44,9 +44,10 @@ test('empty state keeps an accessible heading and suggestions without visible he
   expect(box?.height ?? 0).toBeLessThanOrEqual(1);
   await expect(main.getByText('Ask Slate to explain, edit or test your project.')).toHaveCount(0);
   await expect(main.getByRole('img', { name: 'slate.' })).toBeVisible();
-  const input = page.getByRole('textbox', { name: 'Message Slate' });
-  await main.getByRole('button', { name: 'Audit this repo' }).click();
-  await expect(input).toHaveValue('Audit this repository: map the entry points, dead files and risky imports.');
+  await expect(main.getByRole('button', { name: 'Open a project folder' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Use my user folder' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Audit this repo' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Explain a concept' })).toHaveCount(0);
 });
 
 test('error reply shows the daemon hint and retry', async ({ page }) => {

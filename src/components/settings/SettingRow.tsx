@@ -11,7 +11,7 @@ type RowProps = {
   children: ReactNode;
 } & (
   | { setting: SettingRowId; label?: never; hint?: never }
-  | { setting?: never; label: string; hint?: ReactNode }
+  | { setting?: never; label: ReactNode; hint?: ReactNode }
 );
 
 /**

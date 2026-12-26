@@ -1,5 +1,12 @@
 /* Local profile switcher. Tokens only. */
 .avatarWrap { display: inline-flex; }
+.avatarVisual {
+  display: grid; place-items: center; flex: none; overflow: hidden;
+  width: 28px; height: 28px; border-radius: var(--radius-1);
+  border: 1px solid var(--border-subtle); background: var(--surface-elevated);
+  color: var(--text-secondary); font-size: var(--fs-sm); font-weight: var(--fw-semibold); line-height: 1;
+}
+.avatarImage { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar {
   display: grid; place-items: center; flex: none;
   width: var(--rail-btn); height: var(--rail-btn); border-radius: var(--radius-1);
@@ -8,6 +15,7 @@
   cursor: pointer;
   transition: color var(--dur-2) var(--ease-out-3), background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3), transform var(--dur-1) var(--ease-out-3);
 }
+.avatar .avatarVisual { width: 26px; height: 26px; border-color: transparent; }
 .avatar:hover { border-color: transparent; background: var(--surface-hover); color: var(--text-primary); }
 .avatar:active { transform: scale(.94); }
 .avatar:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

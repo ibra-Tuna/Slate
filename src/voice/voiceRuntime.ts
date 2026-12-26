@@ -7,6 +7,7 @@ import { messagesOf } from '../store/slices/chat';
 import { isBusy, streamOf } from '../store/slices/stream';
 import type { AppState } from '../store/types';
 import { decodePcm16Base64, levelsFromAudioEvent, pcm16Levels } from './audioAnalysis';
+import { toSpeechText } from './speechText';
 import {
   initialVoiceState, normalizeVoiceStageState, resetVoiceLevels, useVoiceStore, voiceLevels,
 } from './voiceStore';
@@ -91,8 +92,10 @@ function speakCompletedReply(store: AppStore, conversationId: string, messageId:
   if (!state.settings.voice.autoSpeak) return;
   const sessionId = voice.sessionId;
   const token = sessionToken;
-  useVoiceStore.setState({ lastReply: text });
-  void commands.voiceSpeak(sessionId, text, state.settings.voice.voiceId ?? null).catch(error => {
+  // Read only the useful spoken content: no Markdown, code blocks, URLs or emojis.
+  const spoken = toSpeechText(text) || 'I put the details in the chat.';
+  useVoiceStore.setState({ lastReply: spoken });
+  void commands.voiceSpeak(sessionId, spoken, state.settings.voice.voiceId ?? null).catch(error => {
     if (token === sessionToken) {
       useVoiceStore.setState({ error: messageOf(error, 'Could not speak the assistant reply.') });
     }

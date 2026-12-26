@@ -1,14 +1,21 @@
-/* History pane: Penpot checkpoint rows — 40px dense list, compact metadata, hairline separators. */
-.pane { display: flex; flex-direction: column; gap: var(--size-3); padding-block-start: var(--size-2); }
-.toolbar { display: flex; align-items: center; gap: var(--size-2); flex-wrap: wrap; }
-.subtitle { flex: 1; min-width: 0; margin: 0; color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; }
+/* History pane: checkpoint rows with a calm toolbar, badges and dense metadata. Tokens only. */
+.pane { display: flex; flex-direction: column; gap: var(--size-3); padding: var(--size-1) var(--size-2) 0; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--size-2); flex-wrap: wrap; }
+.summary { display: flex; align-items: baseline; gap: var(--size-2); min-width: 0; flex: 1 1 auto; }
+.subtitle { margin: 0; color: var(--text-secondary); font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); white-space: nowrap; }
+.usage { color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.actions { display: flex; align-items: center; gap: var(--size-1); flex: none; margin-inline-start: auto; }
 .note {
   margin: 0; padding: var(--size-2) var(--size-3);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
-  color: var(--text-muted); font-size: var(--fs-meta); line-height: var(--lh-body);
+  color: var(--text-muted); font-size: var(--fs-meta); line-height: var(--lh-body); text-wrap: pretty;
 }
-.error { display: flex; align-items: center; gap: var(--size-2); color: var(--status-danger); font-size: var(--fs-meta); line-height: var(--lh-body); }
-.error > svg { flex: none; }
+.error {
+  display: flex; align-items: center; gap: var(--size-2); padding: var(--size-2) var(--size-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
+  color: var(--status-danger); font-size: var(--fs-meta); line-height: var(--lh-body);
+}
+.error > svg { flex: none; translate: 0 -0.5px; }
 .errorText { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list {
   list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
@@ -17,7 +24,7 @@
 }
 .item {
   display: flex; align-items: center; gap: var(--size-2);
-  min-height: var(--hit-touch); padding: var(--size-1) var(--space-3);
+  min-height: var(--hit-touch); padding: var(--size-2) var(--size-3);
   border-bottom: 1px solid var(--border-subtle);
   background: transparent;
   transition: background-color var(--dur-1) var(--ease-out-3);
@@ -25,7 +32,7 @@
 .item:last-child { border-bottom: 0; }
 .item:hover { background: var(--surface-hover); }
 .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--size-1); }
-.rowTitle { display: flex; align-items: baseline; gap: var(--size-2); min-width: 0; }
+.rowTitle { display: flex; align-items: center; gap: var(--size-2); min-width: 0; }
 .label {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--text-primary); font-size: var(--fs-sm); font-weight: var(--fw-medium); line-height: var(--lh-tight);
@@ -35,8 +42,12 @@
   color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); line-height: var(--lh-tight);
   font-variant-numeric: tabular-nums;
 }
-.sha { color: var(--text-muted); }
+.sha { color: var(--text-faint); }
 .sep { color: var(--text-faint); }
-.current, .safety { flex: none; font-family: var(--font-sans); font-size: var(--fs-micro); line-height: var(--lh-tight); }
-.current { color: var(--text-faint); }
+.current, .safety {
+  flex: none; padding: 0 var(--size-1); min-height: var(--size-4); display: inline-flex; align-items: center;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-xs); background: var(--surface-inset);
+  font-family: var(--font-sans); font-size: var(--fs-micro); line-height: 1;
+}
+.current { color: var(--text-muted); }
 .safety { color: var(--text-secondary); }

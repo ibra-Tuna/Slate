@@ -143,6 +143,26 @@ describe('voice runtime', () => {
     expect(useVoiceStore.getState().lastReply).toBe('Hello from Slate');
   });
 
+  it('auto-speaks only clean spoken text (no markdown, code blocks or emojis)', async () => {
+    const { calls, store, channel } = setup({
+      stream_chat: args => {
+        emitToChannel(args.channel, [{
+          type: 'textDelta',
+          data: '## Done\n\nFixed **App.tsx** 🎉\n\n```ts\nconst secret = 1;\n```',
+        }, DONE]);
+        return null;
+      },
+    });
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emit(channel(), [{ type: 'transcriptFinal', data: 'what changed' }]);
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_speak')).toBe(true));
+    const spoken = String(calls.find(c => c.cmd === 'voice_speak')!.args.text);
+    expect(spoken).toContain('Fixed App.tsx');
+    expect(spoken).not.toMatch(/[#*`🎉]|const secret/);
+    expect(useVoiceStore.getState().lastReply).toBe(spoken);
+  });
+
   it('skips autoSpeak when the preference is off', async () => {
     const { calls, store, channel } = setup({
       stream_chat: args => {

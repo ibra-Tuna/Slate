@@ -2,6 +2,7 @@ import { commands, type ProjectTabState } from '../shared/bindings';
 import type { AppStore } from '../store/createAppStore';
 import { flushPersistence } from '../store/persistence';
 import { useMainView } from '../components/settings/viewStore';
+import { rememberProject } from './recentProjects';
 
 /** Loads the conversation a reopened tab points at before the tab is shown (CODE-1). */
 export async function loadTabConversation(
@@ -33,6 +34,7 @@ export async function openProjectFolder(store: AppStore, picked?: string | null)
   }
   useMainView.getState().closeView();
   const opened = await commands.openWorkspaceTab(path);
+  rememberProject(path);
   const state = store.getState();
   if (state.tabs.some(t => t.id === opened.id)) {
     state.setActiveTab(opened.id);

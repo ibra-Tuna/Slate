@@ -35,7 +35,7 @@ describe('bottom terminal states', () => {
     const { user, container } = renderWithStore(<BottomTerminal />, { store: setup(null) });
     const term = container.querySelector('section[aria-label="Terminal"]')!;
     expect(term).toHaveAttribute('data-open');
-    const mainToggle = screen.getByRole('button', { name: /TERMINAL/ });
+    const mainToggle = screen.getByRole('button', { name: /Terminal/ });
     expect(mainToggle).toHaveAttribute('aria-expanded', 'true');
     const collapse = screen.getByRole('button', { name: 'Collapse terminal' });
     expect(collapse).toHaveAttribute('aria-keyshortcuts', expect.stringContaining('J'));

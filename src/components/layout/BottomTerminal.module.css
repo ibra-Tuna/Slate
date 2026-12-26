@@ -1,17 +1,12 @@
 /* Bottom terminal: in-flow docked panel, 36px chrome bar + collapsible body. Tokens only. */
 .terminal {
   position: relative; flex: none; z-index: var(--z-base);
-  display: grid; grid-template-rows: var(--term-bar-h) 0fr;
+  display: flex; flex-direction: column;
   background: var(--surface-rail);
   margin-top: 0;
   border: 0;
   border-radius: 0;
   overflow: hidden;
-  transition: grid-template-rows var(--dur-2) var(--ease-in);
-}
-.terminal[data-open] {
-  grid-template-rows: var(--term-bar-h) 1fr;
-  transition-timing-function: var(--ease-out-3);
 }
 .termBar {
   display: flex; align-items: center; gap: var(--size-2);
@@ -23,19 +18,28 @@
 .termToggle {
   display: flex; align-items: center; gap: var(--size-2); min-width: 0; height: var(--hit-min);
   padding: 0 var(--size-1); border-radius: var(--radius-1);
-  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro);
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-meta);
 }
 .termToggle:hover { color: var(--text-primary); }
-.termLabel { letter-spacing: var(--ls-label); font-weight: var(--fw-semibold); }
-.termMeta { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: var(--ls-code); }
+.termToggle > :global(.icon) { translate: 0 -1px; }
+.termLabel { color: var(--text-secondary); font-weight: var(--fw-medium); }
+.termToggle:hover .termLabel { color: var(--text-primary); }
+.termMeta { color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .termMeta[data-terminal-state="running"] { color: var(--text-muted); }
 .termMeta[data-terminal-state="error"] { color: var(--status-danger); }
 .termFill { flex: 1; align-self: stretch; cursor: pointer; }
 .termActions { display: flex; align-items: center; gap: var(--size-1); flex: none; }
 .termActions button { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
-.termBody { min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--surface-inset); }
-/* Fixed-height content inside the 0fr/1fr row: the grid item itself stays auto-height so the
-   row can collapse, while the fill keeps the PTY surface at --term-open-h and clips evenly. */
+.termBody {
+  flex: none; height: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--surface-inset);
+  transition: height var(--dur-2) var(--ease-in);
+}
+.terminal[data-open] .termBody {
+  height: var(--term-open-h);
+  transition-timing-function: var(--ease-out-3);
+}
+/* Fixed-height fill: the PTY surface keeps its exact size while the body height animates and clips evenly. */
 .termBodyFill { flex: none; height: var(--term-open-h); min-height: 0; display: flex; flex-direction: column; }
 .termError {
   flex: none; display: flex; align-items: center; gap: var(--size-2);
@@ -43,7 +47,7 @@
   border-bottom: 1px solid var(--status-danger);
   color: var(--status-danger); font-family: var(--font-sans); font-size: var(--fs-meta);
 }
-.termError > svg { flex: none; }
+.termError > svg { flex: none; translate: 0 -0.5px; }
 .termErrorText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .termBodyInner {
   height: 100%; padding: var(--size-3);
@@ -54,6 +58,6 @@
 .termSkeleton { padding: 0 var(--size-3); }
 .termToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 @media (prefers-reduced-motion: reduce) {
-  :global(html:not([data-motion="full"])) .terminal { transition: none; }
+  :global(html:not([data-motion="full"])) .termBody { transition: none; }
 }
-:global(html[data-motion="reduce"]) .terminal { transition: none; }
+:global(html[data-motion="reduce"]) .termBody { transition: none; }

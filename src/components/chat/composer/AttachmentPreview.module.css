@@ -1,0 +1,25 @@
+/* Attachment preview dialog: image or UTF-8 text inside the shared modal. Tokens only. */
+.preview { display: flex; flex-direction: column; gap: var(--size-2); min-height: 0; }
+.imageWrap {
+  display: grid; place-items: center; min-height: 120px; padding: var(--size-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
+}
+.image { max-width: 100%; max-height: 48vh; border-radius: var(--radius-1); object-fit: contain; display: block; }
+.imageActions { display: flex; justify-content: flex-end; }
+.text {
+  margin: 0; padding: var(--size-3); max-height: 50vh; overflow: auto;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
+  color: var(--text-secondary); font-family: var(--font-sans); font-size: var(--fs-code); line-height: var(--lh-code);
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2;
+}
+.text:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.notice {
+  margin: 0; padding: var(--size-2) var(--size-3);
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset);
+  color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body); text-wrap: pretty;
+}
+.error {
+  margin: 0; padding: var(--size-2) var(--size-3);
+  border: 1px solid var(--status-danger); border-radius: var(--radius-2); background: var(--surface-inset);
+  color: var(--status-danger); font-size: var(--fs-sm); line-height: var(--lh-body); text-wrap: pretty;
+}

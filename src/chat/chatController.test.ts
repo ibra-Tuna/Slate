@@ -99,6 +99,21 @@ describe('chat controller', () => {
     expect(h.requests[0]!.think).toBe('off');
   });
 
+  it('adds the compact no-emoji voice guidance only to voice-sourced turns', () => {
+    const typed = harness();
+    typed.ctl.send(typed.tabId, { text: 'Explain' });
+    expect(typed.requests[0]!.messages[0]!.content).toBe('Explain');
+    expect(typed.msgs()[0]!.blocks[0]).toMatchObject({ type: 'text', content: 'Explain' });
+
+    const voice = harness();
+    voice.ctl.send(voice.tabId, { text: 'What changed?', source: 'voice' });
+    const sent = voice.requests[0]!.messages.at(-1)!.content;
+    expect(sent).toContain('What changed?');
+    expect(sent).toContain('Voice mode:');
+    expect(sent).toContain('Never use emojis');
+    expect(voice.msgs()[0]!.blocks[0]).toMatchObject({ type: 'text', content: 'What changed?' });
+  });
+
   it('thinking stays safe when a legacy settings file hydrates thinkingSetting: null', () => {
     const h = harness();
     h.store.getState().hydrateSettings({ ...h.store.getState().settings, thinkingSetting: null });

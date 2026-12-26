@@ -55,9 +55,9 @@ export function ModelPicker() {
     <RDM.Root open={open} onOpenChange={setOpen} modal={false}>
       <RDM.Trigger asChild>
         <button type="button" className={s.pickerBtn} aria-label={`Model: ${label}`} aria-haspopup="menu" aria-expanded={open} disabled={busy} data-cloud={isCloud ? '' : undefined}>
-          <Icon name={isCloud ? 'cloud' : 'cpu'} size={13} />
+          <Icon name={isCloud ? 'cloud' : 'cpu'} size={14} />
           <span className={s.pickerName}>{label}</span>
-          <Icon name="chevron-down" size={12} />
+          <Icon name="chevron-down" size={14} />
         </button>
       </RDM.Trigger>
       <RDM.Portal>

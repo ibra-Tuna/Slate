@@ -23,6 +23,7 @@
 /* Optical pill edges: strip = (1 - pi / 4) * R; the ring stays concentric with the round end. */
 .chip > * { --edge: var(--pill-strip); }
 .chip > .ring { --edge: calc((var(--pill-h) - 2px - 18px) / 2 - var(--pill-px)); }
+.chip > .chipWarn { --edge: calc((var(--pill-h) - 2px - 12px) / 2 - var(--pill-px)); }
 .chip > :first-child { margin-inline-start: var(--edge); }
 .chip > :last-child { margin-inline-end: var(--edge); }
 .chip:hover { background: var(--surface-hover); color: var(--text-primary); border-color: transparent; }
@@ -69,7 +70,7 @@
 .contextHero { display: flex; flex-direction: column; align-items: center; gap: var(--size-1); padding: var(--size-2) 0 var(--size-3); border-bottom: 1px solid var(--border-subtle); }
 .ringWrap { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin-block-end: var(--size-1); }
 .ringLabel { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text-primary); }
-.ringCaption { font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.ringCaption { font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--text-muted); }
 .ringTokens { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--fs-meta); color: var(--text-muted); }
 .ringNote { font-family: var(--font-sans); font-variant-numeric: tabular-nums; font-size: var(--fs-micro); color: var(--text-faint); }
 .stats { margin: 0; display: flex; flex-direction: column; }

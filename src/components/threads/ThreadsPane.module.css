@@ -1,7 +1,7 @@
-.head { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-3) var(--size-3) var(--size-2) var(--size-3); flex: none; }
+.head { display: flex; align-items: center; gap: var(--size-2); padding-block: var(--size-3) var(--space-3); padding-inline: var(--size-3); flex: none; }
 .heading {
-  margin-right: auto; color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-xs);
-  font-weight: var(--fw-medium); letter-spacing: var(--ls-label); text-transform: uppercase;
+  margin-right: auto; color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-label);
+  font-weight: var(--fw-semibold); letter-spacing: .01em;
 }
 .headBtn { border-radius: var(--radius-1); }
 .filter {
@@ -14,7 +14,7 @@
   transition: border-color var(--dur-1) var(--ease-out-3);
 }
 /* Optical pill edges: strip = (1 - pi / 4) * R; icon stays concentric with the round end. */
-.filter > svg { --edge: calc((var(--pill-h) - 2px - 13px) / 2 - var(--pill-px)); }
+.filter > svg { --edge: calc((var(--pill-h) - 2px - 13px) / 2 - var(--pill-px)); translate: 0 -0.5px; }
 .filterInput { --edge: var(--pill-strip); }
 .filter > :first-child { margin-inline-start: var(--edge); }
 .filter > :last-child { margin-inline-end: var(--edge); }
@@ -42,7 +42,7 @@
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--size-2); }
 .label {
   display: flex; align-items: center; justify-content: space-between; padding: var(--size-4) var(--size-1) var(--size-2) var(--size-1);
-  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: var(--ls-label); text-transform: uppercase;
+  color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-medium);
 }
 .labelIcon { color: var(--text-faint); }
 .card {
@@ -72,7 +72,8 @@
 .metaLine .status { flex: 0 1 auto; padding-inline-end: 0; }
 /* FEAT-2: project name shown on each thread card. */
 .project { display: inline-flex; align-items: center; gap: var(--size-1); min-width: 0; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.project > svg { flex: none; }
+.project > svg { flex: none; translate: 0 -0.5px; }
+.label > :global(.icon) { translate: 0 -0.5px; }
 .card[data-status="running"] .status { color: var(--status-warn-text); }
 .card[data-status="approval"] .status { color: var(--status-warn-text); }
 .card[data-status="failed"] .status { color: var(--status-danger); }

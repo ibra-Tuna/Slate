@@ -23,11 +23,16 @@
    size-contained) and keep their real height for the "follow the stream" scroll. */
 .msg[data-live] { content-visibility: visible; contain-intrinsic-size: none; }
 
-/* User: right-aligned elevated bubble on L3, 8px radius, 12px padding. */
+/* User: right-aligned elevated bubble on L3 with the active profile icon beside it. */
 .user { align-items: flex-end; }
 html[data-user-align="left"] .user { align-items: flex-start; }
+.userLine { display: flex; align-items: flex-end; gap: var(--size-2); max-width: 85%; min-width: 0; }
+html[data-user-align="left"] .userLine { flex-direction: row-reverse; }
+.userAvatar {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px;
+}
 .userBubble {
-  max-width: min(80%, 520px);
+  max-width: 100%; min-width: 0;
   padding: var(--space-3);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-2);
   background: var(--surface-elevated); color: var(--text-primary);
@@ -35,20 +40,31 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   white-space: pre-wrap; overflow-wrap: anywhere;
   display: flex; flex-direction: column; gap: var(--size-2);
 }
+.userLine:has([data-testid="message-editor"]) { max-width: 100%; }
 .attachments { display: flex; flex-wrap: wrap; gap: var(--size-1); white-space: normal; }
 .attachmentChip {
   display: inline-flex; align-items: center; gap: var(--size-1);
   max-width: 100%; padding: var(--size-1) var(--size-2);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-1);
   background: var(--surface-hover); color: var(--text-secondary);
-  font-size: var(--fs-meta); line-height: 1.2;
+  font: inherit; font-size: var(--fs-meta); line-height: 1.2; cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3);
 }
+.attachmentChip:hover { background: var(--surface-active); border-color: transparent; color: var(--text-primary); }
+.attachmentChip:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .attachmentName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachmentChip > :global(.icon) { translate: 0 -0.5px; }
 
-/* Assistant: plain prose on canvas — no bubble, no border, no shadow. */
+/* Assistant: plain prose on canvas with the Slate brand avatar in the turn header. */
 .assistant { align-items: stretch; }
 .who { display: flex; align-items: center; gap: var(--size-2); color: var(--text-faint); font-size: var(--fs-meta); font-family: var(--font-sans); }
-.who::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: var(--r-pill); background: var(--ink); }
+.assistantAvatar {
+  flex: none; display: grid; place-items: center; width: 24px; height: 24px;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-elevated);
+  color: var(--ink);
+}
+.assistantAvatar > span { width: 16px; height: 16px; border-radius: 0; }
+.assistantAvatar svg { width: 16px; height: auto; }
 .whoName { color: var(--text-primary); font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); }
 .whoDot { color: var(--text-faint); }
 .whoModel { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
@@ -73,6 +89,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .act:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .actCompact { height: var(--hit-min); padding: 0 var(--size-2); border-radius: var(--radius-1); }
 .actLabel { line-height: 1; }
+.act > :global(.icon) { translate: 0 -0.5px; }
 
 /* thinking: 36px collapsed wash row; expanded becomes an inset card */
 .think { border-radius: var(--radius-1); background: var(--surface-hover); overflow: clip; transition: none; }
@@ -101,6 +118,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   background: var(--surface-inset); color: var(--text-secondary); font-size: var(--fs-md);
 }
 .errorHead { display: flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-weight: var(--fw-medium); }
+.errorHead > :global(.icon) { translate: 0 -0.5px; }
 .errorIcon { color: var(--status-danger); flex: none; }
 .errorMsg { color: var(--text-muted); font-size: var(--fs-sm); overflow-wrap: anywhere; text-wrap: pretty; }
 .errorRow { display: flex; flex-wrap: wrap; gap: var(--size-2); align-items: center; }
@@ -130,7 +148,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   background: var(--surface-elevated); color: var(--text-primary); font: inherit; font-size: var(--fs-sm);
   box-shadow: var(--shadow-default); cursor: pointer;
 }
-.latest > svg { --edge: var(--pill-icon-edge); }
+.latest > svg { --edge: var(--pill-icon-edge); translate: 0 -0.5px; }
 .latestLabel { --edge: var(--pill-strip); }
 .latest > :first-child { margin-inline-start: var(--edge); }
 .latest > :last-child { margin-inline-end: var(--edge); }
@@ -154,7 +172,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
 .act[data-on] { color: var(--text-primary); background: var(--surface-active); }
 .actionsUser { }
 .act:disabled { opacity: .5; cursor: default; }
-.act > .icon[data-icon="play"] { translate: .5px 0; }
+.act > :global(.icon)[data-icon="play"] { translate: .5px -0.5px; }
 .verBtn:active:not(:disabled) { background: var(--surface-active); }
 
 /* chat header: flat 48px title row (Penpot 4A), no pill */
@@ -164,7 +182,7 @@ html[data-user-align="left"] .user { align-items: flex-start; }
   border: 0; border-radius: 0; background: none;
   font-size: var(--fs-label); color: var(--text-primary);
 }
-.headGlyph { display: inline-flex; color: var(--text-muted); flex: none; }
+.headGlyph { display: inline-flex; color: var(--text-muted); flex: none; translate: 0 -0.5px; }
 .headTitle { font-weight: var(--fw-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .headDot { color: var(--text-faint); }
 .headModel { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); white-space: nowrap; }

@@ -35,8 +35,9 @@
   display: inline-flex; align-items: center; justify-content: center; width: var(--space-3); flex: none;
   color: var(--text-faint);
 }
-.icon { color: var(--text-faint); flex: none; }
+.icon { color: var(--text-faint); flex: none; translate: 0 -0.5px; }
 .row[data-dir] .icon { color: var(--text-muted); }
+.chevron > :global(.icon) { translate: 0 -0.5px; }
 .name {
   flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: inherit; font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1.4;

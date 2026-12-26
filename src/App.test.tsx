@@ -70,7 +70,7 @@ describe('App shell', () => {
     await user.keyboard('{Control>}i{/Control}');
     expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeVisible();
     await user.keyboard('{Control>}j{/Control}');
-    expect(screen.getByRole('button', { name: /TERMINAL/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Terminal/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('rail: the active pane has aria-current; clicking it again closes the drawer', async () => {

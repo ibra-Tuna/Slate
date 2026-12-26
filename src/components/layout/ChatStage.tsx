@@ -1,19 +1,18 @@
 import { forwardRef, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { m } from 'motion/react';
 import { BRAND } from '../../design/brand';
-import { Icon, type IconName } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { openProjectFolder } from '../../lib/projectActions';
 import { commands } from '../../shared/bindings';
 import { Button } from '../../primitives/Button';
 import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
-import { composerOf } from '../../store/slices/composer';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule } from '../chat/PromptCapsule';
 import { ActivityTray } from '../chat/ActivityTray';
 import { ChatHeader } from '../chat/ChatHeader';
 import { SetupNotice } from '../chat/SetupNotice';
+import { WorkspaceStrip } from './WorkspaceStrip';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { panelMode } from '../../store/slices/layout';
 import { isBusy, streamOf } from '../../store/slices/stream';
@@ -27,13 +26,6 @@ const ModelsView = ModelsViewLazy.Component;
 const SettingsView = SettingsViewLazy.Component;
 export const preloadModelsView = ModelsViewLazy.preload;
 export const preloadSettingsView = SettingsViewLazy.preload;
-
-const SUGGESTIONS: { icon: IconName; title: string; hint: string; prompt: string; needsFolder: boolean }[] = [
-  { icon: 'search', title: 'Audit this repo', hint: 'Map entry points, dead files and risky imports.', prompt: 'Audit this repository: map the entry points, dead files and risky imports.', needsFolder: true },
-  { icon: 'sliders', title: 'Refactor a component', hint: 'Collapse duplicate styles into the token scale.', prompt: 'Refactor the component styles to use the design token scale and show me the diff before writing.', needsFolder: true },
-  { icon: 'alert', title: 'Debug a failing test', hint: 'Reproduce, isolate, and patch the failing case.', prompt: 'Debug the failing test: reproduce it, isolate the cause, and propose a patch.', needsFolder: true },
-  { icon: 'chat', title: 'Explain a concept', hint: 'Ask a general question without opening a project.', prompt: 'Explain how an HTTP request travels from a browser to a server and back, with a small example.', needsFolder: false },
-];
 
 /** Center stage: chat header, transcript (or the empty hero), first-run notice and composer. */
 export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
@@ -99,15 +91,14 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
           </div>
         </div>
       )}
-      <SetupDock empty={!hasMessages} showSuggestions={!hasMessages && heroMounted} />
+      <SetupDock empty={!hasMessages} showFolderActions={!hasMessages && heroMounted} />
     </m.main>
   );
 });
 
 /** Notice + composer share one bottom dock so the notice sits above the capsule. */
-function SetupDock({ empty, showSuggestions }: { empty: boolean; showSuggestions: boolean }) {
+function SetupDock({ empty, showFolderActions }: { empty: boolean; showFolderActions: boolean }) {
   const store = useAppStoreApi();
-  const tabId = useAppStore(st => st.activeTabId);
   const hasRoot = useAppStore(st => !!st.tabs.find(t => t.id === st.activeTabId)?.workspaceRoot);
   const openFolder = async () => {
     try { return await openProjectFolder(store); }
@@ -130,41 +121,11 @@ function SetupDock({ empty, showSuggestions }: { empty: boolean; showSuggestions
       <SetupNotice />
       <ActivityTray />
       <PromptCapsule />
-      {showSuggestions && (
-        <div className={dock.suggestions} role="group" aria-label="Suggested prompts">
-          {!hasRoot && (
-            <>
-              <Button variant="primary" icon="folder" onClick={() => void openFolder()}>Open a project folder</Button>
-              <Button variant="ghost" icon="folder" onClick={() => void openUserFolder()}>Use my user folder</Button>
-            </>
-          )}
-          {SUGGESTIONS.map(item => (
-            <button
-              key={item.title}
-              type="button"
-              className={dock.suggestion}
-              title={item.hint}
-              onClick={() => {
-                if (item.needsFolder && !hasRoot) {
-                  // Ask for the folder first; after choosing it, fill the prompt (UI-26).
-                  void openFolder().then(tab => {
-                    if (!tab) return;
-                    store.getState().setDraft(tab.id, item.prompt);
-                    requestAnimationFrame(() => document.getElementById('composer-input')?.focus());
-                  });
-                  return;
-                }
-                if (!tabId) return;
-                // Never overwrite text the user already typed (CODE-77).
-                const current = composerOf(store.getState(), tabId).draft;
-                store.getState().setDraft(tabId, current.trim() ? `${current}\n\n${item.prompt}` : item.prompt);
-                requestAnimationFrame(() => document.getElementById('composer-input')?.focus());
-              }}
-            >
-              <span className={dock.suggestionIcon} aria-hidden="true"><Icon name={item.icon} size={14} /></span>
-              <span className={dock.suggestionTitle}>{item.title}</span>
-            </button>
-          ))}
+      <WorkspaceStrip />
+      {showFolderActions && !hasRoot && (
+        <div className={dock.folderActions} role="group" aria-label="Project folder">
+          <Button variant="primary" icon="folder" onClick={() => void openFolder()}>Open a project folder</Button>
+          <Button variant="ghost" icon="folder" onClick={() => void openUserFolder()}>Use my user folder</Button>
         </div>
       )}
     </div>

@@ -19,6 +19,8 @@ import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { closeVoiceStage, toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
 import { useVoiceStore } from '../../voice/voiceStore';
 import { AttachmentChips } from './composer/AttachmentChips';
+import { AttachmentPreviewLazy } from './composer/attachmentPreviewLazy';
+import { previewFromPending } from './composer/attachmentPreviewData';
 import { DropOverlay } from './composer/DropOverlay';
 import { QueuedChip } from './composer/QueuedChip';
 import { TriggerMenu, type MenuItem } from './composer/TriggerMenu';
@@ -57,6 +59,7 @@ export function PromptCapsule() {
   const [files, setFiles] = useState<MentionCandidate[] | null>(null);
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState('');
+  const [previewId, setPreviewId] = useState<string | null>(null);
   const tabIdRef = useRef(tabId);
   tabIdRef.current = tabId;
   const requestSeq = useRef(0);
@@ -138,6 +141,7 @@ export function PromptCapsule() {
   }, []);
 
   if (!tabId) return null;
+  const previewChip = previewId ? attachments.find(a => a.localId === previewId) ?? null : null;
   const allReady = attachments.every(a => a.status === 'ready');
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && allReady;
   const submit = () => {
@@ -228,7 +232,7 @@ export function PromptCapsule() {
     <div className={s.wrap}>
       <m.div layout="position" className={`${s.capsule} ${cs.capsuleRel}`} ref={setCapsule} data-has-value={canSend ? '' : undefined} data-dragging={dragging ? '' : undefined} data-testid="capsule">
         {dragging && <DropOverlay />}
-        <AttachmentChips items={attachments} onRemove={c => removeChip(store, tabId, c)} onShowInField={c => restorePastedText(store, tabId, c)} />
+        <AttachmentChips items={attachments} onRemove={c => { if (previewId === c.localId) setPreviewId(null); removeChip(store, tabId, c); }} onShowInField={c => restorePastedText(store, tabId, c)} onPreview={c => setPreviewId(c.localId)} />
         {queued && <QueuedChip queued={queued} onCancel={() => ctl.removeQueued(tabId)} onSendNow={() => ctl.sendQueuedNow(tabId)} />}
         <label htmlFor="composer-input" className="sr-only">Message Slate</label>
         <textarea
@@ -256,7 +260,7 @@ export function PromptCapsule() {
         <div className={s.bar}>
           <input ref={fileRef} type="file" multiple hidden data-testid="file-input" onChange={onPick} />
           <div className={s.barLeft}>
-            <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>file</span></button>
+            <button type="button" className={s.chipBtn} onClick={() => insertTrigger('@')}><Icon name="at-sign" size={14} /><span>File</span></button>
             <button type="button" className={s.chipBtn} aria-label="Attach files" onClick={() => fileRef.current?.click()}><Icon name="paperclip" size={14} animate /><span>Attach</span></button>
             <button type="button" className={s.chipBtn} aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} animate /><span>Commands</span></button>
           </div>
@@ -276,44 +280,47 @@ export function PromptCapsule() {
               <ModelPicker />
               <RuntimeChip compact />
             </span>
-            <button
-              type="button"
-              className={s.voiceBtn}
-              aria-label={!dictatingAny ? 'Dictate into message' : dictatingOwner ? 'Stop dictation' : 'Move dictation to this tab'}
-              aria-pressed={dictatingAny}
-              title={!dictatingAny
-                ? 'Dictate into the message'
-                : dictatingOwner
-                  ? 'Stop dictation'
-                  : 'Dictating in another tab — click to move dictation here'}
-              onClick={() => toggleDictation(store)}
-            >
-              <Icon name="mic" size={16} />
-            </button>
-            <button
-              type="button"
-              className={s.voiceBtn}
-              aria-label="Voice mode"
-              aria-pressed={voiceOpen}
-              aria-keyshortcuts="Control+M Meta+M"
-              title={voiceOpen ? 'Close voice mode (Ctrl M)' : 'Voice mode (Ctrl M)'}
-              onClick={() => toggleVoiceStage(store)}
-            >
-              <AnimatedIcon name={voiceOpen ? 'voice-wave' : 'voice-orb'} size={16} paused={!voiceOpen} />
-            </button>
-            <m.button
-              type="button"
-              className={s.send}
-              data-mode={busy ? 'stop' : 'send'}
-              aria-label={busy ? 'Stop' : 'Send'}
-              title={busy ? 'Stop' : 'Send'}
-              disabled={!busy && !canSend}
-              whileTap={busy || canSend ? { scale: 0.98 } : undefined}
-              onClick={busy ? () => ctl.stop(tabId) : submit}
-            >
-              <span className={s.sendLabel}>{busy ? 'Stop' : 'Send'}</span>
-              <AnimatedIcon name="send-stop" size={14} state={busy ? 'stop' : 'send'} />
-            </m.button>
+            <span className={s.barDivider} aria-hidden="true" />
+            <span className={s.actionGroup}>
+              <button
+                type="button"
+                className={s.voiceBtn}
+                aria-label={!dictatingAny ? 'Dictate into message' : dictatingOwner ? 'Stop dictation' : 'Move dictation to this tab'}
+                aria-pressed={dictatingAny}
+                title={!dictatingAny
+                  ? 'Dictate into the message'
+                  : dictatingOwner
+                    ? 'Stop dictation'
+                    : 'Dictating in another tab — click to move dictation here'}
+                onClick={() => toggleDictation(store)}
+              >
+                <Icon name="mic" size={16} />
+              </button>
+              <button
+                type="button"
+                className={s.voiceBtn}
+                aria-label="Voice mode"
+                aria-pressed={voiceOpen}
+                aria-keyshortcuts="Control+M Meta+M"
+                title={voiceOpen ? 'Close voice mode (Ctrl M)' : 'Voice mode (Ctrl M)'}
+                onClick={() => toggleVoiceStage(store)}
+              >
+                <AnimatedIcon name={voiceOpen ? 'voice-wave' : 'voice-orb'} size={16} paused={!voiceOpen} />
+              </button>
+              <m.button
+                type="button"
+                className={s.send}
+                data-mode={busy ? 'stop' : 'send'}
+                aria-label={busy ? 'Stop' : 'Send'}
+                title={busy ? 'Stop' : 'Send'}
+                disabled={!busy && !canSend}
+                whileTap={busy || canSend ? { scale: 0.98 } : undefined}
+                onClick={busy ? () => ctl.stop(tabId) : submit}
+              >
+                <span className={s.sendLabel}>{busy ? 'Stop' : 'Send'}</span>
+                <AnimatedIcon name="send-stop" size={14} state={busy ? 'stop' : 'send'} />
+              </m.button>
+            </span>
           </div>
         </div>
         {open && (
@@ -322,6 +329,13 @@ export function PromptCapsule() {
             label={trigger!.kind === '@' ? 'Files' : 'Slash commands'}
             empty={trigger!.kind === '@' ? (files === null ? 'Loading files...' : 'No matching files') : 'No matching commands'}
             onHover={setActive} onPick={pick}
+          />
+        )}
+        {previewChip && (
+          <AttachmentPreviewLazy.Component
+            attachment={previewFromPending(previewChip)}
+            onClose={() => setPreviewId(null)}
+            onShowInField={previewChip.kind === 'pastedText' ? () => restorePastedText(store, tabId, previewChip) : undefined}
           />
         )}
       </m.div>

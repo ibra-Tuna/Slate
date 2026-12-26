@@ -8,11 +8,18 @@
 }
 .chip[data-status='error'] { border-color: var(--border-strong); color: var(--text-primary); }
 .chip[data-status='uploading'] { opacity: .7; }
+.chipPreview {
+  display: inline-flex; align-items: center; gap: var(--size-2); min-width: 0; padding: 0;
+  border: 0; border-radius: var(--radius-1); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.chipPreview:hover .chipName { text-decoration: underline; }
+.chipPreview:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .thumb { width: var(--size-5); height: var(--size-5); flex: none; border-radius: var(--radius-1); object-fit: cover; background: var(--surface-hover); }
 .chipIcon { width: var(--size-5); height: var(--size-5); flex: none; display: grid; place-items: center; border-radius: var(--radius-1); background: var(--surface-hover); color: var(--text-muted); }
 .chipText { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .chipName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
 .chipMeta { display: inline-flex; align-items: center; gap: var(--size-1); color: var(--text-faint); font-size: var(--fs-xs); font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
+.chipMeta > :global(.icon) { translate: 0 -0.5px; }
 .chipX, .chipLink {
   flex: none; border: 0; background: none; color: var(--text-muted); font: inherit; cursor: pointer; border-radius: var(--radius-1);
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
@@ -28,6 +35,7 @@
   border: 1px dashed var(--border-strong); border-radius: var(--radius-2); color: var(--text-muted); font-size: var(--fs-sm);
 }
 .queuedLabel { flex: none; color: var(--text-primary); font-weight: var(--fw-medium); }
+.queued > :global(.icon) { translate: 0 -0.5px; }
 .queuedText { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .menu {
@@ -42,6 +50,7 @@
   transition: background-color var(--dur-1) var(--ease-out-3);
 }
 .menuItem[data-active] { background: var(--surface-hover); }
+.menuItem > :global(.icon) { translate: 0 -0.5px; }
 .menuLabel { font-family: var(--font-sans); white-space: nowrap; }
 .menuDetail { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-faint); font-size: var(--fs-xs); }
 .menuEmpty { margin: 0; padding: var(--size-3); color: var(--text-muted); font-size: var(--fs-md); }

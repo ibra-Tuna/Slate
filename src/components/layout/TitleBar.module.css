@@ -20,6 +20,7 @@
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 .trigger:hover, .trigger[data-state="open"], .trigger[data-highlighted] { background: var(--surface-hover); color: var(--text-primary); }
+.trigger > :global(.icon) { translate: 0 -1px; }
 .trigger:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: -2px; }
 .chev { width: calc(var(--size-3) * 0.75); height: calc(var(--size-3) * 0.75); color: var(--text-faint); transition: transform var(--dur-2) var(--ease-out-3); }
 .trigger[data-state="open"] .chev { transform: rotate(180deg); }

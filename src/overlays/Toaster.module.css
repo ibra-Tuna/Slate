@@ -28,7 +28,7 @@
   padding-block: 0;
 }
 .toast[data-collapsed] > * { opacity: 0; }
-.ico { flex: none; color: var(--text-muted); }
+.ico { flex: none; color: var(--text-muted); translate: 0 -0.5px; }
 .toast[data-tone="success"] .ico { color: var(--text-primary); }
 .toast[data-tone="danger"] .ico { color: var(--status-danger); }
 .msg {

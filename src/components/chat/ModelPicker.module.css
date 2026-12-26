@@ -4,18 +4,19 @@
   --pill-r: calc(var(--pill-h) / 2);
   --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
   --pill-px: var(--size-2);
-  display: inline-flex; align-items: center; gap: var(--size-2); max-width: 220px;
+  display: inline-flex; align-items: center; gap: var(--size-1); max-width: 220px;
   min-height: var(--hit-min); height: var(--pill-h); padding: var(--size-1) var(--size-2);
   border: 1px solid var(--border-subtle); border-radius: var(--pill-r); background: var(--surface-inset);
   color: var(--text-muted); font: inherit; font-family: var(--font-sans); font-size: var(--fs-micro); cursor: pointer;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 /* Optical pill edges: strip = (1 - pi / 4) * R; icons sit concentric with the round ends. */
-.pickerBtn > svg:first-child { --edge: calc((var(--pill-h) - 2px - 13px) / 2 - var(--pill-px)); }
-.pickerBtn > svg:last-child { --edge: calc((var(--pill-h) - 2px - 12px) / 2 - var(--pill-px)); }
+.pickerBtn > svg:first-child { --edge: calc((var(--pill-h) - 2px - 14px) / 2 - var(--pill-px)); }
+.pickerBtn > svg:last-child { --edge: calc((var(--pill-h) - 2px - 14px) / 2 - var(--pill-px)); }
 .pickerName { --edge: var(--pill-strip); }
 .pickerBtn > :first-child { margin-inline-start: var(--edge); }
 .pickerBtn > :last-child { margin-inline-end: var(--edge); }
+.pickerBtn > svg { translate: 0 -0.5px; }
 .pickerBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); border-color: transparent; }
 .pickerBtn:disabled { opacity: .6; cursor: default; }
 .pickerBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
@@ -36,8 +37,8 @@
 @keyframes pickerOut { to { opacity: 0; transform: scale(.98); } }
 .pickerGroup {
   display: flex; align-items: center; gap: var(--size-2); margin: var(--size-1) 0;
-  padding: var(--size-1) var(--size-3); color: var(--text-faint);
-  font-size: var(--fs-xs); letter-spacing: .06em; text-transform: uppercase;
+  padding: var(--size-1) var(--size-3); color: var(--text-muted);
+  font-size: var(--fs-micro); font-weight: var(--fw-medium);
 }
 .pickerGroup + .pickerGroup { margin-top: var(--size-2); }
 .pickerList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--size-1); }
@@ -57,3 +58,9 @@
 .pickerBadges { display: flex; flex-wrap: wrap; gap: var(--size-1); padding-inline-start: calc(var(--size-3) + var(--size-2)); }
 .pickerBadges:empty { display: none; }
 .pickerEmpty { margin: 0; padding: var(--size-3); color: var(--text-muted); font-size: var(--fs-md); }
+@container (max-width: 560px) {
+  .pickerBtn { width: var(--hit-min); max-width: var(--hit-min); padding: 0; justify-content: center; }
+  .pickerName, .pickerBtn > svg:last-child { display: none; }
+  .pickerBtn > * { margin-inline: 0; }
+  .pickerBtn > svg { translate: 0; }
+}

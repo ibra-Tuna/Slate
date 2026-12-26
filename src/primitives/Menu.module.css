@@ -26,9 +26,10 @@
 .item[data-state="open"] { background: var(--surface-hover); color: var(--text-primary); }
 .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: var(--size-2); }
 .itemIcon { width: 14px; height: 14px; color: var(--text-muted); }
+.item > :global(.icon) { translate: 0 -0.5px; }
 .keys { margin-left: auto; color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-xs); letter-spacing: var(--ls-code); }
 .check { width: 14px; height: 14px; flex: none; display: grid; place-items: center; }
-.chev { width: 12px; height: 12px; margin-left: auto; color: var(--text-faint); }
+.chev { width: 12px; height: 12px; margin-left: auto; color: var(--text-faint); translate: 0 -0.75px; }
 .sep { height: 1px; margin: var(--size-1) var(--size-2); background: var(--border-subtle); }
 .groupLabel {
   padding: var(--size-2) var(--size-2) var(--size-1);

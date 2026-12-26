@@ -76,8 +76,8 @@ describe('VoiceStage', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Voice mode' });
     expect(dialog).toHaveAttribute('data-state', 'listening');
-    expect(screen.getByRole('heading', { name: 'Listening…' })).toBeInTheDocument();
-    expect(screen.getByTestId('voice-status')).toHaveTextContent('VOICE · LISTENING');
+    expect(screen.getByRole('heading', { name: 'Listening' })).toBeInTheDocument();
+    expect(screen.getByTestId('voice-status')).toHaveTextContent('Listening');
     expect(screen.getByTestId('voice-visualizer')).toHaveAttribute('data-state', 'listening');
 
     act(() => {
@@ -86,7 +86,7 @@ describe('VoiceStage', () => {
         { type: 'transcriptionDelta', data: 'hello wor' },
       ]);
     });
-    expect(screen.getByRole('heading', { name: 'Thinking…' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Thinking' })).toBeInTheDocument();
     expect(screen.getByTestId('voice-transcript')).toHaveTextContent('hello wor');
 
     const pcm = new Int16Array(480).fill(6000);
@@ -96,12 +96,12 @@ describe('VoiceStage', () => {
     });
     expect(useVoiceStore.getState().backendState).toBe('talking');
     expect(useVoiceStore.getState().playbackActive).toBe(true);
-    expect(screen.getByRole('heading', { name: 'Speaking…' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Speaking' })).toBeInTheDocument();
     expect(screen.getByTestId('voice-visualizer')).toHaveAttribute('data-state', 'talking');
 
     await user.click(screen.getByRole('button', { name: 'Interrupt' }));
     await waitFor(() => expect(calls.some(c => c.cmd === 'voice_cancel' && c.args.sessionId === 'voice-1')).toBe(true));
-    expect(screen.getByRole('heading', { name: 'Listening…' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Listening' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Mute' }));
     await waitFor(() => expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'muted')).toBe(true));
@@ -117,7 +117,7 @@ describe('VoiceStage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Audio settings' }));
     const popover = screen.getByRole('dialog', { name: 'Audio settings' });
-    fireEvent.change(screen.getByLabelText('MIC GAIN'), { target: { value: '2.5' } });
+    fireEvent.change(screen.getByLabelText('Mic gain'), { target: { value: '2.5' } });
     expect(store.getState().settings.voice.micGain).toBe(2.5);
     // CODE-42: the gain slider also updates the running capture stream.
     await waitFor(() => expect(
@@ -316,6 +316,23 @@ describe('VoiceStage', () => {
     expect(screen.getByTestId('voice-approvals')).toHaveTextContent('Slate needs your approval');
     await user.click(screen.getByRole('button', { name: 'Review' }));
     expect(useVoiceStore.getState().minimized).toBe(true);
+  });
+
+  it('is non-modal: title bar, window chrome and rail stay interactive while voice mode is open', async () => {
+    const { calls, store } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const { user } = renderWithStore(<AppShell />, { store });
+    const dialog = await screen.findByRole('dialog', { name: 'Voice mode' });
+    expect(dialog).not.toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('titlebar')).not.toHaveAttribute('inert');
+    const files = screen.getByRole('button', { name: 'Files' });
+    expect(files.closest('[inert]')).toBeNull();
+    await user.click(files);
+    expect(store.getState().settings.ui.leftPane).toBe('files');
+    // The title bar isn't inert and window controls are reachable.
+    expect(screen.getByRole('button', { name: 'Minimize' })).not.toHaveAttribute('disabled');
+    expect(calls.some(c => c.cmd === 'voice_start')).toBe(true);
   });
 
   it('opens minimized as a title-bar pill when startMinimized is set', async () => {

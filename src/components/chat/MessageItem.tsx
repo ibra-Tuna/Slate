@@ -1,8 +1,11 @@
-import { memo, Suspense } from 'react';
+import { memo, Suspense, useState } from 'react';
 import { m as M } from 'motion/react';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import type { ChatMessage, MessageBlock } from '../../shared/bindings';
+import { ProfileAvatar } from '../profiles/ProfileAvatar';
+import { AttachmentPreviewLazy } from './composer/attachmentPreviewLazy';
+import { attachedFileText, type AttachmentPreviewData } from './composer/attachmentPreviewData';
 
 type ResultBlock = Extract<MessageBlock, { type: 'toolResult' }>;
 import { messageText, variantCount } from '../../chat/messages';
@@ -42,6 +45,7 @@ export interface MessageItemProps {
 
 /** One transcript turn. Memoized by message identity: only the streaming message re-renders per frame. */
 export const MessageItem = memo(function MessageItem({ message: m, streaming, live, onRetry, onContinue, canRewind, onRewind, editing, canEdit, onEdit, onSaveEdit, onCancelEdit, onVariant, busy }: MessageItemProps) {
+  const [preview, setPreview] = useState<AttachmentPreviewData | null>(null);
   const text = messageText(m);
   const shownModel = m.model ? (parseCloudModel(m.model)?.model ?? m.model) : null;
   const versions = onVariant && m.variants.length > 1
@@ -50,41 +54,60 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
   if (m.role === 'user') {
     const attachments = m.blocks.filter((b): b is Extract<MessageBlock, { type: 'imageAttachment' }> => b.type === 'imageAttachment');
     return (
-      <M.article
-        className={`${s.msg} ${s.user}`}
-        aria-label="You"
-        data-role="user"
-        data-live={live ? '' : undefined}
-        data-copy={text}
-        data-copy-label="message"
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        {editing && onSaveEdit && onCancelEdit
-          ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
-          : (
-            <div className={s.userBubble}>
-              {attachments.length > 0 && (
-                <div className={s.attachments} aria-label="Attachments">
-                  {attachments.map(a => (
-                    <span key={a.id} className={s.attachmentChip} title={a.fileName}>
-                      <Icon name="paperclip" size={12} />
-                      <span className={s.attachmentName}>{a.fileName}</span>
-                    </span>
-                  ))}
+      <>
+        <M.article
+          className={`${s.msg} ${s.user}`}
+          aria-label="You"
+          data-role="user"
+          data-live={live ? '' : undefined}
+          data-copy={text}
+          data-copy-label="message"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          <div className={s.userLine}>
+            {editing && onSaveEdit && onCancelEdit
+              ? <MessageEditor initial={text} onSave={v => onSaveEdit(m.id, v)} onCancel={onCancelEdit} />
+              : (
+                <div className={s.userBubble}>
+                  {attachments.length > 0 && (
+                    <div className={s.attachments} aria-label="Attachments">
+                      {attachments.map(a => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          className={s.attachmentChip}
+                          title={`Preview ${a.fileName}`}
+                          aria-label={`Preview ${a.fileName}`}
+                          onClick={() => setPreview({
+                            fileName: a.fileName, mimeType: a.mimeType, attachmentId: a.attachmentId,
+                            kind: a.mimeType.startsWith('image/') ? 'image' : 'file',
+                            text: a.mimeType.startsWith('image/') ? undefined : attachedFileText(text, a.fileName),
+                          })}
+                        >
+                          <Icon name="paperclip" size={12} />
+                          <span className={s.attachmentName}>{a.fileName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {text}
                 </div>
               )}
-              {text}
+            {!editing && (
+              <span className={s.userAvatar} aria-hidden="true"><ProfileAvatar /></span>
+            )}
+          </div>
+          {!editing && (
+            <div className={`${s.actions} ${s.actionsUser}`}>
+              {versions}
+              <CopyButton text={() => text} label="Copy message" compact />
+              {canEdit && onEdit && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Edit message" onClick={() => onEdit(m.id)}><Icon name="pencil" size={13} animate /><span className={s.actLabel} aria-hidden="true">Edit</span></button>}
             </div>
           )}
-        {!editing && (
-          <div className={`${s.actions} ${s.actionsUser}`}>
-            {versions}
-            <CopyButton text={() => text} label="Copy message" compact />
-            {canEdit && onEdit && <button type="button" className={`${s.act} ${s.actCompact}`} aria-label="Edit message" onClick={() => onEdit(m.id)}><Icon name="pencil" size={13} animate /><span className={s.actLabel} aria-hidden="true">Edit</span></button>}
-          </div>
-        )}
-      </M.article>
+        </M.article>
+        {preview && <AttachmentPreviewLazy.Component attachment={preview} onClose={() => setPreview(null)} />}
+      </>
     );
   }
   const thinking = m.blocks.filter(b => b.type === 'thinking');
@@ -103,6 +126,7 @@ export const MessageItem = memo(function MessageItem({ message: m, streaming, li
       animate={{ opacity: 1, y: 0 }}
     >
       <div className={s.who}>
+        <span className={s.assistantAvatar} aria-hidden="true"><Icon name="bot" size={14} /></span>
         <span className={s.whoName}>Slate</span>
         {m.model && <><span aria-hidden="true" className={s.whoDot}>·</span><span className={s.whoModel}>{shownModel}</span></>}
       </div>

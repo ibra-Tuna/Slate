@@ -12,6 +12,49 @@ export interface Profile {
   defaultModel: string | null;
   /** Whether the profile follows the OS light/dark setting (CODE-87). */
   followSystem?: boolean;
+  /** Uploaded square icon stored as a small data URL; absent = profile initial. */
+  avatar?: string | null;
+}
+
+/** Max accepted profile icon file (before downscaling). */
+export const MAX_PROFILE_AVATAR_BYTES = 2 * 1024 * 1024;
+const AVATAR_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+export const AVATAR_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif';
+
+/** Reads and downscales a profile icon to a 256px square data URL. */
+export async function readProfileAvatar(file: File): Promise<string> {
+  if (!AVATAR_TYPES.has(file.type)) throw new Error('Choose a PNG, JPEG, WebP or GIF image.');
+  if (file.size > MAX_PROFILE_AVATAR_BYTES) throw new Error('Profile icons must be 2 MB or smaller.');
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('Could not read that image.'));
+    reader.readAsDataURL(file);
+  });
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return dataUrl;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(256, Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = side;
+    canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) { bitmap.close(); return dataUrl; }
+    const scale = Math.max(side / bitmap.width, side / bitmap.height);
+    const w = bitmap.width * scale;
+    const h = bitmap.height * scale;
+    ctx.drawImage(bitmap, (side - w) / 2, (side - h) / 2, w, h);
+    bitmap.close();
+    const png = canvas.toDataURL('image/png');
+    return png.length < dataUrl.length ? png : dataUrl;
+  } catch {
+    return dataUrl;
+  }
+}
+
+/** Sets or clears a profile's custom icon. */
+export function setProfileAvatar(id: string, avatar: string | null) {
+  commit({ ...state, profiles: state.profiles.map(p => (p.id === id ? { ...p, avatar: avatar || null } : p)) });
 }
 
 export interface ProfileState {
@@ -43,6 +86,7 @@ function load(): ProfileState {
         fontSize: [13, 14, 15, 16].includes(Number(p.fontSize)) ? Number(p.fontSize) : 14,
         defaultModel: typeof p.defaultModel === 'string' && p.defaultModel ? p.defaultModel : null,
         followSystem: !!p.followSystem,
+        avatar: typeof p.avatar === 'string' && p.avatar.startsWith('data:image/') ? p.avatar : null,
       }));
     if (!profiles.length) return FALLBACK;
     const activeId = profiles.some(p => p.id === parsed.activeId) ? parsed.activeId! : profiles[0]!.id;

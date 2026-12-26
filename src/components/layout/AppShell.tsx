@@ -50,6 +50,7 @@ export const preloadOverlays = () => Promise.all([
   ImageViewerLazy.preload(),
   ShortcutsSheetLazy.preload(),
   ToasterLazy.preload(),
+  VoiceStageLazy.preload(),
   AppContextMenuLazy.preload(),
 ]);
 
@@ -80,13 +81,12 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
     terminalOpen: st.settings.ui.terminalOpen, closeOverlay: st.closeOverlayPanel,
   })));
   const voiceStageOpen = useVoiceStore(st => st.open);
-  const voiceMinimized = useVoiceStore(st => st.minimized);
   const paletteOpen = useAppStore(st => st.paletteOpen);
   const shortcutsOpen = useAppStore(st => st.shortcutsOpen);
   const confirmOpen = useAppStore(st => st.confirmRequest !== null);
   const imageOpen = useAppStore(st => st.imageViewer !== null);
-  // UI-4: while the full voice stage covers the window, everything behind it is inert.
-  const voiceBlocking = voiceStageOpen && !voiceMinimized;
+  // Voice mode is a non-modal floating panel: the title bar, rail, panes and window controls
+  // stay interactive (dragging, minimize, close) while it is open.
   const sizes = usePanelSizes();
   const docked = mode === 'docked';
   const centerRef = useRef<HTMLElement>(null);
@@ -94,10 +94,10 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
   return (
     <CommandsProvider commands={commands}>
       <div className={[s.app, docked ? '' : s.overlayMode].filter(Boolean).join(' ')} data-panel-mode={mode}>
-        <a className="skip-link" href="#chat-main" inert={voiceBlocking || undefined}>Skip to prompt</a>
-        {booted && <TitleBar mac={mac} inert={voiceBlocking} />}
-        <SaveBanner inert={voiceBlocking} />
-        <div className={s.shell} inert={voiceBlocking || undefined}>
+        <a className="skip-link" href="#chat-main">Skip to prompt</a>
+        {booted && <TitleBar mac={mac} />}
+        <SaveBanner />
+        <div className={s.shell}>
           <LeftRail />
           <div className={s.workspace}>
             <div className={s.main}>

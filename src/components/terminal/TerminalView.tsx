@@ -50,14 +50,16 @@ function renderLine(screen: VtScreen, line: Line, cursorX: number): ReactNode[] 
   return out;
 }
 
-interface Props { tabId: string; visible: boolean }
+interface Props { tabId: string; visible: boolean; /** True once the terminal panel's open/close animation has settled. */ settled?: boolean }
 
 /**
  * Fallback terminal renderer (no `@xterm/xterm` in the offline cache): a VT screen model
  * rendered to a windowed DOM list. The PTY transport (Channel of raw bytes, resize, kill) is
  * the same one xterm would use, so swapping the renderer later only touches this file.
  */
-export default function TerminalView({ tabId, visible }: Props) {
+export default function TerminalView({ tabId, visible, settled = true }: Props) {
+  const settledRef = useRef(settled);
+  settledRef.current = settled;
   const viewportRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
@@ -155,8 +157,12 @@ export default function TerminalView({ tabId, visible }: Props) {
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
-    const ro = new ResizeObserver(() => { fit(); });
+    // Fitting is deferred while the panel height animates: the viewport keeps one stable size
+    // from the first frame, so the PTY never reflows mid-transition.
+    const ro = new ResizeObserver(() => { if (settledRef.current) fit(); });
     ro.observe(vp);
+    // First mount already has the final viewport size (the fill keeps a fixed height), so start
+    // the PTY once here; resize notifications are ignored until the panel settles.
     fit();
     const off = registerControls(tabId, {
       clear: () => { screen.clear(); schedule(); },
@@ -167,7 +173,13 @@ export default function TerminalView({ tabId, visible }: Props) {
     return () => { ro.disconnect(); off(); clearTimeout(resizeTimer.current); cancelAnimationFrame(raf.current); raf.current = 0; };
   }, [tabId, fit, screen, schedule, start]);
 
-  useEffect(() => { if (visible) fit(); }, [visible, fit]);
+  // Settle after the open transition and re-fit once; an initial fit runs on first settled view.
+  useEffect(() => {
+    if (visible && settled) fit();
+  }, [visible, settled, fit]);
+  useEffect(() => {
+    if (visible && settledRef.current) fit();
+  }, [visible, fit]);
 
   const rowsToRender = (() => {
     const vp = viewportRef.current;

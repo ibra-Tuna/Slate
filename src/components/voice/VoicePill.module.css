@@ -13,6 +13,7 @@
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
 .expand { padding: 0 var(--size-1); font-size: var(--fs-micro); font-weight: var(--fw-medium); }
+.expand > :global(.icon) { translate: 0 -0.5px; }
 .endBtn { width: var(--hit-min); color: var(--text-muted); }
 .expand:hover, .endBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .expand:focus-visible, .endBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }

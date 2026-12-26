@@ -22,8 +22,9 @@
 .tool[data-status='error'] .toolName { color: var(--status-danger); }
 .toolTarget { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-muted); }
 .status { margin-inline-start: auto; flex: none; font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-muted); }
-.chev { flex: none; color: var(--text-faint); }
+.chev { flex: none; color: var(--text-faint); translate: 0 -0.5px; }
 .decision { display: flex; align-items: center; gap: var(--size-2); padding: var(--size-1) var(--size-2); color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-micro); }
+.decision > :global(.icon) { translate: 0 -0.5px; }
 .decision code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; color: var(--text-faint); }
 /* Expanded output: inset code card, same treatment as Markdown code blocks. */
 .resultWrap { border: 1px solid var(--border-subtle); border-radius: var(--radius-2); background: var(--surface-inset); overflow: clip; }
@@ -45,6 +46,7 @@
 .approval::before { content: ""; position: absolute; inset-inline-start: 0; inset-block: 0; width: 2px; background: var(--ink); }
 .approval:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .approvalHead { display: flex; align-items: center; gap: var(--size-2); font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); }
+.approvalHead > :global(.icon) { translate: 0 -0.5px; }
 .approvalTitle { flex: 1; min-width: 0; }
 .taint { color: var(--text-faint); font-size: var(--fs-micro); font-family: var(--font-sans); white-space: nowrap; }
 .hiddenWarn { color: var(--status-danger); font-size: var(--fs-micro); font-family: var(--font-sans); white-space: nowrap; }
@@ -80,6 +82,7 @@
 }
 .diffToggle:hover { color: var(--text-primary); }
 .diffToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
+.diffToggle > :global(.icon) { translate: 0 -0.5px; }
 .diffPath { font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .diffActions { margin-inline-start: auto; display: inline-flex; gap: var(--size-1); }
 .counts { font-family: var(--font-sans); font-size: var(--fs-micro); color: var(--text-faint); font-variant-numeric: tabular-nums; }
@@ -94,3 +97,4 @@
   border: 1px solid var(--border-subtle); border-radius: var(--r-pill); background: var(--surface-inset);
   font-size: var(--fs-meta); color: var(--text-muted);
 }
+.tray > :global(.icon) { translate: 0 -0.5px; }

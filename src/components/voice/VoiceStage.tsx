@@ -32,9 +32,9 @@ const STYLE_ORDER: readonly VoiceStyle[] = ['orb', 'wave', 'pillars'];
 
 const HEADINGS: Record<VoiceStageState, string> = {
   idle: 'Voice ready',
-  listening: 'Listening…',
-  thinking: 'Thinking…',
-  talking: 'Speaking…',
+  listening: 'Listening',
+  thinking: 'Thinking',
+  talking: 'Speaking',
 };
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -43,7 +43,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return target.isContentEditable || target.closest('[contenteditable="true"], [contenteditable=""]') !== null;
 }
 
-/** Full-screen voice stage: orb/wave/pillars canvas, live captions and voice controls. */
+/**
+ * Floating, non-modal voice panel: orb/wave/pillars canvas, live captions and voice controls.
+ * It sits over the workspace below the title bar but never covers the shell with a scrim or
+ * makes the title bar, rail or panes inert, so the window stays draggable and the rest of Slate
+ * stays clickable while voice mode is open.
+ */
 export function VoiceStage() {
   const store = useAppStoreApi();
   const open = useVoiceStore(st => st.open);
@@ -92,12 +97,16 @@ export function VoiceStage() {
     containerRef.current?.focus({ preventScroll: true });
   }, [open, minimized]);
 
-  // Stage-scoped keys documented in the shortcuts sheet: M mute, Space interrupt.
+  // Stage-scoped keys documented in the shortcuts sheet: M mute, Space interrupt. They only apply
+  // while focus is inside the voice panel (or on the page body), so other controls keep their keys.
   useEffect(() => {
     if (!open || minimized) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTypingTarget(e.target)) return;
+      const active = document.activeElement;
+      const focusInStage = active === document.body || (active instanceof Node && !!containerRef.current?.contains(active));
+      if (!focusInStage) return;
       if (e.key === 'm' || e.key === 'M') {
         e.preventDefault();
         void setVoiceMuted(store, !useVoiceStore.getState().muted);
@@ -149,18 +158,18 @@ export function VoiceStage() {
   if (!open || minimized) return null;
 
   const statusWord = status === 'error'
-    ? 'OFFLINE'
+    ? 'Offline'
     : status === 'starting'
-      ? 'CONNECTING'
+      ? 'Connecting'
       : visual === 'listening'
-        ? 'LISTENING'
+        ? 'Listening'
         : visual === 'thinking'
-          ? 'THINKING'
+          ? 'Thinking'
           : visual === 'talking'
-            ? 'SPEAKING'
+            ? 'Speaking'
             : muted
-              ? 'PAUSED'
-              : 'READY';
+              ? 'Paused'
+              : 'Ready';
 
   const heading = status === 'error' && !sessionId
     ? 'Voice unavailable'
@@ -177,7 +186,7 @@ export function VoiceStage() {
       : visual === 'listening'
         ? pushToTalk
           ? 'Hold the talk button while you speak.'
-          : 'Speak naturally — pauses send each phrase to the conversation.'
+          : 'Speak naturally; pauses send each phrase to the conversation.'
         : visual === 'thinking'
           ? 'Transcribing or waiting for the reply.'
           : visual === 'talking'
@@ -234,25 +243,27 @@ export function VoiceStage() {
   };
 
   return (
-    <m.div
-      ref={containerRef}
-      className={s.overlay}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Voice mode"
-      tabIndex={-1}
-      data-state={visual}
-      data-status={status}
-      data-testid="voice-stage"
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
-      <div className={s.surface}>
+    <div className={s.layer}>
+      <m.div
+        ref={containerRef}
+        className={s.surface}
+        role="dialog"
+        aria-label="Voice mode"
+        tabIndex={-1}
+        data-state={visual}
+        data-status={status}
+        data-testid="voice-stage"
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+      >
         <header className={s.top}>
-          <span className={s.statusBadge} data-live={live && visual !== 'idle' ? '' : undefined} data-testid="voice-status">
-            <span className={s.statusDot} aria-hidden="true" />
-            {`VOICE · ${statusWord}`}
-          </span>
+          <div className={s.topLeft}>
+            <span className={s.voiceLabel}>Voice</span>
+            <span className={s.statusBadge} data-live={live && visual !== 'idle' ? '' : undefined} data-testid="voice-status">
+              <span className={s.statusDot} aria-hidden="true" />
+              {statusWord}
+            </span>
+          </div>
           <div className={s.topRight}>
             <span className={s.transport}>{pushToTalk ? 'Push to talk' : 'Hands-free'}</span>
             <IconButton
@@ -349,12 +360,13 @@ export function VoiceStage() {
                 {primaryLabel}
               </Button>
             )}
-            <Button variant="ghost" icon="sliders" onClick={cycleStyle} aria-label={`Change visualizer style (current: ${STYLE_LABELS[style]})`}>
+            <Button variant="ghost" size="sm" icon="sliders" onClick={cycleStyle} aria-label={`Change visualizer style (current: ${STYLE_LABELS[style]})`}>
               {`Style: ${STYLE_LABELS[style]}`}
             </Button>
             <div className={s.popoverAnchor} ref={popoverAnchorRef}>
               <Button
                 variant={popoverOpen ? 'secondary' : 'ghost'}
+                size="sm"
                 icon="settings"
                 aria-expanded={popoverOpen}
                 aria-haspopup="dialog"
@@ -365,7 +377,7 @@ export function VoiceStage() {
               {popoverOpen && (
                 <div className={s.popover} role="dialog" aria-label="Audio settings" data-testid="voice-audio-popover">
                   <div className={s.popRow}>
-                    <label className={s.popLabel} htmlFor="voice-stage-gain">MIC GAIN</label>
+                    <label className={s.popLabel} htmlFor="voice-stage-gain">Mic gain</label>
                     <span className={s.value}>{`${micGain.toFixed(1)}×`}</span>
                   </div>
                   <input
@@ -384,14 +396,14 @@ export function VoiceStage() {
                     }}
                   />
                   <div className={s.popRow}>
-                    <span className={s.popLabel}>INPUT LEVEL</span>
+                    <span className={s.popLabel}>Input level</span>
                   </div>
                   <div className={s.meterTrack} aria-hidden="true">
                     <span ref={meterRef} className={s.meterFill} />
                   </div>
                   <div className={s.popDivider} />
                   <div className={s.popRow}>
-                    <span className={s.popLabel}>SPEAK REPLIES</span>
+                    <span className={s.popLabel}>Speak replies</span>
                     <Toggle
                       checked={autoSpeak}
                       onChange={v => update({ voice: { autoSpeak: v } })}
@@ -399,7 +411,7 @@ export function VoiceStage() {
                     />
                   </div>
                   <div className={s.popDivider} />
-                  <span className={s.popLabel}>VISUALIZER</span>
+                  <span className={s.popLabel}>Visualizer</span>
                   <Segmented
                     label="Voice visualizer"
                     value={style}
@@ -411,14 +423,14 @@ export function VoiceStage() {
                 </div>
               )}
             </div>
-            <Button variant="ghost" icon="phone-off" onClick={() => closeVoiceStage(store)}>End</Button>
+            <Button variant="ghost" size="sm" icon="phone-off" onClick={() => closeVoiceStage(store)}>End</Button>
           </div>
           <p className={s.hints}>
             <AnimatedIcon name="voice-wave" size={14} paused={!live} />
             Space interrupt · M mute · Esc end
           </p>
         </footer>
-      </div>
-    </m.div>
+      </m.div>
+    </div>
   );
 }

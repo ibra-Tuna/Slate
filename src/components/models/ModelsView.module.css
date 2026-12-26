@@ -23,7 +23,7 @@
 }
 .section { display: flex; flex-direction: column; gap: var(--size-2); }
 .sectionHead { display: flex; align-items: baseline; gap: var(--size-2); }
-.sub { margin: 0; font-family: var(--font-sans); font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--ls-label); }
+.sub { margin: 0; font-family: var(--font-sans); font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--text-secondary); }
 .count { color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
 .list {
   list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
@@ -49,7 +49,7 @@
   font-size: var(--fs-label); font-weight: var(--fw-medium); white-space: nowrap;
 }
 .pullIcon { flex: none; color: var(--status-warn); }
-.label { font-size: var(--fs-micro); color: var(--text-muted); font-family: var(--font-sans); text-transform: uppercase; letter-spacing: var(--ls-label); }
+.label { font-size: var(--fs-micro); font-weight: var(--fw-medium); color: var(--text-muted); font-family: var(--font-sans); }
 .input {
   height: var(--control-h); padding: 0 var(--size-2); min-width: 0;
   border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset);
@@ -79,7 +79,7 @@
 .name { font-family: var(--font-sans); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tag {
   flex: none; color: var(--text-faint);
-  font-family: var(--font-sans); font-size: var(--fs-micro); letter-spacing: var(--ls-code); text-transform: uppercase;
+  font-family: var(--font-sans); font-size: var(--fs-micro);
 }
 .rowMeta {
   display: flex; align-items: center; gap: var(--size-1); flex-wrap: wrap; min-width: 0;
@@ -104,10 +104,10 @@
 :global(html[data-motion="reduce"]) .fill[data-indeterminate] { animation: none; width: 100%; opacity: .4; }
 
 .error { display: flex; align-items: center; gap: var(--size-2); margin: 0; color: var(--status-danger); font-size: var(--fs-meta); }
-.error > svg { flex: none; }
+.error > svg { flex: none; translate: 0 -0.5px; }
 .errorText { min-width: 0; overflow-wrap: anywhere; }
 .pullError { display: flex; align-items: center; gap: var(--size-2); margin: 0; color: var(--status-danger); font-size: var(--fs-meta); }
-.pullError > svg { flex: none; }
+.pullError > svg { flex: none; translate: 0 -0.5px; }
 
 .local {
   display: flex; flex-direction: column; gap: var(--size-2); align-items: flex-start;
@@ -115,6 +115,7 @@
 }
 .localHead { display: flex; align-items: baseline; gap: var(--size-2); flex-wrap: wrap; }
 .localTitle { display: inline-flex; align-items: center; gap: var(--size-2); color: var(--text-primary); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.localTitle > :global(.icon) { translate: 0 -0.5px; }
 .localFolders { color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-micro); }
 .localText { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body); text-wrap: pretty; }
 .path { font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary); overflow-wrap: anywhere; }
