@@ -30,7 +30,7 @@
 
 ## Before you download (v0.5.2 Beta)
 
-**Release status:** this repository is on **v0.5.2 Beta** (tag `v0.5.2`), the startup, memory and workspace pass recorded in [CHANGELOG.md](CHANGELOG.md). It is marked as a **pre-release** and labelled `(Beta)` on the [releases page](https://github.com/ibra-Tuna/Slate/releases); `releases/latest` points at v0.5.1 Beta until this pre-release is promoted. Download v0.5.2 Beta from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2). Back up your data before upgrading and keep a copy of files you edit.
+**Release status:** this repository is on **v0.5.2 Beta** (tag `v0.5.2`), the startup, memory and workspace pass recorded in [CHANGELOG.md](CHANGELOG.md). It is published as the current release and `releases/latest` points at v0.5.2; v0.5.1 remains available on the [releases page](https://github.com/ibra-Tuna/Slate/releases). Download v0.5.2 from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2). Back up your data before upgrading and keep a copy of files you edit.
 
 - **System:** Windows 10 or 11 x64 with the Microsoft Edge WebView2 runtime (included in current Windows; the setup checks for it).
 - **Graphics card:** local Ollama models need a graphics card that Ollama supports (CUDA on an NVIDIA card is recommended). Without one, only cloud models work, and those are chat-only for now.

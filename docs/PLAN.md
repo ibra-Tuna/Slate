@@ -1,7 +1,7 @@
 # Slate. plan and status
 
-Last updated 2026-12-26 (v0.5.2 beta pre-release published; v0.5.1 audit remediation remains
-`releases/latest` until v0.5.2 is promoted).
+Last updated 2026-12-26 (v0.5.2 published as the current release; v0.5.1 audit remediation remains
+available).
 status document. `docs/ROADMAP.md` is the historical implementation plan (tasks 0.1 to 5.4), and
 `docs/RELEASE-PLAN.md` records what shipped in each release.
 
@@ -31,10 +31,9 @@ What v0.5.0 contains:
    engine eviction; active-tab-only conversation restore and LRU conversation bodies; `%USERPROFILE%`
    workspace support with `HOME_SKIP`/`.slateignore` exclusions; built-in slash commands, per-tab
    Plan mode and per-tab model override. Plan in
-   `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`; tag `v0.5.2` is a beta pre-release
-   (published 2026-12-26T15:45:51Z, asset `SlateSetup.exe` 65,842,176 bytes, SHA-256
-   `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`) while `releases/latest`
-   remains on v0.5.1 until promoted.
+   `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`; tag `v0.5.2` is the current release
+   (`releases/latest`, published 2026-12-26T15:45:51Z, asset `SlateSetup.exe` 65,842,176 bytes,
+   SHA-256 `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`).
 3. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
    clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
    turn, the 200% zoom/screen-reader pass, packaged white-screen/safe-mode smoke, a large

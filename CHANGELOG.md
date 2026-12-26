@@ -6,7 +6,7 @@ Notable changes to Slate, newest first. Format follows
 
 ## [0.5.2] - 2026-12-26
 
-The "startup, memory and workspace" beta pre-release (tag `v0.5.2`). Same Ollama models, aliases,
+The "startup, memory and workspace" release (tag `v0.5.2`). Same Ollama models, aliases,
 ONNX voice models and model files; memory work is limited to context sizing, residency/lifetime and
 frontend retention.
 

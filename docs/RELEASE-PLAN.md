@@ -26,11 +26,11 @@ Known risks:
 ## v0.5.2 - startup, memory and workspace (2026-12-26)
 
 Plan: `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`. Base: `main` at `1bd53fc` (after
-`v0.5.1` beta). Published as a **beta pre-release** (tag `v0.5.2`, release title
+`v0.5.1`). Published as a **release** (not a pre-release) (tag `v0.5.2`, release title
 `Slate v0.5.2 (Beta)`) on 2026-12-26T15:45:51Z:
 https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2 — asset `SlateSetup.exe` (65,842,176 bytes,
 unsigned; SHA-256 `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`) plus
-`SlateSetup.exe.sha256`. `releases/latest` remains on v0.5.1 until promoted. No Ollama model, alias,
+`SlateSetup.exe.sha256`. `releases/latest` points at v0.5.2. No Ollama model, alias,
 ONNX voice model or model file is changed.
 
 - [x] Startup/white-screen: window created hidden with saved theme page colour and shown on
@@ -65,10 +65,10 @@ ONNX voice model or model file is changed.
   failed Linux clippy on a Windows-only helper and attempted publish without an artifact; fixed in
   `75e7048` (gate publish on `windows-installer` success) and the tag was recreated before any
   release was published.
-- [x] Post-release verified release URL/assets, pre-release metadata, checksum and size;
-  `releases/latest` remains v0.5.1 Beta. `SlateSetup.exe` 65,842,176 bytes, SHA-256
+- [x] Post-release verified release URL/assets, release metadata (not pre-release, latest),
+  checksum and size; `releases/latest` is v0.5.2. `SlateSetup.exe` 65,842,176 bytes, SHA-256
   `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77` (matches
-  `SlateSetup.exe.sha256`).
+  `SlateSetup.exe.sha256`). Release notes updated to remove the beta pre-release wording.
 
 ## v0.5.1 Beta - audit completion and hardening (2026-12-25)
 
