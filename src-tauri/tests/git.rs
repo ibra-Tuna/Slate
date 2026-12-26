@@ -218,6 +218,33 @@ async fn identical_tree_is_skipped_and_gc_keeps_checkpoints() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn checkpoint_keeps_same_size_edit_from_a_racy_index() {
+    let (_t, root) = repo();
+    let (_s, git) = svc();
+    g(&root, &["config", "core.trustctime", "false"]);
+    let path = root.join("a.ts");
+    let mtime = fs::metadata(&path).unwrap().modified().unwrap();
+
+    // Same size, same mtime as the index entry: only Git's racy-git check can see the edit.
+    write(&root, "a.ts", "a2\n");
+    fs::File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    fs::File::options()
+        .write(true)
+        .open(root.join(".git/index"))
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+
+    let c = git.create_checkpoint(&root, "t", "racy").await.unwrap();
+    assert_eq!(g(&root, &["show", &format!("{}:a.ts", c.commit_sha)]), "a2");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn more_than_fifty_checkpoints_prune_the_oldest() {
     let (_t, root) = repo();
     let (_s, git) = svc();

@@ -32,6 +32,17 @@ fn ref_prefix(tab_id: &str) -> String {
     format!("refs/slate/checkpoints/{}/", sanitize_ref_component(tab_id))
 }
 
+/// Copy the user's real index to a scratch index, keeping its mtime so Git's racy-git
+/// check still re-hashes entries written in the same timestamp tick as the index.
+fn copy_index_preserving_mtime(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::copy(src, dst)?;
+    let modified = std::fs::metadata(src)?.modified()?;
+    std::fs::File::options()
+        .write(true)
+        .open(dst)?
+        .set_modified(modified)
+}
+
 /// Complete path list of a tree, repo-root-relative (even when git runs in a subfolder).
 async fn tree_paths(repo: &Repo, tree: &str) -> Result<BTreeSet<String>, AppError> {
     let out = repo
@@ -731,7 +742,7 @@ impl GitService {
         let idx = tmp.path().join("index");
         let real = self.real_index_path(repo).await?;
         if real.is_file() {
-            std::fs::copy(&real, &idx)?;
+            copy_index_preserving_mtime(&real, &idx)?;
         }
         let prefix = repo_prefix(repo).await?;
 
@@ -891,6 +902,27 @@ async fn refs_object_bytes(repo: &Repo, list: &[CheckpointRecord]) -> Result<u64
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copied_index_keeps_source_mtime() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("real-index");
+        let dst = dir.path().join("scratch-index");
+        std::fs::write(&src, b"index-bytes").unwrap();
+        let stamp = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&src)
+            .unwrap()
+            .set_modified(stamp)
+            .unwrap();
+        copy_index_preserving_mtime(&src, &dst).unwrap();
+        assert_eq!(std::fs::read(&dst).unwrap(), b"index-bytes");
+        assert_eq!(
+            std::fs::metadata(&dst).unwrap().modified().unwrap(),
+            std::fs::metadata(&src).unwrap().modified().unwrap()
+        );
+    }
 
     #[test]
     fn message_roundtrip() {
