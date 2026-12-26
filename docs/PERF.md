@@ -238,7 +238,7 @@ Run on 2026-12-26 on the implementation machine (Windows, mock dev server for br
 | Token lint | ok (61 CSS files, 12 themes) | `npm run check:tokens` |
 | Icon gate | ok (137 static + 117 animated/pixel) | `npm run check:icons` |
 | Secret scan | ok (tracked + untracked text files) | `npm run check:secrets` |
-| Bindings | regenerated; capabilities/allowlist check clean after commit | `npm run test:bindings` |
+| Bindings | regenerated; 84 commands exported / 84 allowlisted, check clean | `node scripts/check-bindings.mjs` |
 | Rust | fmt check pass, clippy `-D warnings` pass, all tests pass (223 lib: 222 passed + 1 ignored, plus integration suites) | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` |
 | Browser e2e (changed specs) | 22 passed (boot, panels, chat, overlays; Chromium via local Helium, `--no-deps`) | `npx playwright test e2e/boot.spec.ts e2e/panels.spec.ts e2e/chat.spec.ts e2e/overlays.spec.ts --project=chromium --no-deps` |
 | Browser e2e (full chromium) | 114 passed, 13 gallery skipped (127 total) | `npx playwright test --project=chromium --no-deps` (local Helium executable; gallery gated on `SLATE_GALLERY=1`) |

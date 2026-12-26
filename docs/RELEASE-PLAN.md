@@ -26,8 +26,11 @@ Known risks:
 ## v0.5.2 - startup, memory and workspace (2026-12-26)
 
 Plan: `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`. Base: `main` at `1bd53fc` (after
-`v0.5.1` beta). Release target: **v0.5.2 beta pre-release** (tag `v0.5.2`, release title
-`Slate v0.5.2 (Beta)`); `releases/latest` remains on v0.5.1 until promoted. No Ollama model, alias,
+`v0.5.1` beta). Published as a **beta pre-release** (tag `v0.5.2`, release title
+`Slate v0.5.2 (Beta)`) on 2026-12-26T15:45:51Z:
+https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2 — asset `SlateSetup.exe` (65,842,176 bytes,
+unsigned; SHA-256 `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`) plus
+`SlateSetup.exe.sha256`. `releases/latest` remains on v0.5.1 until promoted. No Ollama model, alias,
 ONNX voice model or model file is changed.
 
 - [x] Startup/white-screen: window created hidden with saved theme page colour and shown on
@@ -56,7 +59,16 @@ ONNX voice model or model file is changed.
 - [ ] Manual acceptance before promotion: installed-build resource matrix via
   `scripts/measure-resources.ps1`, packaged white-screen/safe-mode/Reset WebView cache smoke,
   and a real large home-folder workspace smoke; record results in `docs/PERF.md`.
-- [ ] Commit/push `main`; tag and push `v0.5.2`; Release workflow green and release assets verified.
+- [x] Commit/push `main`; tag and push `v0.5.2`; Release workflow `51968827095` green for all 9 CI
+  checks (including Linux/Windows Rust, full Chromium, WebKit, bindings, secrets, dependency audit),
+  `windows-installer` and `publish`; main CI `51968817971` green. An earlier tag run `51967557737`
+  failed Linux clippy on a Windows-only helper and attempted publish without an artifact; fixed in
+  `75e7048` (gate publish on `windows-installer` success) and the tag was recreated before any
+  release was published.
+- [x] Post-release verified release URL/assets, pre-release metadata, checksum and size;
+  `releases/latest` remains v0.5.1 Beta. `SlateSetup.exe` 65,842,176 bytes, SHA-256
+  `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77` (matches
+  `SlateSetup.exe.sha256`).
 
 ## v0.5.1 Beta - audit completion and hardening (2026-12-25)
 

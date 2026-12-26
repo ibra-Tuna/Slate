@@ -1,7 +1,7 @@
 # Slate. plan and status
 
-Last updated 2026-12-26 (v0.5.2 beta release prepared; v0.5.1 audit remediation remains published;
-v0.5.2 is a pre-release until promoted).
+Last updated 2026-12-26 (v0.5.2 beta pre-release published; v0.5.1 audit remediation remains
+`releases/latest` until v0.5.2 is promoted).
 status document. `docs/ROADMAP.md` is the historical implementation plan (tasks 0.1 to 5.4), and
 `docs/RELEASE-PLAN.md` records what shipped in each release.
 
@@ -25,14 +25,16 @@ What v0.5.0 contains:
 ## Open work
 
 1. **Audit remediation (shipped in v0.5.1 Beta).** The 2026-12-25 third-party audit (`Slate_Audit.md`, 216 findings) is recorded finding by finding in `AUDIT_REMEDIATION.md`: **207 Fixed, 9 Partial, 0 Not changed**. The 9 partials are external owner steps (code-signing certificate, Penpot export, named second maintainer, legal review) or explicitly deferred follow-ups (restore preview/keep-new-files, opt-in weekly update check, UI-error log forwarding/crash notice, in-app licence list, GPU-required error kind, gallery screenshot refresh, full label audit). v0.5.1 is published as a **beta pre-release** (tag `v0.5.1`, release title `Slate v0.5.1 (Beta)`); v0.5.0 remains the newest stable release.
-2. **v0.5.2 startup/memory/workspace (shipped in v0.5.2 Beta).** Hidden theme-coloured window
+2. **v0.5.2 startup/memory/workspace (published in v0.5.2 Beta).** Hidden theme-coloured window
    shown on paint with `--safe-mode` and WebView cache reset recovery; trimmed boot gate;
    VRAM-fit auto context (default on) and `low`/`balanced`/`keep` memory profile with idle voice
    engine eviction; active-tab-only conversation restore and LRU conversation bodies; `%USERPROFILE%`
    workspace support with `HOME_SKIP`/`.slateignore` exclusions; built-in slash commands, per-tab
    Plan mode and per-tab model override. Plan in
    `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`; tag `v0.5.2` is a beta pre-release
-   while `releases/latest` remains on v0.5.1 until promoted.
+   (published 2026-12-26T15:45:51Z, asset `SlateSetup.exe` 65,842,176 bytes, SHA-256
+   `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`) while `releases/latest`
+   remains on v0.5.1 until promoted.
 3. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
    clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
    turn, the 200% zoom/screen-reader pass, packaged white-screen/safe-mode smoke, a large
