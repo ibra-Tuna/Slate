@@ -132,6 +132,7 @@ fn request(mentions: &[&str]) -> AgentRunRequest {
         history: vec![],
         mentions: mentions.iter().map(|s| s.to_string()).collect(),
         think: None,
+        plan_mode: false,
     }
 }
 
@@ -338,6 +339,38 @@ async fn malformed_json_is_repaired_every_time_and_three_hopeless_failures_end_t
     assert_eq!(invalid_results, 3);
     assert!(ev.iter().any(|x| matches!(x, AgentEvent::Stream(OllamaStreamChunk::Error(v)) if v.kind == "JsonRepairFailed")));
     assert_eq!(finished(&ev).0, MessageStatus::Error);
+}
+
+#[tokio::test]
+async fn plan_mode_refuses_edits_without_an_approval_card() {
+    let m = mock(
+        vec![
+            call_step("write_file", json!({"path":"plan.txt","content":"no"}), 10),
+            text_step("Here is the plan.", 20),
+        ],
+        false,
+    )
+    .await;
+    let e = env(&m.base, |_| {});
+    let mut req = request(&[]);
+    req.plan_mode = true;
+    let ev = run(&e, req, "r-plan", |ev| {
+        assert!(
+            !matches!(ev, AgentEvent::ApprovalRequired { .. }),
+            "plan mode must refuse edits before asking for approval"
+        );
+    })
+    .await;
+    assert!(!e.dir.path().join("plan.txt").exists());
+    assert!(ev.iter().any(|x| match x {
+        AgentEvent::ToolResult {
+            output,
+            is_error: true,
+            ..
+        } => output.contains("Plan mode is read-only"),
+        _ => false,
+    }));
+    assert_eq!(finished(&ev).0, MessageStatus::Complete);
 }
 
 #[tokio::test]

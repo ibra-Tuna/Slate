@@ -1,7 +1,6 @@
 import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react-dom';
-import { useAutoAnimate } from '@formkit/auto-animate/react';
 import { m } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '../../../design/icons/Icon';
 import s from './composer.module.css';
@@ -34,11 +33,6 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
   });
   useLayoutEffect(() => { refs.setReference(anchor); }, [anchor, refs]);
   const listRef = useRef<HTMLUListElement>(null);
-  const [animateRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
-  const setList = useCallback((el: HTMLUListElement | null) => {
-    listRef.current = el;
-    animateRef(el);
-  }, [animateRef]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [activeIndex]);
 
   const origin = `${placement.startsWith('top') ? 'bottom' : 'top'} ${placement.endsWith('-end') ? 'right' : 'left'}`;
@@ -55,7 +49,7 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
       {items.length === 0
         ? <p className={s.menuEmpty} role="status">{empty}</p>
         : (
-          <ul ref={setList} id={id} role="listbox" aria-label={label} className={s.menuList}>
+          <ul ref={listRef} id={id} role="listbox" aria-label={label} className={s.menuList}>
             {items.map((it, i) => (
               <li
                 key={it.id} id={`${id}-${i}`} role="option" aria-selected={i === activeIndex}

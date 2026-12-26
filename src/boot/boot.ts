@@ -7,14 +7,10 @@ import { bootPalette, drawBootProgress } from '../components/brand/bootMark';
 
 export const BOOT = { fade: 150 } as const;
 
-/** Real readiness steps; weights sum to 1. */
+/** Real readiness steps; weights sum to 1. Only hydration + mounted shell gate startup. */
 export const BOOT_STEPS = {
-  fonts: 0.10,
-  icons: 0.05,
-  bootstrap: 0.15,
-  chunks: 0.30,
-  shell: 0.20,
-  prefetch: 0.20,
+  bootstrap: 0.6,
+  shell: 0.4,
 } as const;
 export type BootStep = keyof typeof BOOT_STEPS;
 
@@ -51,14 +47,17 @@ function mark(name: string) {
 }
 
 let activeBoot: BootController | null = null;
+let activeBootEl: HTMLElement | null = null;
 
 export function startBoot(): BootController {
   // StrictMode/dev double calls reuse the one active controller, overlay and canvas.
-  if (activeBoot) return activeBoot;
+  if (activeBoot && activeBootEl === document.getElementById('slate-boot')) return activeBoot;
+  activeBoot = null;
 
   mark('boot:start');
   const root = document.documentElement;
   const el = document.getElementById('slate-boot');
+  activeBootEl = el;
   const canvas = el?.querySelector<HTMLCanvasElement>('.sb-canvas') ?? null;
   const bar = el?.querySelector<HTMLElement>('.sb-bar') ?? null;
   const status = el?.querySelector<HTMLElement>('.sb-status') ?? null;
@@ -113,8 +112,11 @@ export function startBoot(): BootController {
     try { performance.measure('boot:start->ready', 'boot:start', 'boot:ready'); } catch { /* marks unsupported */ }
     // The React shell reveals in the same frame and TitleBar removes the static bar before paint.
     document.getElementById('root')?.removeAttribute('inert');
+    const rootWindow = window as unknown as { __slateBootWatchdog?: { ready?: () => void } };
+    rootWindow.__slateBootWatchdog?.ready?.();
     window.dispatchEvent(new Event('slate:boot-ready'));
     activeBoot = null;
+    activeBootEl = null;
     if (!el) { resolveDone(); return; }
     el.dataset.phase = 'out';
     el.setAttribute('aria-hidden', 'true');
@@ -160,6 +162,8 @@ export function startBoot(): BootController {
       console.error('Slate failed to start', reason);
       el.dataset.failed = '';
       if (status) status.textContent = 'Slate could not start. See the console for details.';
+      const rootWindow = window as unknown as { __slateBootWatchdog?: { fail?: (reason: unknown) => void } };
+      rootWindow.__slateBootWatchdog?.fail?.(reason);
     },
     done,
   };

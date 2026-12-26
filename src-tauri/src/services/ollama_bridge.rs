@@ -441,6 +441,7 @@ async fn run_turn(
             .attachments()
             .map(|a| a as std::sync::Arc<dyn AttachmentSource>),
         keep_alive: Some(state.keep_alive()).filter(|k| !k.is_empty()),
+        auto_fit: Some(state.auto_fit_context()),
         system_prompt: tuning.system_prompt,
         temperature: tuning.temperature,
         format: tuning.format,

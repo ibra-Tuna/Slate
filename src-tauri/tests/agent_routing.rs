@@ -204,6 +204,7 @@ fn request(text: &str) -> AgentRunRequest {
         history: vec![],
         mentions: vec![],
         think: None,
+        plan_mode: false,
     }
 }
 

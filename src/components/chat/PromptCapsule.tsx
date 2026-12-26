@@ -5,8 +5,8 @@ import {
   attachFiles, attachPastedText, MAX_ATTACHMENT_BYTES, PASTE_CHIP_CHARS, removeChip, restorePastedText, formatBytes,
 } from '../../chat/composerAttachments';
 import { applyTrigger, parseTrigger, type Trigger } from '../../chat/parseTrigger';
-import { filterMentions, filterSkills, listMentionCandidates, listSkills } from '../../chat/sources';
-import type { SkillInfo } from '../../shared/bindings';
+import { filterMentions, listMentionCandidates } from '../../chat/sources';
+import { filterSlashCommands } from '../../chat/slashCommands';
 import type { MentionCandidate } from '../../shared/uiTypes';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
@@ -36,6 +36,7 @@ export function PromptCapsule() {
   const draft = useAppStore(st => composerOf(st, st.activeTabId).draft);
   const attachments = useAppStore(st => composerOf(st, st.activeTabId).attachments);
   const queued = useAppStore(st => composerOf(st, st.activeTabId).queued);
+  const planMode = useAppStore(st => !!(st.activeTabId && st.planModeTabs[st.activeTabId]));
   const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   const sendKey = useAppStore(st => st.settings.ui.sendKey);
   const voiceOpen = useVoiceStore(st => st.open);
@@ -53,8 +54,6 @@ export function PromptCapsule() {
   const [dismissed, setDismissed] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const [files, setFiles] = useState<MentionCandidate[] | null>(null);
-  const [skills, setSkills] = useState<SkillInfo[] | null>(null);
-  const [skillsUnavailable, setSkillsUnavailable] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState('');
   const tabIdRef = useRef(tabId);
@@ -72,8 +71,6 @@ export function PromptCapsule() {
   useEffect(() => {
     requestSeq.current += 1;
     setFiles(null);
-    setSkills(null);
-    setSkillsUnavailable(false);
     setTrigger(null);
     setDismissed(null);
     setActive(0);
@@ -84,7 +81,6 @@ export function PromptCapsule() {
     if (!trigger) {
       // Clear the cached list on close so newly created files are found next time (CODE-52).
       setFiles(null);
-      setSkillsUnavailable(false);
       return;
     }
     if (!tabId) return;
@@ -94,14 +90,7 @@ export function PromptCapsule() {
         if (seq === requestSeq.current && tabIdRef.current === tabId) setFiles(list);
       });
     }
-    if (trigger.kind === '/' && skills === null && !skillsUnavailable) {
-      void listSkills().then(list => {
-        if (seq !== requestSeq.current) return;
-        if (list === null) setSkillsUnavailable(true);
-        else setSkills(list);
-      });
-    }
-  }, [trigger, tabId, files, skills, skillsUnavailable]);
+  }, [trigger, tabId, files]);
 
   // Drag-drop over the window shows the overlay; drop attaches.
   useEffect(() => {
@@ -136,14 +125,13 @@ export function PromptCapsule() {
     if (trigger.kind === '@') {
       return filterMentions(files ?? [], trigger.query).map(c => ({ id: c.path, label: c.name, detail: c.path, icon: 'file' as const }));
     }
-    return filterSkills(skills ?? [], trigger.query).map(k => ({ id: k.name, label: `/${k.name}`, detail: k.description, icon: 'slash' as const }));
-  }, [trigger, files, skills]);
+    return filterSlashCommands(trigger.query).map(c => ({ id: c.name, label: `/${c.name}`, detail: c.detail, icon: 'slash' as const }));
+  }, [trigger, files]);
 
   const open = trigger !== null && dismissed !== trigger.start;
   const syncTrigger = useCallback((text: string, caret: number) => {
     const t = parseTrigger(text, caret);
-    // Skills are not built yet, so typing "/" must not open an empty menu (CODE-48).
-    setTrigger(t && t.kind === '@' ? t : null);
+    setTrigger(t);
     setActive(0);
     if (!t) setDismissed(null);
   }, []);
@@ -272,7 +260,21 @@ export function PromptCapsule() {
             <button type="button" className={s.chipBtn} aria-keyshortcuts="Mod+K" title="Command palette (Ctrl K)" onClick={() => store.getState().setPaletteOpen(true)}><Icon name="command" size={14} animate /><span>Commands</span></button>
           </div>
           <div className={s.barRight}>
-            <span className={s.modelGroup}><ModelPicker /><RuntimeChip compact /></span>
+            <span className={s.modelGroup}>
+              <button
+                type="button"
+                className={s.chipBtn}
+                aria-label={`Mode: ${planMode ? 'Plan (read-only)' : 'Build'}`}
+                aria-pressed={planMode}
+                title={planMode ? 'Plan mode: read-only; edits and commands are blocked' : 'Build mode: supervised edits and commands'}
+                onClick={() => store.getState().setPlanMode(tabId, !planMode)}
+              >
+                <Icon name={planMode ? 'lock' : 'code'} size={14} />
+                <span>{planMode ? 'Plan' : 'Build'}</span>
+              </button>
+              <ModelPicker />
+              <RuntimeChip compact />
+            </span>
             <button
               type="button"
               className={s.voiceBtn}
@@ -317,7 +319,7 @@ export function PromptCapsule() {
           <TriggerMenu
             id={MENU_ID} anchor={capsule} items={items} activeIndex={active}
             label={trigger!.kind === '@' ? 'Files' : 'Slash commands'}
-            empty={trigger!.kind === '@' ? (files === null ? 'Loading files…' : 'No matching files') : (skillsUnavailable ? 'Skills unavailable' : skills === null ? 'Loading…' : 'No matching commands')}
+            empty={trigger!.kind === '@' ? (files === null ? 'Loading files...' : 'No matching files') : 'No matching commands'}
             onHover={setActive} onPick={pick}
           />
         )}

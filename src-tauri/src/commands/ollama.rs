@@ -41,7 +41,7 @@ pub async fn show_model(
     state: State<'_, AppState>,
     model: String,
 ) -> Result<ModelCapabilities, AppError> {
-    state.ollama.show_model(&model).await
+    state.model_capabilities(&model).await
 }
 
 /// Loaded models with VRAM residency (`GET /api/ps`).
@@ -56,6 +56,20 @@ pub async fn list_running_models(
 #[tauri::command]
 pub async fn unload_model(state: State<'_, AppState>, model: String) -> Result<(), AppError> {
     state.ollama.unload_model(&model).await
+}
+
+/// Unloads every running Ollama model and returns their names (the "Free GPU memory" action).
+#[tauri::command]
+pub async fn free_gpu_memory(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
+    // An explicit user request frees everything idle, including cached voice engines.
+    state.voice.evict_idle_engines();
+    let running = state.ollama.list_running_models().await?;
+    let mut freed = Vec::new();
+    for model in running {
+        state.ollama.unload_model(&model.name).await?;
+        freed.push(model.name);
+    }
+    Ok(freed)
 }
 
 /// Downloads `model` (`POST /api/pull`), sending a `PullProgress` per NDJSON line over

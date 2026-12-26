@@ -36,6 +36,24 @@ the same command registry and contextual key table as this page).
 | `Esc` | Close the `@` / `/` menu, else stop streaming |
 | `↑` | Edit last message (when the composer is empty) |
 | `@` | File mention menu |
+| `/` | Built-in command menu (see below) |
+
+### Slash commands
+
+Type `/` in the composer to filter the built-in commands; `Enter` inserts the highlighted command,
+then send. No external skill host or `list_skills` call is used.
+
+| Command | Action |
+|---|---|
+| `/plan` | Toggle Plan mode (read-only) for this tab; edits, shell and OS actions are refused |
+| `/compact` | Collapse older messages locally, keeping the newest eight |
+| `/new` | Start a new session in this tab |
+| `/model <name>` | Switch the model for this tab; `/model` lists the current/available models |
+| `/review` | Open the Review (Changes) inspector pane |
+| `/init` | Ask the agent to create an `AGENTS.md` in the open project folder |
+
+The **Plan/Build** chip beside the model picker toggles the same per-tab read-only mode. Model
+picks in the composer apply to the current tab instead of changing the saved default model.
 
 ## Approvals
 

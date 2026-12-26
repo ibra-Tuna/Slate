@@ -168,3 +168,80 @@ Owner machine: Windows 11 Pro 10.0.26200, NVIDIA GTX 1060 6 GB (driver 32.0.15.8
 | Rust/installer gates | fmt, clippy -D warnings, cargo test --locked (185 lib + integration suites), installer 26 tests | debug target cleaned afterward for disk space |
 
 Voice functional round-trip is green, but the warm TTS first-chunk/RTF targets are not met on the GTX 1060 with FP32 DirectML and non-streaming graph decoding; sentence-level chunking already shortens each request. Real microphone capture/dictation and interactive approval clicks in the packaged window were not automated (backend live round-trip, unit tests and installer/launch smoke passed).
+
+## 10. v0.5.2 startup, memory and workspace (2026-12-26, unreleased)
+
+### What changed
+
+- **Startup:** the main window is created hidden with the saved theme page colour and shown on the
+  renderer `painted`/`ready` heartbeat (2.5 s Rust fallback); the boot gate now waits only for
+  workspace/settings hydration (0.6) + mounted shell (0.4), with fonts/icons/chunks/data
+  prefetched after boot on idle. `--safe-mode` disables WebView2 GPU compositing; Settings → About
+  queues a one-shot `EBWebView` cache reset; unfinished launches queue a recovery notice.
+- **VRAM/fit context:** `autoFitContext` (default on) caps effective context below the ceiling from
+  the `/api/show` fit profile refreshed against free VRAM (20% headroom + 256 MiB overhead, minimum
+  2,048 tokens, 1 KiB rounding); manual ceiling remains when off. **Free GPU memory** unloads
+  running Ollama models and idle voice engines.
+- **Residency/RAM:** cached voice engines are evicted when the last voice session ends and before a
+  chat turn (except `memoryProfile = keep`); conversation bodies are LRU-bound to 2 / 4 / 8
+  (`low` / `balanced` / `keep`) with active/streaming bodies protected, and only the active tab's
+  conversation body loads at startup.
+- **Home workspace:** `%USERPROFILE%` can be opened as a workspace; `HOME_SKIP` + `.slateignore`
+  exclusions and sandbox denies protect AppData/private/cache folders while Slate's own config/data
+  directories remain rejected as roots.
+
+### Resource measurement method (run on the installed build)
+
+Use `scripts/measure-resources.ps1` from PowerShell 5.1 or 7 against the installed `slate.exe`:
+
+```powershell
+# One row per scenario; append each run to the same CSV.
+.\scripts\measure-resources.ps1 -Label cold-idle       -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label workspace-open  -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label model-loaded-idle -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label after-chat-turn -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label during-voice   -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label after-voice    -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label idle-5m        -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+.\scripts\measure-resources.ps1 -Label idle-30m       -Samples 30 -IntervalSeconds 2 -OutputCsv test-results/resources.csv
+```
+
+The script reports Slate main-process working set/private bytes, summed WebView2 children (count +
+working set/private), summed Ollama processes, and GPU dedicated VRAM used/total (via `nvidia-smi`
+when present, else the `GPU Adapter Memory` performance counter). It is read-only and writes only
+the optional CSV under the repo's ignored `test-results/`.
+
+Record the median of each scenario in the table below after running on the installed build. **No
+v0.5.2 packaged resource numbers have been measured yet; do not fill this table from estimates or
+from the mock dev server.**
+
+| Scenario | Slate RSS | WebView2 RSS (children) | Ollama RSS | VRAM used / total | Notes |
+|---|---:|---:|---:|---:|---|
+| cold-idle (app just launched) | pending | pending | pending | pending | include 30 samples after first paint |
+| workspace-open (small project) | pending | pending | pending | pending | before any model load |
+| model-loaded-idle | pending | pending | pending | pending | `slate-chat` loaded, no active turn |
+| after-chat-turn (idle 1 min) | pending | pending | pending | pending | confirms idle keep-alive behavior |
+| during-voice | pending | pending | pending | pending | STT/TTS session active |
+| after-voice | pending | pending | pending | pending | engines should be evicted in `balanced`/`low` |
+| idle-5m / idle-30m | pending | pending | pending | pending | check no growth over time |
+
+### v0.5.2 local gate snapshot
+
+Run on 2026-12-26 on the implementation machine (Windows, mock dev server for browser tests):
+
+| Gate | Result | Method |
+|---|---|---|
+| Typecheck | pass | `npm run typecheck` |
+| Unit tests | 72 files / 539 passed | `npm test -- --run` |
+| Build + size | pass; entry JS gzip **236.5 KB** / 240 KB (3.5 KB headroom) | `npm run build && npm run check:size` |
+| Token lint | ok (61 CSS files, 12 themes) | `npm run check:tokens` |
+| Icon gate | ok (137 static + 117 animated/pixel) | `npm run check:icons` |
+| Secret scan | ok (tracked + untracked text files) | `npm run check:secrets` |
+| Bindings | regenerated; capabilities/allowlist check clean after commit | `npm run test:bindings` |
+| Rust | fmt check pass, clippy `-D warnings` pass, all tests pass (220 lib: 219 passed + 1 ignored, plus integration suites) | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` |
+| Browser e2e (changed specs) | 22 passed (boot, panels, chat, overlays; Chromium via local Helium, `--no-deps`) | `npx playwright test e2e/boot.spec.ts e2e/panels.spec.ts e2e/chat.spec.ts e2e/overlays.spec.ts --project=chromium --no-deps` |
+| Browser e2e (full chromium) | 114 passed, 13 gallery skipped (127 total) | `npx playwright test --project=chromium --no-deps` (local Helium executable; gallery gated on `SLATE_GALLERY=1`) |
+
+Packaged WebView2 cold-start/first-paint, the installed-build resource matrix above and the large
+home-folder workspace smoke remain manual acceptance steps and are not claimed as measured.
+

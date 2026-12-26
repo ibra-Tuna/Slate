@@ -81,6 +81,8 @@ pub struct BuildOptions {
     pub dynamic_context: Option<String>,
     /// Probed fit for this model (C-20); falls back to `caps.fit_context`.
     pub fit_context: Option<u32>,
+    /// Whether to honour auto-fit context (`None`/`true` = yes; `false` = manual ceiling only).
+    pub auto_fit: Option<bool>,
     /// Provider's documented maximum context for a cloud target, when known.
     pub provider_max_context: Option<u32>,
     /// Safety policy used for the reserve/tight assessment (`None` = defaults).
@@ -199,11 +201,16 @@ pub fn context_cap_for(
     let provider_max = opts
         .provider_max_context
         .or_else(|| request.cloud.as_ref().and_then(|c| c.provider_max_context));
+    let fit = if opts.auto_fit.unwrap_or(true) {
+        opts.fit_context.or(caps.fit_context)
+    } else {
+        None
+    };
     resolve_context_cap(
         request.context_length,
         caps.max_context_length,
         provider_max,
-        opts.fit_context.or(caps.fit_context),
+        fit,
         opts.context_safety.as_ref(),
     )
 }
@@ -602,6 +609,21 @@ mod tests {
             think,
             cloud: None,
         }
+    }
+
+    #[test]
+    fn auto_fit_context_false_keeps_the_manual_ceiling() {
+        let c = caps(&["completion"], vec![], Some(131072));
+        let req = request(vec![], 32768, None);
+        let mut auto = BuildOptions {
+            fit_context: Some(8192),
+            ..BuildOptions::default()
+        };
+        auto.auto_fit = Some(true);
+        assert_eq!(context_cap_for(&req, &c, &auto).effective, 8192);
+        let mut manual = auto.clone();
+        manual.auto_fit = Some(false);
+        assert_eq!(context_cap_for(&req, &c, &manual).effective, 32768);
     }
 
     #[test]

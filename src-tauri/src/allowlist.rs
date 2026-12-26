@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "show_model",
     "list_running_models",
     "unload_model",
+    "free_gpu_memory",
     // 0.7 / 0.8 GPU + model registry
     "gpu_status",
     "default_model_root",
@@ -37,6 +38,8 @@ pub const COMMANDS: &[&str] = &[
     "open_workspace_tab",
     "relocate_workspace_tab",
     "close_tab",
+    "home_folder",
+    "app_boot_event",
     "diagnostics_bundle",
     // 2.x files
     "read_directory",
@@ -96,4 +99,5 @@ pub const COMMANDS: &[&str] = &[
     "backup_data",
     "restore_backup",
     "check_for_update",
+    "reset_webview_cache",
 ];

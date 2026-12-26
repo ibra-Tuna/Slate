@@ -28,6 +28,8 @@ export function ModelPicker() {
   const caps = useAppStore(st => st.capabilities);
   const providers = useAppStore(st => st.cloud.providers);
   const active = useAppStore(activeModelOf);
+  const defaultModel = useAppStore(st => st.settings.defaultModel);
+  const activeTabId = useAppStore(st => st.activeTabId);
   const loading = useAppStore(st => st.modelsLoading);
   const busy = useAppStore(st => st.streams[st.activeTabId ?? '']?.status === 'streaming');
   const cloudModel = parseCloudModel(active);
@@ -38,7 +40,16 @@ export function ModelPicker() {
     ? (provider ? `${provider.name} · ${cloudModel!.model}` : cloudModel ? cloudModel.model : active)
     : loading ? 'Looking for Ollama\u2026' : 'No model';
   const isCloud = !!cloudModel || !!remote;
-  const pick = (id: string) => { store.getState().updateSettings({ defaultModel: id }); setOpen(false); };
+  const pick = (id: string) => {
+    // Per-thread override: the composer switches this tab without silently changing the global default.
+    if (activeTabId) {
+      const fallback = defaultModel ?? models[0]?.name ?? null;
+      store.getState().setTabModel(activeTabId, id === fallback ? null : id);
+    } else {
+      store.getState().updateSettings({ defaultModel: id });
+    }
+    setOpen(false);
+  };
   return (
     <RDM.Root open={open} onOpenChange={setOpen} modal={false}>
       <RDM.Trigger asChild>

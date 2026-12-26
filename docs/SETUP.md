@@ -145,7 +145,15 @@ Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/prefl
 - **`ollama create` fails for slate-chat**: the script retries without `RENDERER`/`PARSER` lines. If it still fails, update Ollama.
 - **slate-vision falls back to the official model**: expected if Ollama cannot use a separate mmproj file (see LOCAL_MODELS.md).
 - **Out of VRAM / slow**: run `ollama ps`; `PROCESSOR` should say `100% GPU`. Models are created with `num_ctx 4096` for 6 GB;
-  close other GPU apps (browsers, games). Ollama unloads idle models after 5 minutes.
+  close other GPU apps (browsers, games). Ollama unloads idle models after 5 minutes. Settings →
+  Models → **Free GPU memory** unloads running Ollama models; General → **Auto context** caps the
+  effective context below the ceiling when free VRAM is tight (turn it off to keep the manual
+  ceiling); **Memory profile** controls idle voice-engine eviction and how many conversation bodies
+  stay in RAM.
 - **Rust build errors about `link.exe` or Windows SDK**: install the Visual Studio Build Tools C++ workload and use the MSVC Rust toolchain
   (`rustup default stable-x86_64-pc-windows-msvc`).
-- **Blank window**: install/repair the WebView2 runtime.
+- **Blank, white or stuck startup window**: install/repair the WebView2 runtime. If the window still
+  stays blank or stuck, relaunch Slate with `--safe-mode` (or `--disable-gpu`) to start WebView2
+  without GPU compositing. If it keeps happening, open Settings → About → **Reset WebView cache**
+  and restart; this removes only the `EBWebView` cache, not settings or conversations. A launch that
+  failed to finish shows a notice on the next start with the same recovery hint.

@@ -20,7 +20,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
 use crate::models::GrepHit;
-use crate::services::workspace::{ALWAYS_SKIP, Resolved, Sandbox};
+use crate::services::workspace::{
+    Resolved, Sandbox, extra_skip_names, is_user_home, should_skip_entry_name,
+};
 
 pub const MAX_HITS: usize = 500;
 pub const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
@@ -193,17 +195,19 @@ pub fn grep_search(
         .build();
 
     let base = scope.abs.clone();
+    let skip_home = is_user_home(sb.root());
+    let extra_skip = extra_skip_names(sb.root());
     let mut wb = ignore::WalkBuilder::new(&base);
     wb.hidden(false)
         .require_git(false)
         .follow_links(false)
         .parents(true)
-        .filter_entry(|e| {
+        .filter_entry(move |e| {
             e.depth() == 0
                 || !e
                     .file_name()
                     .to_str()
-                    .is_some_and(|n| ALWAYS_SKIP.contains(&n))
+                    .is_some_and(|n| should_skip_entry_name(n, skip_home, &extra_skip))
         });
     if !opts.include.is_empty() || !opts.exclude.is_empty() {
         let mut ob = OverrideBuilder::new(&base);

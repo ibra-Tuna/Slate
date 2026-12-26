@@ -43,6 +43,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::ollama::show_model,
             commands::ollama::list_running_models,
             commands::ollama::unload_model,
+            commands::ollama::free_gpu_memory,
             commands::ollama::pull_model,
             commands::ollama::cancel_pull,
             commands::ollama::delete_model,
@@ -66,6 +67,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::workspace::open_workspace_tab,
             commands::workspace::relocate_workspace_tab,
             commands::workspace::close_tab,
+            commands::workspace::home_folder,
+            commands::workspace::app_boot_event,
             commands::conversations::conversation_list,
             commands::conversations::conversation_load,
             commands::conversations::conversation_save,
@@ -115,7 +118,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::maintenance::open_data_folder,
             commands::maintenance::backup_data,
             commands::maintenance::restore_backup,
-            commands::maintenance::check_for_update
+            commands::maintenance::check_for_update,
+            commands::maintenance::reset_webview_cache
         ])
         // §1: specta-typescript forbids bigint by default; every u64 here is < 2^53.
         .dangerously_cast_bigints_to_number()
@@ -252,20 +256,17 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
-            let mut window_builder = match &main_window_config {
-                Some(cfg) => tauri::WebviewWindowBuilder::from_config(app, cfg)?,
-                None => tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default()),
-            };
-            window_builder =
-                window_builder.on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
-            window_builder.build()?;
-
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_local_data_dir()?;
             services::logging::install_panic_hook(app.path().app_log_dir()?);
 
-            // Persistence first: settings decide the Ollama URL.
+            // Persistence first: settings decide the Ollama URL and the window background
+            // colour (the window is created hidden below to prevent a white first frame).
             let persistence = Arc::new(Persistence::new(&config_dir, &data_dir)?);
+            if persistence.apply_pending_webview_reset() {
+                log::warn!("applied queued WebView cache reset");
+            }
+            persistence.note_startup_booting();
             let store = Arc::new(WorkspaceStore::load(persistence.clone()));
             {
                 let handle = app.handle().clone();
@@ -291,6 +292,8 @@ pub fn run() {
             {
                 let state = app.state::<AppState>();
                 state.set_keep_alive(&settings.keep_alive);
+                state.set_auto_fit_context(settings.auto_fit_context);
+                state.set_memory_profile(&settings.memory_profile);
                 state.set_attachments(Arc::new(services::attachments::AttachmentStore::new(
                     data_dir.join("attachments"),
                 )?));
@@ -303,6 +306,37 @@ pub fn run() {
                 data_dir.join("shadow-git"),
             )));
             app.manage(store);
+            // The main window is built hidden with the saved theme's page colour so WebView2
+            // never paints its default white surface before the static boot overlay. The
+            // renderer calls `app_boot_event("painted"|"ready")` to show it; a short fallback
+            // timer shows it even if the renderer fails before reporting.
+            let safe_mode = safe_mode_requested_from(std::env::args());
+            if safe_mode {
+                log::warn!("Slate started in safe mode (GPU compositing disabled)");
+            }
+            let mut window_builder = match &main_window_config {
+                Some(cfg) => tauri::WebviewWindowBuilder::from_config(app, cfg)?,
+                None => tauri::WebviewWindowBuilder::new(app, "main", tauri::WebviewUrl::default()),
+            };
+            window_builder = window_builder
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .visible(false)
+                .background_color(theme_page_color(&settings.appearance.theme));
+            #[cfg(windows)]
+            if safe_mode {
+                window_builder = window_builder.additional_browser_args("--disable-gpu");
+            }
+            let _ = window_builder.build()?;
+            let fallback_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(2500)).await;
+                if let Some(window) = fallback_handle.get_webview_window("main")
+                    && !window.is_visible().unwrap_or(false)
+                {
+                    log::warn!("boot: renderer did not report paint within 2.5s; showing window");
+                    let _ = window.show();
+                }
+            });
             // CODE-28 / SURV-4: prune old snapshot copies (30 days) and trashed conversations
             // (30 days) in the background at start.
             if let Some(snaps) = app.try_state::<Arc<services::snapshots::SnapshotStore>>() {
@@ -341,6 +375,31 @@ pub fn run() {
         });
 }
 
+fn safe_mode_requested_from(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter()
+        .any(|a| a == "--safe-mode" || a == "--disable-gpu")
+}
+
+/// Page background colour for a theme id; keeps the native window surface aligned with the
+/// static boot overlay so launch never flashes WebView2's default white surface.
+fn theme_page_color(theme: &str) -> tauri::window::Color {
+    let (r, g, b) = match theme {
+        "light" => (0xF4, 0xF4, 0xF5),
+        "oled" => (0x00, 0x00, 0x00),
+        "nocturne" => (0x06, 0x08, 0x11),
+        "moss" => (0x07, 0x0B, 0x09),
+        "dusk" => (0x0B, 0x09, 0x10),
+        "espresso" => (0x0B, 0x09, 0x08),
+        "nord" => (0x0A, 0x0D, 0x12),
+        "oceanic" => (0x07, 0x0D, 0x0E),
+        "sand" => (0xEF, 0xEC, 0xE6),
+        "mist" => (0xE9, 0xEE, 0xF2),
+        "lavender" => (0xEC, 0xEA, 0xF2),
+        _ => (0x09, 0x09, 0x0B),
+    };
+    tauri::window::Color(r, g, b, 255)
+}
+
 /// Close of the main window: ask the webview to flush (`FLUSH_REQUESTED`), wait for its
 /// `flush_done` command (or `FLUSH_TIMEOUT`), then close for real (CODE-64).
 fn flush_on_close<R: tauri::Runtime>(window: &tauri::Window<R>, event: &tauri::WindowEvent) {
@@ -371,8 +430,41 @@ fn flush_on_close<R: tauri::Runtime>(window: &tauri::Window<R>, event: &tauri::W
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn smoke() {
         assert_eq!(2 + 2, 4);
+    }
+
+    #[test]
+    fn safe_mode_flag_is_parsed() {
+        assert!(safe_mode_requested_from([
+            "slate.exe".to_string(),
+            "--safe-mode".to_string()
+        ]));
+        assert!(safe_mode_requested_from([
+            "slate.exe".to_string(),
+            "--disable-gpu".to_string()
+        ]));
+        assert!(!safe_mode_requested_from(["slate.exe".to_string()]));
+    }
+
+    #[test]
+    fn theme_page_colour_matches_theme_backgrounds() {
+        assert_eq!(
+            theme_page_color("dark"),
+            tauri::window::Color(9, 9, 11, 255)
+        );
+        assert_eq!(
+            theme_page_color("light"),
+            tauri::window::Color(244, 244, 245, 255)
+        );
+        assert_eq!(theme_page_color("oled"), tauri::window::Color(0, 0, 0, 255));
+        // Unknown ids fall back to the dark page background, never white.
+        assert_eq!(
+            theme_page_color("unknown"),
+            tauri::window::Color(9, 9, 11, 255)
+        );
     }
 }

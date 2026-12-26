@@ -2,8 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Inspector contract: the dev-server pane is gated with a reason instead of pretending to be
- * empty, the bottom panel owns the word "Terminal", and panel chunks are preloaded during boot
- * so opening a pane never fetches a chunk on click; panes keep their state across tab switches.
+ * empty, the bottom panel owns the word "Terminal", and pane chunks load on demand (no startup
+ * cost) while panes keep their state across tab switches.
  */
 
 const CHUNKS = ['SessionChanges.tsx', 'PreviewPane.tsx', 'SessionPane.tsx'] as const;
@@ -13,7 +13,7 @@ async function ready(page: Page) {
   await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 8000 });
 }
 
-test('inspector panes are preloaded during boot, gated, and keep their mount across tabs', async ({ page }) => {
+test('inspector panes load on demand, stay gated, and keep their mount across tabs', async ({ page }) => {
   const requested: string[] = [];
   page.on('request', r => {
     const url = r.url();
@@ -21,19 +21,18 @@ test('inspector panes are preloaded during boot, gated, and keep their mount acr
   });
 
   await ready(page);
-  for (const name of CHUNKS) expect(requested, name).toContain(name);
-  const before = [...requested].sort();
+  for (const name of CHUNKS) expect(requested, `${name} must not load during startup`).not.toContain(name);
 
   await page.keyboard.press('Control+i');
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(inspector).toBeVisible();
   await expect(inspector.getByRole('tab')).toHaveText(['Review', 'Files', 'Run', 'Session']);
   await expect(inspector.getByRole('tabpanel', { name: 'Review' })).toContainText('No changes yet');
-  expect([...requested].sort()).toEqual(before);
+  expect(requested).toContain('SessionChanges.tsx');
 
   await inspector.getByRole('tab', { name: 'Files' }).click();
   await expect(inspector.getByRole('tabpanel', { name: 'Files' })).toContainText('Nothing to preview');
-  expect([...requested].sort()).toEqual(before);
+  expect(requested).toContain('PreviewPane.tsx');
 
   await inspector.getByRole('tab', { name: 'Session' }).click();
   // Hidden panes lose their accessible role, so target the panel by attribute.
@@ -41,7 +40,8 @@ test('inspector panes are preloaded during boot, gated, and keep their mount acr
   await expect.poll(async () => (await session.textContent()) ?? '').not.toContain('Loading session');
   const sessionText = (await session.textContent()) ?? '';
   expect(sessionText.length).toBeGreaterThan(0);
-  expect([...requested].sort()).toEqual(before);
+  expect(requested).toContain('SessionPane.tsx');
+  const before = [...requested].sort();
 
   // Run is not a fake empty state: it names the missing command.
   await inspector.getByRole('tab', { name: 'Run' }).click();
@@ -57,6 +57,7 @@ test('inspector panes are preloaded during boot, gated, and keep their mount acr
   await expect(session).not.toBeVisible();
   await expect(session).toBeAttached();
   expect((await session.textContent()) ?? '').toBe(sessionText);
+  expect([...requested].sort()).toEqual(before);
 
   // The bottom panel is the only "Terminal" in the shell.
   await expect(page.getByRole('region', { name: 'Terminal' })).toBeVisible();

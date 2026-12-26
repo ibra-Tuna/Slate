@@ -7,6 +7,7 @@ import { buildCommands } from '../../lib/commands';
 import { CommandsProvider } from '../../lib/CommandsContext';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { ErrorBoundary } from '../../primitives/ErrorBoundary';
+import { useLayer } from '../../primitives/LayerStackProvider';
 import { Splitter } from '../../primitives/Splitter';
 import { DEFAULT_TERMINAL_H, drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -35,6 +36,12 @@ const ShortcutsSheet = ShortcutsSheetLazy.Component;
 const Toaster = ToasterLazy.Component;
 const VoiceStage = VoiceStageLazy.Component;
 const AppContextMenu = AppContextMenuLazy.Component;
+
+/** Keeps Esc closing an overlay while its lazy chunk is still loading (no suspended dead key). */
+function PendingOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useLayer(open, { kind: 'dialog', onEscape: onClose });
+  return null;
+}
 
 /** Warms the overlay chunks during boot so opening a dialog/palette never suspends. */
 export const preloadOverlays = () => Promise.all([
@@ -74,6 +81,10 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
   })));
   const voiceStageOpen = useVoiceStore(st => st.open);
   const voiceMinimized = useVoiceStore(st => st.minimized);
+  const paletteOpen = useAppStore(st => st.paletteOpen);
+  const shortcutsOpen = useAppStore(st => st.shortcutsOpen);
+  const confirmOpen = useAppStore(st => st.confirmRequest !== null);
+  const imageOpen = useAppStore(st => st.imageViewer !== null);
   // UI-4: while the full voice stage covers the window, everything behind it is inert.
   const voiceBlocking = voiceStageOpen && !voiceMinimized;
   const sizes = usePanelSizes();
@@ -126,10 +137,10 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
         </div>
         {voiceStageOpen && <Suspense fallback={null}><VoiceStage /></Suspense>}
         <Suspense fallback={null}><Toaster /></Suspense>
-        <Suspense fallback={null}><ConfirmDialog /></Suspense>
-        <Suspense fallback={null}><CommandPalette /></Suspense>
-        <Suspense fallback={null}><ShortcutsSheet /></Suspense>
-        <Suspense fallback={null}><ImageViewer /></Suspense>
+        <Suspense fallback={<PendingOverlay open={confirmOpen} onClose={() => store.getState().settleConfirm(false)} />}><ConfirmDialog /></Suspense>
+        <Suspense fallback={<PendingOverlay open={paletteOpen} onClose={() => store.getState().setPaletteOpen(false)} />}><CommandPalette /></Suspense>
+        <Suspense fallback={<PendingOverlay open={shortcutsOpen} onClose={() => store.getState().setShortcutsOpen(false)} />}><ShortcutsSheet /></Suspense>
+        <Suspense fallback={<PendingOverlay open={imageOpen} onClose={() => store.getState().openImage(null)} />}><ImageViewer /></Suspense>
         <Suspense fallback={null}><AppContextMenu commands={commands} /></Suspense>
       </div>
     </CommandsProvider>

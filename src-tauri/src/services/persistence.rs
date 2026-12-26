@@ -39,6 +39,11 @@ pub const PROMPTS_FILE: &str = "prompts.json";
 pub const CONVERSATIONS_DIR: &str = "conversations";
 pub const TRASH_DIR: &str = "trash";
 pub const CONVERSATIONS_INDEX_FILE: &str = "conversations-index.json";
+/// Written at setup (`booting`), updated by the renderer (`ready`/`error`). A leftover
+/// non-ready value on the next launch means the previous start did not finish.
+pub const STARTUP_MARKER_FILE: &str = "startup-state";
+/// Marker queued by About "Reset WebView cache"; applied before WebView2 starts next launch.
+pub const WEBVIEW_RESET_MARKER: &str = "reset-webview-cache";
 /// Subdirectories of `$APPLOCALDATA` created on start.
 pub const DATA_SUBDIRS: &[&str] = &[
     CONVERSATIONS_DIR,
@@ -294,6 +299,73 @@ impl Persistence {
 
     pub fn logs_dir(&self) -> PathBuf {
         self.data_dir.join("logs")
+    }
+
+    fn startup_marker_path(&self) -> PathBuf {
+        self.data_dir.join(STARTUP_MARKER_FILE)
+    }
+
+    /// Records that this launch is starting and queues a recovery notice when the previous
+    /// launch never reached `ready` (renderer crash, blank window, killed process).
+    pub fn note_startup_booting(&self) {
+        let path = self.startup_marker_path();
+        let previous = fs::read_to_string(&path).unwrap_or_default();
+        let previous = previous.trim();
+        if !previous.is_empty() && previous != "ready" {
+            self.notice(
+                "Slate did not finish starting last time. If a blank or stuck window returns, close Slate and relaunch with --safe-mode. See Settings > About to reset the WebView cache."
+                    .to_string(),
+            );
+        }
+        if let Err(e) = fs::write(&path, "booting") {
+            log::warn!("could not write startup marker: {e}");
+        }
+    }
+
+    /// Marks the current launch as ready; called by the renderer heartbeat.
+    pub fn mark_startup_ready(&self) -> Result<(), AppError> {
+        fs::write(self.startup_marker_path(), "ready")
+            .map_err(|e| AppError::Io(format!("could not write startup marker: {e}")))
+    }
+
+    /// Marks a renderer boot failure so the next launch offers recovery guidance.
+    pub fn mark_startup_failed(&self) {
+        let _ = fs::write(self.startup_marker_path(), "error");
+    }
+
+    /// Queues a WebView2 cache/profile reset for the next launch (never touches conversations,
+    /// settings, attachments, backups or workspace files).
+    pub fn request_webview_cache_reset(&self) -> Result<(), AppError> {
+        fs::write(self.data_dir.join(WEBVIEW_RESET_MARKER), "reset")
+            .map_err(|e| AppError::Io(format!("could not queue WebView cache reset: {e}")))
+    }
+
+    /// Applies a queued reset before the webview is created. Only the `EBWebView` subfolder is
+    /// removed; returns `true` when a reset was applied.
+    pub fn apply_pending_webview_reset(&self) -> bool {
+        let marker = self.data_dir.join(WEBVIEW_RESET_MARKER);
+        if !marker.is_file() {
+            return false;
+        }
+        let webview = self.data_dir.join("EBWebView");
+        let applied = if webview.exists() {
+            match fs::remove_dir_all(&webview) {
+                Ok(()) => true,
+                Err(e) => {
+                    log::warn!(
+                        "could not reset WebView cache at {}: {e}",
+                        webview.display()
+                    );
+                    false
+                }
+            }
+        } else {
+            true
+        };
+        if applied {
+            let _ = fs::remove_file(marker);
+        }
+        applied
     }
 
     pub fn conversation_path(&self, id: &str) -> Result<PathBuf, AppError> {
@@ -1047,5 +1119,44 @@ mod tests {
             backup_path(Path::new("/x/settings.json"), 1),
             PathBuf::from("/x/settings.json.bak-v1")
         );
+    }
+
+    #[test]
+    fn startup_marker_queues_recovery_notice_after_unclean_boot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = tmp.path().join("config");
+        let data = tmp.path().join("data");
+        let p = Persistence::new(&cfg, &data).unwrap();
+        p.note_startup_booting();
+        assert!(p.take_notices().is_empty(), "first launch has no notice");
+        p.note_startup_booting();
+        let notices = p.take_notices();
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].contains("--safe-mode"));
+        p.mark_startup_ready().unwrap();
+        p.note_startup_booting();
+        assert!(
+            p.take_notices().is_empty(),
+            "clean ready launch has no notice"
+        );
+    }
+
+    #[test]
+    fn webview_reset_removes_only_ebwebview_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = tmp.path().join("config");
+        let data = tmp.path().join("data");
+        let p = Persistence::new(&cfg, &data).unwrap();
+        std::fs::create_dir_all(data.join("EBWebView").join("Cache")).unwrap();
+        std::fs::write(data.join("EBWebView").join("Cache").join("x"), b"cache").unwrap();
+        std::fs::write(data.join("conversations").join("keep.json"), b"{}").unwrap();
+        std::fs::write(data.join("settings.json"), b"{}").unwrap();
+        assert!(!p.apply_pending_webview_reset());
+        p.request_webview_cache_reset().unwrap();
+        assert!(p.apply_pending_webview_reset());
+        assert!(!data.join("EBWebView").exists());
+        assert!(data.join("conversations").join("keep.json").is_file());
+        assert!(data.join("settings.json").is_file());
+        assert!(!p.apply_pending_webview_reset(), "marker is consumed once");
     }
 }

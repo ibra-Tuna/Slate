@@ -115,6 +115,7 @@ function parseArgs(json: string): unknown {
 export interface AgentRunParams {
   tabId: string; conversationId: string; messageId: string; model: string;
   userMessage: ApiMessage; history?: ApiMessage[]; mentions?: string[]; think?: AgentRunRequest['think'];
+  planMode?: boolean;
   scheduler?: FrameScheduler; now?: () => number;
   onSettle: (status: MessageStatus, error: AppErrorView | null) => void;
 }
@@ -230,7 +231,7 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
   const channel = deps.makeChannel();
   channel.onmessage = handle;
   const think = p.think == null || p.think === '' ? 'off' : p.think;
-  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: p.mentions ?? [], think };
+  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: p.mentions ?? [], think, planMode: !!p.planMode };
   const runIdP = deps.run(request, channel).then(r => { id = r; return r; });
   runIdP.catch(err => { const e = toErr(err); finish(e.kind === 'StreamAborted' ? 'stopped' : 'error', e.kind === 'StreamAborted' ? null : e); });
   // `agent_run` that resolves without a `finished` frame still ends the turn.

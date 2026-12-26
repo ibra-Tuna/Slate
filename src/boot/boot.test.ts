@@ -38,6 +38,7 @@ afterEach(() => {
   delete document.documentElement.dataset.bootProgress;
   delete document.documentElement.dataset.bootLetters;
   delete document.documentElement.dataset.bootIntro;
+  delete document.documentElement.dataset.failed;
   localStorage.clear();
 });
 
@@ -62,7 +63,7 @@ describe('boot progress mapping', () => {
 });
 
 describe('boot readiness gate', () => {
-  it('waits for every real readiness promise and completes all six letters at 100%', async () => {
+  it('waits for bootstrap and the mounted shell, completing all six letters at 100%', async () => {
     vi.useFakeTimers();
     document.documentElement.dataset.motion = 'reduce';
     makeOverlay();
@@ -79,8 +80,8 @@ describe('boot readiness gate', () => {
     expect(document.getElementById('slate-boot')).not.toBeNull();
     expect(document.documentElement.dataset.bootLetters).toBe('0');
 
-    // fonts(0.10) + icons(0.05) + bootstrap(0.15) + chunks(0.30) = 0.60 → 3 complete letters.
-    for (const step of ['fonts', 'icons', 'bootstrap', 'chunks'] as BootStep[]) gates.get(step)!.resolve();
+    // bootstrap(0.60) → 3 complete letters; panel chunks/data never gate boot.
+    gates.get('bootstrap')!.resolve();
     await flush();
     expect(document.documentElement.dataset.boot).toBe('loading');
     expect(document.documentElement.dataset.bootProgress).toBe('0.600');
@@ -88,16 +89,22 @@ describe('boot readiness gate', () => {
     expect(document.getElementById('slate-boot')).not.toBeNull();
 
     gates.get('shell')!.resolve();
-    await flush();
-    expect(document.documentElement.dataset.boot).toBe('loading');
-    expect(document.documentElement.dataset.bootLetters).toBe('4');
-
-    gates.get('prefetch')!.resolve();
     await boot.done;
     expect(document.documentElement.dataset.boot).toBe('ready');
     expect(document.documentElement.dataset.bootProgress).toBe('1.000');
     expect(document.documentElement.dataset.bootLetters).toBe('6');
     expect(document.getElementById('slate-boot')).toBeNull();
+  });
+
+  it('reports a boot failure to the overlay and pre-module watchdog', async () => {
+    const watchdogFail = vi.fn();
+    vi.stubGlobal('__slateBootWatchdog', { fail: watchdogFail, ready: vi.fn() });
+    makeOverlay();
+    const boot = startBoot();
+    boot.fail(new Error('module exploded'));
+    expect(document.getElementById('slate-boot')?.hasAttribute('data-failed')).toBe(true);
+    expect(watchdogFail).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
   });
 
   it('creates one overlay and one canvas on repeated startBoot calls', async () => {

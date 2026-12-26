@@ -6,7 +6,7 @@
 
 use std::ops::Deref;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use dashmap::DashMap;
@@ -18,7 +18,7 @@ use crate::services::attachments::AttachmentStore;
 use crate::services::gpu::GpuTelemetry;
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
-use crate::services::ollama_meta::OllamaMeta;
+use crate::services::ollama_meta::{FitProfile, OllamaMeta, fit_context_from_profile};
 use crate::services::secrets::Secrets;
 use crate::services::voice::VoiceService;
 
@@ -41,10 +41,15 @@ pub struct AppState {
     /// only models whose digest changed. Cleared when the Ollama URL changes or a model is
     /// pulled / deleted / re-imported.
     model_caps: DashMap<String, CachedCapabilities>,
+    fit_profiles: DashMap<String, FitProfile>,
     /// Attachment folder, set once persistence is up (`set_attachments`).
     attachments: OnceLock<Arc<AttachmentStore>>,
     /// `settings.keepAlive`, sent with every chat request.
     keep_alive: Mutex<String>,
+    /// `settings.autoFitContext`: cap effective context to free VRAM when true.
+    auto_fit_context: AtomicBool,
+    /// `settings.memoryProfile`: low | balanced | keep.
+    memory_profile: Mutex<String>,
     /// Pending agent approvals and session allowances (Task 3.1).
     pub approvals: Arc<Approvals>,
     /// Active agent run id per tab (one run per tab).
@@ -101,8 +106,11 @@ impl AppState {
             cancellations: Arc::default(),
             next_generation: AtomicU64::new(0),
             model_caps: DashMap::new(),
+            fit_profiles: DashMap::new(),
             attachments: OnceLock::new(),
             keep_alive: Mutex::new(settings.keep_alive.clone()),
+            auto_fit_context: AtomicBool::new(settings.auto_fit_context),
+            memory_profile: Mutex::new(settings.memory_profile.clone()),
             approvals: Arc::default(),
             agent_runs: DashMap::new(),
             secrets: Secrets::os(),
@@ -209,15 +217,25 @@ impl AppState {
         self.model_caps.len()
     }
 
-    /// Cached capabilities of `model`, fetching `/api/show` on a miss.
+    /// Cached capabilities of `model`, fetching `/api/show` on a miss. Refreshes `fit_context`
+    /// from the current GPU free-VRAM sample when the cached KV/size profile is known.
     pub async fn model_capabilities(
         &self,
         model: &str,
     ) -> Result<ModelCapabilities, crate::error::AppError> {
-        if let Some(c) = self.cached_model_capabilities(model, None) {
-            return Ok(c);
+        if let Some(mut caps) = self.cached_model_capabilities(model, None) {
+            if let Some(profile) = self.fit_profiles.get(model).map(|e| *e.value()) {
+                let free = self.gpu.sample().await.map(|s| s.vram_free_bytes);
+                caps.fit_context =
+                    fit_context_from_profile(&profile, free, caps.max_context_length);
+            }
+            return Ok(caps);
         }
-        let caps = self.ollama.show_model(model).await?;
+        let free = self.gpu.sample().await.map(|s| s.vram_free_bytes);
+        let (caps, profile) = self.ollama.show_model_with_profile(model, free).await?;
+        if let Some(profile) = profile {
+            self.fit_profiles.insert(model.to_string(), profile);
+        }
         self.cache_model_capabilities(model, None, caps.clone());
         Ok(caps)
     }
@@ -245,9 +263,36 @@ impl AppState {
             .unwrap_or_default()
     }
 
+    pub fn set_auto_fit_context(&self, value: bool) {
+        self.auto_fit_context.store(value, Ordering::Relaxed);
+    }
+
+    pub fn auto_fit_context(&self) -> bool {
+        self.auto_fit_context.load(Ordering::Relaxed)
+    }
+
+    pub fn set_memory_profile(&self, value: &str) {
+        if let Ok(mut p) = self.memory_profile.lock() {
+            *p = value.to_string();
+        }
+    }
+
+    pub fn memory_profile(&self) -> String {
+        self.memory_profile
+            .lock()
+            .map(|p| p.clone())
+            .unwrap_or_else(|_| "balanced".into())
+    }
+
+    /// Low and Balanced release idle voice engines; Keep loaded leaves them cached.
+    pub fn voice_evict_when_idle(&self) -> bool {
+        self.memory_profile() != "keep"
+    }
+
     /// Forget cached `/api/show` results (all models).
     pub fn clear_model_cache(&self) {
         self.model_caps.clear();
+        self.fit_profiles.clear();
     }
 
     pub fn has_agent_run(&self, tab_id: &str) -> bool {
@@ -348,5 +393,19 @@ mod tests {
         assert!(state.has_agent_run("tab-1"));
         assert!(!next.is_cancelled());
         assert!(!state.abort_agent_run("unknown"));
+    }
+
+    #[test]
+    fn memory_profile_controls_idle_voice_eviction() {
+        let state = AppState::default();
+        assert_eq!(state.memory_profile(), "balanced");
+        assert!(state.voice_evict_when_idle());
+        state.set_memory_profile("low");
+        assert!(state.voice_evict_when_idle());
+        state.set_memory_profile("keep");
+        assert!(!state.voice_evict_when_idle());
+        // Unknown values fall back rather than disabling eviction.
+        state.set_memory_profile("bogus");
+        assert!(state.voice_evict_when_idle());
     }
 }

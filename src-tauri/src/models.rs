@@ -82,6 +82,11 @@ pub struct AppSettings {
     /// Ceiling; effective = min(this, model max, provider model max, fitContext).
     /// Default 32768; never exceeds the model or provider maximum at request time.
     pub context_length: u32,
+    /// Auto-cap the context to what fits in free VRAM (default true). Manual ceiling above
+    /// still applies; set false to force the full ceiling unless the model/provider cap it.
+    pub auto_fit_context: bool,
+    /// Memory profile: `low`, `balanced` (default) or `keep`.
+    pub memory_profile: String,
     /// `"off"` (default, fast replies), `"default"` (model default), `"on"`, or an exact
     /// `/api/show` named level. Kept `Option<String>` for wire compatibility; `None` means
     /// "omit `think`" (model default).
@@ -119,6 +124,8 @@ impl Default for AppSettings {
             allow_remote_ollama: false,
             default_model: None,
             context_length: DEFAULT_CONTEXT_LENGTH,
+            auto_fit_context: true,
+            memory_profile: "balanced".into(),
             thinking_setting: Some(DEFAULT_THINKING_SETTING.into()),
             keep_alive: DEFAULT_KEEP_ALIVE.into(),
             model_root: String::new(),
@@ -147,6 +154,9 @@ impl AppSettings {
         self.context_length = self
             .context_length
             .clamp(MIN_CONTEXT_LENGTH, MAX_CONTEXT_LENGTH);
+        if !matches!(self.memory_profile.as_str(), "low" | "balanced" | "keep") {
+            self.memory_profile = "balanced".into();
+        }
         if self
             .thinking_setting
             .as_deref()
@@ -884,6 +894,9 @@ pub struct AgentRunRequest {
     pub history: Vec<ApiMessage>,
     pub mentions: Vec<String>,
     pub think: Option<serde_json::Value>,
+    /// Read-only Plan mode: file edits, shell and OS actions are refused by the run loop.
+    #[serde(default)]
+    pub plan_mode: bool,
 }
 
 /// One frame of `Channel<AgentEvent>`. Adjacently tagged like `OllamaStreamChunk`.

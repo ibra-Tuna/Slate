@@ -12,7 +12,7 @@ use notify_debouncer_full::{Config, DebounceEventResult, Debouncer, NoCache, new
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppError;
-use crate::services::workspace::ALWAYS_SKIP;
+use crate::services::workspace::{extra_skip_names, is_user_home, should_skip_entry_name};
 
 pub const DEBOUNCE: Duration = Duration::from_millis(150);
 
@@ -54,6 +54,8 @@ pub fn unwatch(tab_id: &str) {
 /// Starts a watcher on `root`; drop the returned value to stop it.
 pub fn start(root: &Path, sink: Sink) -> Result<Watcher, AppError> {
     let root_buf: PathBuf = root.to_path_buf();
+    let skip_home = is_user_home(root);
+    let extra_skip = extra_skip_names(root);
     // SPEED-5: lightweight NoCache debouncer instead of the default full file-id cache.
     let config = Config::default().with_timeout(DEBOUNCE);
     let mut debouncer = new_debouncer_opt::<_, notify::RecommendedWatcher, NoCache>(
@@ -77,7 +79,7 @@ pub fn start(root: &Path, sink: Sink) -> Result<Watcher, AppError> {
                     if rel.components().any(|c| {
                         c.as_os_str()
                             .to_str()
-                            .is_some_and(|n| ALWAYS_SKIP.contains(&n))
+                            .is_some_and(|n| should_skip_entry_name(n, skip_home, &extra_skip))
                     }) {
                         continue;
                     }

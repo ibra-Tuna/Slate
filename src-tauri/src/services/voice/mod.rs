@@ -369,6 +369,9 @@ impl VoicePipeline {
 pub trait VoiceEngineProvider: Send + Sync {
     fn stt(&self, config: &VoiceConfig) -> Result<Arc<dyn SttBackend>, AppError>;
     fn tts(&self, config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError>;
+    /// Release cached engines (called when the last voice session stops or a chat turn needs
+    /// their VRAM). Implementations may keep a cache and drop it here.
+    fn evict(&self) {}
 }
 
 /// Default local-only provider: Parakeet Ultra ONNX STT + Chatterbox Nano ONNX TTS on DirectML.
@@ -391,6 +394,13 @@ impl LocalEngineProvider {
             stt: Mutex::new(None),
             tts: Mutex::new(None),
         }
+    }
+
+    /// Number of cached engine handles (0 = both STT and TTS released).
+    pub fn live_engines(&self) -> usize {
+        let stt = self.stt.lock().unwrap_or_else(|p| p.into_inner()).is_some();
+        let tts = self.tts.lock().unwrap_or_else(|p| p.into_inner()).is_some();
+        usize::from(stt) + usize::from(tts)
     }
 }
 
@@ -421,6 +431,11 @@ impl VoiceEngineProvider for LocalEngineProvider {
         let backend: Arc<dyn TtsBackend> = Arc::new(ChatterboxTts::resolve(config)?);
         *cache = Some((dir, backend.clone()));
         Ok(backend)
+    }
+
+    fn evict(&self) {
+        *self.stt.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *self.tts.lock().unwrap_or_else(|p| p.into_inner()) = None;
     }
 }
 
@@ -618,8 +633,20 @@ impl VoiceService {
     }
 
     /// Stop and forget a session. With `finish`, the unfinished phrase is transcribed and its
-    /// `TranscriptFinal` is emitted before the session ends (CODE-10).
+    /// `TranscriptFinal` is emitted before the session ends (CODE-10). Releases cached engines
+    /// when the last session ends.
     pub async fn stop_with(&self, session_id: &str, finish: bool) -> Result<(), AppError> {
+        self.stop_with_policy(session_id, finish, true).await
+    }
+
+    /// Stop with an explicit idle-eviction policy (the Keep loaded memory profile keeps the
+    /// cached STT/TTS engines alive after the last session ends).
+    pub async fn stop_with_policy(
+        &self,
+        session_id: &str,
+        finish: bool,
+        evict_when_empty: bool,
+    ) -> Result<(), AppError> {
         let Some((_, session)) = self.sessions.remove(session_id) else {
             return Ok(());
         };
@@ -627,6 +654,11 @@ impl VoiceService {
             session.finish_and_shutdown().await;
         } else {
             session.shutdown().await;
+        }
+        // Last session ended: release cached STT/TTS engines so Parakeet/Chatterbox do not
+        // stay loaded in VRAM alongside Ollama while idle.
+        if evict_when_empty && self.sessions.is_empty() {
+            self.provider.evict();
         }
         Ok(())
     }
@@ -699,6 +731,17 @@ impl VoiceService {
 
     pub fn active_sessions(&self) -> usize {
         self.sessions.len()
+    }
+
+    /// Drop cached voice engines when no session is using them (called before a chat turn so
+    /// Ollama can use the VRAM). Returns whether an eviction was requested.
+    pub fn evict_idle_engines(&self) -> bool {
+        if self.sessions.is_empty() {
+            self.provider.evict();
+            true
+        } else {
+            false
+        }
     }
 
     fn session(&self, session_id: &str) -> Result<Arc<VoiceSession>, AppError> {
@@ -1525,6 +1568,32 @@ mod tests {
         }
         assert!(partial_count > 0);
         assert!(final_count >= 1);
+    }
+
+    #[test]
+    fn idle_engine_eviction_releases_provider_handles() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        struct Counting(AtomicUsize);
+        impl VoiceEngineProvider for Counting {
+            fn stt(&self, _config: &VoiceConfig) -> Result<Arc<dyn SttBackend>, AppError> {
+                Err(AppError::Config("not used".into()))
+            }
+            fn tts(&self, _config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError> {
+                Err(AppError::Config("not used".into()))
+            }
+            fn evict(&self) {
+                self.0.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        let provider = Arc::new(Counting(AtomicUsize::new(0)));
+        let service = VoiceService::with_provider(provider.clone());
+        assert!(service.evict_idle_engines());
+        assert_eq!(provider.0.load(Ordering::SeqCst), 1);
+        // LocalEngineProvider exposes the same zero-handle state once evicted.
+        let local = LocalEngineProvider::new();
+        assert_eq!(local.live_engines(), 0);
+        local.evict();
+        assert_eq!(local.live_engines(), 0);
     }
 
     #[test]

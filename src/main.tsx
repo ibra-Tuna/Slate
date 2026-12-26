@@ -2,31 +2,37 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { startBoot } from './boot/boot';
-import { prefetchPanelData, preloadChunks } from './boot/preload';
+import { prefetchPanelData } from './boot/preload';
 import { bootstrap, hydrate } from './bootstrap';
 import { recoverToNewSession } from './lib/projectActions';
 import { ErrorBoundary } from './primitives/ErrorBoundary';
+import { commands } from './shared/bindings';
 import { flushPersistence } from './store/persistence';
 import './design/index.css';
+
+type BootWatchdog = { fail?: (reason: unknown) => void; ready?: () => void };
+const watchdog = (window as unknown as { __slateBootWatchdog?: BootWatchdog }).__slateBootWatchdog;
+const PRELOAD_RELOAD_KEY = 'slate.preloadReloaded';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('#root missing from index.html');
 
-/** Static icon sprite is inline in index.html; resolve once its symbols exist. */
-function iconsReady(): Promise<void> {
-  return new Promise(resolve => {
-    if (document.querySelector('.sprite symbol')) { resolve(); return; }
-    let frames = 0;
-    const tick = () => {
-      if (document.querySelector('.sprite symbol') || frames++ > 60) resolve();
-      else requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  });
+function reportBootFailure(reason: unknown): void {
+  const detail = reason instanceof Error ? reason.message : String(reason ?? 'Unknown startup error');
+  void commands.appBootEvent('error', detail).catch(() => {});
 }
 
 // Starts the static boot overlay from index.html before the module graph resolves.
 const boot = startBoot();
+window.addEventListener('vite:preloadError', event => {
+  event.preventDefault();
+  if (!sessionStorage.getItem(PRELOAD_RELOAD_KEY)) {
+    sessionStorage.setItem(PRELOAD_RELOAD_KEY, '1');
+    window.location.reload();
+    return;
+  }
+  boot.fail(new Error('A code chunk failed to load after an update. Reload Slate to try again.'));
+});
 
 if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
   // Dev-only icon contact sheet; never part of a production build.
@@ -38,15 +44,22 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
 } else {
   // The React shell mounts hidden/inert until boot reaches 100%, then TitleBar swaps in.
   rootEl.setAttribute('inert', '');
-  window.addEventListener('error', e => { if (e.error) boot.fail(e.error); });
-  window.addEventListener('unhandledrejection', e => boot.fail(e.reason));
+  const fail = (reason: unknown) => {
+    boot.fail(reason);
+    watchdog?.fail?.(reason);
+    reportBootFailure(reason);
+  };
+  window.addEventListener('error', e => { if (e.error) fail(e.error); });
+  window.addEventListener('unhandledrejection', e => fail(e.reason));
 
-  boot.track('fonts', document.fonts?.ready ?? Promise.resolve());
-  boot.track('icons', iconsReady());
-  boot.track('chunks', preloadChunks());
+  // Show the hidden Tauri window as soon as the static boot overlay has painted. If the module
+  // graph fails before this, Rust's short fallback timer shows the window with the watchdog UI.
+  requestAnimationFrame(() => { void commands.appBootEvent('painted', '').catch(() => {}); });
 
   const storePromise = bootstrap();
   const hydrationPromise = storePromise.then(store => hydrate(store));
+  // Only settings/workspace hydration + the mounted shell gate visibility. Chunks and panel
+  // data prefetch run after boot on idle so a slow disk/API never holds the overlay.
   boot.track('bootstrap', hydrationPromise.then(h => h.settings));
 
   void (async () => {
@@ -64,9 +77,18 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
           </ErrorBoundary>
         </StrictMode>,
       );
-      boot.track('prefetch', prefetchPanelData(store, hydration));
+      void boot.done.then(() => {
+        sessionStorage.removeItem(PRELOAD_RELOAD_KEY);
+        void commands.appBootEvent('ready', '').catch(() => {});
+        const idle = (fn: () => void) => {
+          const w = window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
+          if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(fn, { timeout: 3000 });
+          else window.setTimeout(fn, 600);
+        };
+        idle(() => { void prefetchPanelData(store, hydration).catch(() => {}); });
+      });
     } catch (err) {
-      boot.fail(err);
+      fail(err);
     }
   })();
 }

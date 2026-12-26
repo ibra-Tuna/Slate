@@ -18,17 +18,18 @@ const waitReady = async (page: Page) => {
   return at as number[];
 };
 
-const delayModels = async (page: Page, ms = 800) => {
-  await page.route('**/ModelsView.tsx*', async route => {
+const delayModule = async (page: Page, pattern: string, ms: number) => {
+  await page.route(pattern, async route => {
     await new Promise(resolve => setTimeout(resolve, ms));
     await route.continue();
   });
 };
+const delayBootstrap = (page: Page, ms = 800) => delayModule(page, '**/dev/mockBackend.ts*', ms);
 
 test('single boot gate: one overlay, one canvas, one titlebar, hidden shell, real progress', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
-  await delayModels(page, 900);
+  await delayBootstrap(page, 900);
   const t0 = Date.now();
   await page.goto('/');
 
@@ -96,7 +97,7 @@ test('single boot gate: one overlay, one canvas, one titlebar, hidden shell, rea
   expect(errors).toEqual([]);
 });
 
-test('panels are preloaded during boot and open without lazy loading', async ({ page }) => {
+test('panels load on demand after boot, not during startup', async ({ page }) => {
   const requested: string[] = [];
   const names = ['ModelsView.tsx', 'SettingsView.tsx', 'FilesPane.tsx', 'HistoryPane.tsx', 'SessionChanges.tsx', 'PreviewPane.tsx', 'SessionPane.tsx', 'TerminalView.tsx'];
   page.on('request', r => {
@@ -104,8 +105,7 @@ test('panels are preloaded during boot and open without lazy loading', async ({ 
   });
   await page.goto('/');
   await waitReady(page);
-  for (const name of names) expect(requested, name).toContain(name);
-  const before = requested.length;
+  for (const name of names) expect(requested, `${name} must not block startup`).not.toContain(name);
   await page.keyboard.press('Control+i');
   const inspector = page.getByRole('complementary', { name: 'Inspector' });
   await expect(inspector.getByRole('tabpanel', { name: 'Review' })).toContainText('No changes yet');
@@ -113,12 +113,11 @@ test('panels are preloaded during boot and open without lazy loading', async ({ 
   await expect(inspector.getByRole('tabpanel', { name: 'Files' })).toContainText('Nothing to preview');
   await inspector.getByRole('tab', { name: 'Session' }).click();
   await expect(inspector.getByRole('tabpanel', { name: 'Session' })).toContainText('Context');
-  expect(requested.length).toBe(before);
 });
 
 test('reduced motion still waits for real readiness before clearing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await delayModels(page, 800);
+  await delayBootstrap(page, 800);
   await page.goto('/');
   await expect(page.locator('#slate-boot')).toHaveCount(1);
   const mid = await page.evaluate(() => ({
@@ -132,6 +131,28 @@ test('reduced motion still waits for real readiness before clearing', async ({ p
     boot: document.documentElement.dataset.boot,
     letters: document.documentElement.dataset.bootLetters,
   }))).toEqual({ boot: 'ready', letters: '6' });
+});
+
+test('failed module import shows the pre-module watchdog error UI', async ({ page }) => {
+  await page.route('**/src/main.tsx*', route => route.abort());
+  await page.goto('/');
+  const boot = page.locator('#slate-boot');
+  await expect(boot).toHaveAttribute('data-failed', '');
+  await expect(boot.locator('.sb-error')).toContainText('Slate could not start');
+  await expect(boot.locator('.sb-error a', { hasText: 'Reload' })).toBeVisible();
+  await expect(boot.locator('.sb-error')).toContainText('--safe-mode');
+});
+
+test('hung startup shows the watchdog timeout failure UI', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __SLATE_BOOT_TIMEOUT_MS__?: number }).__SLATE_BOOT_TIMEOUT_MS__ = 250;
+  });
+  await delayBootstrap(page, 1500);
+  await page.goto('/');
+  const boot = page.locator('#slate-boot');
+  await expect(boot).toHaveAttribute('data-failed', '', { timeout: 3000 });
+  await expect(boot.locator('.sb-error')).toContainText('Startup took too long');
+  await expect(boot.locator('.sb-error a', { hasText: 'Reload' })).toBeVisible();
 });
 
 test('settings has no Startup intro or Replay intro control', async ({ page }) => {

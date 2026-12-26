@@ -82,9 +82,10 @@ pub async fn voice_stop(
     session_id: String,
     finish: Option<bool>,
 ) -> Result<(), AppError> {
+    let evict = state.voice_evict_when_idle();
     state
         .voice
-        .stop_with(&session_id, finish.unwrap_or(false))
+        .stop_with_policy(&session_id, finish.unwrap_or(false), evict)
         .await
 }
 
@@ -148,9 +149,10 @@ pub async fn stop_voice_session(
     session_id: String,
     finish: Option<bool>,
 ) -> Result<(), AppError> {
+    let evict = state.voice_evict_when_idle();
     state
         .voice
-        .stop_with(&session_id, finish.unwrap_or(false))
+        .stop_with_policy(&session_id, finish.unwrap_or(false), evict)
         .await
 }
 

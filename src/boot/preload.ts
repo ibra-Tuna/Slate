@@ -44,6 +44,8 @@ export async function prefetchPanelData(store: AppStore, hydration: Pick<Hydrati
   void Promise.resolve(hydration.cloud).catch(() => undefined);
   // CODE-28: drop snapshot copies older than 30 days that no open change uses.
   void commands.pruneOldSnapshots(30).catch(() => undefined);
+  // Warm the overlay chunks after boot so dialogs open with no cold chunk fetch.
+  void preloadOverlays().catch(() => undefined);
   void import('../components/telemetry/telemetryStore').then(m => m.pollTelemetry()).catch(() => undefined);
   const tabId = store.getState().activeTabId;
   const tab = tabId ? store.getState().tabs.find(t => t.id === tabId) : undefined;

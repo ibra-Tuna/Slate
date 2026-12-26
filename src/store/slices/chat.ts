@@ -50,6 +50,14 @@ export interface ChatSlice {
 
 export const EMPTY_MESSAGES: ChatMessage[] = [];
 
+/** Maximum conversation bodies kept hydrated in memory (LRU; streaming/active are protected). */
+export const MAX_HYDRATED_CONVERSATIONS = 4;
+export const HYDRATED_LIMITS: Record<string, number> = { low: 2, balanced: 4, keep: 8 };
+
+export function maxHydratedConversations(profile: string | undefined): number {
+  return HYDRATED_LIMITS[profile ?? ''] ?? MAX_HYDRATED_CONVERSATIONS;
+}
+
 export const activeConversationId = (st: AppState, tabId?: string | null): string | null =>
   st.tabs.find(t => t.id === (tabId ?? st.activeTabId))?.activeConversationId ?? null;
 
@@ -74,6 +82,47 @@ export function summaryFromConversation(c: Conversation): ConversationSummary {
 export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> => (set, get) => {
   const openSeq = new Map<string, number>();
   const metaChains = new Map<string, Promise<void>>();
+  /** Loaded-from-disk conversation bodies, least recently used first. */
+  const hydratedOrder: string[] = [];
+  const touchHydrated = (id: string) => {
+    const idx = hydratedOrder.indexOf(id);
+    if (idx >= 0) hydratedOrder.splice(idx, 1);
+    hydratedOrder.push(id);
+  };
+  const evictInactiveBodies = () => {
+    const st = get();
+    // Drop stale ids (deleted or not hydrated) before counting against the LRU budget.
+    const live = hydratedOrder.filter(id => st.messages[id] !== undefined);
+    if (live.length !== hydratedOrder.length) hydratedOrder.splice(0, hydratedOrder.length, ...live);
+    const limit = maxHydratedConversations(st.settings.memoryProfile);
+    if (hydratedOrder.length <= limit) return;
+    const active = activeConversationId(st);
+    const protectedIds = new Set<string>();
+    if (active) protectedIds.add(active);
+    for (const stream of Object.values(st.streams)) {
+      if ((stream.status === 'streaming' || stream.status === 'stopping') && stream.conversationId) {
+        protectedIds.add(stream.conversationId);
+      }
+    }
+    const drop: string[] = [];
+    const keep: string[] = [];
+    for (const id of hydratedOrder) {
+      if (hydratedOrder.length - drop.length <= limit) keep.push(id);
+      else if (protectedIds.has(id)) keep.push(id);
+      else drop.push(id);
+    }
+    if (!drop.length) return;
+    hydratedOrder.splice(0, hydratedOrder.length, ...keep);
+    set(s => {
+      const messages = { ...s.messages };
+      const convMeta = { ...s.convMeta };
+      for (const id of drop) {
+        delete messages[id];
+        delete convMeta[id];
+      }
+      return { messages, convMeta };
+    });
+  };
   /** Updates the summary row for a conversation whose body is not hydrated in memory. */
   const patchSummary = (conversationId: string, patch: Partial<ConversationSummary>) => {
     set(s => ({ conversations: s.conversations.map(c => (c.id === conversationId ? { ...c, ...patch } : c)) }));
@@ -120,6 +169,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
       convMeta: { ...s.convMeta, [conversationId]: meta },
       conversations,
     }));
+    touchHydrated(conversationId);
+    evictInactiveBodies();
   };
 
   const create = (tabId: string): string => {
@@ -131,6 +182,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
       messages: { ...s.messages, [id]: [] },
       tabs: s.tabs.map(t => (t.id === tabId ? { ...t, activeConversationId: id } : t)),
     }));
+    touchHydrated(id);
+    evictInactiveBodies();
     return id;
   };
 
@@ -208,6 +261,10 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
         });
       };
       if (get().messages[conversationId] !== undefined || !backend.loadConversation) {
+        if (get().messages[conversationId] !== undefined) {
+          touchHydrated(conversationId);
+          evictInactiveBodies();
+        }
         return activate();
       }
       const load = backend.loadConversation;
@@ -240,6 +297,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
             ? s.conversations.map(x => (x.id === c.id ? { ...x, tabId: c.tabId, title: c.title, updatedAt: c.updatedAt, pinned: c.pinned, preview: summary.preview, workspaceRoot: root || null } : x))
             : [summary, ...s.conversations],
       }));
+      touchHydrated(c.id);
+      evictInactiveBodies();
     },
     setMessages: (conversationId, messages) => writeConv(conversationId, messages),
     appendMessages: (conversationId, ...msgs) => writeConv(conversationId, [...messagesOf(get(), conversationId), ...msgs]),
@@ -276,6 +335,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
       const known = !!get().convMeta[conversationId] || get().conversations.some(c => c.id === conversationId);
       if (!known) return;
       if (backend.deleteConversation) await backend.deleteConversation(conversationId);
+      const idx = hydratedOrder.indexOf(conversationId);
+      if (idx >= 0) hydratedOrder.splice(idx, 1);
       set(s => {
         const messages = { ...s.messages };
         delete messages[conversationId];

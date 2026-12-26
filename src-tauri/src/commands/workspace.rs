@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::error::AppError;
 use crate::models::{AppSettings, ProjectTabState, WorkspaceSnapshot};
@@ -71,6 +71,8 @@ pub fn apply_settings(
     let previous = store.settings();
     let saved = store.update_settings(settings)?;
     state.set_keep_alive(&saved.keep_alive);
+    state.set_auto_fit_context(saved.auto_fit_context);
+    state.set_memory_profile(&saved.memory_profile);
     if previous.ollama_base_url != saved.ollama_base_url
         || previous.allow_remote_ollama != saved.allow_remote_ollama
     {
@@ -88,6 +90,60 @@ pub async fn open_workspace_tab(
     path: String,
 ) -> Result<ProjectTabState, AppError> {
     store.open_tab(&path)
+}
+
+/// User profile folder (used by the "Use my user folder" workspace action).
+#[tauri::command]
+pub fn home_folder() -> Result<String, AppError> {
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .ok_or_else(|| AppError::Config("could not find the user folder".into()))?;
+    let path = std::path::PathBuf::from(home);
+    let root = crate::services::workspace::canonical_workspace_root(&path)?;
+    Ok(root.to_string_lossy().into_owned())
+}
+
+/// Renderer boot heartbeat: `painted`, `ready` or `error`. Shows the hidden window on the
+/// first painted frame, records readiness in the startup marker and logs renderer failures.
+#[tauri::command]
+pub async fn app_boot_event(
+    app: tauri::AppHandle,
+    store: State<'_, Arc<WorkspaceStore>>,
+    stage: String,
+    detail: String,
+) -> Result<(), AppError> {
+    let window = app.get_webview_window("main");
+    match stage.as_str() {
+        "painted" => {
+            log::info!("boot: overlay painted");
+            if let Some(w) = window {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }
+        "ready" => {
+            log::info!("boot: frontend ready");
+            store.persistence().mark_startup_ready()?;
+            if let Some(w) = window {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }
+        "error" => {
+            let detail: String = detail
+                .replace('\0', "")
+                .chars()
+                .take(4000)
+                .collect::<String>();
+            log::error!("boot: renderer error: {detail}");
+            store.persistence().mark_startup_failed();
+            if let Some(w) = window {
+                let _ = w.show();
+            }
+        }
+        other => log::warn!("boot: unknown stage {other}"),
+    }
+    Ok(())
 }
 
 /// Moves a broken tab to a folder it was relocated to, keeping its id and history (CODE-18).

@@ -10,7 +10,14 @@ export interface WorkspaceSlice {
   unavailableTabs: Record<string, string>;
   /** CODE-81: expanded folder paths remembered per project tab across pane switches. */
   expandedFolders: Record<string, string[]>;
+  /** Per-tab model override; absent means use the saved global default. */
+  tabModels: Record<string, string>;
+  /** Per-tab Plan mode (read-only agent turns); absent means Build/Supervised. */
+  planModeTabs: Record<string, boolean>;
   setExpandedFolders: (tabId: string, paths: string[]) => void;
+  setTabModel: (tabId: string, model: string | null) => void;
+  setPlanMode: (tabId: string, on: boolean) => void;
+  togglePlanMode: (tabId: string) => void;
   setActiveTab: (id: string) => void;
   /** Adds a project tab, makes it active and returns its id. */
   addTab: (init?: Partial<ProjectTabState>) => string;
@@ -51,9 +58,29 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
   conversations: [],
   unavailableTabs: {},
   expandedFolders: {},
+  tabModels: {},
+  planModeTabs: {},
   setExpandedFolders: (tabId, paths) => set(s => ({
     expandedFolders: { ...s.expandedFolders, [tabId]: [...new Set(paths)].sort() },
   })),
+  setTabModel: (tabId, model) => set(s => {
+    const tabModels = { ...s.tabModels };
+    if (model) tabModels[tabId] = model;
+    else delete tabModels[tabId];
+    return { tabModels };
+  }),
+  setPlanMode: (tabId, on) => set(s => {
+    const planModeTabs = { ...s.planModeTabs };
+    if (on) planModeTabs[tabId] = true;
+    else delete planModeTabs[tabId];
+    return { planModeTabs };
+  }),
+  togglePlanMode: tabId => set(s => {
+    const planModeTabs = { ...s.planModeTabs };
+    if (planModeTabs[tabId]) delete planModeTabs[tabId];
+    else planModeTabs[tabId] = true;
+    return { planModeTabs };
+  }),
   setActiveTab: id => {
     if (get().tabs.some(t => t.id === id)) set({ activeTabId: id });
   },
@@ -73,13 +100,17 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     delete composers[id];
     const expandedFolders = { ...get().expandedFolders };
     delete expandedFolders[id];
+    const tabModels = { ...get().tabModels };
+    delete tabModels[id];
+    const planModeTabs = { ...get().planModeTabs };
+    delete planModeTabs[id];
     if (rest.length === 0) {
       const fresh = makeTab();
-      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers, expandedFolders });
+      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers, expandedFolders, tabModels, planModeTabs });
       return;
     }
     const nextActive = activeTabId === id ? (rest[idx] ?? rest[idx - 1] ?? rest[0]!).id : activeTabId;
-    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers, expandedFolders });
+    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers, expandedFolders, tabModels, planModeTabs });
   },
   cycleTab: dir => {
     const { tabs, activeTabId } = get();
@@ -118,6 +149,16 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
       expandedFolders[tab.id] = expandedFolders[oldId]!;
       delete expandedFolders[oldId];
     }
+    const tabModels = { ...s.tabModels };
+    if (oldId !== tab.id && tabModels[oldId]) {
+      tabModels[tab.id] = tabModels[oldId]!;
+      delete tabModels[oldId];
+    }
+    const planModeTabs = { ...s.planModeTabs };
+    if (oldId !== tab.id && planModeTabs[oldId]) {
+      planModeTabs[tab.id] = true;
+      delete planModeTabs[oldId];
+    }
     const conversations = s.conversations.map(c => (c.tabId === oldId ? { ...c, tabId: tab.id } : c));
     const convMeta = Object.fromEntries(
       Object.entries(s.convMeta).map(([id, meta]) => [id, meta.tabId === oldId ? { ...meta, tabId: tab.id } : meta]),
@@ -130,6 +171,8 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
       expandedFolders,
       conversations,
       convMeta,
+      tabModels,
+      planModeTabs,
     });
   },
   hydrateWorkspace: snapshot => {

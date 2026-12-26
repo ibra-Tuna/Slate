@@ -29,6 +29,8 @@ export const commands = {
 	listRunningModels: (options?: InvokeOptions) => __TAURI_INVOKE<RunningModel[]>("list_running_models", undefined, options),
 	/** Unloads `model` from memory (`POST /api/generate` with `keep_alive: 0`). */
 	unloadModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unload_model", { model }, options),
+	/** Unloads every running Ollama model and returns their names (the "Free GPU memory" action). */
+	freeGpuMemory: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("free_gpu_memory", undefined, options),
 	/**
 	 * Downloads `model` (`POST /api/pull`), sending a `PullProgress` per NDJSON line over
 	 * `channel`. Resolves after `status: "success"`. A failure also arrives as a frame with
@@ -125,6 +127,13 @@ export const commands = {
 	relocateWorkspaceTab: (oldTabId: string, path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectTabState>("relocate_workspace_tab", { oldTabId, path }, options),
 	/** Closes a tab: aborts its chat stream, forgets its root and draft. Conversations stay. */
 	closeTab: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("close_tab", { tabId }, options),
+	/** User profile folder (used by the "Use my user folder" workspace action). */
+	homeFolder: (options?: InvokeOptions) => __TAURI_INVOKE<string>("home_folder", undefined, options),
+	/**
+	 * Renderer boot heartbeat: `painted`, `ready` or `error`. Shows the hidden window on the
+	 * first painted frame, records readiness in the startup marker and logs renderer failures.
+	 */
+	appBootEvent: (stage: string, detail: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("app_boot_event", { stage, detail }, options),
 	/** Summaries for `tab_id`: pinned first, then most recently updated. */
 	conversationList: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<ConversationSummary[]>("conversation_list", { tabId }, options),
 	/** Loads a conversation. An unreadable file is moved aside (`Io` error + `APP_NOTICE`). */
@@ -307,6 +316,11 @@ export const commands = {
 	 * downloaded or installed automatically.
 	 */
 	checkForUpdate: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateInfo>("check_for_update", undefined, options),
+	/**
+	 * Queues a WebView2 cache/profile reset for the next launch. User data and workspaces are
+	 * never touched.
+	 */
+	resetWebviewCache: (options?: InvokeOptions) => __TAURI_INVOKE<null>("reset_webview_cache", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -403,6 +417,8 @@ export type AgentRunRequest = {
 	history: ApiMessage[],
 	mentions: string[],
 	think?: Value | null,
+	/**  Read-only Plan mode: file edits, shell and OS actions are refused by the run loop. */
+	planMode?: boolean,
 };
 
 /**  One persistent "Always" permission (CODE-107). */
@@ -463,6 +479,13 @@ export type AppSettings = {
 	 *  Default 32768; never exceeds the model or provider maximum at request time.
 	 */
 	contextLength: number,
+	/**
+	 *  Auto-cap the context to what fits in free VRAM (default true). Manual ceiling above
+	 *  still applies; set false to force the full ceiling unless the model/provider cap it.
+	 */
+	autoFitContext: boolean,
+	/**  Memory profile: `low`, `balanced` (default) or `keep`. */
+	memoryProfile: string,
 	/**
 	 *  `"off"` (default, fast replies), `"default"` (model default), `"on"`, or an exact
 	 *  `/api/show` named level. Kept `Option<String>` for wire compatibility; `None` means

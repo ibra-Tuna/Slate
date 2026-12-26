@@ -11,6 +11,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
+  // On-demand lazy panels load through the Vite dev server; cold parallel workers need a bit
+  // more than Playwright's 5 s expect / 30 s test defaults on slower machines.
+  timeout: 45_000,
+  expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://localhost:1420',
     trace: 'retain-on-failure',

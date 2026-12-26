@@ -22,6 +22,7 @@
     "allow-show-model",
     "allow-list-running-models",
     "allow-unload-model",
+    "allow-free-gpu-memory",
     "allow-gpu-status",
     "allow-default-model-root",
     "allow-verify-model-manifest",
@@ -42,6 +43,8 @@
     "allow-open-workspace-tab",
     "allow-relocate-workspace-tab",
     "allow-close-tab",
+    "allow-home-folder",
+    "allow-app-boot-event",
     "allow-diagnostics-bundle",
     "allow-read-directory",
     "allow-watch-workspace",
@@ -94,6 +97,7 @@
     "allow-open-data-folder",
     "allow-backup-data",
     "allow-restore-backup",
-    "allow-check-for-update"
+    "allow-check-for-update",
+    "allow-reset-webview-cache"
   ]
 }

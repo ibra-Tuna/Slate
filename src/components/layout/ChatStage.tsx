@@ -4,6 +4,7 @@ import { BRAND } from '../../design/brand';
 import { Icon, type IconName } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { openProjectFolder } from '../../lib/projectActions';
+import { commands } from '../../shared/bindings';
 import { Button } from '../../primitives/Button';
 import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
@@ -115,6 +116,15 @@ function SetupDock({ empty, showSuggestions }: { empty: boolean; showSuggestions
       return null;
     }
   };
+  const openUserFolder = async () => {
+    try {
+      const home = await commands.homeFolder();
+      return await openProjectFolder(store, home);
+    } catch (e) {
+      store.getState().pushToast({ message: e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not open your user folder', tone: 'danger' });
+      return null;
+    }
+  };
   return (
     <div className={dock.dock} data-empty={empty ? '' : undefined}>
       <SetupNotice />
@@ -123,7 +133,10 @@ function SetupDock({ empty, showSuggestions }: { empty: boolean; showSuggestions
       {showSuggestions && (
         <div className={dock.suggestions} role="group" aria-label="Suggested prompts">
           {!hasRoot && (
-            <Button variant="primary" icon="folder" onClick={() => void openFolder()}>Open a project folder</Button>
+            <>
+              <Button variant="primary" icon="folder" onClick={() => void openFolder()}>Open a project folder</Button>
+              <Button variant="ghost" icon="folder" onClick={() => void openUserFolder()}>Use my user folder</Button>
+            </>
           )}
           {SUGGESTIONS.map(item => (
             <button

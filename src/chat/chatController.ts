@@ -15,7 +15,8 @@ import {
   storeActiveReply, switchPromptVariant, switchReplyVariant, titleFrom, toApiMessages,
 } from './messages';
 import { createStreamController, type FrameScheduler, type StreamController } from './streamController';
-import { parseCloudModel } from '../store/slices/cloud';
+import { parseCloudModel, cloudModelId } from '../store/slices/cloud';
+import { inspectorVisible } from '../store/slices/layout';
 import { cloudTargetFor, toCloudTarget } from './cloudTarget';
 import { startAgentRun, toAgentHistory, type AgentHandle } from '../agent/agentClient';
 import { thinkingSettingOf } from './thinking';
@@ -220,6 +221,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
         run.agent = startAgentRun(store, {
           tabId, conversationId, messageId, model, userMessage, history: prior, think, now, scheduler: d.scheduler,
           mentions,
+          planMode: !!S().planModeTabs[tabId],
           onSettle: (status, error) => settle(run, status, error),
         });
         return;
@@ -317,16 +319,116 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
 
   /* ---------------- public actions ---------------- */
 
+  /** Collapse older turns into one local note; keeps the newest `keep` messages verbatim. */
+  function compactConversation(conversationId: string, keep = 8): number {
+    const list = messagesOf(S(), conversationId);
+    if (list.length <= keep) return 0;
+    const removed = list.length - keep;
+    const kept = list.slice(-keep);
+    const note = makeAssistantMessage(null);
+    note.blocks = [{ type: 'text', id: newId('b'), content: `Earlier ${removed} ${removed === 1 ? 'message was' : 'messages were'} compacted locally to save context.` }];
+    note.status = 'complete';
+    S().setMessages(conversationId, [note, ...kept]);
+    save(conversationId);
+    return removed;
+  }
+
+  /** Auto-compaction near the configured context budget (rough 4 chars/token estimate). */
+  function maybeAutoCompact(conversationId: string): number {
+    const list = messagesOf(S(), conversationId);
+    if (list.length <= 14) return 0;
+    const chars = list.reduce((n, m) => n + messageText(m).length, 0);
+    const budgetChars = Math.max(12_000, S().settings.contextLength * 4);
+    if (chars < budgetChars * 0.75) return 0;
+    return compactConversation(conversationId, 10);
+  }
+
+  function availableModelIds(): string[] {
+    const st = S();
+    const local = st.models.map(m => m.name);
+    const cloud = st.cloud.providers.flatMap(p => p.models.map(m => cloudModelId(p.id, m)));
+    return [...local, ...cloud];
+  }
+
   function send(tabId: string, input?: SendInput): SendResult {
     const fromComposer = !input || (input.text === undefined && input.attachments === undefined);
     const comp = composerOf(S(), tabId);
-    const rawText = (fromComposer ? comp.draft : input?.text ?? '').trim();
+    let rawText = (fromComposer ? comp.draft : input?.text ?? '').trim();
     const attachments = fromComposer ? comp.attachments : input?.attachments ?? [];
     const rawMentions = fromComposer ? (comp.mentions ?? []) : (input?.mentions ?? []);
     // Only explicitly picked paths still present in the draft are sent (FEAT-1).
     const mentions = rawMentions.filter(m => rawText.includes(`@${m}`));
     if (!rawText && attachments.length === 0) return 'empty';
     if (attachments.some(a => a.status !== 'ready')) return 'blocked';
+
+    // Built-in slash actions reuse the composer without invoking an external skill host.
+    const slash = attachments.length === 0 ? /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rawText) : null;
+    if (slash) {
+      const name = slash[1]!.toLowerCase();
+      const arg = (slash[2] ?? '').trim();
+      const clear = () => {
+        if (fromComposer) {
+          S().clearComposer(tabId);
+          void flushPersistence(store);
+        }
+      };
+      if (name === 'plan') {
+        const next = !S().planModeTabs[tabId];
+        S().setPlanMode(tabId, next);
+        S().pushToast({ message: next ? 'Plan mode on: this tab is read-only; edits and commands are blocked.' : 'Plan mode off: Build mode restored.', tone: 'neutral' });
+        clear();
+        return 'sent';
+      }
+      if (name === 'review') {
+        S().setRightDrawerTab('changes', tabId);
+        if (!inspectorVisible(S())) S().toggleInspector();
+        clear();
+        return 'sent';
+      }
+      if (name === 'model') {
+        if (!arg) {
+          const cur = activeModelOf(S()) ?? 'none';
+          S().pushToast({ message: `Current model: ${cur}. Available: ${availableModelIds().join(', ') || 'none'}. Use /model <name>.`, tone: 'neutral', ms: 8000 });
+        } else {
+          const ids = availableModelIds();
+          if (ids.includes(arg)) {
+            const fallback = S().settings.defaultModel ?? S().models[0]?.name ?? null;
+            S().setTabModel(tabId, arg === fallback ? null : arg);
+            S().pushToast({ message: `Model for this tab: ${arg}`, tone: 'neutral' });
+          } else {
+            S().pushToast({ message: `Unknown model "${arg}". Available: ${ids.join(', ') || 'none'}.`, tone: 'danger', ms: 8000 });
+          }
+        }
+        clear();
+        return 'sent';
+      }
+      if (name === 'compact' || name === 'new') {
+        if (isBusy(streamOf(S(), tabId))) {
+          S().pushToast({ message: 'Stop the current reply before using that command.', tone: 'neutral' });
+          return 'empty';
+        }
+        if (name === 'compact') {
+          const cid = activeConversationId(S(), tabId);
+          const removed = cid ? compactConversation(cid, 8) : 0;
+          S().pushToast({ message: removed ? `Compacted ${removed} older ${removed === 1 ? 'message' : 'messages'}.` : 'Nothing to compact yet.', tone: 'neutral' });
+        } else {
+          S().newConversation(tabId);
+          S().pushToast({ message: 'Started a new session.', tone: 'neutral' });
+        }
+        clear();
+        return 'sent';
+      }
+      if (name === 'init') {
+        const tab = S().tabs.find(t => t.id === tabId);
+        if (!tab?.workspaceRoot) {
+          S().pushToast({ message: 'Open a project folder before initializing AGENTS.md.', tone: 'neutral' });
+          clear();
+          return 'sent';
+        }
+        rawText = 'Create an AGENTS.md file in this project folder. Document the repository structure, build and test commands, coding conventions, architecture notes, and safety rules. Keep it concise and accurate.';
+      }
+    }
+
     const model = activeModelOf(S());
     const images = attachments.filter(a => a.kind === 'image');
     if (images.length && !canAttachImages(S(), model)) return 'blocked';
@@ -359,6 +461,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       .filter((b): b is Extract<MessageBlock, { type: 'imageAttachment' }> => b.type === 'imageAttachment' && b.mimeType.startsWith('image/'))
       .map(b => b.attachmentId);
     const conversationId = S().ensureConversation(tabId);
+    maybeAutoCompact(conversationId);
     const first = messagesOf(S(), conversationId).length === 0;
     const user = makeUserMessage(text, { blocks, attachmentIds: imageIds, source: input?.source });
     const assistant = makeAssistantMessage(model);

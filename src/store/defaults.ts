@@ -19,6 +19,8 @@ export function defaultSettings(): AppSettings {
     allowRemoteOllama: false,
     defaultModel: null,
     contextLength: 32768,
+    autoFitContext: true,
+    memoryProfile: 'balanced',
     thinkingSetting: 'off',
     keepAlive: '5m',
     modelRoot: '',
@@ -80,6 +82,8 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
   const contextLength = typeof s.contextLength === 'number' && Number.isFinite(s.contextLength)
     ? Math.min(MAX_CONTEXT_LENGTH, Math.max(MIN_CONTEXT_LENGTH, Math.round(s.contextLength)))
     : d.contextLength;
+  const autoFitContext = typeof s.autoFitContext === 'boolean' ? s.autoFitContext : d.autoFitContext;
+  const memoryProfile = pick(s.memoryProfile, ['low', 'balanced', 'keep'] as const, d.memoryProfile);
   const thinking = typeof s.thinkingSetting === 'string' && s.thinkingSetting.trim()
     ? s.thinkingSetting.trim()
     : d.thinkingSetting;
@@ -107,6 +111,8 @@ export function normalizeSettings(input: Partial<AppSettings>): AppSettings {
     ...s,
     schemaVersion: typeof s.schemaVersion === 'number' ? s.schemaVersion : d.schemaVersion,
     contextLength,
+    autoFitContext,
+    memoryProfile,
     thinkingSetting: thinking,
     modelRoles: normalizeModelRoles(s.modelRoles),
     contextSafety: { ...rawSafety, warnRatio, reserveTokens },

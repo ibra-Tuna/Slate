@@ -90,9 +90,10 @@ function ollamaUrlProblem(rawInput: string, allowRemote: boolean): string | null
 
 function General() {
   const store = useAppStoreApi();
-  const { models, providers, capabilities, defaultModel, modelRoot, contextLength, contextSafety, thinkingSetting, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
+  const { models, providers, capabilities, defaultModel, modelRoot, contextLength, autoFitContext, memoryProfile, contextSafety, thinkingSetting, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
     models: st.models, providers: st.cloud.providers, capabilities: st.capabilities, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
-    contextLength: st.settings.contextLength, contextSafety: st.settings.contextSafety,
+    contextLength: st.settings.contextLength, autoFitContext: st.settings.autoFitContext, memoryProfile: st.settings.memoryProfile,
+    contextSafety: st.settings.contextSafety,
     thinkingSetting: thinkingSettingOf(st.settings), keepAlive: st.settings.keepAlive,
     baseUrl: st.settings.ollamaBaseUrl, allowRemote: st.settings.allowRemoteOllama,
   })));
@@ -120,7 +121,7 @@ function General() {
     requested: contextLength,
     modelMax: caps?.maxContextLength,
     providerMax,
-    fit: caps?.fitContext,
+    fit: autoFitContext ? caps?.fitContext : null,
     safety: contextSafety,
     running,
     gpu,
@@ -201,6 +202,10 @@ function General() {
           <p className={s.rowWarn} role="status" data-testid="context-warning">{assessment.warnings.join(' ')}</p>
         )}
       </SettingRow>
+      <SettingRow setting="general.autoFit" htmlFor="set-auto-fit">
+        <Toggle id="set-auto-fit" checked={autoFitContext} onChange={v => update({ autoFitContext: v })} label="Auto context (fits VRAM)" />
+        <span className={s.rowMeta}>{autoFitContext ? 'Effective context can be capped below the ceiling by free VRAM.' : 'Manual ceiling only (model/provider limits still apply).'}</span>
+      </SettingRow>
       <SettingRow setting="general.thinking" htmlFor="set-thinking">
         <select id="set-thinking" className={s.select} value={thinkingSetting} onChange={e => update({ thinkingSetting: e.target.value })}>
           {!THINKING_OPTIONS.some(o => o.value === thinkingSetting) && <option value={thinkingSetting}>{thinkingSetting}</option>}
@@ -214,6 +219,13 @@ function General() {
           {KEEP_ALIVE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </SettingRow>
+      <SettingRow setting="general.memoryProfile" htmlFor="set-memory-profile">
+        <select id="set-memory-profile" className={s.select} value={memoryProfile} onChange={e => update({ memoryProfile: e.target.value })}>
+          <option value="low">Low memory</option>
+          <option value="balanced">Balanced (recommended)</option>
+          <option value="keep">Keep loaded</option>
+        </select>
+      </SettingRow>
     </>
   );
 }
@@ -225,6 +237,20 @@ function Models() {
   const setView = useMainView(v => v.setView);
   const activeId = defaultModel ?? models[0]?.name ?? null;
   const activeLabel = useAppStore(st => (activeId ? modelLabel(st, activeId) : 'First installed model'));
+  const [freeBusy, setFreeBusy] = useState(false);
+  const [freeNote, setFreeNote] = useState<string | null>(null);
+  const freeMemory = async () => {
+    setFreeBusy(true);
+    setFreeNote(null);
+    try {
+      const freed = await commands.freeGpuMemory();
+      setFreeNote(freed.length ? `Unloaded ${freed.join(', ')}` : 'No models were loaded');
+    } catch (e) {
+      setFreeNote(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not free GPU memory');
+    } finally {
+      setFreeBusy(false);
+    }
+  };
   return (
     <>
       <SettingRow setting="models.installed">
@@ -237,7 +263,11 @@ function Models() {
         <span className={s.value}>{activeLabel}</span>
       </SettingRow>
       <SettingRow wide setting="models.manager">
-        <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
+        <div className={s.inline}>
+          <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
+          <Button size="sm" variant="ghost" icon="x" disabled={freeBusy} onClick={() => void freeMemory()}>{freeBusy ? 'Freeing…' : 'Free GPU memory'}</Button>
+          {freeNote && <span className={s.rowMeta} role="status">{freeNote}</span>}
+        </div>
       </SettingRow>
     </>
   );
@@ -1035,6 +1065,8 @@ function About() {
   const [dataBusy, setDataBusy] = useState(false);
   const [dataPath, setDataPath] = useState<string | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetNote, setResetNote] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backup, setBackup] = useState<BackupReport | null>(null);
   const [restored, setRestored] = useState<RestoreReport | null>(null);
@@ -1062,6 +1094,18 @@ function About() {
       setUpdateError(errText(e, 'Could not check for updates'));
     } finally {
       setUpdateBusy(false);
+    }
+  };
+  const resetWebview = async () => {
+    setResetBusy(true);
+    setResetNote(null);
+    try {
+      await commands.resetWebviewCache();
+      setResetNote('WebView cache reset is queued. Close and reopen Slate to apply it; settings and projects are untouched.');
+    } catch (e) {
+      setResetNote(errText(e, 'Could not queue the WebView cache reset'));
+    } finally {
+      setResetBusy(false);
     }
   };
   const openDataFolder = async () => {
@@ -1147,8 +1191,10 @@ function About() {
       <SettingRow wide setting="about.data">
         <div className={s.inline}>
           <Button size="sm" variant="secondary" icon="folder" disabled={dataBusy} onClick={() => void openDataFolder()}>Open data folder</Button>
+          <Button size="sm" variant="ghost" icon="refresh" disabled={resetBusy} onClick={() => void resetWebview()}>{resetBusy ? 'Resetting…' : 'Reset WebView cache'}</Button>
           {dataPath && <span className={s.rowMeta} role="status"><code>{dataPath}</code></span>}
           {dataError && <span className={s.rowMeta} role="alert">{dataError}</span>}
+          {resetNote && <span className={s.rowMeta} role="status">{resetNote}</span>}
         </div>
       </SettingRow>
       <SettingRow wide setting="about.backup">

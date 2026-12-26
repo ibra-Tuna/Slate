@@ -56,8 +56,13 @@ export const SETTING_ROWS = [
   },
   {
     id: 'general.context', section: 'general', label: 'Context size',
-    hint: "Upper limit in tokens. The model's own maximum, provider limit and your VRAM can lower it.",
+    hint: "Upper limit in tokens. The model's own maximum, provider limit and your VRAM fit can lower it.",
     keys: ['contextLength'], keywords: 'tokens window vram',
+  },
+  {
+    id: 'general.autoFit', section: 'general', label: 'Auto context (fits VRAM)',
+    hint: 'Caps the context below your ceiling when free VRAM is tight. Turn off to always send the full ceiling unless the model or provider caps it.',
+    keys: ['autoFitContext'], keywords: 'tokens window vram auto cap fit',
   },
   {
     id: 'general.thinking', section: 'general', label: 'Thinking',
@@ -68,6 +73,11 @@ export const SETTING_ROWS = [
     id: 'general.keepAlive', section: 'general', label: 'Keep model loaded',
     hint: 'How long Ollama keeps a model in memory after the last reply.',
     keys: ['keepAlive'], keywords: 'memory unload timeout',
+  },
+  {
+    id: 'general.memoryProfile', section: 'general', label: 'Memory profile',
+    hint: 'Low memory releases voice engines and idle helpers sooner; Keep loaded avoids unloading models while you work; Balanced sits between.',
+    keys: ['memoryProfile'], keywords: 'vram ram unload keep resident profile',
   },
   {
     id: 'models.installed', section: 'models', label: 'Installed models',

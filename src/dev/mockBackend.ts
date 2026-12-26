@@ -164,6 +164,10 @@ export const mockHandlers: Record<string, Handler> = {
   ollama_version_check: () => '0.13.2',
   get_settings: () => clone(mockSettings),
   load_workspace: () => mockWorkspace(),
+  app_boot_event: () => null,
+  home_folder: () => 'C:\\Users\\dev',
+  free_gpu_memory: () => { const names = RUNNING.map(r => r.name); RUNNING.length = 0; return names; },
+  reset_webview_cache: () => null,
   save_workspace: args => {
     const snap = (args.snapshot ?? {}) as WorkspaceSnapshot;
     mockTabs = clone(snap.tabs ?? []);

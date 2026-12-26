@@ -45,6 +45,16 @@ export function createAppStore({ state, backend = {} }: CreateAppStoreOptions = 
   ) as AppStore;
   store.backend = backend;
   if (state) store.setState(state);
+  // Conversation bodies of restored tabs are loaded lazily on selection; evict old LRU bodies
+  // so switching through many restored tabs keeps only a few transcripts in memory.
+  store.subscribe(s => s.activeTabId, tabId => {
+    const st = store.getState();
+    const tab = tabId ? st.tabs.find(t => t.id === tabId) : undefined;
+    const cid = tab?.activeConversationId;
+    if (tabId && cid && st.messages[cid] === undefined) {
+      void Promise.resolve(st.openConversation(tabId, cid)).catch(() => {});
+    }
+  });
   attachAttachmentUrlCleanup(store);
   return store;
 }

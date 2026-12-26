@@ -28,6 +28,8 @@ const SAMPLES: Record<string, unknown> = {
   allowRemoteOllama: true,
   defaultModel: 'slate-vision',
   contextLength: 65536,
+  autoFitContext: false,
+  memoryProfile: 'low',
   thinkingSetting: 'on',
   keepAlive: '2h',
   modelRoot: 'D:\\models',
@@ -101,8 +103,8 @@ describe('settings registry', () => {
       expect(owned.has(key), `${key} has a row, so drop it from NON_ROW_KEYS`).toBe(false);
       expect(reason.length, `${key} needs a written reason`).toBeGreaterThan(20);
     }
-    expect(KEYS).toHaveLength(49);
-    expect(new Set(KEYS).size).toBe(49);
+    expect(KEYS).toHaveLength(51);
+    expect(new Set(KEYS).size).toBe(51);
   });
 
   it('has a sample for every key, and every row id is unique', () => {

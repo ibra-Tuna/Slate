@@ -83,26 +83,28 @@ async function applyWorkspaceSnapshot(store: AppStore, snapshot: WorkspaceSnapsh
 
   const seen = new Set<string>();
   const tabs = (snapshot.tabs ?? []).map(t => makeTab(t)).filter(t => !seen.has(t.id) && seen.add(t.id));
-  const activeIds = [...new Set(tabs.map(t => t.activeConversationId).filter((id): id is string => !!id))];
+  const activeTabId = snapshot.activeTabId && tabs.some(t => t.id === snapshot.activeTabId)
+    ? snapshot.activeTabId
+    : (tabs[0]?.id ?? null);
+  // RAM: restore only the active tab's conversation body. Other tabs keep their summary and
+  // activeConversationId and load on selection through openConversation.
+  const activeTab = tabs.find(t => t.id === activeTabId);
+  const activeConvId = activeTab?.activeConversationId ?? null;
   const load = store.backend.loadConversation ?? ((id: string) => commands.conversationLoad(id));
   const loaded = new Map<string, Conversation>();
-  await Promise.all(activeIds.map(async id => {
-    try {
-      const c = await load(id);
-      if (c) loaded.set(id, c);
-    } catch (e) {
-      console.warn('conversation not restored', id, e);
-    }
-  }));
-
   let dropped = false;
-  const restoredTabs = tabs.map(t => {
-    if (t.activeConversationId && !loaded.has(t.activeConversationId)) {
-      dropped = true;
-      return { ...t, activeConversationId: null };
+  if (activeConvId) {
+    try {
+      const c = await load(activeConvId);
+      if (c) loaded.set(activeConvId, c);
+    } catch (e) {
+      console.warn('conversation not restored', activeConvId, e);
     }
-    return t;
-  });
+    if (!loaded.has(activeConvId) && activeTab) {
+      activeTab.activeConversationId = null;
+      dropped = true;
+    }
+  }
   if (dropped) {
     store.getState().pushToast({
       message: 'A saved conversation could not be loaded, so its tab opened without it.',
@@ -118,12 +120,9 @@ async function applyWorkspaceSnapshot(store: AppStore, snapshot: WorkspaceSnapsh
       known.add(c.id);
     }
   }
-  const activeTabId = snapshot.activeTabId && restoredTabs.some(t => t.id === snapshot.activeTabId)
-    ? snapshot.activeTabId
-    : null;
-  const unavailableTabs = (snapshot.unavailableTabs ?? []).filter(id => restoredTabs.some(t => t.id === id));
+  const unavailableTabs = (snapshot.unavailableTabs ?? []).filter(id => tabs.some(t => t.id === id));
   store.getState().hydrateWorkspace({
-    tabs: restoredTabs, conversations: summaries, activeTabId, unavailableTabs,
+    tabs, conversations: summaries, activeTabId, unavailableTabs,
   });
 }
 

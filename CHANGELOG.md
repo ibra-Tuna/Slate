@@ -6,6 +6,54 @@ Notable changes to Slate, newest first. Format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Startup recovery and safe mode.** `--safe-mode` / `--disable-gpu` disables WebView2 GPU
+  compositing; a pre-module boot watchdog shows a Reload/safe-mode failure panel for broken modules
+  or a hung startup; a startup marker notices an unfinished previous launch and points to
+  `--safe-mode` and Settings → About → Reset WebView cache. Reset WebView cache removes only the
+  `EBWebView` cache folder on the next launch and never touches settings, chats, attachments,
+  backups or workspaces.
+- **VRAM-aware context.** Auto context (`autoFitContext`, default on) derives a fit profile from
+  Ollama `/api/show` metadata and caps the effective context below the configured ceiling (down to
+  2,048 tokens, rounded to 1 KiB, with 20% headroom and 256 MiB overhead) when free VRAM is tight.
+  Turning it off keeps the manual ceiling; model/provider caps still apply. Settings → Models adds
+  **Free GPU memory** (`free_gpu_memory`) to unload all running Ollama models and idle voice engines.
+- **Memory profile.** `low`, `balanced` (default) or `keep` controls idle voice-engine eviction
+  (`low`/`balanced` release cached Parakeet/Chatterbox engines after the last voice session and
+  before a chat turn; `keep` retains them) and the hydrated conversation-body LRU (2 / 4 / 8).
+- **Home-folder workspace.** **Use my user folder** opens the canonical `%USERPROFILE%` (or `$HOME`)
+  from the empty chat dock or Files pane. Slate still rejects its own config/data folders, skips
+  private/heavy profile folders (`AppData`, `.ollama`, `.cache`, `.ssh`, `.aws`, `.cargo`, `.npm`,
+  `.venv`, `Library`, and other `HOME_SKIP` entries) in listing, grep, watcher, checkpoints and
+  sandbox access, and honors a root `.slateignore` (one name per line).
+- **Built-in slash commands and per-tab controls.** The composer `/` menu offers `/plan`,
+  `/compact`, `/new`, `/model <name>`, `/review` and `/init` without an external skill host.
+  Plan/Build mode is per tab and enforced read-only in the Rust agent loop before approvals;
+  `/compact` keeps the newest eight messages and long threads auto-compact near the context budget;
+  model selection switches only the current tab (cleared when the tab closes or is renamed) instead
+  of silently changing the saved default.
+- **Resource measurement helper.** `scripts/measure-resources.ps1` samples Slate, WebView2 children,
+  Ollama processes and GPU VRAM for the scenario matrix in `docs/PERF.md`.
+
+### Changed
+
+- **Faster, theme-matched startup.** The main window is created hidden with the saved theme's page
+  background colour and shown after the first painted frame/ready heartbeat (with a 2.5 s fallback),
+  avoiding WebView2's default white surface. The boot gate waits only for workspace/settings
+  hydration and the mounted shell; fonts, icons, panel chunks and panel data prefetch after boot on
+  idle. Startup restores only the active tab's conversation body and loads other tabs lazily.
+- **Lower idle memory.** Cached voice engines are evicted when no voice session is live, and
+  conversation bodies are bounded by the memory-profile LRU while summaries remain available.
+- **Home-folder safety.** User-profile workspaces are accepted without allowing Slate's own
+  config/data folders; checkpoint and watcher/grep/tree scans skip default home exclusions.
+
+### Fixed
+
+- Rapid open/close of lazy overlays right after startup no longer leaves a dialog open after Esc.
+- Home workspaces no longer attempt checkpoints over private/heavy profile folders (and report those
+  paths as skipped).
+
 ## [0.5.1] - 2026-12-25
 
 The "audit remediation" pass, published as a **beta pre-release** (tag `v0.5.1`, release title `Slate v0.5.1 (Beta)`). It addresses all 216 findings from the 25 December 2026 third-party audit (`Slate_Audit.md`): 207 fixed and 9 partial (external owner steps or explicitly deferred follow-ups), including all 4 Critical and 12 High findings and the Medium/Low findings across code, security, UI, data safety, performance and documentation. The finding-by-finding record is in `AUDIT_REMEDIATION.md`.

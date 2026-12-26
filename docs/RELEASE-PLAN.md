@@ -22,6 +22,34 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
+## v0.5.2 - startup, memory and workspace (unreleased, 2026-12-26)
+
+Plan: `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`. Base: `main` at `1bd53fc` (after
+`v0.5.1` beta). **No `v0.5.2` tag or release yet; versions stay at 0.5.1 until release prep.** No
+Ollama model, alias, ONNX voice model or model file is changed.
+
+- [x] Startup/white-screen: window created hidden with saved theme page colour and shown on
+  frontend paint/ready (2.5 s Rust fallback); `--safe-mode`/`--disable-gpu`; pre-module watchdog
+  failure UI; startup marker recovery notice; queued WebView cache reset (`EBWebView` only);
+  boot gate reduced to hydration + shell with panel chunks/data prefetched after boot.
+- [x] VRAM: `/api/show` fit profile + fresh free-VRAM refresh, `autoFitContext` default on
+  (auto-cap below 32k when tight; manual ceiling preserved when off), `memoryProfile` low/balanced/keep,
+  Free GPU memory command/action, idle voice-engine eviction on last session stop and before chat.
+- [x] RAM: active-tab-only conversation restore, lazy tab conversation loading with stale-request
+  protection, conversation-body LRU (2/4/8 by memory profile) protecting active/streaming bodies.
+- [x] Home-folder workspace: profile root accepted (Slate config/data dirs still rejected),
+  `home_folder` command + “Use my user folder” UI, `HOME_SKIP` + `.slateignore` exclusions across
+  listing/grep/watcher/checkpoints/sandbox, tests.
+- [x] QoL: built-in slash commands (`/plan`, `/compact`, `/new`, `/model`, `/review`, `/init`),
+  per-tab Plan mode enforced in the Rust agent loop, `/compact` + auto-compaction, per-tab model
+  override in composer/ModelPicker, `scripts/measure-resources.ps1`.
+- [x] Local gates: see `docs/PERF.md` v0.5.2 section for the recorded run (typecheck, unit tests,
+  build/size, tokens/icons/secrets, bindings, cargo fmt/clippy/tests, targeted Chromium e2e).
+- [ ] Manual acceptance before release: installed-build resource matrix via
+  `scripts/measure-resources.ps1`, packaged white-screen/safe-mode/Reset WebView cache smoke,
+  and a real large home-folder workspace smoke; record results in `docs/PERF.md`.
+- [ ] Commit/push `main`; tag/release only after owner approval.
+
 ## v0.5.1 Beta - audit completion and hardening (2026-12-25)
 
 Plan: `docs/plans/2026-12-25-v0.5.1-audit-completion.md`; finding-by-finding record: `AUDIT_REMEDIATION.md`.

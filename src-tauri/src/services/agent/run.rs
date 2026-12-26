@@ -294,6 +294,12 @@ impl Run<'_, '_> {
         let max_steps = deps.settings.max_tool_steps.max(1);
         let mentions: HashSet<String> = req.mentions.iter().map(|m| norm(m)).collect();
         let mut dynamic = env_context(deps.workspace_root.as_deref());
+        if req.plan_mode {
+            dynamic.push_str(
+                "\n\nPlan mode is ON: this tab is read-only. Do not edit files or run commands. \
+                 Inspect the project as needed, then present a concrete plan and wait for the user.",
+            );
+        }
         if let Some(mentions) = mention_context(&deps.sandbox, &req.mentions) {
             dynamic.push_str("\n\n");
             dynamic.push_str(&mentions);
@@ -802,6 +808,14 @@ impl Run<'_, '_> {
                 );
             }
         };
+        if req.plan_mode && category != ToolCategory::Read {
+            return err_result(
+                self,
+                category,
+                &target,
+                "Plan mode is read-only: no files were changed and no command was run. Present a plan and wait for the user to switch to Build mode.".to_string(),
+            );
+        }
         // Persistent "always" memory applies only to safe open actions and create_folder inside
         // the open workspace; never to run_shell or mutations outside the workspace. System
         // actions also key on the exact action+target/argv so one approval never covers another

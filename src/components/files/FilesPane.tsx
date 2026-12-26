@@ -30,6 +30,17 @@ export function FilesPane() {
     }
   };
 
+  const openUserFolder = async () => {
+    setError(null);
+    try {
+      const home = await commands.homeFolder();
+      const opened = await openProjectFolder(useStore, home);
+      if (opened) focusFileTree();
+    } catch (e) {
+      setError(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not open your user folder');
+    }
+  };
+
   const repairFolder = async () => {
     if (!tab) return;
     setError(null);
@@ -74,6 +85,9 @@ export function FilesPane() {
         <Button variant="ghost" icon="folder" disabled={busy} onClick={() => void repairFolder()}>
           Locate folder…
         </Button>
+        <Button variant="ghost" icon="folder" disabled={busy} onClick={() => void openUserFolder()}>
+          Use my user folder
+        </Button>
       </EmptyState>
     );
   }
@@ -81,6 +95,7 @@ export function FilesPane() {
   return (
     <EmptyState glyph="files-empty" title="No folder open" hint={error ?? 'Open a folder to browse its files.'}>
       <Button variant="ghost" icon="folder" onClick={() => void openFolder()}>Open folder</Button>
+      <Button variant="ghost" icon="folder" onClick={() => void openUserFolder()}>Use my user folder</Button>
     </EmptyState>
   );
 }

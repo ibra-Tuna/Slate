@@ -14,6 +14,26 @@ export default defineConfig(() => ({
     host: host || false,
     hmr: host ? { protocol: 'ws', host, port: 1421 } : undefined,
     watch: { ignored: ['**/src-tauri/**'] },
+    // Boot no longer fetches lazy panel chunks up front, so warm their module graph in dev
+    // to keep the first click fast (and parallel Playwright workers from racing cold transforms).
+    warmup: {
+      clientFiles: [
+        './src/components/layout/ChatStage.tsx',
+        './src/components/layout/LeftDrawer.tsx',
+        './src/components/layout/RightDrawer.tsx',
+        './src/components/layout/BottomTerminal.tsx',
+        './src/components/settings/SettingsView.tsx',
+        './src/components/models/ModelsView.tsx',
+        './src/components/changes/SessionChanges.tsx',
+        './src/components/preview/PreviewPane.tsx',
+        './src/components/telemetry/SessionPane.tsx',
+        './src/components/voice/VoiceStage.tsx',
+        './src/overlays/CommandPalette.tsx',
+        './src/overlays/ShortcutsSheet.tsx',
+        './src/overlays/ConfirmDialog.tsx',
+        './src/overlays/ImageViewer.tsx',
+      ],
+    },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_*'],
   build: {

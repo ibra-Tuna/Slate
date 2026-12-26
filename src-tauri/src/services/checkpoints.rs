@@ -22,6 +22,9 @@ use std::path::{Path, PathBuf};
 use crate::error::AppError;
 use crate::models::{CheckpointRecord, CheckpointUsage, DeleteCheckpointsResult, RestoreOutcome};
 use crate::services::git::{GitCmd, GitService, LONG_TIMEOUT, Repo, sanitize_ref_component};
+use crate::services::workspace::{
+    extra_skip_names, home_skip_paths, is_home_skipped_name, is_user_home,
+};
 
 pub const MAX_CHECKPOINTS_PER_TAB: usize = 50;
 pub const DEFAULT_MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
@@ -688,8 +691,18 @@ impl GitService {
             .await?;
         let mut skipped = Vec::new();
         let mut checked: HashSet<PathBuf> = HashSet::new();
+        let skip_home = is_user_home(&repo.root);
+        let extra_skip = extra_skip_names(&repo.root);
         for p in out.stdout.split(|b| *b == 0).filter(|p| !p.is_empty()) {
             let rel = String::from_utf8_lossy(p).into_owned();
+            if rel.split('/').any(|component| {
+                (skip_home && is_home_skipped_name(component))
+                    || extra_skip
+                        .iter()
+                        .any(|name| name.eq_ignore_ascii_case(component))
+            }) {
+                continue;
+            }
             // Untracked nested Git repositories: exclude the folder containing `.git`.
             let path = Path::new(&rel);
             for anc in path.ancestors().skip(1) {
@@ -746,7 +759,14 @@ impl GitService {
         }
         let prefix = repo_prefix(repo).await?;
 
-        let skipped = self.oversized(repo, &idx).await?;
+        let mut skipped = self.oversized(repo, &idx).await?;
+        for path in home_skip_paths(&repo.root) {
+            if !skipped.iter().any(|s| s.eq_ignore_ascii_case(&path)) {
+                skipped.push(path);
+            }
+        }
+        skipped.sort();
+        skipped.dedup();
         let mut spec = b".\0".to_vec();
         for b in &skipped {
             tracing::warn!(file = %b, "checkpoint skips oversized file or nested repository");

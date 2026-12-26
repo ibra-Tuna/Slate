@@ -3,6 +3,7 @@ import type { Channel } from '@tauri-apps/api/core';
 import type { AgentEvent, ChatRequest, OllamaStreamChunk, TokenUsage } from '../shared/bindings';
 import { createAppStore } from '../store/createAppStore';
 import { activeConversationId, messagesOf } from '../store/slices/chat';
+import { activeModelOf } from '../store/slices/models';
 import { composerOf } from '../store/slices/composer';
 import { streamOf } from '../store/slices/stream';
 import { createChatController } from './chatController';
@@ -307,5 +308,50 @@ describe('chat controller', () => {
     const conv = activeConversationId(h.store.getState(), h.tabId)!;
     expect(h.store.getState().convMeta[conv]!.title).toBe('Refactor the design tokens please');
     expect(h.store.getState().conversations[0]).toMatchObject({ id: conv, title: 'Refactor the design tokens please' });
+  });
+
+  it('/plan toggles read-only Plan mode without sending a model turn', () => {
+    const h = harness();
+    h.store.getState().setDraft(h.tabId, '/plan');
+    expect(h.ctl.send(h.tabId)).toBe('sent');
+    expect(h.store.getState().planModeTabs[h.tabId]).toBe(true);
+    expect(composerOf(h.store.getState(), h.tabId).draft).toBe('');
+    expect(h.requests).toHaveLength(0);
+    h.store.getState().setDraft(h.tabId, '/plan');
+    h.ctl.send(h.tabId);
+    expect(h.store.getState().planModeTabs[h.tabId]).toBeUndefined();
+  });
+
+  it('/compact collapses older messages and keeps the newest eight', () => {
+    const h = harness();
+    for (let i = 0; i < 5; i++) {
+      h.ctl.send(h.tabId, { text: `turn ${i}` });
+      h.emit({ type: 'done', data: usage(1) });
+    }
+    expect(h.msgs()).toHaveLength(10);
+    h.store.getState().setDraft(h.tabId, '/compact');
+    expect(h.ctl.send(h.tabId)).toBe('sent');
+    const compacted = h.msgs();
+    expect(compacted).toHaveLength(9);
+    expect(messageText(compacted[0]!)).toContain('compacted');
+    expect(compacted.some(m => messageText(m).includes('turn 4'))).toBe(true);
+    expect(h.store.getState().toasts[0]!.message).toContain('Compacted 2');
+  });
+
+  it('/model switches only this tab and /review opens the Review pane', () => {
+    const h = harness();
+    h.store.getState().setModels([
+      { name: 'qwen3:4b', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+      { name: 'slate-vision', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+    ]);
+    h.store.getState().setDraft(h.tabId, '/model slate-vision');
+    expect(h.ctl.send(h.tabId)).toBe('sent');
+    expect(activeModelOf(h.store.getState())).toBe('slate-vision');
+    expect(h.store.getState().settings.defaultModel).toBeNull();
+    h.store.getState().setViewportWidth(1440);
+    h.store.getState().setDraft(h.tabId, '/review');
+    expect(h.ctl.send(h.tabId)).toBe('sent');
+    expect(h.store.getState().tabs.find(t => t.id === h.tabId)!.rightDrawerTab).toBe('changes');
+    expect(h.store.getState().settings.ui.inspectorOpen).toBe(true);
   });
 });

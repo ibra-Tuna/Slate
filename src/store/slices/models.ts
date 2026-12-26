@@ -22,8 +22,12 @@ export interface ModelsSlice {
   setModelsStatus: (patch: { loading?: boolean; error?: AppErrorView | null }) => void;
 }
 
-/** The model a new reply uses: the saved default, else the first installed model (SET-3). */
-export const activeModelOf = (st: AppState): string | null => st.settings.defaultModel ?? st.models[0]?.name ?? null;
+/** The model a new reply uses: the active tab override, else the saved default, else the first installed model. */
+export const activeModelOf = (st: AppState): string | null =>
+  (st.activeTabId ? st.tabModels?.[st.activeTabId] : undefined)
+  ?? st.settings.defaultModel
+  ?? st.models[0]?.name
+  ?? null;
 
 export const modelSupports = (st: AppState, model: string | null, cap: string): boolean | null => {
   if (!model) return null;

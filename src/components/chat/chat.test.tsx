@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ModelSummary, OllamaStreamChunk } from '../../shared/bindings';
 import { isOsActionText } from '../../chat/chatController';
 import { refreshModels } from '../../chat/models';
+import { activeModelOf } from '../../store/slices/models';
 import { createAppStore } from '../../store/createAppStore';
 import { emitToChannel, mockBackend } from '../../test/ipc';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
@@ -108,7 +109,9 @@ describe('chat screen', () => {
     expect(opts[0]).toHaveTextContent('Tools');
     expect(opts[1]).toHaveTextContent('Vision');
     await user.click(opts[1]!);
-    expect(store.getState().settings.defaultModel).toBe('slate-vision');
+    // Per-thread override: active model changes without mutating the global default.
+    expect(activeModelOf(store.getState())).toBe('slate-vision');
+    expect(store.getState().settings.defaultModel).toBeNull();
   });
 
   it('ArrowUp in an empty composer edits the last sent message (PROM-11)', async () => {

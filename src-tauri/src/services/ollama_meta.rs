@@ -134,6 +134,16 @@ impl OllamaMeta {
     }
 
     pub async fn show_model(&self, model: &str) -> Result<ModelCapabilities, AppError> {
+        Ok(self.show_model_with_profile(model, None).await?.0)
+    }
+
+    /// `/api/show` plus the KV/model-size profile used to recompute `fit_context` when the
+    /// GPU free-VRAM sample changes.
+    pub async fn show_model_with_profile(
+        &self,
+        model: &str,
+        free_vram: Option<u64>,
+    ) -> Result<(ModelCapabilities, Option<FitProfile>), AppError> {
         let model = validate_model_name(model)?;
         let egress = self.egress();
         let (client, url) = egress.ollama("api/show")?;
@@ -144,7 +154,7 @@ impl OllamaMeta {
             .send()
             .await?;
         let show: WireShow = read_json(resp, Some(model)).await?;
-        Ok(map_show(model, show))
+        Ok(map_show(model, show, free_vram))
     }
 
     pub async fn list_running_models(&self) -> Result<Vec<RunningModel>, AppError> {
@@ -337,7 +347,11 @@ fn map_tag(t: WireTag) -> ModelSummary {
     }
 }
 
-fn map_show(name: &str, s: WireShow) -> ModelCapabilities {
+fn map_show(
+    name: &str,
+    s: WireShow,
+    free_vram: Option<u64>,
+) -> (ModelCapabilities, Option<FitProfile>) {
     let capabilities: Vec<String> = s
         .capabilities
         .into_iter()
@@ -351,20 +365,169 @@ fn map_show(name: &str, s: WireShow) -> ModelCapabilities {
         None if has_thinking => (vec![Value::Bool(false), Value::Bool(true)], None),
         None => (Vec::new(), None),
     };
+    let max_context_length = s
+        .model_info
+        .as_ref()
+        .and_then(context_length_from_model_info);
+    let profile = s
+        .model_info
+        .as_ref()
+        .and_then(|info| fit_profile_from_info(info, s.details.as_ref()));
+    let fit_context = profile
+        .as_ref()
+        .and_then(|p| fit_context_from_profile(p, free_vram, max_context_length));
     let details: ModelDetails = s.details.map(Into::into).unwrap_or_default();
-    ModelCapabilities {
+    let caps = ModelCapabilities {
         name: name.to_string(),
         capabilities,
         thinking_values,
         thinking_default,
-        max_context_length: s
-            .model_info
-            .as_ref()
-            .and_then(context_length_from_model_info),
-        fit_context: None,
+        max_context_length,
+        fit_context,
         parameter_size: details.parameter_size,
         quantization_level: details.quantization_level,
+    };
+    (caps, profile)
+}
+
+/// Model-size + KV-cache cost per token derived from `/api/show` metadata. Stored beside the
+/// cached capabilities so `fit_context` can be refreshed against a fresh GPU sample.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FitProfile {
+    pub bytes_per_token: u64,
+    pub model_bytes: u64,
+}
+
+pub const FIT_MIN_CONTEXT: u32 = 2048;
+pub const FIT_HEADROOM: f64 = 0.20;
+pub const FIT_OVERHEAD_BYTES: u64 = 256 * 1024 * 1024;
+
+fn as_positive_f64(v: &Value) -> Option<f64> {
+    v.as_u64()
+        .map(|n| n as f64)
+        .or_else(|| v.as_f64().filter(|f| f.is_finite() && *f > 0.0))
+}
+
+fn info_number(info: &Map<String, Value>, arch: &str, suffix: &str) -> Option<f64> {
+    let key = format!("{arch}.{suffix}");
+    let v = info.get(&key).or_else(|| info.get(suffix)).or_else(|| {
+        info.iter()
+            .find(|(k, _)| k.ends_with(&format!(".{suffix}")))
+            .map(|(_, v)| v)
+    })?;
+    match v {
+        Value::Array(values) => {
+            let nums: Vec<f64> = values.iter().filter_map(as_positive_f64).collect();
+            if nums.is_empty() {
+                None
+            } else {
+                Some(nums.iter().sum::<f64>() / nums.len() as f64)
+            }
+        }
+        other => as_positive_f64(other),
     }
+}
+
+fn parameter_count_from_size(label: &str) -> Option<f64> {
+    let s = label.trim();
+    let split = s.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
+    let number: f64 = s[..split].parse().ok()?;
+    let unit = s[split..].trim().to_ascii_uppercase();
+    let scale = if unit.starts_with('T') {
+        1e12
+    } else if unit.starts_with('B') {
+        1e9
+    } else if unit.starts_with('M') {
+        1e6
+    } else if unit.starts_with('K') {
+        1e3
+    } else {
+        return None;
+    };
+    (number > 0.0).then_some(number * scale)
+}
+
+fn bytes_per_parameter(quantization: Option<&str>) -> f64 {
+    let q = quantization.unwrap_or("").trim().to_ascii_uppercase();
+    if q.starts_with("IQ4") || q.starts_with("Q4") {
+        0.58
+    } else if q.starts_with("Q5") {
+        0.72
+    } else if q.starts_with("Q6") {
+        0.85
+    } else if q.starts_with("Q8") {
+        1.10
+    } else if q.starts_with("F16") || q.starts_with("BF16") {
+        2.0
+    } else if q.starts_with("F32") {
+        4.0
+    } else {
+        0.75
+    }
+}
+
+/// Derives KV bytes/token and approximate weight bytes from `/api/show` metadata. Returns
+/// `None` when the metadata needed for a truthful fit estimate is incomplete.
+fn fit_profile_from_info(
+    info: &Map<String, Value>,
+    details: Option<&WireDetails>,
+) -> Option<FitProfile> {
+    let arch = info
+        .get("general.architecture")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let layers = info_number(info, arch, "block_count")
+        .or_else(|| info_number(info, arch, "num_hidden_layers"))?;
+    let head_count = info_number(info, arch, "attention.head_count")?;
+    let kv_heads = info_number(info, arch, "attention.head_count_kv").unwrap_or(head_count);
+    let embedding = info_number(info, arch, "embedding_length");
+    let key_len = info_number(info, arch, "attention.key_length")
+        .or_else(|| embedding.map(|e| e / head_count))?;
+    let value_len = info_number(info, arch, "attention.value_length").unwrap_or(key_len);
+    let bytes_per_token = layers * kv_heads * (key_len + value_len) * 2.0;
+    if !bytes_per_token.is_finite() || bytes_per_token < 1.0 {
+        return None;
+    }
+    let params = info_number(info, arch, "parameter_count").or_else(|| {
+        details
+            .and_then(|d| d.parameter_size.as_deref())
+            .and_then(parameter_count_from_size)
+    })?;
+    let model_bytes = (params
+        * bytes_per_parameter(details.and_then(|d| d.quantization_level.as_deref())))
+    .ceil();
+    if !model_bytes.is_finite() || model_bytes <= 0.0 {
+        return None;
+    }
+    Some(FitProfile {
+        bytes_per_token: bytes_per_token.ceil().min(u64::MAX as f64) as u64,
+        model_bytes: model_bytes.min(u64::MAX as f64) as u64,
+    })
+}
+
+/// Max context tokens that fit in `free_vram` with a safety headroom reserved for weights,
+/// compute buffers and the rest of the desktop. Rounded down to 1 KiB and never below
+/// [`FIT_MIN_CONTEXT`].
+pub fn fit_context_from_profile(
+    profile: &FitProfile,
+    free_vram: Option<u64>,
+    max_context: Option<u64>,
+) -> Option<u32> {
+    let free = free_vram?;
+    let ceiling = max_context
+        .filter(|m| *m >= FIT_MIN_CONTEXT as u64)
+        .map(|m| m.min(u32::MAX as u64) as u32);
+    let usable = (free as f64 * (1.0 - FIT_HEADROOM)
+        - profile.model_bytes as f64
+        - FIT_OVERHEAD_BYTES as f64)
+        .max(0.0);
+    let raw = (usable / profile.bytes_per_token.max(1) as f64).floor();
+    let ceiling = ceiling.unwrap_or(u32::MAX);
+    let tokens = raw.max(FIT_MIN_CONTEXT as f64).min(ceiling as f64);
+    let rounded = ((tokens / 1024.0).floor() * 1024.0)
+        .max(FIT_MIN_CONTEXT as f64)
+        .min(ceiling as f64);
+    Some(rounded as u32)
 }
 
 /// `model_info` holds `"<arch>.context_length"`. Prefer the key for
@@ -529,11 +692,11 @@ mod tests {
     fn thinking_fallback_for_old_daemons() {
         let show: WireShow =
             serde_json::from_value(json!({"capabilities":["completion","thinking"]})).unwrap();
-        let caps = map_show("m", show);
+        let caps = map_show("m", show, None).0;
         assert_eq!(caps.thinking_values, vec![json!(false), json!(true)]);
         let show: WireShow =
             serde_json::from_value(json!({"capabilities":["completion"]})).unwrap();
-        let caps = map_show("m", show);
+        let caps = map_show("m", show, None).0;
         assert!(caps.thinking_values.is_empty());
         assert!(!caps.thinking_toggle_visible());
     }
@@ -545,13 +708,45 @@ mod tests {
             "thinking":{"values":["low","medium","high"],"default":"medium"}
         }))
         .unwrap();
-        let caps = map_show("gpt-oss:20b", show);
+        let caps = map_show("gpt-oss:20b", show, None).0;
         assert_eq!(
             caps.thinking_values,
             vec![json!("low"), json!("medium"), json!("high")]
         );
         assert_eq!(caps.thinking_default, Some(json!("medium")));
         assert!(caps.thinking_toggle_visible());
+    }
+
+    #[test]
+    fn fit_context_caps_below_ceiling_from_metadata_and_free_vram() {
+        let show: WireShow = serde_json::from_value(json!({
+            "capabilities": ["completion"],
+            "details": {"parameter_size": "4.0B", "quantization_level": "Q4_K_M"},
+            "model_info": {
+                "general.architecture": "qwen35",
+                "qwen35.context_length": 262144,
+                "qwen35.block_count": 32,
+                "qwen35.attention.head_count": 32,
+                "qwen35.attention.head_count_kv": 8,
+                "qwen35.attention.key_length": 128,
+                "qwen35.attention.value_length": 128
+            }
+        }))
+        .unwrap();
+        let (caps, profile) = map_show("slate-chat", show, Some(6 * 1024 * 1024 * 1024));
+        let profile = profile.unwrap();
+        assert_eq!(profile.bytes_per_token, 32 * 8 * 256 * 2);
+        let fit = caps.fit_context.unwrap();
+        assert!((FIT_MIN_CONTEXT..32768).contains(&fit), "{fit}");
+        // Free VRAM unknown or missing metadata means no fabricated fit.
+        let show2: WireShow = serde_json::from_value(json!({
+            "details": {"parameter_size": "4.0B", "quantization_level": "Q4_K_M"},
+            "model_info": {"general.architecture": "qwen35", "qwen35.block_count": 32}
+        }))
+        .unwrap();
+        let (no_profile, prof) = map_show("m", show2, Some(6 * 1024 * 1024 * 1024));
+        assert!(prof.is_none());
+        assert_eq!(no_profile.fit_context, None);
     }
 
     #[test]

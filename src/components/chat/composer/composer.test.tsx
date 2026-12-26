@@ -144,13 +144,16 @@ describe('composer menus', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('/ does not open a menu while skills are not built (CODE-48)', async () => {
-    const { user, store } = setup();
+  it('/ opens the built-in command list without calling list_skills', async () => {
+    const { user, store, calls } = setup();
     await act(() => refreshModels(store));
     await user.type(box(), '/');
-    expect(box()).toHaveValue('/');
-    expect(screen.queryByRole('listbox')).toBeNull();
-    expect(document.body).not.toHaveTextContent('Skills unavailable');
+    const list = await screen.findByRole('listbox', { name: 'Slash commands' });
+    const options = within(list).getAllByRole('option');
+    expect(options.length).toBeGreaterThanOrEqual(6);
+    expect(options.map(o => o.textContent).join(' ')).toContain('/plan');
+    expect(options.map(o => o.textContent).join(' ')).toContain('/compact');
+    expect(calls.some(c => c.cmd === 'list_skills')).toBe(false);
   });
 
   it('menus portal to document.body; hover and pointer pick keep textarea focus; blur closes', async () => {
@@ -185,13 +188,15 @@ describe('composer menus', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
-  it('typing / never calls the missing list_skills command (CODE-48)', async () => {
-    const { user, store } = setup();
+  it('typing /review filters built-in commands, inserts one with Enter, and never calls list_skills', async () => {
+    const { user, store, calls } = setup();
     await act(() => refreshModels(store));
-    await user.type(box(), '/');
-    await user.type(box(), 'review');
-    expect(screen.queryByRole('listbox')).toBeNull();
-    expect(box()).toHaveValue('/review');
+    await user.type(box(), '/re');
+    const list = await screen.findByRole('listbox', { name: 'Slash commands' });
+    await waitFor(() => expect(within(list).getAllByRole('option')[0]).toHaveTextContent('/review'));
+    await user.keyboard('{Enter}');
+    expect(box()).toHaveValue('/review ');
+    expect(calls.some(c => c.cmd === 'list_skills')).toBe(false);
   });
 
   it('clears the file mention cache when switching project tabs', async () => {

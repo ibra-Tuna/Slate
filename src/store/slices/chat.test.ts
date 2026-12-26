@@ -54,6 +54,45 @@ describe('FEAT-2: closed-project threads reopen their folder', () => {
     expect(store.getState().tabs.find(t => t.id === blog)!.activeConversationId).toBeNull();
   });
 
+  it('evicts least-recently-used conversation bodies beyond four', () => {
+    const store = createAppStore();
+    const tab = store.getState().addTab({ title: 'alpha', workspaceRoot: '/repo/alpha' });
+    for (let i = 1; i <= 5; i++) {
+      const c: Conversation = {
+        schemaVersion: 1, id: `c${i}`, tabId: tab, title: `Thread ${i}`, createdAt: '2026-12-20T10:00:00Z',
+        updatedAt: '2026-12-20T10:00:00Z', pinned: false,
+        messages: [{ id: `m${i}`, role: 'user', timestamp: '2026-12-20T10:00:00Z', model: null, blocks: [{ type: 'text', id: `b${i}`, content: `hi ${i}` }], tokenUsage: null, attachmentIds: [], status: 'complete', error: null, variants: [], activeVariant: 0, source: 'typed' }],
+      };
+      store.getState().hydrateConversation(c);
+    }
+    expect(store.getState().messages.c1).toBeUndefined();
+    expect(store.getState().messages.c2).toBeDefined();
+    expect(store.getState().messages.c5).toBeDefined();
+    // Summaries stay available so the thread can be reopened from disk.
+    expect(store.getState().conversations.some(c => c.id === 'c1')).toBe(true);
+  });
+
+  it('scales the hydrated conversation LRU with the memory profile', () => {
+    const conversation = (i: number): Conversation => ({
+      schemaVersion: 1, id: `p${i}`, tabId: 'tab', title: `Thread ${i}`, createdAt: '2026-12-20T10:00:00Z',
+      updatedAt: '2026-12-20T10:00:00Z', pinned: false,
+      messages: [{ id: `m${i}`, role: 'user', timestamp: '2026-12-20T10:00:00Z', model: null, blocks: [{ type: 'text', id: `b${i}`, content: `hi ${i}` }], tokenUsage: null, attachmentIds: [], status: 'complete', error: null, variants: [], activeVariant: 0, source: 'typed' }],
+    });
+    const low = createAppStore();
+    low.getState().updateSettings({ memoryProfile: 'low' });
+    low.getState().addTab({ id: 'tab', title: 'alpha' } as never);
+    for (let i = 1; i <= 3; i++) low.getState().hydrateConversation(conversation(i));
+    expect(low.getState().messages.p1).toBeUndefined();
+    expect(low.getState().messages.p3).toBeDefined();
+
+    const keep = createAppStore();
+    keep.getState().updateSettings({ memoryProfile: 'keep' });
+    keep.getState().addTab({ id: 'tab', title: 'alpha' } as never);
+    for (let i = 1; i <= 8; i++) keep.getState().hydrateConversation(conversation(i));
+    expect(keep.getState().messages.p1).toBeDefined();
+    expect(keep.getState().messages.p8).toBeDefined();
+  });
+
   it('hydrated conversations remember their workspaceRoot for later reopen', () => {
     const store = createAppStore();
     const tab = store.getState().addTab({ title: 'alpha', workspaceRoot: '/repo/alpha' });

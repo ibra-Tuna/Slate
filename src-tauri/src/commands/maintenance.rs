@@ -64,3 +64,10 @@ pub async fn restore_backup(
 pub async fn check_for_update() -> Result<UpdateInfo, AppError> {
     crate::services::update::check_for_update().await
 }
+
+/// Queues a WebView2 cache/profile reset for the next launch. User data and workspaces are
+/// never touched.
+#[tauri::command]
+pub async fn reset_webview_cache(store: State<'_, Arc<WorkspaceStore>>) -> Result<(), AppError> {
+    store.persistence().request_webview_cache_reset()
+}
