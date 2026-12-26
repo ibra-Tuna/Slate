@@ -43,7 +43,7 @@ function PendingOverlay({ open, onClose }: { open: boolean; onClose: () => void 
   return null;
 }
 
-/** Warms the overlay chunks during boot so opening a dialog/palette never suspends. */
+/** Warms the lazy overlay chunks after boot so dialogs open without a cold fetch. */
 export const preloadOverlays = () => Promise.all([
   CommandPaletteLazy.preload(),
   ConfirmDialogLazy.preload(),

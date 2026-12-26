@@ -505,7 +505,7 @@ mockHandlers.open_data_folder = () => '/mock/slate-data';
 mockHandlers.backup_data = args => ({ path: String(args.destPath ?? ''), files: mockConversations.size, bytes: 0 });
 mockHandlers.restore_backup = () => ({ files: mockConversations.size, asidePath: '/mock/slate-data-aside', restartRequired: true });
 mockHandlers.check_for_update = () => ({
-  currentVersion: '0.5.1', latestVersion: '0.5.1', updateAvailable: false,
+  currentVersion: '0.5.2', latestVersion: '0.5.2', updateAvailable: false,
   releaseUrl: 'https://github.com/ibra-Tuna/Slate/releases/latest', publishedAt: null, notes: null,
 });
 

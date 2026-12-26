@@ -114,6 +114,7 @@ export async function deleteModel(store: AppStore, model: string): Promise<void>
     await modelsApi.deleteModel(model);
     const st = store.getState();
     if (st.settings.defaultModel === model) st.updateSettings({ defaultModel: null });
+    st.clearTabModelsMatching(id => id === model);
     st.pushToast({ message: `${model} deleted` });
     await refreshAll(store);
   } catch (err) {

@@ -183,9 +183,11 @@ export const createCloudSlice = (backend: StoreBackend): SliceCreator<CloudSlice
         writeCloudProviders(providers, legacyKeys);
         return { cloud: { ...s.cloud, providers } };
       });
-      // A cloud model id points at one provider; drop the default when that provider goes away.
+      // A cloud model id points at one provider; drop the default and tab overrides when that
+      // provider goes away.
       const current = get().settings.defaultModel;
       if (current && parseCloudModel(current)?.providerId === id) get().updateSettings({ defaultModel: null });
+      get().clearTabModelsMatching(model => parseCloudModel(model)?.providerId === id);
     },
     setCloudKey: async (id, secret) => {
       const value = secret.trim();

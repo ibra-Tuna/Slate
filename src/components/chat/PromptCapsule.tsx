@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { m } from 'motion/react';
 import { chatControllerFor } from '../../chat/chatController';
+import { setPlanModeForTab } from '../../chat/planMode';
 import {
   attachFiles, attachPastedText, MAX_ATTACHMENT_BYTES, PASTE_CHIP_CHARS, removeChip, restorePastedText, formatBytes,
 } from '../../chat/composerAttachments';
@@ -267,7 +268,7 @@ export function PromptCapsule() {
                 aria-label={`Mode: ${planMode ? 'Plan (read-only)' : 'Build'}`}
                 aria-pressed={planMode}
                 title={planMode ? 'Plan mode: read-only; edits and commands are blocked' : 'Build mode: supervised edits and commands'}
-                onClick={() => store.getState().setPlanMode(tabId, !planMode)}
+                onClick={() => setPlanModeForTab(store, tabId, !planMode)}
               >
                 <Icon name={planMode ? 'lock' : 'code'} size={14} />
                 <span>{planMode ? 'Plan' : 'Build'}</span>

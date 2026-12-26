@@ -126,28 +126,22 @@ parsing on the window side.
 
 | Milestone | Source | Weight | Gates? | Failure |
 |---|---|---|---|---|
-| `boot:start` | `startBoot()` in `main.tsx` | — | — | — |
-| fonts | `document.fonts.ready` | 0.10 | yes | system fallback |
-| icons | inline sprite symbols present | 0.05 | yes | resolves after 60 frames |
-| chunks | `preloadChunks()` (panels, Markdown, terminal, overlays) | 0.30 | yes | counted settled with a warning |
-| bootstrap | `bootstrap()` + `hydrate()` settings | 0.15 | yes | defaults stand, toast |
-| shell | `App` effect (`onShellReady`) → `boot:shell` mark | 0.20 | yes | `boot.fail` overlay error + reload link |
-| prefetch | `prefetchPanelData()` (tab panel data only); daemon, cloud and telemetry start in the background without gating boot (SPEED-1) | 0.20 | yes | `allSettled`; failures degrade in place |
-| `boot:ready` | all six steps settled → `boot:ready` mark | — | — | — |
+| `boot:start` | `startBoot()` in `main.tsx` | - | - | - |
+| bootstrap | `bootstrap()` + `hydrate()` settings/active tab | 0.60 | yes | defaults stand; toast |
+| shell | `App` effect (`onShellReady`) -> `boot:shell` mark | 0.40 | yes | `boot.fail` overlay error + reload link |
+| `boot:ready` | both steps settled -> `boot:ready` mark | - | - | - |
 
 Progress is the weighted sum of the real readiness steps and maps to the six letters of Slate
-(0 to 6). There is no fixed timer, intro or hard timeout; `e2e/boot.spec.ts` holds the gate while
-a readiness route is delayed (800–900 ms) and asserts Escape does not skip it. At `boot:ready`
-the shell takes input, the overlay fades for 150 ms (removed immediately under reduced motion) and
-the static HTML title bar is removed. Local mock timing on 2026-12-20: `boot:start` ~227 ms after
-navigation, shell +103 ms, ready +199 ms; reduced motion +194 ms (see `docs/PERF.md`). The overlay
-is static HTML, so it exists before the module graph and cannot be blocked by a React render
-failure.
+(0 to 6). The overlay and its pre-module watchdog (`public/boot-watchdog.js`) show a Reload /
+`--safe-mode` failure panel when startup throws or exceeds 15 s. `e2e/boot.spec.ts` holds the
+gate while a readiness route is delayed and asserts Escape does not skip it. At `boot:ready` the
+shell takes input, the overlay fades for 150 ms (removed immediately under reduced motion) and the
+static HTML title bar is removed. Rust creates the main window hidden with the saved theme's page
+colour, shows it on `app_boot_event("painted" | "ready")`, and has a 2.5 s fallback timer.
 
-Tabs and conversations from `load_workspace` are **not** hydrated at boot yet: their message
-bodies need `conversation_load`, so a restored tab would open an empty transcript. Boot takes
-settings + notices; tab/thread restore ships with the chat phase (P3) and must prove the body
-load before it is enabled.
+After boot, overlay chunks and panel data prefetch on idle; panel chunks load on demand. Startup
+restores only the active tab's conversation body; other restored tabs keep their summary and load
+their body when selected.
 
 ## 8. Settings registry contract
 

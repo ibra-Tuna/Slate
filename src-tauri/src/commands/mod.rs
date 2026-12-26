@@ -57,11 +57,6 @@ pub async fn stream_chat(
     mut request: ChatRequest,
     channel: Channel<OllamaStreamChunk>,
 ) -> Result<(), AppError> {
-    // A local chat turn gets priority over cached voice engines when no voice session is live,
-    // unless the user chose the Keep loaded memory profile.
-    if state.voice_evict_when_idle() {
-        state.voice.evict_idle_engines();
-    }
     // Vision role: when an image turn's active local model cannot read images (auto) or a
     // manual vision slot is assigned, route the request to the resolved local vision model.
     // Cloud bypasses role routing and local GPU/placement policy.

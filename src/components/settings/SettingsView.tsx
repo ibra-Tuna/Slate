@@ -74,6 +74,8 @@ const SECTION_HINTS: Record<string, string> = {
 const MOTIONS = [{ value: 'system', label: 'System' }, { value: 'full', label: 'Full' }, { value: 'reduce', label: 'Reduced' }] as const;
 const ALIGNS = [{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }] as const;
 
+const errorText = (e: unknown, fallback: string) => e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : fallback;
+
 function ollamaUrlProblem(rawInput: string, allowRemote: boolean): string | null {
   const raw = rawInput.trim();
   if (!raw) return 'Enter the Ollama address, for example http://localhost:11434.';
@@ -237,6 +239,7 @@ function Models() {
   const setView = useMainView(v => v.setView);
   const activeId = defaultModel ?? models[0]?.name ?? null;
   const activeLabel = useAppStore(st => (activeId ? modelLabel(st, activeId) : 'First installed model'));
+  const busy = useAppStore(st => Object.values(st.streams).some(stream => stream.status === 'streaming' || stream.status === 'stopping'));
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeNote, setFreeNote] = useState<string | null>(null);
   const freeMemory = async () => {
@@ -246,7 +249,7 @@ function Models() {
       const freed = await commands.freeGpuMemory();
       setFreeNote(freed.length ? `Unloaded ${freed.join(', ')}` : 'No models were loaded');
     } catch (e) {
-      setFreeNote(e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not free GPU memory');
+      setFreeNote(errorText(e, 'Could not free GPU memory'));
     } finally {
       setFreeBusy(false);
     }
@@ -265,7 +268,7 @@ function Models() {
       <SettingRow wide setting="models.manager">
         <div className={s.inline}>
           <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
-          <Button size="sm" variant="ghost" icon="x" disabled={freeBusy} onClick={() => void freeMemory()}>{freeBusy ? 'Freeing…' : 'Free GPU memory'}</Button>
+          <Button size="sm" variant="ghost" icon="x" disabled={freeBusy || busy} title={busy ? 'Stop the active reply or agent run first' : undefined} onClick={() => void freeMemory()}>{freeBusy ? 'Freeing…' : 'Free GPU memory'}</Button>
           {freeNote && <span className={s.rowMeta} role="status">{freeNote}</span>}
         </div>
       </SettingRow>
@@ -1072,7 +1075,7 @@ function About() {
   const [restored, setRestored] = useState<RestoreReport | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
   useEffect(() => { void refreshOllamaVersion(); }, []);
-  const errText = (e: unknown, fallback: string) => e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : fallback;
+  const errText = (e: unknown, fallback: string) => errorText(e, fallback);
   const makeReport = async () => {
     setReportBusy(true);
     setReportError(null);

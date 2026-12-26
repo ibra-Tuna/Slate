@@ -197,6 +197,15 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
       case 'route': S().setRoute(p.tabId, ev.data); break;
       case 'approvalRequired': {
         const d = ev.data;
+        if (S().planModeTabs[p.tabId]) {
+          // Plan mode may have been enabled after this Build-mode run started; never show an
+          // actionable card for a mutation while the tab is read-only.
+          void runIdP.then(runId => {
+            if (settled) return;
+            void deps.respond(runId, d.callId, 'deny').catch(() => {});
+          });
+          break;
+        }
         void runIdP.then(runId => {
           if (settled) return;
           S().addApproval({ runId, callId: d.callId, tabId: p.tabId, conversationId: p.conversationId, toolName: d.name, category: d.category,

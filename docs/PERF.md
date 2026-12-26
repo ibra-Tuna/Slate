@@ -20,8 +20,9 @@ Re-measure after any build that touches the entry chunk, the boot path, chat, or
 | `dist/` total | 2.09 MB (2,144.8 KB) across 113 files | summed `dist/**` |
 
 Phase 1 moved CommandPalette (cmdk), ConfirmDialog, ShortcutsSheet, ImageViewer and Toaster out
-of the entry chunk via `lazyPreload` + `Suspense`; all five still prefetch during boot, so opening
-them stays synchronous. The motion phases added lazy Motion chunks and kept the entry inside
+of the entry chunk via `lazyPreload` + `Suspense`; since v0.5.2 overlay chunks warm after boot on
+idle (panel chunks load on demand), so opening them stays responsive without blocking startup. The
+motion phases added lazy Motion chunks and kept the entry inside
 budget. Entry chunks (gzip): `index` 67.8 KB, `vendor-react` 65.9 KB, `dist-lP` (Radix
 popover/focus) 13.9 KB, `AnimatedIcon` 12.0 KB, `uid` (animated icon bodies) 10.4 KB,
 `ContextMenu` 6.4 KB, `Combination` 5.4 KB, `ErrorBlock` 4.9 KB, `dist-D62` 4.4 KB, `IconButton`
@@ -169,14 +170,14 @@ Owner machine: Windows 11 Pro 10.0.26200, NVIDIA GTX 1060 6 GB (driver 32.0.15.8
 
 Voice functional round-trip is green, but the warm TTS first-chunk/RTF targets are not met on the GTX 1060 with FP32 DirectML and non-streaming graph decoding; sentence-level chunking already shortens each request. Real microphone capture/dictation and interactive approval clicks in the packaged window were not automated (backend live round-trip, unit tests and installer/launch smoke passed).
 
-## 10. v0.5.2 startup, memory and workspace (2026-12-26, unreleased)
+## 10. v0.5.2 startup, memory and workspace (2026-12-26)
 
 ### What changed
 
 - **Startup:** the main window is created hidden with the saved theme page colour and shown on the
   renderer `painted`/`ready` heartbeat (2.5 s Rust fallback); the boot gate now waits only for
-  workspace/settings hydration (0.6) + mounted shell (0.4), with fonts/icons/chunks/data
-  prefetched after boot on idle. `--safe-mode` disables WebView2 GPU compositing; Settings → About
+  workspace/settings hydration (0.6) + mounted shell (0.4), with overlay chunks and panel data
+  prefetched after boot on idle and panel chunks loaded on demand. `--safe-mode` disables WebView2 GPU compositing; Settings → About
   queues a one-shot `EBWebView` cache reset; unfinished launches queue a recovery notice.
 - **VRAM/fit context:** `autoFitContext` (default on) caps effective context below the ceiling from
   the `/api/show` fit profile refreshed against free VRAM (20% headroom + 256 MiB overhead, minimum
@@ -232,13 +233,13 @@ Run on 2026-12-26 on the implementation machine (Windows, mock dev server for br
 | Gate | Result | Method |
 |---|---|---|
 | Typecheck | pass | `npm run typecheck` |
-| Unit tests | 72 files / 539 passed | `npm test -- --run` |
-| Build + size | pass; entry JS gzip **236.5 KB** / 240 KB (3.5 KB headroom) | `npm run build && npm run check:size` |
+| Unit tests | 72 files / 545 passed | `npm test -- --run` |
+| Build + size | pass; entry JS gzip **236.7 KB** / 240 KB (3.3 KB headroom) | `npm run build && npm run check:size` |
 | Token lint | ok (61 CSS files, 12 themes) | `npm run check:tokens` |
 | Icon gate | ok (137 static + 117 animated/pixel) | `npm run check:icons` |
 | Secret scan | ok (tracked + untracked text files) | `npm run check:secrets` |
 | Bindings | regenerated; capabilities/allowlist check clean after commit | `npm run test:bindings` |
-| Rust | fmt check pass, clippy `-D warnings` pass, all tests pass (220 lib: 219 passed + 1 ignored, plus integration suites) | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` |
+| Rust | fmt check pass, clippy `-D warnings` pass, all tests pass (223 lib: 222 passed + 1 ignored, plus integration suites) | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` |
 | Browser e2e (changed specs) | 22 passed (boot, panels, chat, overlays; Chromium via local Helium, `--no-deps`) | `npx playwright test e2e/boot.spec.ts e2e/panels.spec.ts e2e/chat.spec.ts e2e/overlays.spec.ts --project=chromium --no-deps` |
 | Browser e2e (full chromium) | 114 passed, 13 gallery skipped (127 total) | `npx playwright test --project=chromium --no-deps` (local Helium executable; gallery gated on `SLATE_GALLERY=1`) |
 

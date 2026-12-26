@@ -7,6 +7,7 @@ import { activeModelOf } from '../store/slices/models';
 import { composerOf } from '../store/slices/composer';
 import { streamOf } from '../store/slices/stream';
 import { createChatController } from './chatController';
+import { setPlanModeForTab } from './planMode';
 import { setAgentDeps } from '../agent/agentClient';
 import { createStreamController } from './streamController';
 import { messageText } from './messages';
@@ -336,6 +337,37 @@ describe('chat controller', () => {
     expect(messageText(compacted[0]!)).toContain('compacted');
     expect(compacted.some(m => messageText(m).includes('turn 4'))).toBe(true);
     expect(h.store.getState().toasts[0]!.message).toContain('Compacted 2');
+  });
+
+  it('slash commands with trailing text are sent as normal prompts; /init refuses in Plan mode', () => {
+    const h = harness();
+    expect(h.ctl.send(h.tabId, { text: '/plan refactor the parser' })).toBe('sent');
+    expect(h.store.getState().planModeTabs[h.tabId]).toBeUndefined();
+    expect(h.requests).toHaveLength(1);
+    h.store.getState().setPlanMode(h.tabId, true);
+    h.store.getState().setDraft(h.tabId, '/init');
+    const before = h.requests.length;
+    expect(h.ctl.send(h.tabId)).toBe('sent');
+    expect(h.requests).toHaveLength(before);
+    expect(h.store.getState().toasts[0]!.message).toContain('Turn off Plan mode');
+  });
+
+  it('enabling Plan mode denies pending approvals for the tab', async () => {
+    const h = harness();
+    const respond = vi.fn(async () => null);
+    setAgentDeps({ respond });
+    try {
+      h.store.getState().addApproval({
+        runId: 'r1', callId: 'c1', tabId: h.tabId, conversationId: 'conv', toolName: 'edit_file',
+        category: 'edit', argumentsJson: '{}', resolvedTarget: null, argv: null, tainted: false, requestedAt: 1,
+      });
+      setPlanModeForTab(h.store, h.tabId, true);
+      await Promise.resolve();
+      expect(h.store.getState().approvals).toHaveLength(0);
+      expect(respond).toHaveBeenCalledWith('r1', 'c1', 'deny');
+    } finally {
+      setAgentDeps(null);
+    }
   });
 
   it('/model switches only this tab and /review opens the Review pane', () => {

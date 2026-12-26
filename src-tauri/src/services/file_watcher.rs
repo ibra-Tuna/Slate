@@ -58,6 +58,7 @@ pub fn start(root: &Path, sink: Sink) -> Result<Watcher, AppError> {
     let extra_skip = extra_skip_names(root);
     // SPEED-5: lightweight NoCache debouncer instead of the default full file-id cache.
     let config = Config::default().with_timeout(DEBOUNCE);
+    let closure_skip = extra_skip.clone();
     let mut debouncer = new_debouncer_opt::<_, notify::RecommendedWatcher, NoCache>(
         config,
         move |res: DebounceEventResult| {
@@ -79,7 +80,7 @@ pub fn start(root: &Path, sink: Sink) -> Result<Watcher, AppError> {
                     if rel.components().any(|c| {
                         c.as_os_str()
                             .to_str()
-                            .is_some_and(|n| should_skip_entry_name(n, skip_home, &extra_skip))
+                            .is_some_and(|n| should_skip_entry_name(n, skip_home, &closure_skip))
                     }) {
                         continue;
                     }
@@ -99,8 +100,32 @@ pub fn start(root: &Path, sink: Sink) -> Result<Watcher, AppError> {
         NoCache::new(),
     )
     .map_err(|e| AppError::Io(format!("cannot start file watcher: {e}")))?;
-    debouncer
-        .watch(root, RecursiveMode::Recursive)
-        .map_err(|e| AppError::Io(format!("cannot watch {}: {e}", root.display())))?;
+    if skip_home {
+        // Watching the whole profile recursively registers OS watches inside AppData, browser
+        // profiles and caches. Watch the profile top level plus only non-skipped subdirectories.
+        debouncer
+            .watch(root, RecursiveMode::NonRecursive)
+            .map_err(|e| AppError::Io(format!("cannot watch {}: {e}", root.display())))?;
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if should_skip_entry_name(&name, true, &extra_skip) {
+                    continue;
+                }
+                let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
+                if is_dir {
+                    let path = entry.path();
+                    if let Err(e) = debouncer.watch(&path, RecursiveMode::Recursive) {
+                        log::warn!("home watcher skipped {}: {e}", path.display());
+                    }
+                }
+            }
+        }
+    } else {
+        debouncer
+            .watch(root, RecursiveMode::Recursive)
+            .map_err(|e| AppError::Io(format!("cannot watch {}: {e}", root.display())))?;
+    }
     Ok(debouncer)
 }

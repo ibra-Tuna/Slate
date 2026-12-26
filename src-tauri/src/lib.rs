@@ -324,7 +324,7 @@ pub fn run() {
                 .background_color(theme_page_color(&settings.appearance.theme));
             #[cfg(windows)]
             if safe_mode {
-                window_builder = window_builder.additional_browser_args("--disable-gpu");
+                window_builder = window_builder.additional_browser_args(safe_mode_browser_args());
             }
             let _ = window_builder.build()?;
             let fallback_handle = app.handle().clone();
@@ -378,6 +378,12 @@ pub fn run() {
 fn safe_mode_requested_from(args: impl IntoIterator<Item = String>) -> bool {
     args.into_iter()
         .any(|a| a == "--safe-mode" || a == "--disable-gpu")
+}
+
+/// WebView2 switches for safe mode. Passing custom args replaces wry's defaults, so keep its
+/// embedded-UI hardening flags alongside `--disable-gpu`.
+fn safe_mode_browser_args() -> &'static str {
+    "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu"
 }
 
 /// Page background colour for a theme id; keeps the native window surface aligned with the
@@ -448,6 +454,8 @@ mod tests {
             "--disable-gpu".to_string()
         ]));
         assert!(!safe_mode_requested_from(["slate.exe".to_string()]));
+        assert!(safe_mode_browser_args().contains("--disable-gpu"));
+        assert!(safe_mode_browser_args().contains("msSmartScreenProtection"));
     }
 
     #[test]

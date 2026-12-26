@@ -16,6 +16,7 @@ export interface WorkspaceSlice {
   planModeTabs: Record<string, boolean>;
   setExpandedFolders: (tabId: string, paths: string[]) => void;
   setTabModel: (tabId: string, model: string | null) => void;
+  clearTabModelsMatching: (predicate: (model: string) => boolean) => void;
   setPlanMode: (tabId: string, on: boolean) => void;
   togglePlanMode: (tabId: string) => void;
   setActiveTab: (id: string) => void;
@@ -67,6 +68,10 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     const tabModels = { ...s.tabModels };
     if (model) tabModels[tabId] = model;
     else delete tabModels[tabId];
+    return { tabModels };
+  }),
+  clearTabModelsMatching: predicate => set(s => {
+    const tabModels = Object.fromEntries(Object.entries(s.tabModels).filter(([, model]) => !predicate(model)));
     return { tabModels };
   }),
   setPlanMode: (tabId, on) => set(s => {

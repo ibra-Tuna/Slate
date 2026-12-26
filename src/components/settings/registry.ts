@@ -41,7 +41,7 @@ export interface SettingRowSpec {
 export const SETTING_ROWS = [
   {
     id: 'general.defaultModel', section: 'general', label: 'Default model',
-    hint: 'Used for new replies. The model picker in the composer changes the same setting.',
+    hint: 'Fallback for tabs without a per-tab override. The model picker in the composer switches only the current tab.',
     keys: ['defaultModel'], keywords: 'model ollama cloud composer',
   },
   {
@@ -76,7 +76,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'general.memoryProfile', section: 'general', label: 'Memory profile',
-    hint: 'Low memory releases voice engines and idle helpers sooner; Keep loaded avoids unloading models while you work; Balanced sits between.',
+    hint: 'Low and Balanced release idle voice engines before a chat turn and after the last voice session; Keep loaded retains them. Low keeps 2 conversation bodies in RAM, Balanced 4, Keep loaded 8.',
     keys: ['memoryProfile'], keywords: 'vram ram unload keep resident profile',
   },
   {
@@ -85,7 +85,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'models.defaultModel', section: 'models', label: 'Default model',
-    hint: 'Used for new replies until you pick another one in the composer.', keys: [],
+    hint: 'Fallback for new replies in tabs without a per-tab override.', keys: [],
   },
   {
     id: 'models.manager', section: 'models', label: 'Model manager',

@@ -266,15 +266,26 @@ async fn cancellation_stops_a_stalled_stream_with_stream_aborted() {
     let srv = mock_ollama(router).await;
     let state = Arc::new(state_for(&srv.base_url));
     let run = state.begin("tab");
+    // Wait until the first chunk has actually been delivered before cancelling; a fixed sleep
+    // races slow Windows CI startup (show/preflight/connect) and can abort with no chunks.
+    let (first_tx, first_rx) = tokio::sync::oneshot::channel::<()>();
     let canceller = state.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        let _ = first_rx.await;
         assert!(canceller.cancel("tab"));
     });
-    let (got, r) = tokio::time::timeout(
-        Duration::from_secs(10),
-        collect_with(&state, &request("m"), &run),
-    )
+    let mut got = Vec::new();
+    let mut first_tx = Some(first_tx);
+    let r = tokio::time::timeout(Duration::from_secs(10), async {
+        stream_chat_turn(&state, &request("m"), &run, &mut |c| {
+            got.push(c);
+            if let Some(tx) = first_tx.take() {
+                let _ = tx.send(());
+            }
+            Ok(())
+        })
+        .await
+    })
     .await
     .expect("cancel must unblock the stream");
     assert!(matches!(r, Err(AppError::StreamAborted(_))), "{r:?}");

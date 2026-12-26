@@ -61,13 +61,29 @@ pub async fn unload_model(state: State<'_, AppState>, model: String) -> Result<(
 /// Unloads every running Ollama model and returns their names (the "Free GPU memory" action).
 #[tauri::command]
 pub async fn free_gpu_memory(state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
+    // Refuse to unload in-use models while a chat reply or agent run is active.
+    if state.has_active_turns() {
+        return Err(AppError::Config(
+            "Stop the active reply or agent run before freeing GPU memory.".into(),
+        ));
+    }
     // An explicit user request frees everything idle, including cached voice engines.
     state.voice.evict_idle_engines();
     let running = state.ollama.list_running_models().await?;
     let mut freed = Vec::new();
+    let mut errors = Vec::new();
     for model in running {
-        state.ollama.unload_model(&model.name).await?;
-        freed.push(model.name);
+        match state.ollama.unload_model(&model.name).await {
+            Ok(()) => freed.push(model.name),
+            Err(e) => errors.push(format!("{}: {}", model.name, e.message())),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(AppError::Internal(format!(
+            "Unloaded [{}]; failed to unload [{}]",
+            freed.join(", "),
+            errors.join("; ")
+        )));
     }
     Ok(freed)
 }

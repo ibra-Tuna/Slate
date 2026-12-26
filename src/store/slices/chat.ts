@@ -81,9 +81,20 @@ export function summaryFromConversation(c: Conversation): ConversationSummary {
 
 export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> => (set, get) => {
   const openSeq = new Map<string, number>();
+  /** Latest open-conversation request per tab; creating a new thread invalidates older loads. */
+  const tabOpenSeq = new Map<string, number>();
+  const invalidateTabOpens = (tabId: string) => {
+    tabOpenSeq.set(tabId, (tabOpenSeq.get(tabId) ?? 0) + 1);
+  };
   const metaChains = new Map<string, Promise<void>>();
   /** Loaded-from-disk conversation bodies, least recently used first. */
   const hydratedOrder: string[] = [];
+  /** Recent writes stay protected until the debounced save has captured them. */
+  const RECENT_WRITE_GRACE_MS = 10_000;
+  const recentlyWritten = (st: AppState, id: string) => {
+    const at = Date.parse(st.convMeta[id]?.updatedAt ?? '');
+    return Number.isFinite(at) && Date.now() - at < RECENT_WRITE_GRACE_MS;
+  };
   const touchHydrated = (id: string) => {
     const idx = hydratedOrder.indexOf(id);
     if (idx >= 0) hydratedOrder.splice(idx, 1);
@@ -108,7 +119,7 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     const keep: string[] = [];
     for (const id of hydratedOrder) {
       if (hydratedOrder.length - drop.length <= limit) keep.push(id);
-      else if (protectedIds.has(id)) keep.push(id);
+      else if (protectedIds.has(id) || recentlyWritten(st, id)) keep.push(id);
       else drop.push(id);
     }
     if (!drop.length) return;
@@ -169,11 +180,13 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
       convMeta: { ...s.convMeta, [conversationId]: meta },
       conversations,
     }));
+    // Do not evict here: callers save right after setMessages, and a just-written body must
+    // stay alive until the save has captured it. Eviction runs on open/create/hydrate instead.
     touchHydrated(conversationId);
-    evictInactiveBodies();
   };
 
   const create = (tabId: string): string => {
+    invalidateTabOpens(tabId);
     const id = newId('c');
     const at = nowIso();
     const workspaceRoot = get().tabs.find(t => t.id === tabId)?.workspaceRoot || null;
@@ -205,7 +218,9 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     openConversation: (tabId, conversationId) => {
       const seq = (openSeq.get(conversationId) ?? 0) + 1;
       openSeq.set(conversationId, seq);
-      const stale = () => openSeq.get(conversationId) !== seq;
+      const tabSeq = (tabOpenSeq.get(tabId) ?? 0) + 1;
+      tabOpenSeq.set(tabId, tabSeq);
+      const stale = () => openSeq.get(conversationId) !== seq || (tabOpenSeq.get(tabId) ?? 0) !== tabSeq;
       // FEAT-2: if the thread's project tab is gone, reopen its folder (open_workspace_tab) and
       // open the thread there. A missing folder gets a rootless tab marked unavailable instead
       // of silently attaching the thread to whatever project is in front.
@@ -276,6 +291,11 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
         },
         () => {
           if (stale()) return;
+          // A missing/unreadable body must not leave the tab stuck on a dead conversation id.
+          const st = get();
+          if (st.tabs.some(t => t.id === tabId && t.activeConversationId === conversationId)) {
+            set(s => ({ tabs: s.tabs.map(t => (t.id === tabId ? { ...t, activeConversationId: null } : t)) }));
+          }
           get().pushToast({ message: 'Could not load that conversation', tone: 'danger' });
         },
       );

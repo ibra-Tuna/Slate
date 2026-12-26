@@ -4,7 +4,11 @@ Notable changes to Slate, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.5.2] - 2026-12-26
+
+The "startup, memory and workspace" beta pre-release (tag `v0.5.2`). Same Ollama models, aliases,
+ONNX voice models and model files; memory work is limited to context sizing, residency/lifetime and
+frontend retention.
 
 ### Added
 
@@ -30,9 +34,10 @@ Notable changes to Slate, newest first. Format follows
 - **Built-in slash commands and per-tab controls.** The composer `/` menu offers `/plan`,
   `/compact`, `/new`, `/model <name>`, `/review` and `/init` without an external skill host.
   Plan/Build mode is per tab and enforced read-only in the Rust agent loop before approvals;
-  `/compact` keeps the newest eight messages and long threads auto-compact near the context budget;
-  model selection switches only the current tab (cleared when the tab closes or is renamed) instead
-  of silently changing the saved default.
+  `/compact` keeps the newest eight messages on request; the Rust request builder trims older turns
+  to the effective context budget without deleting stored history; model selection switches only the
+  current tab (cleared when the tab closes or is renamed) instead of silently changing the saved
+  default.
 - **Resource measurement helper.** `scripts/measure-resources.ps1` samples Slate, WebView2 children,
   Ollama processes and GPU VRAM for the scenario matrix in `docs/PERF.md`.
 
@@ -41,8 +46,9 @@ Notable changes to Slate, newest first. Format follows
 - **Faster, theme-matched startup.** The main window is created hidden with the saved theme's page
   background colour and shown after the first painted frame/ready heartbeat (with a 2.5 s fallback),
   avoiding WebView2's default white surface. The boot gate waits only for workspace/settings
-  hydration and the mounted shell; fonts, icons, panel chunks and panel data prefetch after boot on
-  idle. Startup restores only the active tab's conversation body and loads other tabs lazily.
+  hydration and the mounted shell; overlay chunks and panel data prefetch after boot on idle while
+  panel chunks load on demand. Startup restores only the active tab's conversation body and loads
+  other tabs lazily.
 - **Lower idle memory.** Cached voice engines are evicted when no voice session is live, and
   conversation bodies are bounded by the memory-profile LRU while summaries remain available.
 - **Home-folder safety.** User-profile workspaces are accepted without allowing Slate's own
@@ -53,6 +59,8 @@ Notable changes to Slate, newest first. Format follows
 - Rapid open/close of lazy overlays right after startup no longer leaves a dialog open after Esc.
 - Home workspaces no longer attempt checkpoints over private/heavy profile folders (and report those
   paths as skipped).
+- The composer `@` / `/` menu repositions immediately after filtering changes its height.
+- The Windows Ollama stream-cancellation test waits for the first chunk instead of racing startup.
 
 ## [0.5.1] - 2026-12-25
 

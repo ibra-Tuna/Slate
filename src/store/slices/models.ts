@@ -1,4 +1,5 @@
 import type { AppErrorView, ModelCapabilities, ModelSummary } from '../../shared/bindings';
+import { cloudTargetFor } from '../../chat/cloudTarget';
 import type { AppState, SliceCreator } from '../types';
 
 /**
@@ -22,12 +23,16 @@ export interface ModelsSlice {
   setModelsStatus: (patch: { loading?: boolean; error?: AppErrorView | null }) => void;
 }
 
-/** The model a new reply uses: the active tab override, else the saved default, else the first installed model. */
-export const activeModelOf = (st: AppState): string | null =>
-  (st.activeTabId ? st.tabModels?.[st.activeTabId] : undefined)
-  ?? st.settings.defaultModel
-  ?? st.models[0]?.name
-  ?? null;
+/** The model a new reply uses: a valid active-tab override, else the saved default, else the first installed model. */
+export const activeModelOf = (st: AppState): string | null => {
+  const override = st.activeTabId ? st.tabModels?.[st.activeTabId] : undefined;
+  if (override) {
+    if (st.models.some(m => m.name === override)) return override;
+    const cloud = cloudTargetFor(st.cloud.providers, override);
+    if (cloud && cloud.provider.models.includes(cloud.model)) return override;
+  }
+  return st.settings.defaultModel ?? st.models[0]?.name ?? null;
+};
 
 export const modelSupports = (st: AppState, model: string | null, cap: string): boolean | null => {
   if (!model) return null;

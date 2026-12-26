@@ -430,6 +430,12 @@ async fn run_turn(
         }
         return run_cloud_turn(state, request, target, tools, cancel, sink).await;
     }
+    // Local Ollama turns (plain chat and agent runs) get priority over cached voice engines
+    // when no voice session is live, unless the user chose the Keep loaded memory profile.
+    // Cloud turns returned above and remote endpoints do not compete for local GPU VRAM.
+    if state.ollama.ollama_is_loopback() && state.voice_evict_when_idle() {
+        state.voice.evict_idle_engines();
+    }
     // GPU-only execution policy: allow full GPU / GPU+RAM offload (warn), block CPU-only
     // and would-be-CPU-only local loads before any model work starts.
     let _placement = crate::services::placement::preflight(state, request).await?;

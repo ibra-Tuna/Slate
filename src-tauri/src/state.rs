@@ -19,6 +19,7 @@ use crate::services::gpu::GpuTelemetry;
 use crate::services::http_egress::HttpEgress;
 use crate::services::ollama_daemon::{DaemonConfig, OllamaDaemon};
 use crate::services::ollama_meta::{FitProfile, OllamaMeta, fit_context_from_profile};
+use crate::services::placement::same_model;
 use crate::services::secrets::Secrets;
 use crate::services::voice::VoiceService;
 
@@ -196,7 +197,8 @@ impl AppState {
         }
     }
 
-    /// Stores a `/api/show` result together with the digest it was fetched for.
+    /// Stores a `/api/show` result together with the digest it was fetched for. Any previous
+    /// fit profile is cleared so it cannot be paired with different model metadata.
     pub fn cache_model_capabilities(
         &self,
         model: &str,
@@ -210,6 +212,7 @@ impl AppState {
                 caps,
             },
         );
+        self.fit_profiles.remove(model);
     }
 
     /// Number of cached model metadata entries (diagnostics/tests).
@@ -217,27 +220,63 @@ impl AppState {
         self.model_caps.len()
     }
 
+    /// VRAM budget usable by `model`: free VRAM from the local GPU probe, plus this model's
+    /// resident VRAM when `/api/ps` reports it as loaded (so weights/KV are not double-counted
+    /// on the next turn). Remote Ollama endpoints have no local VRAM budget.
+    async fn fit_budget_vram(&self, model: &str) -> Option<u64> {
+        if !self.ollama.ollama_is_loopback() {
+            return None;
+        }
+        let sample = self.gpu.sample().await?;
+        let mut budget = sample.vram_free_bytes;
+        if let Ok(running) = self.ollama.list_running_models().await
+            && let Some(active) = running.iter().find(|r| same_model(&r.name, model))
+        {
+            budget = budget.saturating_add(active.size_vram_bytes);
+        }
+        Some(budget)
+    }
+
     /// Cached capabilities of `model`, fetching `/api/show` on a miss. Refreshes `fit_context`
-    /// from the current GPU free-VRAM sample when the cached KV/size profile is known.
+    /// from the current local GPU VRAM budget when the cached KV/size profile is known.
     pub async fn model_capabilities(
         &self,
         model: &str,
     ) -> Result<ModelCapabilities, crate::error::AppError> {
-        if let Some(mut caps) = self.cached_model_capabilities(model, None) {
+        self.model_capabilities_with_digest(model, None).await
+    }
+
+    /// [`Self::model_capabilities`] for a catalog entry discovered for `digest` (so unchanged
+    /// models reuse the cache while changed digests refresh caps and fit metadata together).
+    pub async fn model_capabilities_with_digest(
+        &self,
+        model: &str,
+        digest: Option<&str>,
+    ) -> Result<ModelCapabilities, crate::error::AppError> {
+        if let Some(mut caps) = self.cached_model_capabilities(model, digest) {
             if let Some(profile) = self.fit_profiles.get(model).map(|e| *e.value()) {
-                let free = self.gpu.sample().await.map(|s| s.vram_free_bytes);
+                let budget = self.fit_budget_vram(model).await;
                 caps.fit_context =
-                    fit_context_from_profile(&profile, free, caps.max_context_length);
+                    fit_context_from_profile(&profile, budget, caps.max_context_length);
+            } else if !self.ollama.ollama_is_loopback() {
+                caps.fit_context = None;
             }
             return Ok(caps);
         }
-        let free = self.gpu.sample().await.map(|s| s.vram_free_bytes);
-        let (caps, profile) = self.ollama.show_model_with_profile(model, free).await?;
+        let budget = self.fit_budget_vram(model).await;
+        let (caps, profile) = self.ollama.show_model_with_profile(model, budget).await?;
+        self.cache_model_capabilities(model, digest, caps.clone());
         if let Some(profile) = profile {
             self.fit_profiles.insert(model.to_string(), profile);
         }
-        self.cache_model_capabilities(model, None, caps.clone());
         Ok(caps)
+    }
+
+    /// Whether a chat stream or agent run is currently active (model pulls are not turns).
+    pub fn has_active_turns(&self) -> bool {
+        self.cancellations
+            .iter()
+            .any(|entry| !entry.key().starts_with("pull:") && !entry.value().1.is_cancelled())
     }
 
     /// Installs the attachment store (once, at startup).

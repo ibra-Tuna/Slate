@@ -157,6 +157,24 @@ describe('agent events', () => {
     setAgentDeps(null);
   });
 
+  it('auto-denies approvals when the tab switched to Plan mode mid-run', async () => {
+    const store = createAppStore();
+    const tabId = store.getState().addTab({ title: 'T' });
+    const conversationId = store.getState().ensureConversation(tabId);
+    const msg = makeAssistantMessage('m');
+    store.getState().appendMessages(conversationId, msg);
+    store.getState().setPlanMode(tabId, true);
+    let ch!: { onmessage: (e: AgentEvent) => void };
+    const respond = vi.fn(async () => null);
+    setAgentDeps({ makeChannel: () => (ch = { onmessage: () => {} }) as unknown as Channel<AgentEvent>, run: async () => 'run-plan', cancel: vi.fn(async () => null), respond });
+    startAgentRun(store, { tabId, conversationId, messageId: msg.id, model: 'm', userMessage: { role: 'user', content: 'hi', images: [] }, onSettle: vi.fn() });
+    ch.onmessage({ type: 'approvalRequired', data: { callId: 'c1', name: 'edit_file', category: 'edit', argumentsJson: '{}', resolvedTarget: '/r/a.ts', tainted: false } });
+    await Promise.resolve(); await Promise.resolve();
+    expect(store.getState().approvals).toHaveLength(0);
+    expect(respond).toHaveBeenCalledWith('run-plan', 'c1', 'deny');
+    setAgentDeps(null);
+  });
+
   it('keeps receiving stream rounds after a tool step ends with done', async () => {
     const store = createAppStore();
     const tabId = store.getState().addTab({ title: 'T' });

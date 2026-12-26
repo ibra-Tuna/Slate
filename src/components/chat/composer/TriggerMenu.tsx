@@ -23,8 +23,10 @@ export interface TriggerMenuProps {
  * so this only renders; keyboard handling lives in the composer. Floating UI keeps it in view.
  */
 export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHover, onPick }: TriggerMenuProps) {
-  const { refs, placement, x, y } = useFloating({
-    placement: 'top-start', strategy: 'fixed', whileElementsMounted: autoUpdate,
+  const { refs, placement, x, y, update } = useFloating({
+    placement: 'top-start', strategy: 'fixed',
+    whileElementsMounted: (reference, floating, reposition) =>
+      autoUpdate(reference, floating, reposition, { layoutShift: true }),
     middleware: [offset(8), flip({ padding: 8 }), shift({ padding: 8 }),
       size({ padding: 8, apply({ availableHeight, rects, elements }) {
         elements.floating.style.maxHeight = `${Math.max(120, Math.min(availableHeight, 288))}px`;
@@ -33,6 +35,9 @@ export function TriggerMenu({ id, label, anchor, items, activeIndex, empty, onHo
   });
   useLayoutEffect(() => { refs.setReference(anchor); }, [anchor, refs]);
   const listRef = useRef<HTMLUListElement>(null);
+  // Filtering changes the menu height; recompute explicitly so WebKit never keeps the gap from
+  // the previous item count when ResizeObserver does not fire for a replaced child list.
+  useEffect(() => { void update(); }, [items, update]);
   useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [activeIndex]);
 
   const origin = `${placement.startsWith('top') ? 'bottom' : 'top'} ${placement.endsWith('-end') ? 'right' : 'left'}`;

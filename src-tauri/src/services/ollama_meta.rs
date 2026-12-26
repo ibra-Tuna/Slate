@@ -505,15 +505,16 @@ fn fit_profile_from_info(
     })
 }
 
-/// Max context tokens that fit in `free_vram` with a safety headroom reserved for weights,
-/// compute buffers and the rest of the desktop. Rounded down to 1 KiB and never below
-/// [`FIT_MIN_CONTEXT`].
+/// Max context tokens that fit in `budget_vram` (available VRAM for this model, excluding other
+/// apps; includes the model's own resident VRAM when it is already loaded) with safety headroom
+/// reserved for weights, compute buffers and the rest of the desktop. Rounded down to 1 KiB and
+/// never below [`FIT_MIN_CONTEXT`].
 pub fn fit_context_from_profile(
     profile: &FitProfile,
-    free_vram: Option<u64>,
+    budget_vram: Option<u64>,
     max_context: Option<u64>,
 ) -> Option<u32> {
-    let free = free_vram?;
+    let free = budget_vram?;
     let ceiling = max_context
         .filter(|m| *m >= FIT_MIN_CONTEXT as u64)
         .map(|m| m.min(u32::MAX as u64) as u32);
@@ -715,6 +716,24 @@ mod tests {
         );
         assert_eq!(caps.thinking_default, Some(json!("medium")));
         assert!(caps.thinking_toggle_visible());
+    }
+
+    #[test]
+    fn fit_is_stable_when_the_model_is_already_resident() {
+        let profile = FitProfile {
+            bytes_per_token: 32 * 8 * 256 * 2,
+            model_bytes: 2_400_000_000,
+        };
+        let total: u64 = 6 * 1024 * 1024 * 1024;
+        let max_ctx = Some(131_072);
+        let unloaded = fit_context_from_profile(&profile, Some(total), max_ctx).unwrap();
+        // While loaded, free VRAM excludes weights + KV for `unloaded`; the state budget adds
+        // the model's resident VRAM back so auto-fit stays stable instead of collapsing.
+        let kv = profile.bytes_per_token * unloaded as u64;
+        let free_loaded = total.saturating_sub(profile.model_bytes + kv);
+        let budget = free_loaded + profile.model_bytes + kv;
+        let loaded = fit_context_from_profile(&profile, Some(budget), max_ctx).unwrap();
+        assert_eq!(unloaded, loaded);
     }
 
     #[test]

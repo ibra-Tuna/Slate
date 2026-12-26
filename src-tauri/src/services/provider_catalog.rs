@@ -841,12 +841,7 @@ async fn show_with_cache(
     name: &str,
     digest: Option<&str>,
 ) -> Result<ModelCapabilities, AppError> {
-    if let Some(caps) = state.cached_model_capabilities(name, digest) {
-        return Ok(caps);
-    }
-    let caps = state.ollama.show_model(name).await?;
-    state.cache_model_capabilities(name, digest, caps.clone());
-    Ok(caps)
+    state.model_capabilities_with_digest(name, digest).await
 }
 
 async fn local_provider(

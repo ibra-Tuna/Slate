@@ -25,13 +25,12 @@ function reportBootFailure(reason: unknown): void {
 // Starts the static boot overlay from index.html before the module graph resolves.
 const boot = startBoot();
 window.addEventListener('vite:preloadError', event => {
+  // Reload at most once per app session; a persistent missing chunk must reach the error
+  // boundary/diagnostics instead of looping forever.
+  if (sessionStorage.getItem(PRELOAD_RELOAD_KEY)) return;
   event.preventDefault();
-  if (!sessionStorage.getItem(PRELOAD_RELOAD_KEY)) {
-    sessionStorage.setItem(PRELOAD_RELOAD_KEY, '1');
-    window.location.reload();
-    return;
-  }
-  boot.fail(new Error('A code chunk failed to load after an update. Reload Slate to try again.'));
+  sessionStorage.setItem(PRELOAD_RELOAD_KEY, '1');
+  window.location.reload();
 });
 
 if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
@@ -44,7 +43,11 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
 } else {
   // The React shell mounts hidden/inert until boot reaches 100%, then TitleBar swaps in.
   rootEl.setAttribute('inert', '');
+  let bootFailureReported = false;
   const fail = (reason: unknown) => {
+    // Runtime errors after a successful boot must not overwrite the ready startup marker.
+    if (bootFailureReported || document.documentElement.dataset.boot === 'ready') return;
+    bootFailureReported = true;
     boot.fail(reason);
     watchdog?.fail?.(reason);
     reportBootFailure(reason);
@@ -52,9 +55,10 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
   window.addEventListener('error', e => { if (e.error) fail(e.error); });
   window.addEventListener('unhandledrejection', e => fail(e.reason));
 
-  // Show the hidden Tauri window as soon as the static boot overlay has painted. If the module
-  // graph fails before this, Rust's short fallback timer shows the window with the watchdog UI.
-  requestAnimationFrame(() => { void commands.appBootEvent('painted', '').catch(() => {}); });
+  // Show the hidden Tauri window as soon as the static boot overlay is in the DOM. This module
+  // runs after the overlay markup, so don't wait for rAF/timers (hidden WebView2 throttles them).
+  // If the module graph fails before this, Rust's short fallback timer shows the watchdog UI.
+  void commands.appBootEvent('painted', '').catch(() => {});
 
   const storePromise = bootstrap();
   const hydrationPromise = storePromise.then(store => hydrate(store));
@@ -78,7 +82,6 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
         </StrictMode>,
       );
       void boot.done.then(() => {
-        sessionStorage.removeItem(PRELOAD_RELOAD_KEY);
         void commands.appBootEvent('ready', '').catch(() => {});
         const idle = (fn: () => void) => {
           const w = window as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };

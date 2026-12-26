@@ -123,10 +123,14 @@ pub async fn app_boot_event(
         }
         "ready" => {
             log::info!("boot: frontend ready");
-            store.persistence().mark_startup_ready()?;
             if let Some(w) = window {
                 let _ = w.show();
                 let _ = w.set_focus();
+            }
+            // Marker I/O is best-effort: a read-only profile or AV lock must not keep the
+            // window hidden or block focus.
+            if let Err(e) = store.persistence().mark_startup_ready() {
+                log::warn!("could not mark startup ready: {}", e.message());
             }
         }
         "error" => {

@@ -278,18 +278,39 @@ impl WorkspaceStore {
     }
 
     fn refuse_app_dirs(&self, root: &Path) -> Result<(), AppError> {
-        for app_dir in [self.persistence.config_dir(), self.persistence.data_dir()] {
-            let app_dir = dunce::canonicalize(app_dir).unwrap_or_else(|_| app_dir.to_path_buf());
-            // Only reject a root *inside* Slate's own folders; ancestors such as the user
-            // profile are allowed and protected instead by Sandbox deny-dirs + home exclusions.
-            if root.starts_with(&app_dir) {
-                return Err(AppError::PermissionDenied(
-                    "Slate's own data folders cannot be opened as a workspace".into(),
-                ));
-            }
-        }
-        Ok(())
+        let app_dirs: Vec<PathBuf> = [self.persistence.config_dir(), self.persistence.data_dir()]
+            .into_iter()
+            .map(|dir| dunce::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf()))
+            .collect();
+        let home = user_home_path();
+        refuse_app_dirs_in(root, &app_dirs, home.as_deref())
     }
+}
+
+/// Rejects roots inside Slate's own folders, and ancestor roots (such as `AppData` or
+/// `C:\Users`) except the exact user-profile folder, which is allowed and protected by
+/// `HOME_SKIP` sandbox denials.
+fn refuse_app_dirs_in(
+    root: &Path,
+    app_dirs: &[PathBuf],
+    home: Option<&Path>,
+) -> Result<(), AppError> {
+    if app_dirs
+        .iter()
+        .any(|dir| same_path(root, dir) || path_under(root, dir))
+    {
+        return Err(AppError::PermissionDenied(
+            "Slate's own data folders cannot be opened as a workspace".into(),
+        ));
+    }
+    let ancestor_of_slate = app_dirs.iter().any(|dir| path_under(dir, root));
+    let is_profile = home.is_some_and(|h| same_path(root, h));
+    if ancestor_of_slate && !is_profile {
+        return Err(AppError::PermissionDenied(
+            "Parent folders of Slate's data folders cannot be opened as a workspace; open your user folder or a project folder".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn same_folder(a: &str, b: &str) -> bool {
@@ -1019,26 +1040,45 @@ impl WorkspaceStore {
             .ok_or_else(|| AppError::Config("this tab has no open folder".into()))?;
         let root = dunce::canonicalize(&root)
             .map_err(|e| AppError::Io(format!("workspace folder is gone: {e}")))?;
-        let mut deny = vec![
+        let app_dirs = [
             self.persistence.config_dir().to_path_buf(),
             self.persistence.data_dir().to_path_buf(),
         ];
-        // Never let agent tools read AppData, browser data, key material or caches through the
-        // sandbox (important when the workspace is the user profile or an ancestor).
-        for name in HOME_SKIP {
-            if !ALWAYS_SKIP.contains(name) {
-                let p = root.join(name);
-                if p.exists() {
-                    deny.push(p);
-                }
-            }
-        }
+        let deny = workspace_deny_paths(&root, &app_dirs);
         Ok(Sandbox::new(
             root,
             self.settings().allow_outside_workspace,
             deny,
         ))
     }
+}
+
+/// Sandbox deny list: Slate's own folders, plus `HOME_SKIP` entries only when the root is the
+/// user profile (projects may legitimately contain `.venv`, `.cache`, `Library`, …), plus any
+/// validated `.slateignore` names for every workspace.
+fn workspace_deny_paths(root: &Path, app_dirs: &[PathBuf]) -> Vec<PathBuf> {
+    workspace_deny_paths_with(root, app_dirs, is_user_home(root))
+}
+
+fn workspace_deny_paths_with(root: &Path, app_dirs: &[PathBuf], home: bool) -> Vec<PathBuf> {
+    let mut deny = app_dirs.to_vec();
+    let home_names = if home {
+        HOME_SKIP
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    for name in home_names.into_iter().chain(extra_skip_names(root)) {
+        if !ALWAYS_SKIP.contains(&name.as_str()) {
+            let p = root.join(&name);
+            if p.exists() && !deny.iter().any(|d| same_path(d, &p)) {
+                deny.push(p);
+            }
+        }
+    }
+    deny
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1080,6 +1120,18 @@ pub const HOME_SKIP: &[&str] = &[
     ".docker",
     ".venv",
     "Library",
+    // Unix/macOS private and package-manager folders (ignored on Windows if absent).
+    ".config",
+    ".local",
+    ".gnupg",
+    ".mozilla",
+    ".thunderbird",
+    ".pki",
+    ".password-store",
+    ".kde",
+    ".var",
+    ".Trash",
+    "snap",
 ];
 
 /// Pure case-insensitive match for [`HOME_SKIP`] (testable without touching the filesystem).
@@ -1087,34 +1139,55 @@ pub fn is_home_skipped_name(name: &str) -> bool {
     HOME_SKIP.iter().any(|s| s.eq_ignore_ascii_case(name))
 }
 
+fn user_home_path() -> Option<PathBuf> {
+    let raw = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+    let home = PathBuf::from(raw);
+    Some(dunce::canonicalize(&home).unwrap_or(home))
+}
+
 /// `true` when `root` is the current user's profile folder (`USERPROFILE` / `HOME`).
 pub fn is_user_home(root: &Path) -> bool {
-    let Some(home) = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")) else {
+    let Some(home) = user_home_path() else {
         return false;
     };
-    let home = PathBuf::from(home);
-    let home = dunce::canonicalize(&home).unwrap_or(home);
     let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
-    if cfg!(windows) {
-        root.to_string_lossy()
-            .eq_ignore_ascii_case(&home.to_string_lossy())
-    } else {
-        root == home
-    }
+    same_path(&root, &home)
 }
 
 /// Optional `.slateignore` file at the workspace root: one folder/file name per line (comments
-/// with `#`, trailing `/` ignored). Supports tuning the home-workspace exclusions.
+/// with `#`, trailing `/` ignored). Only simple single-component names are accepted; path
+/// separators, `.`/`..`, NUL/control characters and huge files are ignored.
 pub fn extra_skip_names(root: &Path) -> Vec<String> {
-    let Ok(text) = std::fs::read_to_string(root.join(".slateignore")) else {
+    const MAX_BYTES: u64 = 64 * 1024;
+    const MAX_NAMES: usize = 256;
+    let path = root.join(".slateignore");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > MAX_BYTES) {
+        return Vec::new();
+    }
+    let Ok(text) = std::fs::read_to_string(path) else {
         return Vec::new();
     };
-    text.lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .map(|l| l.trim_start_matches('/').trim_end_matches('/').to_string())
-        .filter(|l| !l.is_empty())
-        .collect()
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let name = line.trim().trim_start_matches('/').trim_end_matches('/');
+        if name.is_empty() || name.starts_with('#') {
+            continue;
+        }
+        if name == "."
+            || name == ".."
+            || name.contains(['/', '\\', '\0'])
+            || name.chars().any(char::is_control)
+        {
+            continue;
+        }
+        if !out.iter().any(|x| x.eq_ignore_ascii_case(name)) {
+            out.push(name.to_string());
+            if out.len() >= MAX_NAMES {
+                break;
+            }
+        }
+    }
+    out
 }
 
 pub fn should_skip_entry_name(name: &str, home: bool, extra: &[String]) -> bool {
@@ -1365,33 +1438,88 @@ mod windows_path_tests {
     }
 
     #[test]
-    fn home_workspace_accepts_profile_and_rejects_slate_dirs() {
+    fn home_workspace_validation_allows_profile_only_and_rejects_ancestors() {
         let tmp = tempfile::tempdir().unwrap();
         let root = dunce::canonicalize(tmp.path()).unwrap();
         let config = root.join("AppData").join("Roaming").join("Slate");
         let data = root.join("AppData").join("Local").join("Slate");
         std::fs::create_dir_all(&config).unwrap();
         std::fs::create_dir_all(&data).unwrap();
+        let dirs = vec![config.clone(), data.clone()];
+        // The exact user-profile ancestor is allowed; other ancestors (AppData, C:\Users, ...)
+        // are rejected even though they are not inside Slate's folders.
+        assert!(refuse_app_dirs_in(&root, &dirs, Some(&root)).is_ok());
+        assert!(refuse_app_dirs_in(&root, &dirs, None).is_err());
+        let appdata = dunce::canonicalize(root.join("AppData")).unwrap();
+        assert!(refuse_app_dirs_in(&appdata, &dirs, Some(&root)).is_err());
+        let roaming = dunce::canonicalize(config.parent().unwrap()).unwrap();
+        assert!(refuse_app_dirs_in(&roaming, &dirs, Some(&root)).is_err());
+        // Slate's own folders and descendants stay rejected even when they match the profile check.
+        assert!(refuse_app_dirs_in(&config, &dirs, Some(&root)).is_err());
+        assert!(refuse_app_dirs_in(&data.join("logs"), &dirs, Some(&root)).is_err());
+
         let persistence = Arc::new(Persistence::new(&config, &data).unwrap());
         let store = WorkspaceStore::load(persistence);
-        // A profile-like ancestor of Slate's own folders is accepted now.
-        let opened = store.open_tab(root.to_str().unwrap()).unwrap();
-        assert_eq!(opened.workspace_root, root.to_string_lossy());
-        // Slate's config/data folders (and anything under them) stay rejected.
+        assert!(store.open_tab(root.to_str().unwrap()).is_err());
         assert!(store.open_tab(config.to_str().unwrap()).is_err());
         assert!(store.open_tab(data.to_str().unwrap()).is_err());
         let nested = data.join("logs");
         std::fs::create_dir_all(&nested).unwrap();
         assert!(store.open_tab(nested.to_str().unwrap()).is_err());
-        // The home workspace sandbox protects AppData from agent tools.
-        let sb = store.sandbox_for_tab(&opened.id).unwrap();
-        assert!(sb.resolve("AppData", Intent::Read).is_err());
-        assert!(sb.resolve("AppData/Local/Slate", Intent::Read).is_err());
+    }
+
+    #[test]
+    fn home_sandbox_denies_home_skip_only_for_home_and_extras_for_projects() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(tmp.path()).unwrap();
+        for dir in ["AppData", ".ssh"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let home_deny = workspace_deny_paths_with(&root, &[], true);
+        assert!(
+            home_deny
+                .iter()
+                .any(|d| same_path(d, &root.join("AppData")))
+        );
+        assert!(home_deny.iter().any(|d| same_path(d, &root.join(".ssh"))));
+        let project_deny = workspace_deny_paths_with(&root, &[], false);
+        assert!(
+            !project_deny
+                .iter()
+                .any(|d| same_path(d, &root.join("AppData")))
+        );
+
+        let project = root.join("project");
+        std::fs::create_dir_all(project.join(".venv")).unwrap();
+        std::fs::write(project.join(".venv/pyvenv.cfg"), "home = /py").unwrap();
+        std::fs::create_dir_all(project.join("archive")).unwrap();
+        std::fs::write(project.join(".slateignore"), "archive\n").unwrap();
+        let deny = workspace_deny_paths_with(&project, &[], false);
+        assert!(!deny.iter().any(|d| same_path(d, &project.join(".venv"))));
+        assert!(deny.iter().any(|d| same_path(d, &project.join("archive"))));
+        let sb = Sandbox::new(project.clone(), false, deny);
+        assert!(sb.resolve(".venv/pyvenv.cfg", Intent::Read).is_ok());
+        assert!(sb.resolve("archive", Intent::Read).is_err());
+    }
+
+    #[test]
+    fn slateignore_accepts_only_simple_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(tmp.path()).unwrap();
+        std::fs::write(
+            root.join(".slateignore"),
+            "# comment\narchive/\n\n.\n..\na/b\nfoo\\bar\nvalid-name\narchive\n",
+        )
+        .unwrap();
+        assert_eq!(extra_skip_names(&root), vec!["archive", "valid-name"]);
     }
 
     #[test]
     fn home_exclusions_cover_private_and_heavy_folders() {
-        for name in ["AppData", "appdata", ".ollama", ".ssh", ".cache", "Library"] {
+        for name in [
+            "AppData", "appdata", ".ollama", ".ssh", ".cache", "Library", ".config", ".local",
+            ".gnupg", "snap",
+        ] {
             assert!(is_home_skipped_name(name), "{name}");
         }
         assert!(!is_home_skipped_name("Documents"));
@@ -1399,6 +1527,8 @@ mod windows_path_tests {
         assert!(should_skip_entry_name("node_modules", false, &[]));
         assert!(!should_skip_entry_name("AppData", false, &[]));
         assert!(should_skip_entry_name("AppData", true, &[]));
+        assert!(should_skip_entry_name(".venv", true, &[]));
+        assert!(!should_skip_entry_name(".venv", false, &[]));
         assert!(should_skip_entry_name("Archive", false, &extra));
     }
 

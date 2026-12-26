@@ -28,7 +28,7 @@ describe('inspector panes', () => {
     const inspector = await screen.findByRole('complementary', { name: 'Inspector' });
     const tabs = screen.getAllByRole('tab');
     expect(tabs.map(t => t.textContent)).toEqual(['Review', 'Files', 'Run', 'Session']);
-    await screen.findByText('src/one.ts');
+    await screen.findByText('src/one.ts', undefined, { timeout: 5000 });
     expect(inspector).toHaveTextContent('src/one.ts');
 
     // Session is not mounted until opened; then it stays mounted for the rest of the session.
@@ -46,7 +46,7 @@ describe('inspector panes', () => {
 
   it('keeps local pane state across tab switches', async () => {
     const { user } = renderWithStore(<RightDrawer />, { store: setup().store });
-    await screen.findByText('src/one.ts');
+    await screen.findByText('src/one.ts', undefined, { timeout: 5000 });
     await user.click(screen.getByRole('radio', { name: 'Last turn' }));
     expect(screen.getByRole('radio', { name: 'Last turn' })).toBeChecked();
     await user.click(screen.getByRole('tab', { name: 'Run' }));

@@ -19,7 +19,8 @@ export function CapBadges({ caps }: { caps: string[] | undefined }) {
 
 /**
  * Local and cloud models in one Radix radio menu: arrow keys, Enter, typeahead and focus on
- * the current model come from the menu primitive (UI-21). Both write `settings.defaultModel`.
+ * the current model come from the menu primitive (UI-21). Picking here overrides the active
+ * tab only; the saved default stays unchanged.
  */
 export function ModelPicker() {
   const store = useAppStoreApi();

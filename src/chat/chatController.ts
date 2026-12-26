@@ -5,6 +5,8 @@ import type { AppStore } from '../store/createAppStore';
 import { activeConversationId, messagesOf } from '../store/slices/chat';
 import { composerOf } from '../store/slices/composer';
 import { activeModelOf } from '../store/slices/models';
+import { providerReady, cloudTargetFor, toCloudTarget } from './cloudTarget';
+import { setPlanModeForTab } from './planMode';
 import { isBusy, streamOf } from '../store/slices/stream';
 import { flushPersistence, persistConversation } from '../store/persistence';
 import { confirmOrUndo } from '../lib/confirmOrUndo';
@@ -17,7 +19,6 @@ import {
 import { createStreamController, type FrameScheduler, type StreamController } from './streamController';
 import { parseCloudModel, cloudModelId } from '../store/slices/cloud';
 import { inspectorVisible } from '../store/slices/layout';
-import { cloudTargetFor, toCloudTarget } from './cloudTarget';
 import { startAgentRun, toAgentHistory, type AgentHandle } from '../agent/agentClient';
 import { thinkingSettingOf } from './thinking';
 import { canAttachImages, canUseAgentTools } from './modelRoles';
@@ -333,21 +334,25 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     return removed;
   }
 
-  /** Auto-compaction near the configured context budget (rough 4 chars/token estimate). */
-  function maybeAutoCompact(conversationId: string): number {
-    const list = messagesOf(S(), conversationId);
-    if (list.length <= 14) return 0;
-    const chars = list.reduce((n, m) => n + messageText(m).length, 0);
-    const budgetChars = Math.max(12_000, S().settings.contextLength * 4);
-    if (chars < budgetChars * 0.75) return 0;
-    return compactConversation(conversationId, 10);
-  }
-
   function availableModelIds(): string[] {
     const st = S();
     const local = st.models.map(m => m.name);
-    const cloud = st.cloud.providers.flatMap(p => p.models.map(m => cloudModelId(p.id, m)));
+    const cloud = st.cloud.providers
+      .filter(providerReady)
+      .flatMap(p => p.models.map(m => cloudModelId(p.id, m)));
     return [...local, ...cloud];
+  }
+
+  function resolveModelArg(arg: string): string | null {
+    const st = S();
+    const ids = availableModelIds();
+    if (ids.includes(arg)) return arg;
+    const matches = st.cloud.providers
+      .filter(providerReady)
+      .flatMap(p => p.models
+        .filter(m => m === arg || `${p.name} · ${m}` === arg)
+        .map(m => cloudModelId(p.id, m)));
+    return matches.length === 1 ? matches[0]! : null;
   }
 
   function send(tabId: string, input?: SendInput): SendResult {
@@ -372,14 +377,14 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
           void flushPersistence(store);
         }
       };
-      if (name === 'plan') {
+      if (name === 'plan' && !arg) {
         const next = !S().planModeTabs[tabId];
-        S().setPlanMode(tabId, next);
+        setPlanModeForTab(store, tabId, next);
         S().pushToast({ message: next ? 'Plan mode on: this tab is read-only; edits and commands are blocked.' : 'Plan mode off: Build mode restored.', tone: 'neutral' });
         clear();
         return 'sent';
       }
-      if (name === 'review') {
+      if (name === 'review' && !arg) {
         S().setRightDrawerTab('changes', tabId);
         if (!inspectorVisible(S())) S().toggleInspector();
         clear();
@@ -390,19 +395,19 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
           const cur = activeModelOf(S()) ?? 'none';
           S().pushToast({ message: `Current model: ${cur}. Available: ${availableModelIds().join(', ') || 'none'}. Use /model <name>.`, tone: 'neutral', ms: 8000 });
         } else {
-          const ids = availableModelIds();
-          if (ids.includes(arg)) {
+          const resolved = resolveModelArg(arg);
+          if (resolved) {
             const fallback = S().settings.defaultModel ?? S().models[0]?.name ?? null;
-            S().setTabModel(tabId, arg === fallback ? null : arg);
-            S().pushToast({ message: `Model for this tab: ${arg}`, tone: 'neutral' });
+            S().setTabModel(tabId, resolved === fallback ? null : resolved);
+            S().pushToast({ message: `Model for this tab: ${resolved}`, tone: 'neutral' });
           } else {
-            S().pushToast({ message: `Unknown model "${arg}". Available: ${ids.join(', ') || 'none'}.`, tone: 'danger', ms: 8000 });
+            S().pushToast({ message: `Unknown model "${arg}". Available: ${availableModelIds().join(', ') || 'none'}.`, tone: 'danger', ms: 8000 });
           }
         }
         clear();
         return 'sent';
       }
-      if (name === 'compact' || name === 'new') {
+      if ((name === 'compact' || name === 'new') && !arg) {
         if (isBusy(streamOf(S(), tabId))) {
           S().pushToast({ message: 'Stop the current reply before using that command.', tone: 'neutral' });
           return 'empty';
@@ -419,13 +424,19 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
         return 'sent';
       }
       if (name === 'init') {
+        if (S().planModeTabs[tabId]) {
+          S().pushToast({ message: 'Turn off Plan mode before running /init.', tone: 'neutral' });
+          clear();
+          return 'sent';
+        }
         const tab = S().tabs.find(t => t.id === tabId);
         if (!tab?.workspaceRoot) {
           S().pushToast({ message: 'Open a project folder before initializing AGENTS.md.', tone: 'neutral' });
           clear();
           return 'sent';
         }
-        rawText = 'Create an AGENTS.md file in this project folder. Document the repository structure, build and test commands, coding conventions, architecture notes, and safety rules. Keep it concise and accurate.';
+        const base = 'Create an AGENTS.md file in this project folder. Document the repository structure, build and test commands, coding conventions, architecture notes, and safety rules. Keep it concise and accurate.';
+        rawText = arg ? `${base}\n\nAdditional instructions: ${arg}` : base;
       }
     }
 
@@ -461,7 +472,6 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       .filter((b): b is Extract<MessageBlock, { type: 'imageAttachment' }> => b.type === 'imageAttachment' && b.mimeType.startsWith('image/'))
       .map(b => b.attachmentId);
     const conversationId = S().ensureConversation(tabId);
-    maybeAutoCompact(conversationId);
     const first = messagesOf(S(), conversationId).length === 0;
     const user = makeUserMessage(text, { blocks, attachmentIds: imageIds, source: input?.source });
     const assistant = makeAssistantMessage(model);
