@@ -1,4 +1,4 @@
-import { lazy, type ComponentProps, type ComponentType } from 'react';
+import { lazy, useState, type ComponentProps, type ComponentType } from 'react';
 
 export interface Preloadable<T extends ComponentType<any>> {
   /** Render the resolved component directly once preloaded, else fall back to React.lazy. */
@@ -22,7 +22,12 @@ export function lazyPreload<T extends ComponentType<any>>(loader: () => Promise<
   };
   const Lazy = lazy(preload);
   function Preloaded(props: ComponentProps<T>) {
-    return Resolved ? <Resolved {...props} /> : <Lazy {...props} />;
+    // Keep the first chosen target for this mount. Rendering <Lazy> while the module is still
+    // loading and <Resolved> on a later parent render swaps the element type (lazy object →
+    // component function), so React unmounts the subtree and drops its state. <Lazy> already
+    // renders the resolved component synchronously once preloaded, so staying on it is free.
+    const [Target] = useState<ComponentType<any>>(() => Resolved ?? Lazy);
+    return <Target {...props} />;
   }
   return { Component: Preloaded as unknown as T, preload };
 }
