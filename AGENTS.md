@@ -50,6 +50,15 @@ Visual decisions are governed by `DESIGN.md`. Read `DESIGN.md` before any UI cha
 
 ## Windows logs and NUL bytes (hard rule)
 
-- CI logs in `%TEMP%\ci-logs` may be **UTF-16LE with a BOM** (Windows PowerShell 5.1 `>` / `Out-File` defaults to UTF-16LE). Never read them with Node `fs.readFileSync(..., 'utf8')` or print raw decoded bytes into tool output: the text contains U+0000, which providers reject with `Prompt text cannot contain a NUL (U+0000) character.` and permanently poisons that session.
-- Read logs with PowerShell `Get-Content -Raw` (auto-detects the BOM), Node `fs.readFileSync(p, 'utf16le').replace(/^\uFEFF/, '')`, or convert to UTF-8 first (`Get-Content file -Raw | Set-Content file.utf8.txt -Encoding utf8`).
-- When saving new logs, write UTF-8: `Out-File -Encoding utf8`, `cmd /c "... > file"`, or `pwsh` 7 (where `>` is UTF-8 by default).
+- **NUL bytes poison the session.** Providers reject any prompt containing U+0000 with `Prompt text cannot contain a NUL (U+0000) character.` The offending part stays in history, so every later message in that session fails too. Never let U+0000 reach a tool result or the conversation; if you see NULs in tool output, stop using that session and continue in a fresh one.
+- **Where NULs come from on Windows:** CI logs in `%TEMP%\ci-logs` may be **UTF-16LE with a BOM** (Windows PowerShell 5.1 `>` / `Out-File` defaults to UTF-16LE), and native tools such as `wsl.exe` write **UTF-16LE to stdout/stderr** even when redirected. Decoding those bytes as UTF-8/single-byte gives ASCII interleaved with `\0` (`T\0h\0e\0 ...`).
+- **Banned patterns** (the 2026-12-26 incident was `wsl.exe -l -q 2>&1 | Out-String`, which stored 177 NULs in a Slate session):
+  - Do not run `wsl.exe` just to probe whether WSL is available (it is not installed on this machine). Ask the user or use the Node probe below if WSL is genuinely required.
+  - Never pipe a UTF-16LE native command through PowerShell text cmdlets: no `wsl.exe ... | Out-String`, `2>&1 | Select-String`, `$(wsl.exe ...)`, or variable capture before decoding.
+  - Never read an unknown-encoding log with Node `fs.readFileSync(p, 'utf8')` and print or return the text; never emit raw decoded bytes into tool output.
+- **Safe ways to read/decode:**
+  - Logs: PowerShell `Get-Content -Raw` (auto-detects the BOM), Node `fs.readFileSync(p, 'utf16le').replace(/^\uFEFF/, '')`, or convert to UTF-8 first (`Get-Content file -Raw | Set-Content file.utf8.txt -Encoding utf8`).
+  - `wsl.exe` only if truly needed: capture a Buffer and decode UTF-16LE, e.g. `node -e "const{spawnSync}=require('child_process');const r=spawnSync('wsl.exe',['-l','-q']);process.stdout.write((r.stdout+r.stderr).toString('utf16le').replace(/\0/g,''))"`, then strip any remaining `\0` before printing.
+  - Before printing/returning any native output, strip `\0`: `.replace(/\u0000/g, '')`.
+  - When saving new logs, write UTF-8: `Out-File -Encoding utf8`, `cmd /c "... > file"`, or `pwsh` 7 (where `>` is UTF-8 by default).
+- **Safety net:** the global OpenCode plugin `~/.config/opencode/plugins/nul-guard.js` strips NULs from tool results (before persisting) and from every outbound model request. It is a backstop, not permission to run the banned patterns above.
