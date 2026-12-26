@@ -382,6 +382,7 @@ fn safe_mode_requested_from(args: impl IntoIterator<Item = String>) -> bool {
 
 /// WebView2 switches for safe mode. Passing custom args replaces wry's defaults, so keep its
 /// embedded-UI hardening flags alongside `--disable-gpu`.
+#[cfg(windows)]
 fn safe_mode_browser_args() -> &'static str {
     "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu"
 }
@@ -454,8 +455,11 @@ mod tests {
             "--disable-gpu".to_string()
         ]));
         assert!(!safe_mode_requested_from(["slate.exe".to_string()]));
-        assert!(safe_mode_browser_args().contains("--disable-gpu"));
-        assert!(safe_mode_browser_args().contains("msSmartScreenProtection"));
+        #[cfg(windows)]
+        {
+            assert!(safe_mode_browser_args().contains("--disable-gpu"));
+            assert!(safe_mode_browser_args().contains("msSmartScreenProtection"));
+        }
     }
 
     #[test]

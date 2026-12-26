@@ -153,7 +153,7 @@ jobs:
 
   publish:
     needs: windows-installer
-    if: startsWith(github.ref, 'refs/tags/v') && !cancelled()
+    if: startsWith(github.ref, 'refs/tags/v') && needs.windows-installer.result == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
