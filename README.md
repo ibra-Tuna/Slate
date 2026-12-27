@@ -19,9 +19,20 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml"><img src="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><img src="https://img.shields.io/github/v/release/ibra-Tuna/Slate?label=release" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ibra-Tuna/Slate/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI status"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><img src="https://img.shields.io/github/v/release/ibra-Tuna/Slate?style=for-the-badge&label=release&logo=github&logoColor=white" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ibra-Tuna/Slate?style=for-the-badge&label=license&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases"><img src="https://img.shields.io/github/downloads/ibra-Tuna/Slate/total?style=for-the-badge&label=downloads&logo=github&logoColor=white" alt="Downloads"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/commits/main"><img src="https://img.shields.io/github/last-commit/ibra-Tuna/Slate?style=for-the-badge&label=last%20commit&logo=git&logoColor=white" alt="Last commit"></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/local--first-AI%20coding%20agent-111111?style=for-the-badge" alt="Local-first AI coding agent">
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10 and 11 x64">
+  <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri 2">
+  <img src="https://img.shields.io/badge/Rust-stable-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
+  <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19">
+  <img src="https://img.shields.io/badge/Ollama-0.9%2B-111111?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama 0.9+">
 </p>
 
 <p align="center">
