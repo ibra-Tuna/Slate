@@ -32,8 +32,8 @@ export const commands = {
 	/**
 	 * Launch warm-up: waits for the local Ollama daemon, loads and warms every installed local
 	 * model and the saved local STT/TTS engines. Returns the labels that warmed; individual model
-	 * failures are logged so the boot gate still clears. One command owns the whole warm-up so a
-	 * second invocation cannot race the first.
+	 * failures are logged so the boot gate still clears. Single-flight: concurrent or repeated
+	 * invocations await the same run and receive the cached result instead of racing.
 	 */
 	warmModels: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("warm_models", undefined, options),
 	/** Unloads every running Ollama model and returns their names (the "Free GPU memory" action). */
