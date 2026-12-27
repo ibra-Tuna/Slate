@@ -43,6 +43,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::ollama::show_model,
             commands::ollama::list_running_models,
             commands::ollama::unload_model,
+            commands::ollama::warm_models,
             commands::ollama::free_gpu_memory,
             commands::ollama::pull_model,
             commands::ollama::cancel_pull,

@@ -1,4 +1,3 @@
-import { refreshModels } from './chat/models';
 import { seedAppearanceFromMirror } from './hooks/useAppearance';
 import { commands, type Conversation, type WorkspaceSnapshot } from './shared/bindings';
 import { createAppStore, type AppStore } from './store/createAppStore';
@@ -8,8 +7,9 @@ import { makeTab } from './store/slices/workspace';
 
 /**
  * Startup (§5.13 INIT): the appearance mirror is already on <html> (public/appearance-mirror.js),
- * the shell renders from defaults, then backend data hydrates the stores. Boot gates only on
- * settings; daemon health and cloud keys degrade in place (UI-CONTRACT §7).
+ * the shell renders from defaults, then backend data hydrates the stores. Boot gates on settings;
+ * cloud keys and the local model/daemon probe hydrate alongside; failures degrade in place
+ * (UI-CONTRACT §7).
  */
 export async function bootstrap(): Promise<AppStore> {
   if (import.meta.env.MODE === 'mock') {
@@ -44,8 +44,6 @@ export async function bootstrap(): Promise<AppStore> {
 export interface Hydration {
   /** Settles when settings and any stored workspace are applied. Boot gates on this. */
   settings: Promise<void>;
-  /** Settles when the Ollama probe answers or fails; boot prefetches it before clearing. */
-  daemon: Promise<void>;
   /** Settles when cloud key statuses are refreshed; boot prefetches it before clearing. */
   cloud: Promise<void>;
 }
@@ -149,6 +147,5 @@ export function hydrate(store: AppStore, options: HydrateOptions = {}): Hydratio
     store.getState().migrateLegacyCloudKeys(),
     store.getState().refreshCloudKeys(),
   ]).then(() => undefined);
-  const daemon = refreshModels(store);
-  return { settings, daemon, cloud };
+  return { settings, cloud };
 }

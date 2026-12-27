@@ -165,6 +165,51 @@ async fn unload_sends_keep_alive_zero() {
 }
 
 #[tokio::test]
+async fn warm_model_sends_empty_prompt_and_skip_unload_keep_alive() {
+    let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let seen2 = seen.clone();
+    let r = Router::new().route(
+        "/api/generate",
+        post(move |Json(body): Json<Value>| {
+            let seen = seen2.clone();
+            async move {
+                seen.lock().unwrap().push(body.clone());
+                if body["model"] == "missing" {
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({"error":"model \"missing\" not found, try pulling it first"})),
+                    )
+                } else {
+                    (
+                        StatusCode::OK,
+                        Json(json!({"model":body["model"],"response":"","done":true,"done_reason":"load"})),
+                    )
+                }
+            }
+        }),
+    );
+    let srv = mock_ollama(r).await;
+    let meta = meta_for(&srv.base_url);
+    meta.warm_model("slate-chat", Some("30m")).await.unwrap();
+    meta.warm_model("slate-chat", Some("0")).await.unwrap();
+    let bodies = seen.lock().unwrap().clone();
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(bodies[0]["model"], "slate-chat");
+    assert_eq!(bodies[0]["prompt"], "");
+    assert_eq!(bodies[0]["stream"], false);
+    assert_eq!(bodies[0]["keep_alive"], "30m");
+    assert!(bodies[1].get("keep_alive").is_none());
+    assert!(matches!(
+        meta.warm_model("missing", None).await,
+        Err(AppError::ModelNotFound(_))
+    ));
+    assert!(matches!(
+        meta.warm_model("  ", None).await,
+        Err(AppError::Config(_))
+    ));
+}
+
+#[tokio::test]
 async fn server_error_maps_to_http_with_message() {
     let r = Router::new().route(
         "/api/show",

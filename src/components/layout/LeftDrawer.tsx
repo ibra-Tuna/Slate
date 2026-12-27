@@ -3,7 +3,6 @@ import type { CSSProperties } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { useLayer } from '../../primitives/LayerStackProvider';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import type { LeftPane } from '../../shared/uiTypes';
 import { drawerVisible, leftPaneOf, panelMode, resolvedDrawerWidth } from '../../store/slices/layout';
 import { useAppStore } from '../../store/StoreProvider';
@@ -55,7 +54,7 @@ export function LeftDrawer() {
         <Activity mode={pane === 'threads' ? 'visible' : 'hidden'}>
           <div className={s.leftPane}>
             {seen.has('threads') && (
-              <Suspense fallback={<SkeletonRows label="Loading threads" count={6} rowHeight={56} />}><ThreadsPane /></Suspense>
+              <Suspense fallback={null}><ThreadsPane /></Suspense>
             )}
           </div>
         </Activity>
@@ -64,9 +63,9 @@ export function LeftDrawer() {
             <div className={s.panelHead}>
               <h2 className={s.panelTitle}>{TITLES.history}</h2>
             </div>
-            <div className={`${s.paneScroll} ${s.paneScrollFade}`}>
+            <div className={s.paneScroll}>
               {seen.has('history') && (
-                <Suspense fallback={<SkeletonRows label="Loading history" count={4} rowHeight={48} />}><HistoryPane /></Suspense>
+                <Suspense fallback={null}><HistoryPane /></Suspense>
               )}
             </div>
           </div>
@@ -78,7 +77,7 @@ export function LeftDrawer() {
             </div>
             <div className={s.paneScroll}>
               {seen.has('files') && (
-                <Suspense fallback={<SkeletonRows label="Loading files" count={8} rowHeight={22} gap={4} />}><FilesPane /></Suspense>
+                <Suspense fallback={null}><FilesPane /></Suspense>
               )}
             </div>
           </div>

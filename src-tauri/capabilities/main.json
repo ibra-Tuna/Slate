@@ -22,6 +22,7 @@
     "allow-show-model",
     "allow-list-running-models",
     "allow-unload-model",
+    "allow-warm-models",
     "allow-free-gpu-memory",
     "allow-gpu-status",
     "allow-default-model-root",

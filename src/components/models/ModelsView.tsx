@@ -5,7 +5,6 @@ import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { Odometer } from '../../primitives/Odometer';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 
@@ -294,15 +293,13 @@ export function ModelsView() {
             <h2 className={s.sub}>Installed</h2>
             <span className={s.count}>{models.length > 0 ? models.length : ''}</span>
           </div>
-          {(loading || (health === 'unknown' && !loadError)) && models.length === 0 ? (
-            <SkeletonRows label="Loading models" count={3} rowHeight={56} />
-          ) : models.length === 0 ? (
-            <div className={`${s.empty} skeleton-reveal`}>
+          {(loading || (health === 'unknown' && !loadError)) && models.length === 0 ? null : models.length === 0 ? (
+            <div className={s.empty}>
               <span className={s.emptyTitle}>{health === 'down' ? 'Ollama is not running' : 'No models installed yet'}</span>
               <span className={s.emptyHint}>{health === 'down' ? 'Start the daemon to see installed models.' : 'Pull one above or import your local models below.'}</span>
             </div>
           ) : (
-            <m.ul ref={installedRef} className={`${s.list} skeleton-reveal`} aria-label="Installed models">
+            <m.ul ref={installedRef} className={s.list} aria-label="Installed models">
               {models.map(m => (
                 <ModelRow
                   key={m.name} model={m} caps={caps[m.name]} running={running.find(r => r.name === m.name)}

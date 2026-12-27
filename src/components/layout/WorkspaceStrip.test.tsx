@@ -29,7 +29,7 @@ describe('WorkspaceStrip + project picker', () => {
     const { store } = setup();
     const { user } = renderWithStore(<WorkspaceStrip />, { store });
     const strip = screen.getByTestId('workspace-strip');
-    expect(strip).toHaveTextContent('Slate v0.5.2');
+    expect(strip).toHaveTextContent('Slate v0.5.3');
     expect(strip).toHaveTextContent('/work/demo');
     await waitFor(() => expect(strip).toHaveTextContent('main'));
 

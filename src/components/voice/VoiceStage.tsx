@@ -6,7 +6,6 @@ import { focusOldestApproval } from '../../lib/approvalFocus';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayer } from '../../primitives/LayerStackProvider';
-import { Segmented } from '../../primitives/Segmented';
 import { Toggle } from '../../primitives/Toggle';
 import { prefersReducedMotion } from '../../lib/motionPref';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -22,11 +21,6 @@ import { useMainView } from '../settings/viewStore';
 import { VoiceVisualizer } from './VoiceVisualizer';
 import s from './VoiceStage.module.css';
 
-const STYLE_OPTIONS = [
-  { value: 'orb', label: 'Orb' },
-  { value: 'wave', label: 'Wave' },
-  { value: 'pillars', label: 'Pillars' },
-] as const;
 const STYLE_LABELS: Record<VoiceStyle, string> = { orb: 'Orb', wave: 'Wave', pillars: 'Pillars' };
 const STYLE_ORDER: readonly VoiceStyle[] = ['orb', 'wave', 'pillars'];
 
@@ -410,14 +404,6 @@ export function VoiceStage() {
                       label="Speak replies automatically"
                     />
                   </div>
-                  <div className={s.popDivider} />
-                  <span className={s.popLabel}>Visualizer</span>
-                  <Segmented
-                    label="Voice visualizer"
-                    value={style}
-                    options={STYLE_OPTIONS}
-                    onChange={v => update({ voice: { style: v } })}
-                  />
                   <div className={s.popDivider} />
                   <Button size="sm" variant="ghost" icon="settings" onClick={openSettings}>All voice settings</Button>
                 </div>

@@ -4,7 +4,6 @@ import { copyText } from '../../../lib/clipboard';
 import { formatBytes } from '../../../chat/composerAttachments';
 import { Button } from '../../../primitives/Button';
 import { Dialog } from '../../../primitives/Dialog';
-import { SkeletonRows } from '../../../primitives/Skeleton';
 import { commands } from '../../../shared/bindings';
 import type { AttachmentPreviewData } from './attachmentPreviewData';
 import { useAppStore, useAppStoreApi } from '../../../store/StoreProvider';
@@ -22,13 +21,11 @@ export default function AttachmentPreviewDialog({ attachment, onClose, onShowInF
   const openImage = useAppStore(st => st.openImage);
   const [src, setSrc] = useState<string | null>(null);
   const [text, setText] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     setSrc(null);
     setText(null);
-    setLoading(false);
     setLoadError(null);
     if (!attachment) return;
     if (attachment.previewUrl) { setSrc(attachment.previewUrl); return; }
@@ -36,12 +33,10 @@ export default function AttachmentPreviewDialog({ attachment, onClose, onShowInF
     // Only stored images need the asset URL; text attachments carry their text in the message.
     if (!attachment.attachmentId || !attachment.mimeType.startsWith('image/')) return;
     let live = true;
-    setLoading(true);
     commands.attachmentUrl(attachment.attachmentId).then(path => {
       if (!live) return;
       setSrc(/^(data:|blob:|https?:)/.test(path) ? path : convertFileSrc(path));
-    }, () => { if (live) setLoadError('Could not load this attachment.'); })
-      .finally(() => { if (live) setLoading(false); });
+    }, () => { if (live) setLoadError('Could not load this attachment.'); });
     return () => { live = false; };
   }, [attachment]);
 
@@ -96,9 +91,8 @@ export default function AttachmentPreviewDialog({ attachment, onClose, onShowInF
             <pre className={s.text} tabIndex={0} aria-label={`${attachment.fileName} contents`}>{text || '(empty file)'}</pre>
           </>
         )}
-        {loading && <SkeletonRows label="Loading attachment preview" count={5} rowHeight={20} gap={6} />}
         {loadError && <p className={s.error} role="alert">{loadError}</p>}
-        {!loading && !loadError && !isImage && text == null && attachment.status !== 'error' && attachment.status !== 'uploading' && (
+        {!loadError && !isImage && text == null && attachment.status !== 'error' && attachment.status !== 'uploading' && (
           <p className={s.notice}>No preview is available for this file. It is still included with your message.</p>
         )}
       </div>

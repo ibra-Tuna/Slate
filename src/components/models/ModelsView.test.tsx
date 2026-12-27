@@ -167,7 +167,7 @@ describe('models view', () => {
     expect(screen.getByText(DEFAULT_MODEL_ROOT)).toBeInTheDocument();
   });
 
-  it('shows a skeleton while loading and reveals the installed list on handoff', async () => {
+  it('renders the installed list once models load, without a placeholder skeleton', async () => {
     let release!: (list: ModelSummary[]) => void;
     mockBackend({
       list_models: () => new Promise<ModelSummary[]>(resolve => { release = resolve; }),
@@ -175,10 +175,10 @@ describe('models view', () => {
       ollama_version: () => '0.13.2',
     });
     renderWithStore(<ModelsView />);
-    expect(await screen.findByRole('status', { name: 'Loading models' })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /Loading models/ })).toBeNull();
     await act(async () => { release([model('slate-chat')]); await Promise.resolve(); });
     const list = await screen.findByRole('list', { name: 'Installed models' });
-    expect(list).toHaveClass('skeleton-reveal');
+    expect(list).toHaveTextContent('slate-chat');
   });
 
   it('daemon down shows a plain-words error', async () => {

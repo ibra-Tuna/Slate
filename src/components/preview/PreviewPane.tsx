@@ -4,7 +4,6 @@ import { closeFilePreview } from '../../lib/openFile';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { baseName, previewKind } from './previewKind';
 import s from './FilePreviewer.module.css';
@@ -38,7 +37,7 @@ export function PreviewPane() {
         )}
       </div>
       <div className={s.body}>
-        <Suspense fallback={<SkeletonRows className={s.skeleton} label="Loading preview" count={6} rowHeight={22} gap={4} />}>
+        <Suspense fallback={null}>
           <FilePreviewer key={`${tab.id}:${path}`} tabId={tab.id} path={path} markdownMode={mode} />
         </Suspense>
       </div>

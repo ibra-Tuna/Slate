@@ -12,7 +12,7 @@ const marks = (page: Page) =>
     .map(name => performance.getEntriesByName(name)[0]?.startTime ?? null));
 
 const waitReady = async (page: Page) => {
-  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 8000 });
+  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 12000 });
   const at = await marks(page);
   expect(at.every(v => typeof v === 'number')).toBe(true);
   return at as number[];
@@ -116,6 +116,21 @@ test('panels and overlays preload during the loading screen, not on demand', asy
   await inspector.getByRole('tab', { name: 'Session' }).click();
   await expect(inspector.getByRole('tabpanel', { name: 'Session' })).toContainText('Context');
   expect([...requested].sort()).toEqual(before);
+});
+
+test('boot gate waits for local model warm-up before clearing', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('slate.mock.holdWarm', '1'));
+  const t0 = Date.now();
+  await page.goto('/');
+  await page.waitForFunction(() => typeof (window as unknown as { __slateMockResolveWarm?: unknown }).__slateMockResolveWarm === 'function');
+  await expect(page.locator('#slate-boot')).toHaveCount(1);
+  await expect(page.locator('#slate-boot .sb-status')).toContainText(/Warming local models/i);
+  expect(await page.evaluate(() => document.documentElement.dataset.boot)).toBe('loading');
+  await page.evaluate(() => (window as unknown as { __slateMockResolveWarm?: () => void }).__slateMockResolveWarm?.());
+  await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 12000 });
+  expect(Date.now() - t0).toBeGreaterThan(0);
+  const at = await marks(page);
+  expect(at.every(v => typeof v === 'number')).toBe(true);
 });
 
 test('reduced motion still waits for real readiness before clearing', async ({ page }) => {

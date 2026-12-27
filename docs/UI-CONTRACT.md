@@ -24,8 +24,8 @@ type Resource<T> =
 ```
 
 Rules:
-- `loading` never renders without a skeleton, and a skeleton never renders for work that
-  finishes under 150 ms (avoid flash).
+- No skeleton placeholders: launch loads local models, capabilities, telemetry and panel data
+  before the boot gate clears, and mounted views render real content or honest empty/error states.
 - `slow` adds "Still working…" plus a cancel affordance; it is not a second spinner.
 - `partial` is for paged resources: show what arrived, name what did not.
 - `error` is inline for a pane, a banner for the whole app, a toast for a failed action.
@@ -102,9 +102,10 @@ Missing, required by the revamp (UI must gate until they exist):
 3. **Dev server** — start/stop/status + URL for the inspector Run tab (`capabilities.devServer`).
 4. **Voice** — shipped in 0.5.0: device list, capture start/stop, level stream, ONNX STT/TTS and composer dictation (`capabilities.voice = true`).
 5. **Skills** — list/enable/disable (`capabilities.skills`).
-6. **Boot timing** — no backend command; the UI owns `performance.mark`. Core must answer
-   `load_workspace` within 800 ms (settings gate) and `health_check`/`list_models` within
-   1.5 s (non-gating; a slow daemon degrades to `health='down'`).
+6. **Boot timing** — `warm_models` waits for the local Ollama daemon and warms every installed
+   local model + voice engines (bounded; failures logged), then the model list/capabilities and
+   telemetry load before the boot gate clears. Core answers `load_workspace` within 800 ms
+   (settings gate); a slow or unavailable daemon degrades to `health='down'`.
 7. **Terminal lifecycle event** — one event (`terminal:exit`) instead of polling the PTY.
 
 Event contract (when added): `{ event: string, payload }` typed in `bindings.ts`; no string
@@ -127,21 +128,24 @@ parsing on the window side.
 | Milestone | Source | Weight | Gates? | Failure |
 |---|---|---|---|---|
 | `boot:start` | `startBoot()` in `main.tsx` | - | - | - |
-| bootstrap | `bootstrap()` + `hydrate()` settings/active tab | 0.60 | yes | defaults stand; toast |
-| shell | `App` effect (`onShellReady`) -> `boot:shell` mark | 0.40 | yes | `boot.fail` overlay error + reload link |
-| `boot:ready` | both steps settled -> `boot:ready` mark | - | - | - |
+| fonts / icons / chunks | fonts, sprite, preloaded panel/overlay chunks | 0.37 | yes | `boot.fail` overlay error + reload link |
+| bootstrap | `bootstrap()` + `hydrate()` settings/active tab | 0.13 | yes | defaults stand; toast |
+| shell | `App` effect (`onShellReady`) -> `boot:shell` mark | 0.15 | yes | `boot.fail` overlay error + reload link |
+| prefetch | panel data (changes, git status, checkpoints, root directory) | 0.15 | yes | logged, boot continues |
+| models | local Ollama daemon, warm-up of every installed local model + voice engines, model list/capabilities, telemetry | 0.20 | yes | logged, boot continues |
+| `boot:ready` | every step settled -> `boot:ready` mark | - | - | - |
 
 Progress is the weighted sum of the real readiness steps and maps to the six letters of Slate
 (0 to 6). The overlay and its pre-module watchdog (`public/boot-watchdog.js`) show a Reload /
-`--safe-mode` failure panel when startup throws or exceeds 15 s. `e2e/boot.spec.ts` holds the
-gate while a readiness route is delayed and asserts Escape does not skip it. At `boot:ready` the
+`--safe-mode` failure panel when startup throws or exceeds 15 s; the watchdog is extended while
+the bounded launch model warm-up runs. `e2e/boot.spec.ts` holds the gate while readiness routes
+are delayed or a model warm-up is pending and asserts Escape does not skip it. At `boot:ready` the
 shell takes input, the overlay fades for 150 ms (removed immediately under reduced motion) and the
 static HTML title bar is removed. Rust creates the main window hidden with the saved theme's page
 colour, shows it on `app_boot_event("painted" | "ready")`, and has a 2.5 s fallback timer.
 
-After boot, overlay chunks and panel data prefetch on idle; panel chunks load on demand. Startup
-restores only the active tab's conversation body; other restored tabs keep their summary and load
-their body when selected.
+Startup restores only the active tab's conversation body; other restored tabs keep their summary
+and load their body when selected.
 
 ## 8. Settings registry contract
 

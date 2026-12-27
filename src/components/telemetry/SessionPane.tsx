@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { contextCapWarning, contextLevel, contextTierLabel, formatPercent, formatTokens, formatVramBytes, gpuAdapterLabel, gpuMemoryLabel } from '../../chat/telemetry';
 import { Icon } from '../../design/icons/Icon';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { Odometer } from '../../primitives/Odometer';
 import type { SpillEvent } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
@@ -38,14 +37,7 @@ export function SessionPane({ visible }: { visible: boolean }) {
   if (!info.model) {
     return <div className={s.pane}><p className={s.empty}>No model selected. Pick one in the composer to see runtime stats.</p></div>;
   }
-  if (!loaded) {
-    return (
-      <div className={s.pane} role="status" aria-busy="true" aria-label="Loading session">
-        <div className={s.skRing} aria-hidden="true" />
-        <SkeletonRows count={6} rowHeight={36} />
-      </div>
-    );
-  }
+  if (!loaded) return null;
   const f = info.meter.limit > 0 ? Math.min(1, info.meter.used / info.meter.limit) : 0;
   const level = contextLevel(f);
   const capWarn = contextCapWarning(info.cap);

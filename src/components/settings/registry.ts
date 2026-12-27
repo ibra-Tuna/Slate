@@ -84,10 +84,6 @@ export const SETTING_ROWS = [
     hint: 'The local Ollama models Slate can run.', keys: [], keywords: 'ollama list',
   },
   {
-    id: 'models.defaultModel', section: 'models', label: 'Default model',
-    hint: 'Fallback for new replies in tabs without a per-tab override.', keys: [],
-  },
-  {
     id: 'models.manager', section: 'models', label: 'Model manager',
     hint: 'Pull a model by name, unload it from memory, delete it, or re-verify the local model folder.',
     keys: [], keywords: 'pull delete unload verify',
@@ -233,7 +229,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.ttsEngine', section: 'voice', label: 'Speech engine',
-    hint: 'Replies are read aloud while voice mode is open.',
+    hint: 'Local Chatterbox ONNX engine used to synthesize spoken replies.',
     keys: ['voice.ttsEngine'], keywords: 'tts chatterbox speak synthesis',
   },
   {

@@ -150,10 +150,6 @@
 .panelHead { display: flex; align-items: center; gap: var(--size-2); min-height: calc(var(--control-h-sm) + var(--size-3) + var(--space-3)); padding-block: 0; padding-inline: var(--size-3); flex: none; }
 .panelTitle { margin-inline-end: auto; font-size: var(--fs-label); font-weight: var(--fw-semibold); letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .paneScroll { flex: 1; min-height: 0; overflow-y: auto; padding-block: 0 var(--space-3); padding-inline: var(--size-2); }
-.paneScrollFade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, var(--ink) var(--size-3), var(--ink) calc(100% - var(--size-3)), transparent 100%);
-}
 .empty {
   display: flex; flex-direction: column; align-items: center; gap: var(--size-2);
   padding: var(--size-5) var(--size-3); text-align: center;

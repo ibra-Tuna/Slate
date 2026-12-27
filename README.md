@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2"><strong>Download Slate 0.5.2 Beta</strong></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.3"><strong>Download Slate 0.5.3 Beta</strong></a>
   &nbsp;·&nbsp; <a href="#get-slate-windows">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
   &nbsp;·&nbsp; <a href="docs/SCREENSHOTS.md">Screenshots</a>
@@ -28,29 +28,30 @@
   <img src="docs/screenshots/01-empty-state.png" alt="Slate empty workspace with the monogram, composer and suggested prompts" width="100%">
 </p>
 
-## Before you download (v0.5.2 Beta)
+## Before you download (v0.5.3 Beta)
 
-**Release status:** this repository is on **v0.5.2 Beta** (tag `v0.5.2`), the startup, memory and workspace pass recorded in [CHANGELOG.md](CHANGELOG.md). It is published as the current release and `releases/latest` points at v0.5.2; v0.5.1 remains available on the [releases page](https://github.com/ibra-Tuna/Slate/releases). Download v0.5.2 from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2). Back up your data before upgrading and keep a copy of files you edit.
+**Release status:** this repository is on **v0.5.3 Beta** (tag `v0.5.3`), the UI polish, launch model warm-up and calmer loading pass recorded in [CHANGELOG.md](CHANGELOG.md). It is published as the current release and `releases/latest` points at v0.5.3; v0.5.2 remains available on the [releases page](https://github.com/ibra-Tuna/Slate/releases). Download v0.5.3 from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.3). Back up your data before upgrading and keep a copy of files you edit.
 
 - **System:** Windows 10 or 11 x64 with the Microsoft Edge WebView2 runtime (included in current Windows; the setup checks for it).
 - **Graphics card:** local Ollama models need a graphics card that Ollama supports (CUDA on an NVIDIA card is recommended). Without one, only cloud models work, and those are chat-only for now.
 - **Ollama:** 0.9.0 or newer; older versions show an error with a download link. Local model folders are optional; assigning a model folder enables the local model catalog, manifest verification and local voice.
 - **Local voice:** Parakeet Ultra ONNX speech-to-text and Chatterbox Nano v2 ONNX text-to-speech run in Rust through ONNX Runtime DirectML; the installer ships `DirectML.dll`. The voice models are a separate download (about 3.2 GB).
-- **Installer:** `SlateSetup.exe` is a custom per-user bootstrapper, about **66 MB** in v0.5.2, and **unsigned** (Windows SmartScreen may warn). Each published release also ships `SlateSetup.exe.sha256` and a GitHub build provenance attestation; check the hash before running. Setup checks for WebView2 and Ollama, updates in place and keeps user data, asks before downgrading, installs `LICENSE` and `THIRD-PARTY-NOTICES.txt` beside `slate.exe`, and removes its files cleanly (uninstall `--purge-data` also removes Slate settings, history and saved API keys; workspaces, models and Ollama data are never touched).
+- **Installer:** `SlateSetup.exe` is a custom per-user bootstrapper, about **66 MB** in v0.5.3, and **unsigned** (Windows SmartScreen may warn). Each published release also ships `SlateSetup.exe.sha256` and a GitHub build provenance attestation; check the hash before running. Setup checks for WebView2 and Ollama, updates in place and keeps user data, asks before downgrading, installs `LICENSE` and `THIRD-PARTY-NOTICES.txt` beside `slate.exe`, and removes its files cleanly (uninstall `--purge-data` also removes Slate settings, history and saved API keys; workspaces, models and Ollama data are never touched).
 - **Models are separate:** Ollama models, including `qwen3.5:4b` (about 5.9 GB with its vision projector, roughly 6 GB of graphics memory), and the two ONNX voice model folders are not bundled. Slate never downloads models for you.
 - **Cloud is opt-in and chat-only:** keys stay in the OS keychain (Windows Credential Manager) and are read only by the Rust core; saved keys are host-bound, and the window sees only the last four characters. The agent and image input need a local model.
 
-### Startup, memory and workspace in v0.5.2 Beta
+### UI polish, launch warm-up and loading in v0.5.3 Beta
 
-**v0.5.2 Beta** keeps the same Ollama models, aliases, ONNX voice models and model files, and focuses on faster, calmer startup and lower idle memory:
+**v0.5.3 Beta** keeps the same Ollama models, aliases, ONNX voice models and model files, and focuses on a calmer, faster-feeling workspace:
 
-- **No white startup flash and recovery when startup fails.** The window opens with the saved theme background and is revealed once the boot overlay has painted. `--safe-mode` / `--disable-gpu` starts WebView2 without GPU compositing; Settings → About → **Reset WebView cache** queues a one-shot `EBWebView` reset (settings and chats stay); a pre-module watchdog shows Reload/safe-mode guidance if startup fails, and an unfinished previous launch shows a recovery notice.
-- **Auto context and memory profile.** General → **Auto context (fits VRAM)** is on by default and caps effective context below your ceiling when free VRAM is tight (turn it off to keep the manual ceiling). **Memory profile** (`low` / `balanced` / `keep`) controls idle voice-engine eviction and how many conversation bodies stay in RAM (2 / 4 / 8); idle Parakeet/Chatterbox engines are released when voice ends or a chat turn needs the GPU. Settings → Models → **Free GPU memory** unloads running Ollama models and idle voice engines.
-- **Home-folder workspace.** **Use my user folder** opens `%USERPROFILE%` as the workspace. Slate still refuses its own config/data folders and skips private/heavy folders (`AppData`, `.ollama`, `.cache`, `.ssh`, `.aws`, `.cargo`, `.npm`, `.venv`, `Library`, and other `HOME_SKIP` entries) across files, grep, watcher, checkpoints and sandbox access; add a root `.slateignore` for extra exclusions.
-- **Composer and agent quality of life.** Type `/` for built-in `/plan`, `/compact`, `/new`, `/model`, `/review` and `/init`; **Plan/Build** is per tab and read-only in Rust before any approval; the backend trims older turns to the effective context budget automatically (and `/compact` collapses visible history on request); model picks and `/model` switch only the current tab instead of changing your saved default.
-- **Boot path trimmed.** Only workspace/settings hydration and the mounted shell gate startup; overlay chunks and panel data prefetch after boot on idle, panel chunks load on demand, and only the active tab's conversation body loads at startup.
+- **Launch loads and warms the models.** The loading screen now waits for the local Ollama daemon, warms every installed local Ollama model (the default/chat model is loaded last so it stays resident under `OLLAMA_MAX_LOADED_MODELS=1`) and loads the saved Parakeet STT and Chatterbox TTS engines. Model list, capabilities, telemetry and panel data load before the overlay clears; warm-up is bounded and per-model failures are logged. The overlay shows `Warming local models…` and extends the startup watchdog for the bounded warm-up.
+- **No skeleton placeholders.** The skeleton primitive and every loading shimmer were removed; launch preloads the data first and views render real content or honest empty/error states.
+- **UI polish.** Unified panel and section headings with title-case labels, centered icon glyphs across buttons/menus/chips/composer/toasts, expandable full-width cloud provider cards, profile avatars with custom icon upload, clickable attachment previews (lazy dialog), and the History/checkpoints fade cleanup.
+- **Project picker and calmer empty chat.** The empty chat dock has no duplicate folder buttons; the workspace strip below the composer shows version, branch and folder and opens a searchable project picker with open projects, recent folders and folder actions.
+- **Voice and settings cleanup.** Non-modal voice stage with a compact audio popover (no duplicate visualizer control); compact emoji-free replies, useful speech text only and sentence-aware chunked TTS; faster STT warm-up. The duplicate read-only Default model row was removed from Settings → Models and duplicated Voice hints were corrected.
+- **Terminal and dev polish.** Terminal open/close resizing no longer jumps, and `src-tauri/.taurignore` stops `tauri dev` rebuilding on its own output.
 
-The **v0.5.1 Beta** audit-remediation pass (216 findings: 207 fixed, 9 partial) remains in full; [AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md) and [CHANGELOG.md](CHANGELOG.md) record every change.
+The **v0.5.2 Beta** startup, memory and workspace features (theme-coloured hidden window, `--safe-mode`, VRAM-fit auto context, memory profiles, home-folder workspace, built-in slash commands and per-tab Plan/model controls) remain in full, along with the **v0.5.1 Beta** audit-remediation pass (216 findings: 207 fixed, 9 partial). [CHANGELOG.md](CHANGELOG.md) and [AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md) record every change.
 
 Because this is a beta, back up your data before upgrading (**Settings → About → Back up everything**) and keep a copy of files you edit. Issues are welcome on the repository issue tracker; report security problems privately as described in [SECURITY.md](SECURITY.md).
 
@@ -95,7 +96,7 @@ Because this is a beta, back up your data before upgrading (**Settings → About
 ## Get Slate (Windows)
 
 1. Install [Ollama](https://ollama.com/download/windows) (0.9.0 or newer) and start it.
-2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2) and its `SlateSetup.exe.sha256` from the [v0.5.2 Beta release](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.2). The installer is **unsigned**, so Windows SmartScreen may warn. In PowerShell, next to the download, check the hash before running it:
+2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.3) and its `SlateSetup.exe.sha256` from the [v0.5.3 Beta release](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.3). The installer is **unsigned**, so Windows SmartScreen may warn. In PowerShell, next to the download, check the hash before running it:
 
    ```powershell
    Get-FileHash .\SlateSetup.exe -Algorithm SHA256
@@ -104,7 +105,7 @@ Because this is a beta, back up your data before upgrading (**Settings → About
 
    The two values must match. Optionally verify the build attestation with `gh attestation verify SlateSetup.exe --repo ibra-Tuna/Slate`. Run the setup; it checks for WebView2 and Ollama and installs for your user account only (default `%LOCALAPPDATA%\Programs\Slate`). You can remove Slate again from Windows Settings or the Start Menu uninstaller.
 3. Start Slate, open **Models**, and pull **`qwen3.5:4b`** (about 5.9 GB including its vision projector; it needs roughly 6 GB of graphics memory). The agent needs a model with the **tools** badge; `qwen3.5:4b` has tools, thinking and vision. Local models need a graphics card that Ollama supports; without one, only cloud models work (chat only).
-4. Click **Open a project folder** and pick your project, then send a first request in the composer (for example, "Summarise this project"). When the agent proposes a file edit or a command, review the change on the approval card and choose **Approve** or **Deny** (non-shell actions may also be allowed for the session; safe OS actions can be remembered with **Always**).
+4. Click the workspace strip below the composer (or **File → Open folder…**) and pick your project, then send a first request in the composer (for example, "Summarise this project"). When the agent proposes a file edit or a command, review the change on the approval card and choose **Approve** or **Deny** (non-shell actions may also be allowed for the session; safe OS actions can be remembered with **Always**).
 
 Already have GGUF files? Import them into Ollama with `scripts\import-local-models.ps1 -DryRun` (then without `-DryRun`) to create the `slate-chat`, `slate-router`, `slate-tool`, and `slate-vision` aliases from `modelfiles/`. Router and tool models are optional. See [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md).
 
@@ -129,9 +130,9 @@ npm run installer:test   # bootstrapper unit tests
 
 - **Is Slate free?** Yes. Slate is free and open source under the MIT license.
 - **What do I need to run it?** Windows 10/11 x64, the WebView2 runtime, Ollama 0.9.0 or newer, and a graphics card that Ollama supports for local models. Local voice needs the DirectML GPU runtime (the installer ships `DirectML.dll`).
-- **How big is it?** `SlateSetup.exe` is about 63 MB (the exact size is shown on the release page). Ollama models and the two local voice model folders (about 3.2 GB) are separate downloads.
+- **How big is it?** `SlateSetup.exe` is about 66 MB (the exact size is shown on the release page). Ollama models and the two local voice model folders (about 3.2 GB) are separate downloads.
 - **Does it work without a graphics card?** Slate launches without one and you can use cloud chat (chat only) if you configure a provider, but local models, the local agent and local voice need a supported GPU.
-- **Can Slate use OpenAI or Anthropic models?** Yes, for chat only in v0.5.2; the agent and images need a local model.
+- **Can Slate use OpenAI or Anthropic models?** Yes, for chat only in v0.5.3; the agent and images need a local model.
 - **Does Slate send my code to the internet?** Not when you use local models. Cloud requests happen only for models you explicitly configure, and API keys stay in the OS keychain and are sent only by the Rust core to that provider's host. The update check contacts GitHub only when you press **Check for updates**; backups and problem reports stay on your computer.
 - **How do I update?** Open **Settings → About** and press **Check for updates** to see whether a newer release exists (it asks GitHub only when pressed, offers the release page, and never downloads or installs automatically). Then download the newest published beta `SlateSetup.exe` and `.sha256` from [releases/latest](https://github.com/ibra-Tuna/Slate/releases/latest), verify the hash, and run the setup; it updates in place and keeps your settings and data. Back up first.
 - **How do I back up or move my data?** **Settings → About → Back up everything** writes a zip of settings, tabs, prompts/drafts, conversations and attachments; API keys are not included and stay in the OS keychain. **Restore from backup** validates and stages the archive, moves the current data aside, rolls back on failure and asks for a restart.

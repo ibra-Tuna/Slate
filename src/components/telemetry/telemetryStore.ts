@@ -11,7 +11,7 @@ interface TelemetryState {
   spills: SpillEvent[];
   /** True once a poll failed (daemon down): shown as "unavailable", not as an empty GPU. */
   unavailable: boolean;
-  /** True after the first poll settles (success or failure), so the pane can hand off from skeleton. */
+  /** True after the first poll settles (success or failure). */
   loaded: boolean;
   patch: (p: Partial<TelemetryState>) => void;
 }

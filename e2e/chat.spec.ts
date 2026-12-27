@@ -31,7 +31,7 @@ test('send a message and see the streamed reply', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('empty state keeps an accessible heading and folder actions without visible headline copy', async ({ page }) => {
+test('empty state keeps an accessible heading and wordmark without folder buttons below the prompt', async ({ page }) => {
   await page.goto('/');
   await page.keyboard.press('Escape');
   await expect(page.locator('#slate-boot')).toHaveCount(0, { timeout: 6000 });
@@ -44,8 +44,8 @@ test('empty state keeps an accessible heading and folder actions without visible
   expect(box?.height ?? 0).toBeLessThanOrEqual(1);
   await expect(main.getByText('Ask Slate to explain, edit or test your project.')).toHaveCount(0);
   await expect(main.getByRole('img', { name: 'slate.' })).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Open a project folder' })).toBeVisible();
-  await expect(main.getByRole('button', { name: 'Use my user folder' })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Open a project folder' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'Use my user folder' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Audit this repo' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Explain a concept' })).toHaveCount(0);
 });

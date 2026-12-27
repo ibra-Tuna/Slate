@@ -22,7 +22,6 @@
 }
 .footPrimary { margin-inline-start: auto; }
 .none { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
-.loading { padding: var(--size-3); }
 .loadError { display: flex; flex-wrap: wrap; align-items: center; gap: var(--size-2); margin: 0; padding: var(--size-3); color: var(--status-danger); font-size: var(--fs-sm); }
 .loadError > :global(.icon) { translate: 0 -0.5px; }
 .stale { display: inline-flex; align-items: center; gap: var(--size-1); color: var(--text-faint); font-size: var(--fs-micro); }

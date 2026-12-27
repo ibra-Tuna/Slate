@@ -1,7 +1,7 @@
 # Slate. plan and status
 
-Last updated 2026-12-26 (v0.5.2 published as the current release; v0.5.1 audit remediation remains
-available).
+Last updated 2026-12-27 (v0.5.3 UI polish, launch model warm-up and calmer loading release; v0.5.2
+startup/memory/workspace remains available).
 status document. `docs/ROADMAP.md` is the historical implementation plan (tasks 0.1 to 5.4), and
 `docs/RELEASE-PLAN.md` records what shipped in each release.
 
@@ -34,21 +34,29 @@ What v0.5.0 contains:
    `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`; tag `v0.5.2` is the current release
    (`releases/latest`, published 2026-12-26T15:45:51Z, asset `SlateSetup.exe` 65,842,176 bytes,
    SHA-256 `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`).
-3. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
+3. **v0.5.3 UI polish and launch model warm-up (published in v0.5.3 Beta).** Unified heading/icon
+   polish; workspace strip + searchable project picker; profile avatars; clickable attachment
+   previews; expandable cloud cards; duplicate settings and empty-chat folder buttons removed;
+   skeleton placeholders removed; the boot gate now loads and warms every installed local Ollama
+   model (default model last) and the local Parakeet/Chatterbox engines before clearing, with a
+   bounded timeout and watchdog extension. Plan in
+   `docs/plans/2026-12-27-v0.5.3-ui-polish-and-launch-warmup.md`; tag `v0.5.3` is the current
+   release.
+4. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
    clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
    turn, the 200% zoom/screen-reader pass, packaged white-screen/safe-mode smoke, a large
    home-folder workspace smoke and cold-start/first-token/React Profiler/resource matrix
    measurements (`docs/PERF.md`) from a packaged build remain open.
-4. **Signing and distribution.** Releases are unsigned until a code signing certificate is
+5. **Signing and distribution.** Releases are unsigned until a code signing certificate is
    obtained and the workflow secrets are configured; each release now publishes a SHA-256 file and
    a GitHub build attestation.
-5. **Voice performance and VRAM.** Warm TTS first chunk was 3.58 s / RTF 1.28 against 700 ms / 1.0
+6. **Voice performance and VRAM.** Warm TTS first chunk was 3.58 s / RTF 1.28 against 700 ms / 1.0
    targets (recorded in `docs/PERF.md`). The full VRAM lease broker (unload/reload around TTS and
    voice tenants in GPU telemetry) is not implemented; STT/TTS jobs share one inference permit;
    the `parakeet-rs` preset still includes ORT's CPU fallback EP and strict node-placement
    enforcement remains follow-up work.
-6. **Not built yet.** Dev-server runner, preview server and reverse proxy, element picker, worktree tabs, skills and MCP host, shortcuts recorder, runtime subagents. Cloud models are chat-only for now; the agent and images need a local model. Update checks are on demand in **Settings → About** (weekly automatic opt-in checks are not implemented yet).
-7. **Local model import script.** The GGUF import scripts and the PowerShell preflight are
+7. **Not built yet.** Dev-server runner, preview server and reverse proxy, element picker, worktree tabs, skills and MCP host, shortcuts recorder, runtime subagents. Cloud models are chat-only for now; the agent and images need a local model. Update checks are on demand in **Settings → About** (weekly automatic opt-in checks are not implemented yet).
+8. **Local model import script.** The GGUF import scripts and the PowerShell preflight are
    covered by unit/manual checks where available, but a clean run on another machine with real
    Ollama remains a manual acceptance step; router and tool models are optional.
 
@@ -58,7 +66,7 @@ What v0.5.0 contains:
 - Sandbox I/O uses cap-std handles; the Windows `GetFinalPathNameByHandleW` check compiled in isolation only. macOS `F_GETPATH` untested.
 - `AgentRunRequest.history` trims by a bytes/3 token estimate; check it against real token counts.
 - Old checkpoints and snapshots can be pruned (History → Delete old checkpoints keeps the newest 50; `prune_old_snapshots` removes unused snapshot copies older than 30 days at startup).
-- Entry JS is 236.7 KB gzip against a 240 KB gate (v0.5.2; 3.3 KB headroom); lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
+- Entry JS is 238.4 KB gzip against a 240 KB gate (v0.5.3; 1.6 KB headroom); lazy-load every new panel, and trim an entry glyph set before adding code. See `docs/PERF.md` for the measured chunk breakdown.
 - Ollama owns the blob/manifest store (`OLLAMA_MODELS` or `%USERPROFILE%\.ollama\models`); Slate never sets `OLLAMA_MODELS`, including when it spawns `ollama serve`. The `modelRoot` setting is read by the manifest re-verify panel, the local model catalog and the local voice engines; it never imports models or configures Ollama. The import script reads `-ModelRoot` / `SLATE_MODEL_ROOT` or auto-discovers `Documents\*\models` and is the only import path (`import_local_models` is allowlist/ACL-only with no Rust handler).
 - The axe gate covers the booted shell only; focus order, 200% zoom and screen-reader announcements stay in the manual acceptance pass.
 - Dependency advisories: CI runs `cargo audit` (src-tauri and installer) and `npm audit --audit-level=high` weekly and on changes; the v0.5.1 dependency upgrades bring both audits green (only unmaintained-dependency warnings remain in Rust).

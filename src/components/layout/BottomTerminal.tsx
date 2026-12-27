@@ -7,7 +7,6 @@ import { ariaKeys } from '../../lib/shortcuts';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayerStack } from '../../primitives/LayerStackProvider';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { useFocusReturn } from '../../hooks/useFocusReturn';
 import { prefersReducedMotion } from '../../lib/motionPref';
 import { commands } from '../../shared/bindings';
@@ -136,12 +135,8 @@ export function BottomTerminal() {
               </div>
             )}
             <div className={s.termViews}>
-              {visited.length === 0 && (
-                hasRoot
-                  ? <SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />
-                  : <div className={s.termBodyInner}>Open a folder to start a terminal</div>
-              )}
-              <Suspense fallback={<SkeletonRows className={s.termSkeleton} label="Starting terminal" count={7} rowHeight={16} gap={8} />}>
+              {visited.length === 0 && !hasRoot && <div className={s.termBodyInner}>Open a folder to start a terminal</div>}
+              <Suspense fallback={null}>
                 {visited.filter(id => tabs.some(t => t.id === id)).map(id => (
                   <TerminalView key={id} tabId={id} visible={id === activeTabId} settled={presence.open && settled} />
                 ))}

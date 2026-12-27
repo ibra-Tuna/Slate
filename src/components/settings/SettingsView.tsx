@@ -60,14 +60,14 @@ const CONTEXT_SIZES = [4096, 8192, 16384, 32768, 65536, 131072];
 const FONT_SIZES = [13, 14, 15, 16].map(n => ({ value: n, label: `${n}px` }));
 const DENSITIES = [{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }] as const;
 const SECTION_HINTS: Record<string, string> = {
-  general: 'Workspace appearance, shell and quiet defaults. Changes apply immediately and are stored per user.',
-  models: 'Local models, context and sampling. Everything stays on this machine.',
+  general: 'Model, Ollama connection, context and memory defaults. Changes apply immediately and are stored per user.',
+  models: 'Installed local models and GPU memory controls. Everything stays on this machine.',
   cloud: 'Provider keys and models. Keys are stored in the OS keychain and never returned to the window.',
   appearance: 'Theme, density, type size, motion and alignment for this profile.',
   agent: 'Permission and safety policy for tool calls made during agent runs.',
   interface: 'Send key, startup behaviour, confirmations and language.',
   profiles: 'Saved looks and default models. Switch or manage profiles here.',
-  voice: 'Local voice capture, Parakeet speech recognition and Chatterbox playback. Everything runs on this machine; models come from the model folder.',
+  voice: 'Microphone, local speech models and listening behaviour for voice mode.',
   about: 'Version and runtime details for this build.',
 };
 
@@ -233,12 +233,10 @@ function General() {
 }
 
 function Models() {
-  const { models, health, defaultModel } = useAppStore(useShallow(st => ({
-    models: st.models, health: st.health, defaultModel: st.settings.defaultModel,
+  const { models, health } = useAppStore(useShallow(st => ({
+    models: st.models, health: st.health,
   })));
   const setView = useMainView(v => v.setView);
-  const activeId = defaultModel ?? models[0]?.name ?? null;
-  const activeLabel = useAppStore(st => (activeId ? modelLabel(st, activeId) : 'First installed model'));
   const busy = useAppStore(st => Object.values(st.streams).some(stream => stream.status === 'streaming' || stream.status === 'stopping'));
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeNote, setFreeNote] = useState<string | null>(null);
@@ -261,9 +259,6 @@ function Models() {
         <Chip icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>
           {health === 'ok' ? 'Ollama running' : health === 'down' ? 'Ollama not running' : 'Checking Ollama'}
         </Chip>
-      </SettingRow>
-      <SettingRow setting="models.defaultModel">
-        <span className={s.value}>{activeLabel}</span>
       </SettingRow>
       <SettingRow wide setting="models.manager">
         <div className={s.inline}>

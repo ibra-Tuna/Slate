@@ -29,6 +29,13 @@ export const commands = {
 	listRunningModels: (options?: InvokeOptions) => __TAURI_INVOKE<RunningModel[]>("list_running_models", undefined, options),
 	/** Unloads `model` from memory (`POST /api/generate` with `keep_alive: 0`). */
 	unloadModel: (model: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("unload_model", { model }, options),
+	/**
+	 * Launch warm-up: waits for the local Ollama daemon, loads and warms every installed local
+	 * model and the saved local STT/TTS engines. Returns the labels that warmed; individual model
+	 * failures are logged so the boot gate still clears. One command owns the whole warm-up so a
+	 * second invocation cannot race the first.
+	 */
+	warmModels: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("warm_models", undefined, options),
 	/** Unloads every running Ollama model and returns their names (the "Free GPU memory" action). */
 	freeGpuMemory: (options?: InvokeOptions) => __TAURI_INVOKE<string[]>("free_gpu_memory", undefined, options),
 	/**

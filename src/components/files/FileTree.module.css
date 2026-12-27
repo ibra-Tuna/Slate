@@ -6,7 +6,6 @@
   --tree-row-h: 26px;
   animation: reveal var(--dur-reveal) var(--ease-out-3);
 }
-.skeleton { padding: var(--size-2); }
 @keyframes reveal { from { opacity: 0; } }
 .sizer { position: relative; }
 .row {

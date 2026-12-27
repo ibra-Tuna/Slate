@@ -2,9 +2,6 @@ import { forwardRef, Suspense, useEffect, useLayoutEffect, useRef, useState } fr
 import { m } from 'motion/react';
 import { BRAND } from '../../design/brand';
 import { lazyPreload } from '../../lib/lazyPreload';
-import { openProjectFolder } from '../../lib/projectActions';
-import { commands } from '../../shared/bindings';
-import { Button } from '../../primitives/Button';
 import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
@@ -16,7 +13,7 @@ import { WorkspaceStrip } from './WorkspaceStrip';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { panelMode } from '../../store/slices/layout';
 import { isBusy, streamOf } from '../../store/slices/stream';
-import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
+import { useAppStore } from '../../store/StoreProvider';
 import s from './Shell.module.css';
 import dock from '../chat/Composer.module.css';
 
@@ -91,43 +88,19 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
           </div>
         </div>
       )}
-      <SetupDock empty={!hasMessages} showFolderActions={!hasMessages && heroMounted} />
+      <SetupDock empty={!hasMessages} />
     </m.main>
   );
 });
 
 /** Notice + composer share one bottom dock so the notice sits above the capsule. */
-function SetupDock({ empty, showFolderActions }: { empty: boolean; showFolderActions: boolean }) {
-  const store = useAppStoreApi();
-  const hasRoot = useAppStore(st => !!st.tabs.find(t => t.id === st.activeTabId)?.workspaceRoot);
-  const openFolder = async () => {
-    try { return await openProjectFolder(store); }
-    catch (e) {
-      store.getState().pushToast({ message: e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not open that folder', tone: 'danger' });
-      return null;
-    }
-  };
-  const openUserFolder = async () => {
-    try {
-      const home = await commands.homeFolder();
-      return await openProjectFolder(store, home);
-    } catch (e) {
-      store.getState().pushToast({ message: e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not open your user folder', tone: 'danger' });
-      return null;
-    }
-  };
+function SetupDock({ empty }: { empty: boolean }) {
   return (
     <div className={dock.dock} data-empty={empty ? '' : undefined}>
       <SetupNotice />
       <ActivityTray />
       <PromptCapsule />
       <WorkspaceStrip />
-      {showFolderActions && !hasRoot && (
-        <div className={dock.folderActions} role="group" aria-label="Project folder">
-          <Button variant="primary" icon="folder" onClick={() => void openFolder()}>Open a project folder</Button>
-          <Button variant="ghost" icon="folder" onClick={() => void openUserFolder()}>Use my user folder</Button>
-        </div>
-      )}
     </div>
   );
 }

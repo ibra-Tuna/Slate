@@ -144,7 +144,7 @@ them back to the entry chunk.
 - Never animate width/height/top/left. Only opacity/transform/color.
 - Panel layout transitions (sidebar/inspector/terminal collapse) may animate width/height —
   documented functional exception. Respect prefers-reduced-motion.
-- Skeleton loading uses a token-timed shimmer (`--dur-shimmer`) on placeholders, handing off to content with a 150ms opacity fade (`--dur-reveal`); reduced motion keeps a static placeholder.
+- Skeleton loading is not used: launch loads local models, capabilities and panel data before the boot gate clears, and mounted views render real content or empty states without placeholder shimmer.
 - Boot is a hard startup gate: one static title bar + one overlay + one canvas; progress comes from real readiness steps and maps to the six letters of Slate (0 to 6), with no fixed timer and no replay. Reduced motion keeps the same readiness gate and skips the fade.
 
 ### Motion frequency & interaction laws

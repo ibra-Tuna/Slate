@@ -5,7 +5,6 @@ import { Button } from '../../primitives/Button';
 import { ContextMenu } from '../../primitives/ContextMenu';
 import { IconButton } from '../../primitives/IconButton';
 import type { MenuEntry } from '../../primitives/menuItems';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands } from '../../shared/bindings';
 import type { CheckpointRecord, CheckpointUsage, GitStatus } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -171,9 +170,8 @@ export function HistoryPane() {
           <Button size="sm" variant="ghost" icon="refresh" onClick={retry}>Retry</Button>
         </div>
       )}
-      {items === null && <SkeletonRows label="Loading checkpoints" count={4} rowHeight={48} />}
       {items !== null && (
-        <div className="skeleton-reveal">
+        <>
           {items.length === 0 && !error && (
             <EmptyState glyph="history-empty" title="No checkpoints yet" hint="Slate saves one before each agent run that edits files." />
           )}
@@ -206,7 +204,7 @@ export function HistoryPane() {
               }); })()}
             </ul>
           )}
-        </div>
+        </>
       )}
     </div>
   );

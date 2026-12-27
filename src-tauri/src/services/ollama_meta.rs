@@ -6,7 +6,7 @@
 //! - `GET  /api/tags`    → `{ models: [{ name, model, modified_at, size, digest, details{format,family,families,parameter_size,quantization_level} }] }`
 //! - `POST /api/show {model}` → `{ capabilities[], model_info{"<arch>.context_length",...}, details, thinking?{values[], default} , ... }`
 //! - `GET  /api/ps`      → `{ models: [{ name, model, size, size_vram, context_length, expires_at, digest, details }] }`
-//! - `POST /api/generate {model, keep_alive:0}` unloads.
+//! - `POST /api/generate {model, keep_alive:0}` unloads; `{model, prompt:"", stream:false}` loads.
 //! - errors: non-2xx with `{ "error": "..." }`; 404 for unknown models.
 
 use std::sync::{Arc, RwLock};
@@ -31,6 +31,8 @@ pub const DEFAULT_CHAT_MODEL: &str = "slate-chat";
 
 /// Unloading may have to wait for an in-flight generation to release the runner.
 const UNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+/// Loading a model can take a while on a cold disk/GPU.
+const WARM_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Shared metadata client. Cheap to clone; the egress can be swapped when the
 /// user changes `ollamaBaseUrl` / `allowRemoteOllama`.
@@ -171,6 +173,30 @@ impl OllamaMeta {
             .post(url)
             .timeout(UNLOAD_TIMEOUT)
             .json(&json!({ "model": model, "keep_alive": 0, "stream": false }))
+            .send()
+            .await?;
+        let _: Value = read_json(resp, Some(model)).await?;
+        Ok(())
+    }
+
+    /// `POST /api/generate { model, prompt: "", keep_alive?, stream: false }` loads and warms a
+    /// model without generating tokens. A truthful `keep_alive` of `"0"` is omitted so warming
+    /// does not immediately unload the just-loaded model.
+    pub async fn warm_model(&self, model: &str, keep_alive: Option<&str>) -> Result<(), AppError> {
+        let model = validate_model_name(model)?;
+        let mut body = json!({ "model": model, "prompt": "", "stream": false });
+        if let Some(keep) = keep_alive
+            .map(str::trim)
+            .filter(|k| !k.is_empty() && *k != "0")
+        {
+            body["keep_alive"] = json!(keep);
+        }
+        let egress = self.egress();
+        let (client, url) = egress.ollama("api/generate")?;
+        let resp = client
+            .post(url)
+            .timeout(WARM_TIMEOUT)
+            .json(&body)
             .send()
             .await?;
         let _: Value = read_json(resp, Some(model)).await?;

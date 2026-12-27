@@ -1,4 +1,5 @@
 import type { Hydration } from '../bootstrap';
+import { refreshModels } from '../chat/models';
 import { commands } from '../shared/bindings';
 import type { AppStore } from '../store/createAppStore';
 import { preloadOverlays } from '../components/layout/AppShell';
@@ -40,15 +41,43 @@ export async function preloadChunks(): Promise<void> {
   ]);
 }
 
+/** Upper bound for the launch model warm-up; past this the shell opens and logs a warning. */
+export const MODEL_WARM_TIMEOUT_MS = 5 * 60_000;
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(`timed out after ${Math.round(ms / 1000)}s`)), ms);
+    work.then(
+      value => { window.clearTimeout(timer); resolve(value); },
+      err => { window.clearTimeout(timer); reject(err); },
+    );
+  });
+}
+
+/**
+ * Launch model warm-up: wait for the daemon, load/warm every installed local Ollama model and
+ * the local voice engines, then load the model list/capabilities, cloud keys and telemetry so
+ * the shell opens with real data instead of placeholders. Never throws: failures are logged and
+ * boot still clears.
+ */
+export async function warmBootModels(store: AppStore, hydration: Pick<Hydration, 'cloud'>): Promise<void> {
+  const cloud = Promise.resolve(hydration.cloud).catch(() => undefined);
+  try {
+    await withTimeout(commands.warmModels(), MODEL_WARM_TIMEOUT_MS);
+  } catch (err) {
+    console.warn('boot: local model warm-up did not finish cleanly', err);
+  }
+  await Promise.allSettled([
+    refreshModels(store),
+    cloud,
+    import('../components/telemetry/telemetryStore').then(m => m.pollTelemetry()),
+  ]);
+}
+
 /** Warms the IPC data the panels read on mount so opening them has no cold wait. */
-export async function prefetchPanelData(store: AppStore, hydration: Pick<Hydration, 'daemon' | 'cloud'>): Promise<void> {
-  // SPEED-1: model daemon, cloud key status and telemetry must never hold up the start. They
-  // begin in the background and the shell is usable as soon as settings + workspace are ready.
-  void Promise.resolve(hydration.daemon).catch(() => undefined);
-  void Promise.resolve(hydration.cloud).catch(() => undefined);
+export async function prefetchPanelData(store: AppStore): Promise<void> {
   // CODE-28: drop snapshot copies older than 30 days that no open change uses.
   void commands.pruneOldSnapshots(30).catch(() => undefined);
-  void import('../components/telemetry/telemetryStore').then(m => m.pollTelemetry()).catch(() => undefined);
   const tabId = store.getState().activeTabId;
   const tab = tabId ? store.getState().tabs.find(t => t.id === tabId) : undefined;
   const jobs: Promise<unknown>[] = [];

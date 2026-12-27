@@ -27,6 +27,7 @@ fn export_bindings() {
         "showModel: (model: string",
         "listRunningModels",
         "unloadModel",
+        "warmModels",
         "loadWorkspace",
         "saveWorkspace: (snapshot: WorkspaceSnapshot,",
         "updateSettings: (settings: AppSettings,",

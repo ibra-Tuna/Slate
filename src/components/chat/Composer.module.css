@@ -102,12 +102,6 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .emptyIntro { display: flex; flex-direction: column; align-items: center; max-width: 620px; margin: 0 auto; }
 .emptyIntro .emptyHeroMark { width: 340px; max-width: 100%; height: 112px; color: var(--ink); }
 @media (max-width: 640px) { .emptyIntro .emptyHeroMark { height: 96px; } }
-/* Empty state: project folder actions in their own centered row below the workspace strip. */
-.folderActions {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--size-2);
-  margin-top: var(--size-3);
-}
-
 /* First-run notice: small inline card above the composer, one action. */
 .notice {
   max-width: var(--read-w); margin: 0 auto var(--size-2);

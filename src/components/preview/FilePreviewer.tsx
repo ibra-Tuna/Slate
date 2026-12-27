@@ -4,7 +4,6 @@ import { copyText } from '../../lib/clipboard';
 import { Icon } from '../../design/icons/Icon';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { Button } from '../../primitives/Button';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { commands, type FileRead } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
 import { attachmentId, previewKind } from './previewKind';
@@ -17,7 +16,6 @@ const Markdown = MarkdownLazy.Component;
 export const preloadCodeView = CodeViewLazy.preload;
 export const preloadFilePreviewerMarkdown = MarkdownLazy.preload;
 
-const Skeleton = () => <SkeletonRows className={s.skeleton} label="Loading preview" count={6} rowHeight={22} gap={4} />;
 const Notice = ({ children }: { children: string }) => <div className={s.notice} role="status">{children}</div>;
 const message = (e: unknown) => (e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not read that file');
 
@@ -46,7 +44,7 @@ function ImageView({ path }: { path: string }) {
   }, [id]);
   if (!id) return <Unsupported path={path} />;
   if (err) return <Notice>Could not load this image.</Notice>;
-  if (!url) return <Skeleton />;
+  if (!url) return null;
   const alt = path.split('/').pop() ?? path;
   return (
     <div className={`${s.imageWrap} mask-reveal`}>
@@ -85,7 +83,7 @@ export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: st
 
   if (kind === 'image') return <ImageView path={path} />;
   if (kind === 'media' || kind === 'pdf') return <Unsupported path={path} />;
-  if (state.key !== key) return <Skeleton />;
+  if (state.key !== key) return null;
   if (state.error) {
     return (
       <div className={s.error} role="alert">
@@ -98,7 +96,7 @@ export default function FilePreviewer({ tabId, path, markdownMode }: { tabId: st
   const file = state.file!;
   if (file.binary) return <Notice>Binary file, not shown.</Notice>;
   return (
-    <Suspense fallback={<Skeleton />}>
+    <Suspense fallback={null}>
       {file.truncated && <div className={s.banner} role="status">Showing the first 2 MB of this file. The rest is truncated.</div>}
       {kind === 'markdown' && markdownMode === 'rendered'
         ? <div className={s.markdown}><Markdown content={file.content} /></div>

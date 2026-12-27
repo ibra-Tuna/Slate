@@ -157,6 +157,39 @@ impl VoiceConfig {
         }
     }
 
+    /// Persisted voice preferences with no session request (used by launch model warm-up).
+    /// Numeric values are sanitized the same way as [`Self::from_parts`].
+    pub fn from_prefs(prefs: &VoicePrefs, model_root: Option<PathBuf>) -> Self {
+        let sanitize_gain = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, MIC_GAIN_MAX)
+            } else {
+                1.0
+            }
+        };
+        let sanitize_sens = |value: f32| {
+            if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.5
+            }
+        };
+        Self {
+            stt_engine: prefs.stt_engine.clone(),
+            stt_model: non_empty(prefs.stt_model.as_ref()),
+            tts_engine: prefs.tts_engine.clone(),
+            voice_id: non_empty(prefs.voice_id.as_ref()),
+            input_device_id: non_empty(prefs.input_device_id.as_ref()),
+            output_device_id: non_empty(prefs.output_device_id.as_ref()),
+            mic_gain: sanitize_gain(prefs.mic_gain),
+            vad_enabled: prefs.vad_enabled,
+            vad_sensitivity: sanitize_sens(prefs.vad_sensitivity),
+            auto_speak: prefs.auto_speak,
+            push_to_talk: prefs.push_to_talk,
+            model_root: model_root.filter(|p| !p.as_os_str().is_empty()),
+        }
+    }
+
     pub fn with_voice(&self, voice_id: Option<&str>) -> Self {
         let mut next = self.clone();
         if let Some(id) = voice_id.map(str::trim).filter(|s| !s.is_empty()) {
@@ -439,6 +472,28 @@ impl VoiceEngineProvider for LocalEngineProvider {
     }
 }
 
+/// Result of preloading the local voice engines at launch.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct VoiceWarmup {
+    /// Engines that loaded: `"stt"` and/or `"tts"`.
+    pub warmed: Vec<String>,
+    /// Human-readable failures; launch logs them and keeps going.
+    pub errors: Vec<String>,
+}
+
+fn warm_engines(provider: &Arc<dyn VoiceEngineProvider>, config: &VoiceConfig) -> VoiceWarmup {
+    let mut out = VoiceWarmup::default();
+    match provider.stt(config) {
+        Ok(_) => out.warmed.push("stt".into()),
+        Err(err) => out.errors.push(format!("STT: {}", err.message())),
+    }
+    match provider.tts(config).and_then(|tts| tts.warm()) {
+        Ok(()) => out.warmed.push("tts".into()),
+        Err(err) => out.errors.push(format!("TTS: {}", err.message())),
+    }
+    out
+}
+
 enum SessionCommand {
     Speak {
         text: String,
@@ -557,6 +612,19 @@ impl VoiceService {
             inference_gate: Arc::new(Semaphore::new(1)),
             provider,
         }
+    }
+
+    /// Preload the saved local STT and TTS engines during launch without opening audio devices
+    /// or a voice session. Both engines are attempted independently: a missing model or a GPU
+    /// failure in one is reported in `errors` without hiding the other's success.
+    pub async fn warm(&self, config: VoiceConfig) -> VoiceWarmup {
+        let provider = self.provider.clone();
+        tokio::task::spawn_blocking(move || warm_engines(&provider, &config))
+            .await
+            .unwrap_or_else(|err| VoiceWarmup {
+                warmed: Vec::new(),
+                errors: vec![format!("voice warm-up task failed: {err}")],
+            })
     }
 
     /// Validate the local engines, start cpal capture, and spawn the session actor. Returns the
@@ -1673,6 +1741,43 @@ mod tests {
         fn tts(&self, _config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError> {
             Ok(Arc::new(FakeTts))
         }
+    }
+
+    struct WarmFailSttProvider;
+
+    impl VoiceEngineProvider for WarmFailSttProvider {
+        fn stt(&self, _config: &VoiceConfig) -> Result<Arc<dyn SttBackend>, AppError> {
+            Err(AppError::Config("missing STT model".into()))
+        }
+
+        fn tts(&self, _config: &VoiceConfig) -> Result<Arc<dyn TtsBackend>, AppError> {
+            Ok(Arc::new(FakeTts))
+        }
+    }
+
+    #[tokio::test]
+    async fn warm_loads_both_engines_and_keeps_going_on_one_failure() {
+        let cfg = VoiceConfig::from_prefs(
+            &crate::models::VoicePrefs {
+                mic_gain: f32::NAN,
+                vad_sensitivity: 2.0,
+                ..crate::models::VoicePrefs::default()
+            },
+            Some(PathBuf::from("/models")),
+        );
+        assert_eq!(cfg.mic_gain, 1.0);
+        assert_eq!(cfg.vad_sensitivity, 1.0);
+
+        let both = VoiceService::with_provider(Arc::new(FakeProvider));
+        let out = both.warm(cfg.clone()).await;
+        assert_eq!(out.warmed, vec!["stt", "tts"]);
+        assert!(out.errors.is_empty());
+
+        let partial = VoiceService::with_provider(Arc::new(WarmFailSttProvider));
+        let out = partial.warm(cfg).await;
+        assert_eq!(out.warmed, vec!["tts"]);
+        assert_eq!(out.errors.len(), 1);
+        assert!(out.errors[0].contains("STT"), "{:?}", out.errors);
     }
 
     #[tokio::test]

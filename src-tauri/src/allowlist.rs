@@ -13,6 +13,7 @@ pub const COMMANDS: &[&str] = &[
     "show_model",
     "list_running_models",
     "unload_model",
+    "warm_models",
     "free_gpu_memory",
     // 0.7 / 0.8 GPU + model registry
     "gpu_status",

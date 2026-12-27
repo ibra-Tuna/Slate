@@ -13,6 +13,7 @@
 pub mod agent;
 pub mod attachments;
 pub mod backup;
+pub mod boot_warmup;
 pub mod checkpoints;
 pub mod file_watcher;
 pub mod git;

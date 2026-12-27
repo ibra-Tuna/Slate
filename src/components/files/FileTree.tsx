@@ -4,7 +4,6 @@ import { Icon } from '../../design/icons/Icon';
 import { revealHiddenChars } from '../../lib/visibleText';
 import type { IconName } from '../../design/icons/names';
 import { Button } from '../../primitives/Button';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { EmptyState } from '../layout/EmptyState';
 import s from './FileTree.module.css';
 import { parentOf, useFileTree } from './useFileTree';
@@ -130,7 +129,7 @@ export function FileTree({ tabId, onOpenFile }: Props) {
       </div>
     );
   }
-  if (rootLoading) return <SkeletonRows className={s.skeleton} label="Reading folder" count={8} rowHeight={22} gap={4} />;
+  if (rootLoading) return null;
   if (empty) return <EmptyState glyph="files-empty" title="This folder is empty" hint="Files you add show up here." />;
 
   const total = rows.length;

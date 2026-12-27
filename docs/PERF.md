@@ -246,3 +246,41 @@ Run on 2026-12-26 on the implementation machine (Windows, mock dev server for br
 Packaged WebView2 cold-start/first-paint, the installed-build resource matrix above and the large
 home-folder workspace smoke remain manual acceptance steps and are not claimed as measured.
 
+## 11. v0.5.3 UI polish, launch model warm-up and loading (2026-12-27)
+
+### What changed
+
+- **Boot gate:** seven weighted steps (`fonts` 0.08, `icons` 0.04, `bootstrap` 0.13, `chunks` 0.25,
+  `shell` 0.15, `prefetch` 0.15, `models` 0.20). The loading screen now awaits fonts, icons,
+  bootstrap/settings hydration, all preloaded chunks, the mounted shell, panel data (changes, git
+  status, checkpoints, root directory), and local model warm-up before clearing. The pre-module
+  15 s watchdog is extended to 6 min only while the bounded 5 min model warm-up is pending and
+  returns to 60 s after it settles.
+- **Model warm-up:** `warm_models` awaits `OllamaDaemon::ensure_running`, lists local models
+  (`remote_host`/cloud names skipped), loads each through `/api/generate {prompt:"",stream:false}`
+  (default model last, `keep_alive` from settings unless `"0"`), then warms local Parakeet STT and
+  Chatterbox TTS engines when a model folder exists. Per-model failures are logged and never fail
+  boot; model list/capabilities, cloud keys and telemetry load before the overlay clears.
+- **No skeletons:** skeleton primitive/tokens removed; views render real content or empty/error
+  states after launch preloading.
+- **Bundle:** entry JS gzip **238.4 KB** / 240 KB (1.6 KB headroom), unchanged by the loading
+  changes apart from the small boot/warm-up code.
+
+### v0.5.3 local gate snapshot
+
+Run on 2026-12-27 on the implementation machine (Windows, mock dev server for browser tests):
+
+| Gate | Result | Method |
+|---|---|---|
+| Typecheck | pass | `npm run typecheck` |
+| Unit tests | 75 files / 559 passed | `npm test -- --run` |
+| Build + size | pass; entry JS gzip **238.4 KB** / 240 KB (1.6 KB headroom) | `npm run build && npm run check:size` |
+| Token lint | ok (63 CSS files, 12 themes) | `npm run check:tokens` |
+| Icon gate | ok (137 static + 117 animated/pixel) | `npm run check:icons` |
+| Secret scan | ok (tracked + untracked text files) | `npm run check:secrets` |
+| Bindings | regenerated; 85 commands exported / 85 allowlisted | `cargo test --test bindings` |
+| Rust | fmt check pass; clippy `-D warnings` pass (src-tauri + installer); full `cargo test --locked` pass (228 lib passed + 1 ignored, all integration suites incl. 2 new `boot_warmup` + 13 `ollama_meta`); installer tests 37 passed | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked`, `cargo test --manifest-path installer/Cargo.toml` |
+| Browser e2e (full chromium) | 115 passed, 13 skipped (128 total) | `npx playwright test --project=chromium --no-deps` (local Helium executable) |
+
+Packaged WebView2 boot timing with real model warm-up and the installed-build resource matrix
+remain manual acceptance steps and are not claimed as measured.

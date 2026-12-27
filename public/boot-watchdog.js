@@ -62,6 +62,15 @@
     if (timer) window.clearTimeout(timer);
   }
 
+  // Reset the watchdog deadline for bounded slow work with its own timeout (model warm-up).
+  function extend(ms) {
+    if (settled || failed) return;
+    if (timer) window.clearTimeout(timer);
+    timer = window.setTimeout(function () {
+      fail('Startup took too long. The renderer may be blocked or a code chunk failed to load.');
+    }, Number(ms) > 0 ? Number(ms) : 15000);
+  }
+
   window.addEventListener('error', function (e) {
     if (settled) return;
     var reason = e && e.error ? e.error : (e && e.target && e.target.src ? e : (e && e.message) || 'A startup script failed to load');
@@ -77,7 +86,7 @@
   }, window.__SLATE_BOOT_TIMEOUT_MS__ || 15000);
 
   // Expose the small handshake used by boot.ts/main.tsx and unit/e2e tests.
-  window.__slateBootWatchdog = { fail: fail, ready: ready };
+  window.__slateBootWatchdog = { fail: fail, ready: ready, extend: extend };
   // A classic script can run before #slate-boot exists only if placed in <head>; we are loaded
   // after the overlay in index.html, and window load catches module failures afterwards.
 })();

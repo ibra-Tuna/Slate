@@ -1,0 +1,3 @@
+# Cargo's debug/release output lives inside src-tauri; never let it retrigger the dev watcher.
+target/
+gen/

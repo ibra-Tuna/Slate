@@ -7,7 +7,6 @@ import { Icon } from '../../design/icons/Icon';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { changesOf } from '../../store/slices/approvals';
 import { Button } from '../../primitives/Button';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { Segmented } from '../../primitives/Segmented';
 import type { FileChangeRecord } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
@@ -106,7 +105,7 @@ export function SessionChanges() {
     setReviewed(new Set([...reviewed, ...list.map(c => c.id)]));
   };
 
-  if (phase === 'loading' && all.length === 0) return <SkeletonRows className={s.loading} label="Loading changes" count={3} rowHeight={96} />;
+  if (phase === 'loading' && all.length === 0) return null;
   if (phase === 'error' && all.length === 0) {
     return (
       <div className={s.loadError} role="status">

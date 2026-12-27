@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { startBoot } from './boot/boot';
-import { prefetchPanelData, preloadChunks } from './boot/preload';
+import { MODEL_WARM_TIMEOUT_MS, prefetchPanelData, preloadChunks, warmBootModels } from './boot/preload';
 import { bootstrap, hydrate } from './bootstrap';
 import { recoverToNewSession } from './lib/projectActions';
 import { ErrorBoundary } from './primitives/ErrorBoundary';
@@ -10,7 +10,7 @@ import { commands } from './shared/bindings';
 import { flushPersistence } from './store/persistence';
 import './design/index.css';
 
-type BootWatchdog = { fail?: (reason: unknown) => void; ready?: () => void };
+type BootWatchdog = { fail?: (reason: unknown) => void; ready?: () => void; extend?: (ms: number) => void };
 const watchdog = (window as unknown as { __slateBootWatchdog?: BootWatchdog }).__slateBootWatchdog;
 const PRELOAD_RELOAD_KEY = 'slate.preloadReloaded';
 
@@ -103,7 +103,18 @@ if (import.meta.env.MODE === 'mock' && location.hash === '#icons') {
           </ErrorBoundary>
         </StrictMode>,
       );
-      boot.track('prefetch', prefetchPanelData(store, hydration));
+      // The loading screen is the real loading experience: fonts, icons, bootstrap, every child
+      // chunk, panel data and local model warm-up all settle before the overlay clears.
+      // Model loads have their own bounded timeout, so extend the pre-module watchdog only once
+      // hydration has settled and the warm-up actually starts.
+      const modelsPromise = warmBootModels(store, hydration);
+      boot.setStatus('Warming local models\u2026');
+      watchdog?.extend?.(MODEL_WARM_TIMEOUT_MS + 60_000);
+      boot.track('models', modelsPromise.finally(() => {
+        boot.setStatus('Starting Slate\u2026');
+        watchdog?.extend?.(60_000);
+      }));
+      boot.track('prefetch', prefetchPanelData(store));
       void boot.done.then(() => {
         sessionStorage.removeItem(PRELOAD_RELOAD_KEY);
         void commands.appBootEvent('ready', '').catch(() => {});

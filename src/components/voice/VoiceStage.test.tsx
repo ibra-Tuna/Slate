@@ -125,8 +125,7 @@ describe('VoiceStage', () => {
     ).toBe(true));
     await user.click(screen.getByRole('switch', { name: 'Speak replies automatically' }));
     expect(store.getState().settings.voice.autoSpeak).toBe(false);
-    await user.click(screen.getByRole('radio', { name: 'Pillars' }));
-    expect(store.getState().settings.voice.style).toBe('pillars');
+    expect(screen.queryByRole('radio', { name: 'Pillars' })).toBeNull();
     expect(popover).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Minimize voice mode' }));

@@ -4,6 +4,54 @@ Notable changes to Slate, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.3] - 2026-12-27
+
+The "UI polish, launch model warm-up and calmer loading" release (tag `v0.5.3`). Same Ollama
+models, aliases, ONNX voice models and model files.
+
+### Added
+
+- **Launch model warm-up.** The new `warm_models` command waits for the local Ollama daemon,
+  sequentially loads and warms every installed local Ollama model (default/chat model last so it
+  stays resident under `OLLAMA_MAX_LOADED_MODELS=1`) and warms the saved local Parakeet STT and
+  Chatterbox TTS engines. Boot gates on this with a bounded timeout and watchdog extension, shows
+  `Warming local models…`, and logs per-model failures without blocking startup. Model
+  list/capabilities, cloud keys, telemetry and panel data now load before the overlay clears.
+- **Project picker and workspace strip.** A compact strip below the composer shows version,
+  branch and workspace path and opens a searchable project picker with open projects, recent
+  folders and folder actions; recent projects are remembered.
+- **Profile avatars and clickable attachment previews.** Profiles accept uploaded square icons;
+  composer and sent attachments open a modal preview for text and images.
+- **Boot chunk preloading.** Lazy overlays, including the attachment preview dialog, preload
+  during the loading screen.
+
+### Changed
+
+- **UI polish.** Unified panel/section heading typography and title-case labels; centered icons
+  with optical nudges across buttons, menus, chips, composer and toasts; expandable full-width
+  cloud provider cards; History/checkpoints spacing cleanup and removal of the always-on fade;
+  terminal open/close sizing fix.
+- **Voice stage.** Non-modal voice panel; the Audio settings popover no longer duplicates the
+  visualizer control; compact emoji-free replies, useful speech text only, sentence-aware chunked
+  TTS and faster STT warm-up.
+- **Settings cleanup.** Removed the duplicate read-only Default model row from Models (General
+  owns the editable control), removed the duplicated visualizer control from the voice audio
+  popover, and corrected duplicate Voice section/engine hints.
+- **Empty chat cleanup.** Removed the two folder buttons below the prompt box; folder actions
+  remain in the project picker and Files pane.
+- **No skeleton loading states.** Removed every skeleton placeholder along with the
+  `SkeletonRows` primitive, styles and tokens. Views render real content or empty/error states.
+- **Dev watcher.** Added `src-tauri/.taurignore` so `tauri dev` does not rebuild on its own
+  `target/` and `gen/` output.
+
+### Fixed
+
+- The boot overlay waits for real readiness (fonts, icons, bootstrap, chunks, shell, panel data
+  and model warm-up) and shows an honest failure line; the watchdog timeout is extended only for
+  the bounded model warm-up.
+- Model warm-up skips Ollama cloud/remote models and keeps the saved default model as the
+  resident model after sequential warming.
+
 ## [0.5.2] - 2026-12-26
 
 The "startup, memory and workspace" release (tag `v0.5.2`). Same Ollama models, aliases,

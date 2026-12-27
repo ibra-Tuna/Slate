@@ -7,14 +7,15 @@ import { bootPalette, drawBootProgress } from '../components/brand/bootMark';
 
 export const BOOT = { fade: 150 } as const;
 
-/** Real readiness steps; weights sum to 1. Boot waits for fonts, icons, hydration, child chunks, the mounted shell and panel data. */
+/** Real readiness steps; weights sum to 1. Boot waits for fonts, icons, hydration, child chunks, the mounted shell, panel data and local model warm-up. */
 export const BOOT_STEPS = {
-  fonts: 0.10,
-  icons: 0.05,
-  bootstrap: 0.15,
-  chunks: 0.30,
-  shell: 0.20,
-  prefetch: 0.20,
+  fonts: 0.08,
+  icons: 0.04,
+  bootstrap: 0.13,
+  chunks: 0.25,
+  shell: 0.15,
+  prefetch: 0.15,
+  models: 0.20,
 } as const;
 export type BootStep = keyof typeof BOOT_STEPS;
 
@@ -42,6 +43,8 @@ export interface BootController {
   shellReady(): void;
   /** Keeps the overlay up with an honest failure line. */
   fail(reason: unknown): void;
+  /** Updates the status line under the progress bar while real work runs. */
+  setStatus(text: string): void;
   /** Resolves after the overlay node is removed. */
   readonly done: Promise<void>;
 }
@@ -168,6 +171,10 @@ export function startBoot(): BootController {
       if (status) status.textContent = 'Slate could not start. See the console for details.';
       const rootWindow = window as unknown as { __slateBootWatchdog?: { fail?: (reason: unknown) => void } };
       rootWindow.__slateBootWatchdog?.fail?.(reason);
+    },
+    setStatus(text) {
+      if (finished || !status) return;
+      status.textContent = text;
     },
     done,
   };

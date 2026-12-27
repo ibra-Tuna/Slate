@@ -26,4 +26,3 @@
 .tab:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: calc(var(--focus-offset) * -1); }
 .pane { flex: 1; min-height: 0; overflow-y: auto; }
 .pane[hidden] { display: none; }
-.loading { padding: var(--size-2); }

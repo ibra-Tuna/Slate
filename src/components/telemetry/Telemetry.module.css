@@ -64,7 +64,6 @@
 .pane { display: flex; flex-direction: column; gap: var(--size-3); padding: var(--size-3); overflow: auto; height: 100%; }
 .reveal { animation: reveal var(--dur-reveal) var(--ease-out-3); }
 @keyframes reveal { from { opacity: 0; } }
-.skRing { width: 72px; height: 72px; align-self: center; margin: var(--size-3) 0; border-radius: var(--r-pill); background: var(--surface-hover); opacity: .55; }
 .paneTitle { margin: 0; font-family: var(--font-sans); font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); overflow-wrap: anywhere; }
 .empty { margin: 0; padding: var(--size-3) 0; text-align: center; font-size: var(--fs-sm); color: var(--text-muted); }
 .contextHero { display: flex; flex-direction: column; align-items: center; gap: var(--size-1); padding: var(--size-2) 0 var(--size-3); border-bottom: 1px solid var(--border-subtle); }

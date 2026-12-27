@@ -63,7 +63,7 @@ describe('boot progress mapping', () => {
 });
 
 describe('boot readiness gate', () => {
-  it('waits for fonts, icons, bootstrap, chunks, the mounted shell and panel data', async () => {
+  it('waits for fonts, icons, bootstrap, chunks, the mounted shell, panel data and model warm-up', async () => {
     vi.useFakeTimers();
     document.documentElement.dataset.motion = 'reduce';
     makeOverlay();
@@ -80,21 +80,27 @@ describe('boot readiness gate', () => {
     expect(document.getElementById('slate-boot')).not.toBeNull();
     expect(document.documentElement.dataset.bootLetters).toBe('0');
 
-    // fonts + icons + bootstrap + chunks = 0.60 -> 3 complete letters; shell/prefetch still gate boot.
+    // fonts + icons + bootstrap + chunks = 0.50 -> 3 complete letters; shell/prefetch/models still gate boot.
     for (const step of ['fonts', 'icons', 'bootstrap', 'chunks'] as const) gates.get(step)!.resolve();
     await flush();
     expect(document.documentElement.dataset.boot).toBe('loading');
-    expect(document.documentElement.dataset.bootProgress).toBe('0.600');
+    expect(document.documentElement.dataset.bootProgress).toBe('0.500');
     expect(document.documentElement.dataset.bootLetters).toBe('3');
     expect(document.getElementById('slate-boot')).not.toBeNull();
 
     gates.get('shell')!.resolve();
     await flush();
     expect(document.documentElement.dataset.boot).toBe('loading');
+    expect(document.documentElement.dataset.bootProgress).toBe('0.650');
+    expect(document.documentElement.dataset.bootLetters).toBe('3');
+
+    gates.get('prefetch')!.resolve();
+    await flush();
+    expect(document.documentElement.dataset.boot).toBe('loading');
     expect(document.documentElement.dataset.bootProgress).toBe('0.800');
     expect(document.documentElement.dataset.bootLetters).toBe('4');
 
-    gates.get('prefetch')!.resolve();
+    gates.get('models')!.resolve();
     await boot.done;
     expect(document.documentElement.dataset.boot).toBe('ready');
     expect(document.documentElement.dataset.bootProgress).toBe('1.000');

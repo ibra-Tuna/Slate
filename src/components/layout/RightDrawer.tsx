@@ -4,7 +4,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { lazyPreload } from '../../lib/lazyPreload';
 import { isAvailable, unavailableReason } from '../../lib/capabilities';
 import { openFileInPreview, registerFileOpener } from '../../lib/openFile';
-import { SkeletonRows } from '../../primitives/Skeleton';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import * as RTabs from '@radix-ui/react-tabs';
 import type { RightDrawerTab } from '../../shared/bindings';
@@ -39,10 +38,6 @@ const PANES: { id: RightDrawerTab; label: string }[] = [
   { id: 'run', label: 'Run' },
   { id: 'session', label: 'Session' },
 ];
-
-const Loading = ({ label, rows = 4, rowHeight = 48 }: { label: string; rows?: number; rowHeight?: number }) => (
-  <div className={r.loading}><SkeletonRows label={label} count={rows} rowHeight={rowHeight} /></div>
-);
 
 /**
  * Inspector (Changes · Preview · Run · Session). Tabs drive `tab.rightDrawerTab`; panes sit in
@@ -93,17 +88,17 @@ export function RightDrawer() {
             <RTabs.Content key={p.id} value={p.id} forceMount hidden={p.id !== pane} aria-label={p.label} className={r.pane}>
               <Activity mode={p.id === pane ? 'visible' : 'hidden'}>
                 {seen.has(p.id) && (p.id === 'changes' ? (
-                  <Suspense fallback={<Loading label="Loading changes" rows={3} rowHeight={96} />}><SessionChanges /></Suspense>
+                  <Suspense fallback={null}><SessionChanges /></Suspense>
                 ) : p.id === 'preview' ? (
-                  <Suspense fallback={<Loading label="Loading files" rows={5} rowHeight={36} />}><PreviewPane /></Suspense>
+                  <Suspense fallback={null}><PreviewPane /></Suspense>
                 ) : p.id === 'run' ? (
-                  <Suspense fallback={<Loading label="Loading Run" rows={2} rowHeight={48} />}>
+                  <Suspense fallback={null}>
                     {isAvailable('devServer')
                       ? <EmptyState glyph="terminal-empty" title="No dev server running" hint="Start your project's dev server to see it live here." />
                       : <GatedPane glyph="terminal-empty" title="Run is not available yet" reason={unavailableReason('devServer')} />}
                   </Suspense>
                 ) : (
-                  <Suspense fallback={<Loading label="Loading session" rows={6} rowHeight={36} />}><SessionPane visible={p.id === pane && open} /></Suspense>
+                  <Suspense fallback={null}><SessionPane visible={p.id === pane && open} /></Suspense>
                 ))}
               </Activity>
             </RTabs.Content>

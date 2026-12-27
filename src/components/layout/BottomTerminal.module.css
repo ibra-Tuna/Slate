@@ -55,7 +55,6 @@
   color: var(--text-faint); font-family: var(--font-sans); font-size: var(--fs-meta);
 }
 .termViews { position: relative; flex: 1; min-height: 0; padding: var(--size-2) 0; background: var(--surface-inset); }
-.termSkeleton { padding: 0 var(--size-3); }
 .termToggle:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 @media (prefers-reduced-motion: reduce) {
   :global(html:not([data-motion="full"])) .termBody { transition: none; }

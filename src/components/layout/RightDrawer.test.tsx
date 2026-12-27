@@ -54,13 +54,15 @@ describe('inspector panes', () => {
     expect(screen.getByRole('radio', { name: 'Last turn' })).toBeChecked();
   });
 
-  it('shows a real loading state before the change list resolves', async () => {
+  it('shows no placeholder skeleton while the change list resolves', async () => {
     let release: (v: unknown) => void = () => {};
     const pending = new Promise(resolve => { release = resolve; });
     const h = setup(() => pending);
     h.store.getState().setChanges(h.list[0]!.tabId, []);
     renderWithStore(<RightDrawer />, { store: h.store });
-    expect(await screen.findByText('Loading changes')).toHaveAttribute('aria-busy', 'true');
+    await screen.findByRole('complementary', { name: 'Inspector' });
+    expect(screen.queryByText('Loading changes')).toBeNull();
+    expect(document.querySelector('[data-skeleton-row]')).toBeNull();
     release(h.list);
     await waitFor(() => expect(screen.getByText('src/one.ts')).toBeInTheDocument());
   });

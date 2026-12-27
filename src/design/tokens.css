@@ -89,11 +89,11 @@
   --ease-step: steps(1, end);                     /* blink/caret: on-off, no in-between */
   --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms; --dur-4: 480ms;
   --dur-menu-in: 160ms; --dur-menu-out: 100ms;
-  --dur-reveal: 150ms; /* skeleton handoff: opacity-only content fade */
+  --dur-reveal: 150ms; /* content reveal: opacity-only fade */
   --dur-tip-in: 120ms; --dur-tip-out: 80ms;
   --dur-dialog-in: 200ms; --dur-dialog-out: 140ms;
   /* loops: every infinite animation reads one of these (motion.test.ts) */
-  --dur-loop: 1.15s; --dur-shimmer: 1.6s; --dur-skeleton: 1.2s;
+  --dur-loop: 1.15s; --dur-shimmer: 1.6s;
   --dur-stagger: 14ms;
   --tip-delay: 600ms;
 

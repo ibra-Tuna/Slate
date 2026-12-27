@@ -198,6 +198,16 @@ export const mockHandlers: Record<string, Handler> = {
     sampledAt: '2026-12-12T12:00:00Z', tenants: ['slate-chat'], lastSpill: null, ep: 'CUDA 12',
   }),
   unload_model: () => null,
+  warm_models: () => {
+    const warmed = MODELS.map(m => `model:${m.name}`);
+    const delay = Number(localStorage.getItem('slate.mock.warmMs') ?? '0') || 0;
+    if (localStorage.getItem('slate.mock.holdWarm') === '1') {
+      return new Promise(resolve => {
+        (window as unknown as { __slateMockResolveWarm?: () => void }).__slateMockResolveWarm = () => resolve(warmed);
+      });
+    }
+    return delay > 0 ? new Promise(resolve => setTimeout(() => resolve(warmed), delay)) : warmed;
+  },
   stream_chat: streamChat,
   abort_stream: abortStream,
   // Task 5.3: an in-memory stand-in for the OS keychain (dev only; cleared on reload).
@@ -505,7 +515,7 @@ mockHandlers.open_data_folder = () => '/mock/slate-data';
 mockHandlers.backup_data = args => ({ path: String(args.destPath ?? ''), files: mockConversations.size, bytes: 0 });
 mockHandlers.restore_backup = () => ({ files: mockConversations.size, asidePath: '/mock/slate-data-aside', restartRequired: true });
 mockHandlers.check_for_update = () => ({
-  currentVersion: '0.5.2', latestVersion: '0.5.2', updateAvailable: false,
+  currentVersion: '0.5.3', latestVersion: '0.5.3', updateAvailable: false,
   releaseUrl: 'https://github.com/ibra-Tuna/Slate/releases/latest', publishedAt: null, notes: null,
 });
 

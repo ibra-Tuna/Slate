@@ -22,7 +22,7 @@ function setup(opts: { isRepo?: boolean; confirm?: boolean; listError?: unknown 
 }
 
 describe('HistoryPane (CP-1)', () => {
-  it('shows a skeleton while loading and reveals the checkpoint list', async () => {
+  it('renders the checkpoint list without placeholder rows', async () => {
     const store = createAppStore();
     store.getState().addTab({ id: 't1', title: 'T', workspaceRoot: '/x' } as never);
     let release!: (list: CheckpointRecord[]) => void;
@@ -31,10 +31,11 @@ describe('HistoryPane (CP-1)', () => {
       list_checkpoints: () => new Promise<CheckpointRecord[]>(resolve => { release = resolve; }),
     });
     renderWithStore(<HistoryPane />, { store });
-    expect(await screen.findByRole('status', { name: 'Loading checkpoints' })).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: /Loading checkpoints/ })).toBeNull();
+    await waitFor(() => expect(release).toBeTypeOf('function'));
     await act(async () => { release([cp('a', 'before agent run')]); await Promise.resolve(); });
     const list = await screen.findByRole('list', { name: 'Checkpoints' });
-    expect(list.parentElement).toHaveClass('skeleton-reveal');
+    expect(list).toHaveTextContent('before agent run');
   });
 
   it('lists checkpoints with the safety badge', async () => {

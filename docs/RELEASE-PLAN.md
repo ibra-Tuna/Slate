@@ -16,12 +16,46 @@ Repo notes:
 
 Known risks:
 - Windows `drop_kills_job_tree_windows` test was fixed (ping instead of timeout.exe). It is green on hosted runners.
-- Entry JS budget: 240 KB gzip (`scripts/check-size.mjs`). Currently 236.7 KB for v0.5.2 (3.3 KB
+- Entry JS budget: 240 KB gzip (`scripts/check-size.mjs`). Currently 238.4 KB for v0.5.3 (1.6 KB
   headroom; see `docs/PERF.md`). Keep new panels lazy-loaded.
 - Local models: PowerShell import scripts and real-Ollama runs are untested (see docs/SETUP.md).
 - Workflow edits are unblocked: `gh auth refresh -s workflow` was run on 2026-12-13, and the
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
+
+## v0.5.3 - UI polish, launch model warm-up and calmer loading (2026-12-27)
+
+Plan: `docs/plans/2026-12-27-v0.5.3-ui-polish-and-launch-warmup.md`. Base: `main` at `7043f3d`
+(after `v0.5.2`). Release target: **v0.5.3 Beta** (tag `v0.5.3`, release title `Slate v0.5.3 (Beta)`).
+Same Ollama models, aliases, ONNX voice models and model files; no model file changes.
+
+- [x] UI polish from `7043f3d`: unified heading typography/title-case labels, centered icon glyphs,
+  workspace strip + searchable project picker, expandable cloud provider cards, profile avatars/
+  custom icon upload, clickable attachment previews (lazy dialog), terminal open/close sizing fix,
+  History/checkpoints cleanup and fade removal.
+- [x] Voice: non-modal stage, compact emoji-free replies, useful speech text only, sentence-aware
+  chunked TTS and faster STT warm-up; Audio settings popover no longer duplicates the visualizer.
+- [x] Empty chat: removed the two folder buttons below the prompt; folder actions stay in the
+  project picker and Files pane.
+- [x] Duplicate settings removed: the read-only Default model row left Models (General owns the
+  editable control), duplicate Voice section/engine hints corrected.
+- [x] Skeletons removed: deleted `SkeletonRows`, its styles/tests, `.skeleton-reveal`, unused
+  `--dur-skeleton`; views render real content or empty/error states.
+- [x] Launch model warm-up: new `warm_models` command awaits the Ollama daemon, warms every
+  installed local Ollama model (default/chat model last so it stays resident under
+  `OLLAMA_MAX_LOADED_MODELS=1`), and warms saved local Parakeet STT + Chatterbox TTS engines.
+  Boot gates on it with a 5-minute timeout, shows `Warming local models…`, extends the watchdog,
+  and loads model list/capabilities, cloud keys, telemetry and panel data before clearing.
+- [x] Versions aligned to 0.5.3 in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/
+  `Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`; only the `slate`
+  and `slate-installer` lock entries changed.
+- [x] Local gates: typecheck, 75 files / 559 unit tests, build + check:size (entry JS gzip 238.4 KB),
+  tokens (63 CSS files, 12 themes), icons, secrets, bindings regenerated (85 commands), cargo fmt
+  check, cargo clippy `-D warnings` (src-tauri + installer), cargo test `--locked` (all suites),
+  installer tests (37 passed), full Chromium e2e (115 passed, 13 skipped). See `docs/PERF.md`
+  v0.5.3 section.
+- [ ] Commit/push `main`; tag and push `v0.5.3`; Release workflow green; promote release/latest and
+  verify assets, checksum and metadata.
 
 ## v0.5.2 - startup, memory and workspace (2026-12-26)
 
