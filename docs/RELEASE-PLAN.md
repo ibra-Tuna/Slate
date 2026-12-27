@@ -26,8 +26,15 @@ Known risks:
 ## v0.5.3 - UI polish, launch model warm-up and calmer loading (2026-12-27)
 
 Plan: `docs/plans/2026-12-27-v0.5.3-ui-polish-and-launch-warmup.md`. Base: `main` at `7043f3d`
-(after `v0.5.2`). Release target: **v0.5.3 Beta** (tag `v0.5.3`, release title `Slate v0.5.3 (Beta)`).
-Same Ollama models, aliases, ONNX voice models and model files; no model file changes.
+(after `v0.5.2`). Published as a **release** (not a pre-release) (tag `v0.5.3`, release title
+`Slate v0.5.3 (Beta)`) on 2026-12-27T09:14:05Z:
+https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.3 — asset `SlateSetup.exe` (65,929,216 bytes,
+unsigned; SHA-256 `df865a17a8632d91bdea8ef8f2c04bf036d0d903150559ea24f4b0d982bd4ecb`) plus
+`SlateSetup.exe.sha256`. `releases/latest` points at v0.5.3. No Ollama model, alias, ONNX voice
+model or model file is changed. An initial pre-release build (run `52081128081`, 2026-12-27
+08:38Z, 0 downloads) was retracted before promotion after review found a `keep_alive` numeric
+serialization bug; the tag was recreated at `6943951` and the final release was built by run
+`52084853852`.
 
 - [x] UI polish from `7043f3d`: unified heading typography/title-case labels, centered icon glyphs,
   workspace strip + searchable project picker, expandable cloud provider cards, profile avatars/
@@ -56,8 +63,14 @@ Same Ollama models, aliases, ONNX voice models and model files; no model file ch
   check, cargo clippy `-D warnings` (src-tauri + installer), cargo test `--locked` (all suites),
   installer tests (37 passed), full Chromium e2e (115 passed, 13 skipped). See `docs/PERF.md`
   v0.5.3 section.
-- [ ] Commit/push `main`; tag and push `v0.5.3`; Release workflow green; promote release/latest and
-  verify assets, checksum and metadata.
+- [x] Commit/push `main` (`09ab2ec`, `99bfa4b`, `6943951`); tag and push `v0.5.3`. Main CI run
+  `52084847608` green; Release workflow run `52084853852` green for all 9 CI checks,
+  `windows-installer` and `publish`. Promoted to release/`latest` with refreshed notes; verified
+  `SlateSetup.exe` 65,929,216 bytes, SHA-256 `df865a17a8632d91bdea8ef8f2c04bf036d0d903150559ea24f4b0d982bd4ecb`
+  (matches `SlateSetup.exe.sha256`), tag `v0.5.3`, non-prerelease, published 2026-12-27T09:14:05Z,
+  `releases/latest` = v0.5.3. Earlier test/tag runs `52081076020`/`52081128081` (pre-fix) and
+  `52083993922`/`52084037106` (bindings doc drift) were superseded before promotion; no release
+  remained published from them.
 
 ## v0.5.2 - startup, memory and workspace (2026-12-26)
 

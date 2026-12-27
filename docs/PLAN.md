@@ -31,17 +31,19 @@ What v0.5.0 contains:
    engine eviction; active-tab-only conversation restore and LRU conversation bodies; `%USERPROFILE%`
    workspace support with `HOME_SKIP`/`.slateignore` exclusions; built-in slash commands, per-tab
    Plan mode and per-tab model override. Plan in
-   `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`; tag `v0.5.2` is the current release
-   (`releases/latest`, published 2026-12-26T15:45:51Z, asset `SlateSetup.exe` 65,842,176 bytes,
+   `docs/plans/2026-12-26-v0.5.2-startup-memory-workspace.md`; tag `v0.5.2` was the current release
+   until v0.5.3 (published 2026-12-26T15:45:51Z, asset `SlateSetup.exe` 65,842,176 bytes,
    SHA-256 `bac9be513d952e1466b2326538bd3d04be53f4ae7534aad2853bad14540cda77`).
 3. **v0.5.3 UI polish and launch model warm-up (published in v0.5.3 Beta).** Unified heading/icon
    polish; workspace strip + searchable project picker; profile avatars; clickable attachment
    previews; expandable cloud cards; duplicate settings and empty-chat folder buttons removed;
    skeleton placeholders removed; the boot gate now loads and warms every installed local Ollama
-   model (default model last) and the local Parakeet/Chatterbox engines before clearing, with a
-   bounded timeout and watchdog extension. Plan in
-   `docs/plans/2026-12-27-v0.5.3-ui-polish-and-launch-warmup.md`; tag `v0.5.3` is the current
-   release.
+   model (helpers unload after warming, default model last with the configured keep-alive) and the
+   local Parakeet/Chatterbox engines before clearing, with a bounded timeout and watchdog
+   extension. Plan in `docs/plans/2026-12-27-v0.5.3-ui-polish-and-launch-warmup.md`; tag `v0.5.3`
+   is the current release (`releases/latest`, published 2026-12-27T09:14:05Z, asset
+   `SlateSetup.exe` 65,929,216 bytes, SHA-256
+   `df865a17a8632d91bdea8ef8f2c04bf036d0d903150559ea24f4b0d982bd4ecb`).
 4. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
    clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
    turn, the 200% zoom/screen-reader pass, packaged white-screen/safe-mode smoke, a large
