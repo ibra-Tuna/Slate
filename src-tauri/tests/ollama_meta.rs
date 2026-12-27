@@ -165,7 +165,7 @@ async fn unload_sends_keep_alive_zero() {
 }
 
 #[tokio::test]
-async fn warm_model_sends_empty_prompt_and_skip_unload_keep_alive() {
+async fn warm_model_sends_empty_prompt_and_typed_keep_alive() {
     let seen: Arc<Mutex<Vec<Value>>> = Arc::default();
     let seen2 = seen.clone();
     let r = Router::new().route(
@@ -192,13 +192,21 @@ async fn warm_model_sends_empty_prompt_and_skip_unload_keep_alive() {
     let meta = meta_for(&srv.base_url);
     meta.warm_model("slate-chat", Some("30m")).await.unwrap();
     meta.warm_model("slate-chat", Some("0")).await.unwrap();
+    meta.warm_model("slate-chat", Some("-1")).await.unwrap();
+    meta.warm_model("slate-chat", Some("300")).await.unwrap();
+    meta.warm_model("slate-chat", None).await.unwrap();
     let bodies = seen.lock().unwrap().clone();
-    assert_eq!(bodies.len(), 2);
-    assert_eq!(bodies[0]["model"], "slate-chat");
-    assert_eq!(bodies[0]["prompt"], "");
-    assert_eq!(bodies[0]["stream"], false);
+    assert_eq!(bodies.len(), 5);
+    for body in &bodies[..5] {
+        assert_eq!(body["model"], "slate-chat");
+        assert_eq!(body["prompt"], "");
+        assert_eq!(body["stream"], false);
+    }
     assert_eq!(bodies[0]["keep_alive"], "30m");
-    assert!(bodies[1].get("keep_alive").is_none());
+    assert_eq!(bodies[1]["keep_alive"], json!(0));
+    assert_eq!(bodies[2]["keep_alive"], json!(-1));
+    assert_eq!(bodies[3]["keep_alive"], json!(300));
+    assert!(bodies[4].get("keep_alive").is_none());
     assert!(matches!(
         meta.warm_model("missing", None).await,
         Err(AppError::ModelNotFound(_))

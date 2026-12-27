@@ -42,10 +42,12 @@ Same Ollama models, aliases, ONNX voice models and model files; no model file ch
 - [x] Skeletons removed: deleted `SkeletonRows`, its styles/tests, `.skeleton-reveal`, unused
   `--dur-skeleton`; views render real content or empty/error states.
 - [x] Launch model warm-up: new `warm_models` command awaits the Ollama daemon, warms every
-  installed local Ollama model (default/chat model last so it stays resident under
-  `OLLAMA_MAX_LOADED_MODELS=1`), and warms saved local Parakeet STT + Chatterbox TTS engines.
-  Boot gates on it with a 5-minute timeout, shows `Warming local models…`, extends the watchdog,
-  and loads model list/capabilities, cloud keys, telemetry and panel data before clearing.
+  installed local Ollama model (helpers unload with `keep_alive: 0`, default/chat model last with
+  the configured keep-alive), and warms saved local Parakeet STT + Chatterbox TTS engines (TTS
+  only when `autoSpeak` is on). Numeric keep-alive values serialize as JSON numbers, remote/cloud
+  endpoints are skipped, the command is single-flight and the whole run has a 5-minute deadline.
+  Boot gates on it, shows `Warming local models…`, extends the watchdog, and loads model
+  list/capabilities, cloud keys, telemetry and panel data before clearing.
 - [x] Versions aligned to 0.5.3 in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`/
   `Cargo.lock`, `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/`Cargo.lock`; only the `slate`
   and `slate-installer` lock entries changed.

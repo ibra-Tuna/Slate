@@ -60,15 +60,23 @@ pub async fn unload_model(state: State<'_, AppState>, model: String) -> Result<(
 
 /// Launch warm-up: waits for the local Ollama daemon, loads and warms every installed local
 /// model and the saved local STT/TTS engines. Returns the labels that warmed; individual model
-/// failures are logged so the boot gate still clears. One command owns the whole warm-up so a
-/// second invocation cannot race the first.
+/// failures are logged so the boot gate still clears. Single-flight: concurrent or repeated
+/// invocations await the same run and receive the cached result instead of racing.
 #[tauri::command]
 pub async fn warm_models(
     state: State<'_, AppState>,
     store: State<'_, std::sync::Arc<crate::services::workspace::WorkspaceStore>>,
 ) -> Result<Vec<String>, AppError> {
+    let mut slot = state.warmup.lock().await;
+    if let Some(done) = slot.as_ref() {
+        return Ok(done.clone());
+    }
     let settings = store.settings();
-    Ok(crate::services::boot_warmup::warm_all(&state, &settings).await)
+    let result = crate::services::boot_warmup::warm_all(&state, &settings).await;
+    if !result.is_empty() {
+        *slot = Some(result.clone());
+    }
+    Ok(result)
 }
 
 /// Unloads every running Ollama model and returns their names (the "Free GPU memory" action).

@@ -393,14 +393,25 @@ pub fn build_payload_with_trim(
     if let Some(format) = &opts.format {
         body.insert("format".into(), format.clone());
     }
-    if let Some(k) = opts.keep_alive.as_deref() {
-        // Ollama reads a bare number as seconds and a string as a duration.
-        let v = k
-            .parse::<i64>()
-            .map_or_else(|_| Value::String(k.to_string()), Value::from);
+    if let Some(k) = opts.keep_alive.as_deref()
+        && let Some(v) = keep_alive_value(k)
+    {
         body.insert("keep_alive".into(), v);
     }
     Ok((Value::Object(body), dropped_turns(&req.messages, start)))
+}
+
+/// Ollama reads a bare number as seconds (including `-1` and `0`) and a string as a duration.
+/// Returns `None` for an empty/whitespace-only value.
+pub(crate) fn keep_alive_value(raw: &str) -> Option<Value> {
+    let k = raw.trim();
+    if k.is_empty() {
+        return None;
+    }
+    Some(
+        k.parse::<i64>()
+            .map_or_else(|_| Value::String(k.to_string()), Value::from),
+    )
 }
 
 /// Rough token cost: ~3 bytes per token is deliberately pessimistic for code and non-English.

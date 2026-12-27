@@ -49,8 +49,10 @@ models, aliases, ONNX voice models and model files.
 - The boot overlay waits for real readiness (fonts, icons, bootstrap, chunks, shell, panel data
   and model warm-up) and shows an honest failure line; the watchdog timeout is extended only for
   the bounded model warm-up.
-- Model warm-up skips Ollama cloud/remote models and keeps the saved default model as the
-  resident model after sequential warming.
+- Model warm-up skips Ollama cloud/remote endpoints, sends numeric `keep_alive` values (`-1`,
+  `0`, seconds) as JSON numbers, unloads helper models after warming so only the saved default
+  model stays resident even on an adopted daemon, and is single-flight with a 5-minute deadline.
+  TTS graph warming is skipped when `autoSpeak` is off.
 
 ## [0.5.2] - 2026-12-26
 

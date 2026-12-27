@@ -487,9 +487,12 @@ fn warm_engines(provider: &Arc<dyn VoiceEngineProvider>, config: &VoiceConfig) -
         Ok(_) => out.warmed.push("stt".into()),
         Err(err) => out.errors.push(format!("STT: {}", err.message())),
     }
-    match provider.tts(config).and_then(|tts| tts.warm()) {
-        Ok(()) => out.warmed.push("tts".into()),
-        Err(err) => out.errors.push(format!("TTS: {}", err.message())),
+    // TTS is only needed for spoken replies; dictation-only users skip the four-graph load.
+    if config.auto_speak {
+        match provider.tts(config).and_then(|tts| tts.warm()) {
+            Ok(()) => out.warmed.push("tts".into()),
+            Err(err) => out.errors.push(format!("TTS: {}", err.message())),
+        }
     }
     out
 }
@@ -1774,10 +1777,19 @@ mod tests {
         assert!(out.errors.is_empty());
 
         let partial = VoiceService::with_provider(Arc::new(WarmFailSttProvider));
-        let out = partial.warm(cfg).await;
+        let out = partial.warm(cfg.clone()).await;
         assert_eq!(out.warmed, vec!["tts"]);
         assert_eq!(out.errors.len(), 1);
         assert!(out.errors[0].contains("STT"), "{:?}", out.errors);
+
+        // Dictation-only preferences warm STT but skip the TTS graph load.
+        let dictation = VoiceConfig {
+            auto_speak: false,
+            ..cfg
+        };
+        let out = both.warm(dictation).await;
+        assert_eq!(out.warmed, vec!["stt"]);
+        assert!(out.errors.is_empty());
     }
 
     #[tokio::test]

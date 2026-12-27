@@ -9,9 +9,11 @@ use crate::services::placement::same_model;
 use crate::services::voice::{VoiceConfig, resolve_model_root};
 use crate::state::AppState;
 
+/// Total time budget for the whole launch warm-up (matches the frontend boot gate).
+const WARMUP_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
+
 /// Order installed local models for sequential warm-up. The preferred/default chat model comes
-/// last so that with `OLLAMA_MAX_LOADED_MODELS=1` the model a new reply uses is the one left
-/// resident after all models have been loaded and warmed.
+/// last so it is the model left resident after helpers have been loaded and unloaded.
 pub fn warm_order(installed: &[String], preferred: Option<&str>) -> Vec<String> {
     let mut unique: Vec<String> = Vec::new();
     for name in installed {
@@ -42,52 +44,94 @@ pub fn warm_order(installed: &[String], preferred: Option<&str>) -> Vec<String> 
 }
 
 /// Ensure the local daemon is up, warm every installed local Ollama model, then warm the local
-/// STT/TTS engines when a model folder is configured. Returns labels of what warmed.
+/// STT/TTS engines when a model folder is configured. Returns labels of what warmed. Helper
+/// models unload immediately after warming (`keep_alive: 0`) so only the default/chat model stays
+/// resident, even on an adopted daemon whose `OLLAMA_MAX_LOADED_MODELS` is not 1. Remote Ollama
+/// endpoints are skipped (the warm-up contract is local-only) and the whole run is bounded.
 pub async fn warm_all(state: &AppState, settings: &AppSettings) -> Vec<String> {
+    let deadline = tokio::time::Instant::now() + WARMUP_DEADLINE;
     let mut warmed = Vec::new();
 
-    match state.daemon.ensure_running(&state.ollama).await {
-        Ok(ownership) => log::info!("boot: Ollama daemon ready ({ownership:?})"),
-        Err(err) => log::warn!("boot: Ollama daemon not available: {err}"),
-    }
+    if !state.ollama.ollama_is_loopback() {
+        log::info!("boot: skipping local model warm-up for a remote Ollama endpoint");
+    } else {
+        match state.daemon.ensure_running(&state.ollama).await {
+            Ok(ownership) => log::info!("boot: Ollama daemon ready ({ownership:?})"),
+            Err(err) => log::warn!("boot: Ollama daemon not available: {err}"),
+        }
 
-    if state.ollama.health_check().await {
-        match state.ollama.list_models().await {
-            Ok(models) => {
-                let installed: Vec<String> = models
-                    .into_iter()
-                    .filter(|m| {
-                        m.remote_host.is_none()
-                            && !is_cloud_model(&m.name)
-                            && !is_ollama_cloud_name(&m.name)
-                    })
-                    .map(|m| m.name)
-                    .collect();
-                let keep_alive = settings.keep_alive.as_str();
-                for name in warm_order(&installed, settings.default_model.as_deref()) {
-                    match state.ollama.warm_model(&name, Some(keep_alive)).await {
-                        Ok(()) => {
-                            log::info!("boot: warmed local model {name}");
-                            warmed.push(format!("model:{name}"));
+        if state.ollama.health_check().await {
+            match state.ollama.list_models().await {
+                Ok(models) => {
+                    let installed: Vec<String> = models
+                        .into_iter()
+                        .filter(|m| {
+                            m.remote_host.is_none()
+                                && !is_cloud_model(&m.name)
+                                && !is_ollama_cloud_name(&m.name)
+                        })
+                        .map(|m| m.name)
+                        .collect();
+                    let order = warm_order(&installed, settings.default_model.as_deref());
+                    let last = order.len().saturating_sub(1);
+                    for (index, name) in order.into_iter().enumerate() {
+                        let remaining =
+                            deadline.saturating_duration_since(tokio::time::Instant::now());
+                        if remaining.is_zero() {
+                            log::warn!("boot: model warm-up deadline reached; stopping");
+                            break;
                         }
-                        Err(err) => log::warn!("boot: could not warm model {name}: {err}"),
+                        // Only the final default/chat model keeps the user's keep-alive; helpers
+                        // unload right after loading so they do not stack up on adopted daemons.
+                        let keep_alive = if index == last {
+                            settings.keep_alive.as_str()
+                        } else {
+                            "0"
+                        };
+                        match tokio::time::timeout(
+                            remaining,
+                            state.ollama.warm_model(&name, Some(keep_alive)),
+                        )
+                        .await
+                        {
+                            Ok(Ok(())) => {
+                                log::info!("boot: warmed local model {name}");
+                                warmed.push(format!("model:{name}"));
+                            }
+                            Ok(Err(err)) => {
+                                log::warn!("boot: could not warm model {name}: {err}")
+                            }
+                            Err(_) => {
+                                log::warn!(
+                                    "boot: model warm-up deadline reached while loading {name}"
+                                );
+                                break;
+                            }
+                        }
                     }
                 }
+                Err(err) => log::warn!("boot: could not list models for warm-up: {err}"),
             }
-            Err(err) => log::warn!("boot: could not list models for warm-up: {err}"),
         }
     }
 
+    let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
     let model_root = resolve_model_root(&settings.model_root);
-    if model_root.as_ref().is_some_and(|root| root.is_dir()) {
-        let config = VoiceConfig::from_prefs(&settings.voice, model_root);
-        let voice = state.voice.warm(config).await;
-        for engine in voice.warmed {
-            log::info!("boot: warmed voice engine {engine}");
-            warmed.push(format!("voice:{engine}"));
-        }
-        for err in voice.errors {
-            log::warn!("boot: voice model warm-up failed: {err}");
+    if !remaining.is_zero()
+        && let Some(model_root) = model_root.filter(|root| root.is_dir())
+    {
+        let config = VoiceConfig::from_prefs(&settings.voice, Some(model_root));
+        match tokio::time::timeout(remaining, state.voice.warm(config)).await {
+            Ok(voice) => {
+                for engine in voice.warmed {
+                    log::info!("boot: warmed voice engine {engine}");
+                    warmed.push(format!("voice:{engine}"));
+                }
+                for err in voice.errors {
+                    log::warn!("boot: voice model warm-up failed: {err}");
+                }
+            }
+            Err(_) => log::warn!("boot: voice model warm-up deadline reached"),
         }
     }
 

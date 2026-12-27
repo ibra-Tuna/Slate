@@ -180,16 +180,14 @@ impl OllamaMeta {
     }
 
     /// `POST /api/generate { model, prompt: "", keep_alive?, stream: false }` loads and warms a
-    /// model without generating tokens. A truthful `keep_alive` of `"0"` is omitted so warming
-    /// does not immediately unload the just-loaded model.
+    /// model without generating tokens. `keep_alive` follows Ollama's wire rules: numeric values
+    /// (`0`, `-1`, seconds) are JSON numbers and durations (`30m`, `2h`) are strings.
     pub async fn warm_model(&self, model: &str, keep_alive: Option<&str>) -> Result<(), AppError> {
         let model = validate_model_name(model)?;
         let mut body = json!({ "model": model, "prompt": "", "stream": false });
-        if let Some(keep) = keep_alive
-            .map(str::trim)
-            .filter(|k| !k.is_empty() && *k != "0")
+        if let Some(value) = keep_alive.and_then(crate::services::request_builder::keep_alive_value)
         {
-            body["keep_alive"] = json!(keep);
+            body["keep_alive"] = value;
         }
         let egress = self.egress();
         let (client, url) = egress.ollama("api/generate")?;

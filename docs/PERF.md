@@ -256,11 +256,14 @@ home-folder workspace smoke remain manual acceptance steps and are not claimed a
   status, checkpoints, root directory), and local model warm-up before clearing. The pre-module
   15 s watchdog is extended to 6 min only while the bounded 5 min model warm-up is pending and
   returns to 60 s after it settles.
-- **Model warm-up:** `warm_models` awaits `OllamaDaemon::ensure_running`, lists local models
+- **Model warm-up:** `warm_models` is single-flight (cached in `AppState`), awaits
+  `OllamaDaemon::ensure_running` only for loopback endpoints, lists local models
   (`remote_host`/cloud names skipped), loads each through `/api/generate {prompt:"",stream:false}`
-  (default model last, `keep_alive` from settings unless `"0"`), then warms local Parakeet STT and
-  Chatterbox TTS engines when a model folder exists. Per-model failures are logged and never fail
-  boot; model list/capabilities, cloud keys and telemetry load before the overlay clears.
+  with typed `keep_alive` (numeric JSON values for `-1`/seconds, strings for durations; helpers
+  unload with `0`, default model last with the configured keep-alive), then warms local Parakeet
+  STT (and Chatterbox TTS only when `autoSpeak` is on) when a model folder exists. The whole run
+  has a 5-minute deadline; per-model failures are logged and never fail boot; model
+  list/capabilities, cloud keys and telemetry load before the overlay clears.
 - **No skeletons:** skeleton primitive/tokens removed; views render real content or empty/error
   states after launch preloading.
 - **Bundle:** entry JS gzip **238.4 KB** / 240 KB (1.6 KB headroom), unchanged by the loading

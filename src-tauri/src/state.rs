@@ -59,6 +59,8 @@ pub struct AppState {
     pub secrets: Secrets,
     /// Live local voice sessions (Session 7): capture/VAD/STT + TTS/playback.
     pub voice: Arc<VoiceService>,
+    /// Single-flight launch model warm-up result, awaited across reloads/re-invocations.
+    pub warmup: tokio::sync::Mutex<Option<Vec<String>>>,
 }
 
 impl Default for AppState {
@@ -116,6 +118,7 @@ impl AppState {
             agent_runs: DashMap::new(),
             secrets: Secrets::os(),
             voice: Arc::new(VoiceService::new()),
+            warmup: tokio::sync::Mutex::new(None),
         }
     }
 
