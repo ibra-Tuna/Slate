@@ -265,7 +265,7 @@ All `0.x` tags are automatically published as **Beta pre-releases** by `.github/
 - Whether Ollama reuses the loaded runner between two tags sharing blobs; Slate calls only `slate-unified`/`slate-router` anyway.
 - **Screenshot storage location/size in the repo (keep final report paths).** Captured before
   (12 surfaces from `d9219cc`) and after (46 surfaces at 1440×900, dark + light/nord spot checks)
-  in git-ignored `artifacts/ui-audit/2026-12-28/` (~3.85 MB, 59 PNGs + capture script) so the repo
+  in git-ignored `artifacts/ui-audit/2026-12-28/` (~3.85 MB, 58 PNGs + capture script) so the repo
   is not bloated.
 
 ---

@@ -26,8 +26,12 @@ Known risks:
 ## v0.5.4 Beta - unified local model and quieter UI (2026-12-28)
 
 Plan: `docs/plans/2026-12-28-unified-model-and-ui-overhaul.md`. Published as a **beta
-pre-release** (tag `v0.5.4`, release title `Slate v0.5.4 (Beta)`, `--latest=false`); release
-URL/timestamp/asset size/SHA-256 and run IDs are recorded below after the tag workflow finishes.
+pre-release** (tag `v0.5.4`, release title `Slate v0.5.4 (Beta)`, `--latest=false`,
+`isPrerelease: true`) on 2026-12-28T14:52:56Z:
+https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4 — tag at `e6cfbdd`; assets
+`SlateSetup.exe` (65,942,016 bytes, unsigned; SHA-256
+`79c41fcbadb2f0b350cb23d3643f2d29a98b8a2443bbef9949aac7fdffc0eeaf`) plus
+`SlateSetup.exe.sha256` (80 bytes; content matches the asset SHA-256). `releases/latest` remains v0.5.3.
 
 - [x] Track A runtime: verified HauhauCS mmproj SHA-256/size (675,568,768 B,
   `a1e32e86...a0f22`), built `slate-unified` with two `FROM` lines + `RENDERER`/`PARSER qwen3.5`
@@ -51,7 +55,7 @@ URL/timestamp/asset size/SHA-256 and run IDs are recorded below after the tag wo
   owns all voice controls), visualizer live probe + explicit-Reduced breathing pulse, quiet
   14/13/12 Settings/Models/panel headers, composer-width border-only Jump to latest bar with
   unread count, smaller BrandMark (26px/21×17.5). Screenshot audit (before + after, 1440×900,
-  dark + light) at git-ignored `test-results/ui-audit/2026-12-28/`.
+  dark + light) at git-ignored `artifacts/ui-audit/2026-12-28/`.
 - [x] Local gates: typecheck; 76 files / 570 unit tests; build + check:size (entry JS gzip
   239.0 KB / 240); tokens (63 CSS files, 12 themes); icons; secrets; bindings; full Chromium e2e
   (115 passed, 13 gallery-skipped); cargo fmt/clippy `-D warnings`/tests; installer tests (37);
@@ -60,8 +64,18 @@ URL/timestamp/asset size/SHA-256 and run IDs are recorded below after the tag wo
 - [x] Versions aligned to 0.5.4 in `package.json`, `package-lock.json` (root + `packages[""]`),
   `src-tauri/Cargo.toml`/`Cargo.lock` (slate), `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/
   `Cargo.lock` (slate-installer); CHANGELOG/README/RELEASE-PLAN/release notes updated.
-- [ ] Commit/push `main`; wait for CI green; tag and push `v0.5.4`; watch Release workflow;
-  verify release metadata/assets/checksum/attestation and record them here.
+- [x] Commit/push `main` (`8bf5292`, `40c7e55`, `5410ee8`, `e6cfbdd`); main CI run
+  `52315503997` green on `e6cfbdd` (first run `52313031921` on `5410ee8` failed dependency audit
+  on new `RUSTSEC-2026-0724` in `zbus` 5.13.2; fixed in `e6cfbdd` by updating `zbus`/`zbus_macros`
+  5.19.1, `zbus_names` 4.3.5 and `zvariant`/`zvariant_derive` 5.15.1; local `cargo audit`,
+  `cargo test --locked` and clippy green). Tag `v0.5.4` pushed at `e6cfbdd`; Release workflow run
+  `52316955636` green for all 9 CI checks, `windows-installer` (11m13s) and `publish`. Verified
+  release URL/title/`isPrerelease: true`/published timestamp, asset size, checksum file and API
+  attestation (subject digest `79c41f...0eeaf`, workflow `release.yml` at `refs/tags/v0.5.4`,
+  commit `e6cfbdd`); `releases/latest` remains v0.5.3 and earlier tags/assets are unchanged. Local
+  re-download of `SlateSetup.exe` stalled at 0 bytes in this environment, so the asset hash was
+  confirmed against the uploaded `.sha256` content + GitHub's recorded asset SHA-256 digest +
+  attestation rather than a completed local download.
 
 ## v0.5.3 - UI polish, launch model warm-up and calmer loading (2026-12-27)
 
