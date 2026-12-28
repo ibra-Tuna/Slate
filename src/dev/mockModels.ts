@@ -8,17 +8,17 @@ import type { ModelCapabilities, ModelSummary, PullProgress, RunningModel } from
 type Handler = (args: Record<string, unknown>) => unknown;
 const d = (family: string, parameterSize: string) => ({ format: 'gguf', family, families: [family], parameterSize, quantizationLevel: 'Q4_K_M' });
 const installed: ModelSummary[] = [
-  { name: 'slate-chat', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 2_710_000_000, details: d('qwen35', '4B') },
-  { name: 'slate-vision', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 1_930_000_000, details: d('qwen25vl', '3B') },
+  { name: 'slate-unified', modifiedAt: '2026-12-28T10:00:00Z', sizeBytes: 3_383_000_000, details: d('qwen35', '4B') },
+  { name: 'slate-router', modifiedAt: '2026-12-28T10:00:00Z', sizeBytes: 246_000_000, details: d('lfm2', '230M') },
 ];
 const caps = (name: string, capabilities: string[], max: number, fit: number): ModelCapabilities =>
   ({ name, capabilities, thinkingValues: capabilities.includes('thinking') ? [false, true] : [false], thinkingDefault: capabilities.includes('thinking') ? true : null, maxContextLength: max, fitContext: fit, parameterSize: null, quantizationLevel: 'Q4_K_M' });
 const capsByName: Record<string, ModelCapabilities> = {
-  'slate-chat': caps('slate-chat', ['completion', 'thinking', 'tools'], 262144, 16384),
-  'slate-vision': caps('slate-vision', ['completion', 'vision'], 128000, 8192),
+  'slate-unified': caps('slate-unified', ['completion', 'thinking', 'tools', 'vision'], 262144, 16384),
+  'slate-router': caps('slate-router', ['completion'], 4096, 4096),
 };
 let running: RunningModel[] = [
-  { name: 'slate-chat', sizeBytes: 3_100_000_000, sizeVramBytes: 3_100_000_000, contextLength: 16384, expiresAt: '2026-12-12T12:00:00Z', fullyOnGpu: true, offloadBytes: 0, fitsVram: true },
+  { name: 'slate-unified', sizeBytes: 3_400_000_000, sizeVramBytes: 3_400_000_000, contextLength: 8192, expiresAt: '2026-12-12T12:00:00Z', fullyOnGpu: true, offloadBytes: 0, fitsVram: true },
 ];
 const pulls = new Map<string, { timers: ReturnType<typeof setTimeout>[]; reject: (e: unknown) => void }>();
 

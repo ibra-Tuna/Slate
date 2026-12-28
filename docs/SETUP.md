@@ -15,12 +15,12 @@ The custom installer and PowerShell import/preflight scripts can be run on Windo
 | Node.js | 22.12 or newer | https://nodejs.org (LTS 22+) |
 | Rust | stable, **MSVC** toolchain | https://rustup.rs. Needs "Visual Studio Build Tools" with the "Desktop development with C++" workload (MSVC + Windows SDK) |
 | WebView2 runtime | any current | Preinstalled on Windows 11 and updated Windows 10. Otherwise https://developer.microsoft.com/microsoft-edge/webview2 |
-| Ollama | 0.9.0 minimum, 0.17.4+ recommended | https://ollama.com/download. The recommended version is for Qwen3.5 (`slate-chat`); unverified |
+| Ollama | 0.9.0 minimum, 0.17.4+ recommended | https://ollama.com/download. The recommended version is for Qwen3.5 (`slate-unified`); unverified |
 | Git | any | to clone the repository |
 
 Open a new terminal after installing so PATH is refreshed, then run `scripts\preflight.ps1`. If PowerShell blocks
 scripts: `powershell -ExecutionPolicy Bypass -File scripts\preflight.ps1`. The script covers Node (>= 22.12), Rust, Ollama and the
-local models (chat and vision required; router and tool optional warnings); it does not check WebView2 or the Visual Studio C++ workload.
+local models (`slate-unified` required; `slate-router` and legacy aliases optional warnings); it does not check WebView2 or the Visual Studio C++ workload.
 
 ## 2. Get the code
 
@@ -93,11 +93,11 @@ Together the two folders are about 3.2 GB. Download the files from those pages (
 
 Then configure Slate:
 
-- **Model folder:** set **Settings → General → Model folder** (`modelRoot`) to the folder above (the one containing `stt/` and `tts/`). On the owner's machine this is persisted as `E:\Local Models\models` (the code default stays portable/empty; there is no hardcoded drive letter in source). Slate reads this folder read-only for the local voice engines, the model catalog and `MANIFEST.json` verification.
+- **Model folder:** set **Settings → Models → Model folder** (`modelRoot`) to the folder above (the one containing `stt/` and `tts/`). On the owner's machine this is persisted as `E:\Local Models\models` (the code default stays portable/empty; there is no hardcoded drive letter in source). Slate reads this folder read-only for the local voice engines, the model catalog and `MANIFEST.json` verification.
 - **Speech-to-text:** a Parakeet-TDT ONNX folder under `<modelRoot>/stt`, e.g. `stt/parakeet-ultra/` containing `encoder-model*.onnx` (the installed FP16 encoder is accepted), `decoder_joint-model*.onnx`, `vocab.txt` and `config.json`.
 - **Text-to-speech:** a Chatterbox 4-graph ONNX folder under `<modelRoot>/tts`, e.g. `tts/chatterbox-nano-v2/` containing `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `.onnx_data`, `tokenizer.json` and `tokenizer_config.json`. The built-in default reference voice is embedded in Slate (MIT, `onnx-community/chatterbox-ONNX`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in this release.
 - **Catalog:** **Settings → Voice** lists models from the read-only `model_catalog` scan; once both folders are right, Parakeet and Chatterbox show as ready. Custom folders can add `slate-model.json`; local OpenAI-compatible servers use `<modelRoot>/local-servers.json`. See [LOCAL_MODELS.md](LOCAL_MODELS.md) for schemas.
-- **Dictation:** the microphone button in the composer inserts finalized transcripts into the message draft without sending; click it again to stop/cancel. `Ctrl+M` opens the full voice stage (orb / wave / pillars, push-to-talk, VAD, auto-speak).
+- **Dictation and voice mode:** the microphone button in the composer inserts finalized transcripts into the message draft without sending; click it again to stop/cancel. `Ctrl+M` (or the composer voice button) replaces the composer with the in-flow voice panel (orb / wave / pillars, push-to-talk, VAD, auto-speak). `Type instead` shows the text composer, mutes the mic and shows a `Use voice` control to resume; minimize moves the session to the title-bar pill. **Settings → Voice** is the single home for devices, gain, VAD, visualizer style, models and auto-speak.
 - **GPU policy:** voice uses DirectML only; if DirectML or the model folder is missing, starting a session fails with a clear typed error instead of falling back to an old CLI engine. Old `whisper`/`piper` engine strings from v0.4.x settings are migrated to `parakeet`/`chatterbox` on load; `SLATE_WHISPER_*` / `SLATE_PIPER_*` overrides are no longer read.
 
 Release workflow `.github/workflows/release.yml` builds this artifact on Windows after the same CI checks as every change, verifies the tag matches `package.json`, writes `dist/SlateSetup.exe.sha256`, attests build provenance with GitHub's `actions/attest-build-provenance`, and publishes both files. Releases are **currently unsigned**: the signing steps only run when repository secrets `WINDOWS_CERT_PFX_BASE64` (base64 `.pfx`) and `WINDOWS_CERT_PASSWORD` are configured, and they are passed only to the decode/sign steps that need them (signing `slate.exe` before embedding and `SlateSetup.exe` after wrapping). Without a certificate Windows SmartScreen may warn; verify the SHA-256 and the attestation instead (`Get-FileHash .\SlateSetup.exe -Algorithm SHA256`, `gh attestation verify SlateSetup.exe --repo ibra-Tuna/Slate`).
@@ -114,16 +114,16 @@ Set `SLATE_MODEL_ROOT` in the terminal where you run the script (`$env:SLATE_MOD
 
 ```powershell
 scripts\import-local-models.ps1 -DryRun      # preview: shows found files and generated Modelfiles
-scripts\import-local-models.ps1              # import + verify + smoke test
-ollama list                                  # confirm the slate-* aliases exist
-ollama show slate-chat                       # check details/capabilities
+scripts\import-local-models.ps1              # import duplicated model + aliases; verify capabilities; smoke test
+ollama list                                  # confirm slate-unified, slate-router and compatibility aliases exist
+ollama show slate-unified                    # check projector + completion/vision/tools/thinking
 scripts\preflight.ps1                        # everything green?
 ```
 
-`MANIFEST.json` is optional for the import script (it warns and skips checksum verification when absent, and refuses a `MANIFEST.json` that exists but cannot be read), but it is required for Slate's Re-verify local manifest panel. Settings → General → Model folder is used by Slate's Re-verify panel, the local model catalog and the local voice engines; it does not import models or configure Ollama (`import_local_models` is allowlist/ACL-only with no Rust handler yet, so importing is script-only).
+`MANIFEST.json` is optional for the import script (it warns and skips checksum verification when absent, and refuses a `MANIFEST.json` that exists but cannot be read), but it is required for Slate's Re-verify local manifest panel. **Settings → Models → Model folder** is used by Slate's Re-verify panel, the local model catalog and the local voice engines; it does not import models or configure Ollama (`import_local_models` is allowlist/ACL-only with no Rust handler yet, so importing is script-only).
 
-Options: `-Force` (recreate), `-Only chat,vision`, `-SkipVerify` (ignore MANIFEST.json), `-NoFallback`, `-NoSmoke`.
-Re-running is safe: existing `slate-*` models are skipped. Router and tool models are optional: when no local GGUF is found they are reported as "skipped, optional" and do not fail the import; `preflight` reports them as warnings.
+Options: `-Force` (recreate), `-Only unified,router`, `-SkipVerify` (ignore MANIFEST.json), `-NoFallback` (accepted for compatibility; no official fallback is ever pulled), `-NoSmoke`.
+Re-running is safe: existing `slate-unified` and `slate-router` models are skipped, and the compatibility aliases are refreshed to point at `slate-unified`. `slate-router` is optional: when no local GGUF is found it is reported as skipped and does not fail the import; `preflight` reports it and the legacy aliases as warnings. Raw `tool\` and `vision\` GGUFs stay on disk untouched.
 Details, model table, ownership and the manual verification matrix: [LOCAL_MODELS.md](LOCAL_MODELS.md).
 
 Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/preflight.sh` (same options in `--kebab-case`).
@@ -134,16 +134,15 @@ Git Bash / WSL users can use `scripts/import-local-models.sh` and `scripts/prefl
 - **Daemon not reachable at 127.0.0.1:11434**: start the Ollama app (tray icon) or run `ollama serve` in another window.
 - **Port already in use / different port**: set `$env:OLLAMA_HOST` for Ollama and `$env:SLATE_OLLAMA_URL` for the preflight.
 - **"model root not found"**: the folder differs on your machine; set `SLATE_MODEL_ROOT`.
-- **"No GGUF found" for a model**: the script matches by name (`*Qwen3.5-4B*Q4_K_M*.gguf`, `*LFM2.5-230M*Q8_0*.gguf`,
-  `*LFM2.5-1.2B*Nova*Q4_K_M*.gguf`, `*Qwen2.5-VL-3B*Q4_K_M*.gguf` + `*mmproj*Qwen2.5-VL-3B*Q8_0*.gguf`), searching sub-folders.
-  Check file names. Missing chat/vision models fall back to the official Ollama library models (needs internet); missing router/tool models are skipped as optional.
+- **"No GGUF found" for a model**: the script matches by name (`*Qwen3.5-4B*Q4_K_M*.gguf` + `*mmproj*Qwen3.5-4B*BF16*.gguf`, `*LFM2.5-230M*Q8_0*.gguf`), searching sub-folders.
+  Check file names. `slate-unified` is required; a missing router GGUF is skipped as optional. The script never falls back to official Ollama library models (owner decision D-4).
 - **SHA-256 mismatch**: the file differs from `MANIFEST.json`. Re-copy it from the backup; do not import corrupted weights.
   `-SkipVerify` bypasses the check.
 - **"MANIFEST.json cannot be read"**: the file exists but is not valid JSON. Fix or replace it; the import stops instead of installing unchecked files. `-SkipVerify` bypasses the check.
 - **Re-verify fails with "no MANIFEST.json"**: expected when the model folder has no `MANIFEST.json`; the import script still works without it, Slate's Re-verify panel requires it.
 - **Ollama store on another drive**: set `OLLAMA_MODELS` in the user/Ollama service environment and restart Ollama before running the import; Slate does not set it, even when it spawns `ollama serve`.
-- **`ollama create` fails for slate-chat**: the script retries without `RENDERER`/`PARSER` lines. If it still fails, update Ollama.
-- **slate-vision falls back to the official model**: expected if Ollama cannot use a separate mmproj file (see LOCAL_MODELS.md).
+- **`ollama create` fails for slate-unified**: the script retries without `RENDERER`/`PARSER` lines. If it still fails, update Ollama or check the mmproj file and SHA-256.
+- **`slate-unified` was not created / vision missing**: the script verifies `ollama show slate-unified` reports projector + `vision`/`tools`/`thinking` and removes the tag on failure; fix the GGUF/projector pair rather than pulling an official model.
 - **Out of VRAM / slow**: run `ollama ps`; `PROCESSOR` should say `100% GPU`. Models are created with `num_ctx 4096` for 6 GB;
   close other GPU apps (browsers, games). Ollama unloads idle models after 5 minutes. Settings →
   Models → **Free GPU memory** unloads running Ollama models; General → **Auto context** caps the

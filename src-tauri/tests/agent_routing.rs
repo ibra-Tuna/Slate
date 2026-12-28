@@ -464,7 +464,7 @@ async fn directed_tool_fallback_calls_tool_model_executes_and_feeds_result_to_ch
     let m = mock(MockSpec {
         models: vec![
             ("slate-chat", vec!["completion"]),
-            ("slate-tool", vec!["completion"]),
+            ("slate-tool", vec!["completion", "tools"]),
         ],
         scripts: scripts(vec![
             (

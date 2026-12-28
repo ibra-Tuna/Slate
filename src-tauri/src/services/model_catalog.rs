@@ -385,7 +385,10 @@ pub fn scan_model_root(
             configured_root.trim().to_string(),
             false,
             Vec::new(),
-            vec!["No model folder configured. Set Settings → General → Model folder (modelRoot) e.g. E:\\Local Models\\models.".into()],
+            vec![
+                "No model folder configured. Set Settings → Models → Model folder (modelRoot)."
+                    .into(),
+            ],
         );
     };
     let root_str = root.to_string_lossy().into_owned();

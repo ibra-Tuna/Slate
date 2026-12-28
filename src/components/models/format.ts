@@ -13,7 +13,7 @@ const CATEGORIES: readonly ModelCategory[] = ['llm', 'router', 'stt', 'tool', 't
 export function modelCategory(name: string, capabilities?: readonly string[] | null): ModelCategory {
   // Ollama appends :latest to aliases; strip it before matching slate-* roles (CODE-91).
   const base = name.replace(/:latest$/, '');
-  if (base === 'slate-chat') return 'llm';
+  if (base === 'slate-unified' || base === 'slate-chat') return 'llm';
   if (base.startsWith('slate-')) {
     const suffix = base.slice('slate-'.length) as ModelCategory;
     if (CATEGORIES.includes(suffix)) return suffix;

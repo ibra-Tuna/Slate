@@ -10,7 +10,7 @@ function toView(err: unknown): AppErrorView {
 }
 
 /**
- * Loads installed models (`list_models`, slate-chat first) and their capabilities (`show_model`)
+ * Loads installed models (`list_models`, slate-unified first) and their capabilities (`show_model`)
  * into the store. A failure is kept as `modelsError` so the chat can show the right
  * first-run state (daemon down vs. nothing installed).
  */

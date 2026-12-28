@@ -19,9 +19,11 @@ async fn warm_all_loads_installed_local_models_with_default_last() {
     let requests: Arc<Mutex<Vec<Value>>> = Arc::default();
     let requests2 = requests.clone();
     let tags = json!({"models": [
-        {"name": "slate-chat:latest", "model": "slate-chat:latest", "size": 1, "details": {}},
-        {"name": "slate-vision:latest", "model": "slate-vision:latest", "size": 1, "details": {}},
-        {"name": "slate-router:latest", "model": "slate-router:latest", "size": 1, "details": {}},
+        {"name": "slate-unified:latest", "model": "slate-unified:latest", "size": 1, "digest": "same", "details": {}},
+        {"name": "slate-chat:latest", "model": "slate-chat:latest", "size": 1, "digest": "same", "details": {}},
+        {"name": "slate-tool:latest", "model": "slate-tool:latest", "size": 1, "digest": "same", "details": {}},
+        {"name": "slate-vision:latest", "model": "slate-vision:latest", "size": 1, "digest": "same", "details": {}},
+        {"name": "slate-router:latest", "model": "slate-router:latest", "size": 1, "digest": "router", "details": {}},
         {"name": "gpt-oss:120b-cloud", "model": "gpt-120b-cloud", "size": 0, "details": {}, "remote_host": "ollama.com"}
     ]});
     let routes = version_route(Router::new())
@@ -39,7 +41,7 @@ async fn warm_all_loads_installed_local_models_with_default_last() {
     let srv = mock_ollama(routes).await;
     let settings = AppSettings {
         ollama_base_url: srv.base_url.clone(),
-        default_model: Some("slate-vision".into()),
+        default_model: Some("slate-unified".into()),
         keep_alive: "30m".into(),
         // Keep the integration test off the machine's real ONNX voice files.
         model_root: std::env::temp_dir()
@@ -56,17 +58,16 @@ async fn warm_all_loads_installed_local_models_with_default_last() {
         .iter()
         .map(|body| body["model"].as_str().unwrap_or("").to_string())
         .collect();
-    // Cloud aliases are never warmed; helpers unload after loading; the saved default is loaded
-    // last with the configured keep-alive so it stays resident.
-    assert_eq!(seen.last().map(String::as_str), Some("slate-vision:latest"));
-    assert_eq!(seen.len(), 3, "{seen:?}");
-    assert!(!seen.iter().any(|n| n.contains("cloud")), "{seen:?}");
-    assert_eq!(warmed.len(), 3, "{warmed:?}");
-    assert!(warmed.iter().any(|w| w == "model:slate-vision:latest"));
+    // Legacy aliases share slate-unified's digest and are skipped; cloud aliases are never
+    // warmed; helpers unload after loading; the saved default is loaded last with the configured
+    // keep-alive so it stays resident.
+    assert_eq!(seen, vec!["slate-router:latest", "slate-unified:latest"]);
+    assert_eq!(warmed.len(), 2, "{warmed:?}");
+    assert!(warmed.iter().any(|w| w == "model:slate-unified:latest"));
     let bodies = requests.lock().unwrap().clone();
-    assert_eq!(bodies.len(), 3);
-    assert!(bodies[..2].iter().all(|b| b["keep_alive"] == json!(0)));
-    assert_eq!(bodies[2]["keep_alive"], "30m");
+    assert_eq!(bodies.len(), 2);
+    assert_eq!(bodies[0]["keep_alive"], json!(0));
+    assert_eq!(bodies[1]["keep_alive"], "30m");
     // Keep loaded forever must be a JSON number, not a duration string.
     let requests_numeric: Arc<Mutex<Vec<Value>>> = Arc::default();
     let numeric_requests = requests_numeric.clone();
@@ -76,7 +77,7 @@ async fn warm_all_loads_installed_local_models_with_default_last() {
                 "/api/tags",
                 get(|| async {
                     Json(json!({"models": [
-                        {"name": "slate-chat:latest", "model": "slate-chat:latest", "size": 1, "details": {}}
+                        {"name": "slate-unified:latest", "model": "slate-unified:latest", "size": 1, "details": {}}
                     ]}))
                 }),
             )

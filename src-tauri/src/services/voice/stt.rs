@@ -125,7 +125,7 @@ fn is_parakeet_dir(dir: &Path) -> bool {
 pub fn resolve_parakeet_model_dir(config: &VoiceConfig) -> Result<PathBuf, AppError> {
     let root = config.model_root.as_ref().ok_or_else(|| {
         AppError::Config(
-            "no model root is configured; set Settings -> General -> Model folder (modelRoot) or \
+            "no model root is configured; set Settings → Models → Model folder (modelRoot) or \
              SLATE_MODEL_ROOT"
                 .into(),
         )

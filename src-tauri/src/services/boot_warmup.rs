@@ -3,7 +3,10 @@
 //! cold model load. Failures are logged and never fail startup.
 
 use crate::models::AppSettings;
-use crate::services::model_roles::{is_cloud_model, is_ollama_cloud_name};
+use crate::services::model_roles::{
+    DEFAULT_CHAT_MODEL, DEFAULT_ROUTER_MODEL, LEGACY_COMPAT_ALIASES, is_cloud_model,
+    is_ollama_cloud_name, role_alias,
+};
 use crate::services::ollama_meta::is_default_chat;
 use crate::services::placement::same_model;
 use crate::services::voice::{VoiceConfig, resolve_model_root};
@@ -12,7 +15,75 @@ use crate::state::AppState;
 /// Total time budget for the whole launch warm-up (matches the frontend boot gate).
 const WARMUP_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
 
-/// Order installed local models for sequential warm-up. The preferred/default chat model comes
+/// Drop legacy compatibility aliases when `slate-unified` is installed and collapse duplicate
+/// digests so warming never reloads the same runner under several tags (e.g. `slate-chat`,
+/// `slate-tool`, `slate-vision` are zero-copy copies of `slate-unified`). `slate-unified` and
+/// `slate-router` win digest ownership over other tags with the same content.
+pub fn select_warm_models(installed: &[(String, Option<String>)]) -> Vec<String> {
+    let has_unified = installed
+        .iter()
+        .any(|(name, _)| role_alias(name, DEFAULT_CHAT_MODEL));
+    let unified_digests: Vec<&str> = installed
+        .iter()
+        .filter(|(name, _)| role_alias(name, DEFAULT_CHAT_MODEL))
+        .filter_map(|(_, digest)| digest.as_deref().map(str::trim))
+        .filter(|digest| !digest.is_empty())
+        .collect();
+    let is_legacy = |name: &str| {
+        LEGACY_COMPAT_ALIASES
+            .iter()
+            .any(|alias| role_alias(name, alias))
+    };
+    // Only skip legacy aliases that are actually copies of `slate-unified` (same digest, or no
+    // digest metadata to distinguish them). A distinct legacy tag is kept and warmed normally.
+    let is_legacy_copy = |name: &str, digest: &Option<String>| {
+        if !has_unified || !is_legacy(name) {
+            return false;
+        }
+        match digest.as_deref().map(str::trim).filter(|d| !d.is_empty()) {
+            Some(d) if !unified_digests.is_empty() => unified_digests.contains(&d),
+            _ => true,
+        }
+    };
+    let priority = |name: &str| {
+        if role_alias(name, DEFAULT_CHAT_MODEL) {
+            0
+        } else if role_alias(name, DEFAULT_ROUTER_MODEL) {
+            1
+        } else {
+            2
+        }
+    };
+    let mut indices: Vec<usize> = (0..installed.len())
+        .filter(|&i| !is_legacy_copy(&installed[i].0, &installed[i].1))
+        .collect();
+    indices.sort_by_key(|&i| (priority(&installed[i].0), i));
+    let mut seen: Vec<String> = Vec::new();
+    let mut kept = vec![false; installed.len()];
+    for i in indices {
+        if let Some(digest) = installed[i]
+            .1
+            .as_deref()
+            .map(str::trim)
+            .filter(|digest| !digest.is_empty())
+        {
+            if seen.iter().any(|other| other == digest) {
+                continue;
+            }
+            seen.push(digest.to_string());
+        }
+        kept[i] = true;
+    }
+    installed
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| kept[*i])
+        .map(|(_, (name, _))| name.clone())
+        .collect()
+}
+
+/// Order installed local models for sequential warm-up. The router helper warms first so it is
+/// unloaded before the model the user keeps resident; the preferred/default chat model comes
 /// last so it is the model left resident after helpers have been loaded and unloaded.
 pub fn warm_order(installed: &[String], preferred: Option<&str>) -> Vec<String> {
     let mut unique: Vec<String> = Vec::new();
@@ -39,6 +110,7 @@ pub fn warm_order(installed: &[String], preferred: Option<&str>) -> Vec<String> 
         .filter(|(i, _)| *i != primary)
         .map(|(_, name)| name.clone())
         .collect();
+    order.sort_by_key(|name| !role_alias(name, DEFAULT_ROUTER_MODEL));
     order.push(unique[primary].clone());
     order
 }
@@ -61,17 +133,18 @@ pub async fn warm_all(state: &AppState, settings: &AppSettings) -> Vec<String> {
         }
 
         if state.ollama.health_check().await {
-            match state.ollama.list_models().await {
+            match state.ollama.list_tagged_models().await {
                 Ok(models) => {
-                    let installed: Vec<String> = models
+                    let candidates: Vec<(String, Option<String>)> = models
                         .into_iter()
                         .filter(|m| {
-                            m.remote_host.is_none()
-                                && !is_cloud_model(&m.name)
-                                && !is_ollama_cloud_name(&m.name)
+                            m.summary.remote_host.is_none()
+                                && !is_cloud_model(&m.summary.name)
+                                && !is_ollama_cloud_name(&m.summary.name)
                         })
-                        .map(|m| m.name)
+                        .map(|m| (m.summary.name, m.digest))
                         .collect();
+                    let installed = select_warm_models(&candidates);
                     let order = warm_order(&installed, settings.default_model.as_deref());
                     let last = order.len().saturating_sub(1);
                     for (index, name) in order.into_iter().enumerate() {
@@ -148,22 +221,75 @@ mod tests {
 
     #[test]
     fn warm_order_puts_helpers_first_and_chat_last() {
-        let installed = names(&["slate-chat", "slate-router", "slate-tool", "slate-vision"]);
+        let installed = names(&["slate-unified", "slate-router", "nomic-embed-text"]);
         assert_eq!(
             warm_order(&installed, None),
-            names(&["slate-router", "slate-tool", "slate-vision", "slate-chat"])
+            names(&["slate-router", "nomic-embed-text", "slate-unified"])
         );
         assert_eq!(
-            warm_order(&installed, Some("slate-vision")),
-            names(&["slate-chat", "slate-router", "slate-tool", "slate-vision"])
+            warm_order(&installed, Some("nomic-embed-text")),
+            names(&["slate-router", "slate-unified", "nomic-embed-text"])
         );
         // Tagged aliases match the untagged preferred id; duplicates are collapsed.
-        let tagged = names(&["slate-chat:latest", "slate-router:latest", "slate-chat"]);
+        let tagged = names(&[
+            "slate-unified:latest",
+            "slate-router:latest",
+            "slate-unified",
+        ]);
         assert_eq!(
-            warm_order(&tagged, Some("slate-chat")),
-            names(&["slate-router:latest", "slate-chat:latest"])
+            warm_order(&tagged, Some("slate-unified")),
+            names(&["slate-router:latest", "slate-unified:latest"])
         );
         assert_eq!(warm_order(&[], None), Vec::<String>::new());
+    }
+
+    #[test]
+    fn select_warm_models_skips_legacy_aliases_when_unified_exists() {
+        let installed = vec![
+            ("slate-unified".to_string(), Some("aaa".to_string())),
+            ("slate-router".to_string(), Some("bbb".to_string())),
+            ("slate-chat".to_string(), Some("aaa".to_string())),
+            ("slate-tool".to_string(), Some("aaa".to_string())),
+            ("slate-vision".to_string(), Some("aaa".to_string())),
+        ];
+        assert_eq!(
+            select_warm_models(&installed),
+            names(&["slate-unified", "slate-router"])
+        );
+    }
+
+    #[test]
+    fn select_warm_models_keeps_distinct_legacy_tags_with_unified() {
+        let installed = vec![
+            ("slate-unified".to_string(), Some("aaa".to_string())),
+            ("slate-router".to_string(), Some("bbb".to_string())),
+            ("slate-chat".to_string(), Some("old".to_string())),
+            ("slate-tool".to_string(), Some("aaa".to_string())),
+        ];
+        assert_eq!(
+            select_warm_models(&installed),
+            names(&["slate-unified", "slate-router", "slate-chat"])
+        );
+    }
+
+    #[test]
+    fn select_warm_models_dedupes_shared_digests_without_unified() {
+        let installed = vec![
+            ("slate-chat".to_string(), Some("same".to_string())),
+            ("slate-tool".to_string(), Some("same".to_string())),
+            ("slate-router".to_string(), Some("router".to_string())),
+            ("other:latest".to_string(), Some("other".to_string())),
+        ];
+        let kept = select_warm_models(&installed);
+        assert_eq!(kept.len(), 3);
+        assert!(kept.contains(&"slate-router".to_string()));
+        assert!(kept.contains(&"other:latest".to_string()));
+        assert_eq!(
+            kept.iter()
+                .filter(|n| role_alias(n, "slate-chat") || role_alias(n, "slate-tool"))
+                .count(),
+            1
+        );
     }
 
     #[test]

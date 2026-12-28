@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Import the owner's local GGUF models into Ollama as slate-chat / slate-router / slate-tool / slate-vision.
+# Import the owner's local GGUF models into Ollama as slate-unified (+ compatibility aliases) and slate-router.
 # Idempotent: models already in `ollama list` are skipped unless --force. Never writes into the model root.
+# Never pulls official Ollama library models (owner decision D-4).
 #
 # Usage: scripts/import-local-models.sh [--model-root DIR] [--dry-run] [--force] [--skip-verify]
-#                                       [--no-fallback] [--no-smoke] [--only chat,router,tool,vision]
+#                                       [--no-fallback] [--no-smoke] [--only unified,router]
 # Env:   SLATE_MODEL_ROOT (default below), OLLAMA_BIN (default: ollama)
 set -u
 
@@ -13,9 +14,10 @@ for d in "$HOME"/Documents/*/models "$HOME"/models; do
 done
 ROOT="${SLATE_MODEL_ROOT:-$DEFAULT_ROOT}"
 OLLAMA="${OLLAMA_BIN:-ollama}"
-DRY=0; FORCE=0; VERIFY=1; FALLBACK=1; SMOKE=1; ONLY="chat,router,tool,vision"
+DRY=0; FORCE=0; VERIFY=1; SMOKE=1; ONLY="unified,router"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MF_DIR="$HERE/../modelfiles"
+COMPAT_ALIASES="slate-chat slate-tool slate-vision"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -23,7 +25,7 @@ while [ $# -gt 0 ]; do
     --dry-run) DRY=1; shift ;;
     --force) FORCE=1; shift ;;
     --skip-verify) VERIFY=0; shift ;;
-    --no-fallback) FALLBACK=0; shift ;;
+    --no-fallback) shift ;; # kept for compatibility; no official fallback is used
     --no-smoke) SMOKE=0; shift ;;
     --only) ONLY="${2:?--only needs a value}"; shift 2 ;;
     -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
@@ -40,8 +42,8 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; FAILS=$((FAILS + 1)); }
 IFS=',' read -ra _only_parts <<< "$ONLY"
 for _m in "${_only_parts[@]}"; do
   case "$_m" in
-    chat|router|tool|vision) ;;
-    *) echo "error: unknown --only model '$_m' (choose from chat,router,tool,vision)" >&2; exit 2 ;;
+    unified|router) ;;
+    *) echo "error: unknown --only model '$_m' (choose from unified,router)" >&2; exit 2 ;;
   esac
 done
 uniq_only="$(printf '%s\n' "${_only_parts[@]}" | awk '!seen[$0]++' | paste -sd, -)"
@@ -54,7 +56,7 @@ if [ ! -d "$ROOT" ]; then
 fi
 if [ ! -d "$ROOT" ]; then
   echo "error: model root not found: $ROOT" >&2
-  echo "       Set SLATE_MODEL_ROOT or pass --model-root DIR (folder that contains llm/ router/ tool/ vision/)." >&2
+  echo "       Set SLATE_MODEL_ROOT or pass --model-root DIR (folder that contains llm/ router/)." >&2
   exit 1
 fi
 say "model root: $ROOT"
@@ -134,11 +136,41 @@ have_model() { "$OLLAMA" list 2>/dev/null | awk 'NR>1{print $1}' | grep -qE "^$1
 
 render() { # render <template> <out> <gguf> [<mmproj>] [plain]
   local tpl="$1" out="$2" gguf="$3" mm="${4:-}" plain="${5:-}"
-  if [ "$plain" = plain ]; then grep -vE '^(RENDERER|PARSER) ' "$tpl" > "$out.tmp"; else cp "$tpl" "$out.tmp"; fi
+  if [ "$plain" = plain ]; then
+    grep -vE '^(RENDERER|PARSER) ' "$tpl" > "$out.tmp"
+    cat >> "$out.tmp" <<'EOF'
+
+TEMPLATE """{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ if $last }}<|im_start|>assistant
+{{ end }}
+{{- end }}"""
+PARAMETER stop <|im_end|>
+PARAMETER stop <|im_start|>
+EOF
+  else cp "$tpl" "$out.tmp"; fi
   # Only the awk-free, sed-based substitution: paths are escaped for the replacement side.
   local g m
   g="$(printf '%s' "$gguf" | sed 's/[&|\\]/\\&/g')"; m="$(printf '%s' "$mm" | sed 's/[&|\\]/\\&/g')"
   sed -e "s|@@GGUF@@|$g|" -e "s|@@MMPROJ@@|$m|" "$out.tmp" > "$out"; rm -f "$out.tmp"
+}
+
+verify_unified_caps() {
+  local alias="$1" shown caps missing="" cap
+  [ "$DRY" = 1 ] && return 0
+  shown="$("$OLLAMA" show "$alias" 2>&1)"
+  printf '%s\n' "$shown" | grep -Eq '^[[:space:]]*Projector[[:space:]]*$' || missing="$missing projector"
+  caps="$(printf '%s\n' "$shown" | awk '/^[[:space:]]*Capabilities[[:space:]]*$/{f=1;next} f&&/^[[:space:]]*$/{if(n>0)exit;next} f{print $1;n++}')"
+  for cap in completion vision tools thinking; do
+    printf '%s\n' "$caps" | grep -qx "$cap" || missing="$missing $cap"
+  done
+  if [ -n "$missing" ]; then
+    fail "$alias: ollama show is missing$missing (must report projector + completion + tools + thinking + vision)"
+    return 1
+  fi
+  return 0
 }
 
 smoke() {
@@ -152,66 +184,80 @@ smoke() {
   say "  smoke ok: $(printf '%s' "$o" | tr '\n' ' ' | cut -c1-80)"
 }
 
+ensure_compat_aliases() {
+  local alias
+  for alias in $COMPAT_ALIASES; do
+    say "  alias: $alias -> slate-unified"
+    if [ "$DRY" = 0 ] && have_model "$alias"; then
+      run "$OLLAMA" rm "$alias" || { fail "could not remove old alias $alias"; continue; }
+    fi
+    run "$OLLAMA" cp slate-unified "$alias" || fail "could not create compatibility alias $alias"
+  done
+}
+
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/slate-mf.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# import_one <alias> <template-name> <gguf> [<mmproj>] <fallback-tag|"">
-import_one() {
-  local alias="$1" tpl="$MF_DIR/$2.Modelfile" gguf="$3" mm="$4" fb="$5"
+import_unified() {
+  local gguf="$1" mm="$2" tpl="$MF_DIR/slate-unified.Modelfile" alias="slate-unified"
   say ""; say "== $alias =="
+  [ -n "$gguf" ] || { fail "$alias: Qwen3.5-4B Q4_K_M weights GGUF not found under $ROOT"; return; }
+  [ -n "$mm" ] || { fail "$alias: mmproj-*Qwen3.5-4B*BF16*.gguf projector not found under $ROOT"; return; }
+  [ -f "$tpl" ] || { fail "$alias: Modelfile template missing: $tpl"; return; }
   if [ "$FORCE" = 0 ] && [ "$DRY" = 0 ] && have_model "$alias"; then
-    say "  already present, skipping (use --force to recreate)"; return 0
+    say "  already present, skipping create (use --force to recreate)"
+    verify_unified_caps "$alias" || return
+    smoke "$alias" || FAILS=$((FAILS + 1))
+    ensure_compat_aliases
+    return
+  fi
+  say "  gguf: $gguf"; say "  mmproj: $mm"
+  if ! verify_file "$gguf" || ! verify_file "$mm"; then fail "$alias: checksum mismatch, refusing to import"; return; fi
+  local mf="$TMP/$alias.Modelfile" ok=0
+  render "$tpl" "$mf" "$gguf" "$mm"
+  [ "$DRY" = 1 ] && { say "  --- Modelfile ---"; sed 's/^/  | /' "$mf"; }
+  if run "$OLLAMA" create "$alias" -f "$mf"; then ok=1
+  elif grep -qE '^(RENDERER|PARSER) ' "$mf"; then
+    warn "$alias: create failed, retrying without RENDERER/PARSER (built-in/default template only; tool/thinking parsing may need attention)"
+    render "$tpl" "$TMP/$alias.plain.Modelfile" "$gguf" "$mm" plain
+    run "$OLLAMA" create "$alias" -f "$TMP/$alias.plain.Modelfile" && ok=1
+  fi
+  if [ "$ok" != 1 ]; then fail "$alias: local GGUF import failed"; return; fi
+  if ! verify_unified_caps "$alias"; then
+    "$OLLAMA" rm "$alias" >/dev/null 2>&1
+    return
+  fi
+  smoke "$alias" || FAILS=$((FAILS + 1))
+  ensure_compat_aliases
+}
+
+import_router() {
+  local gguf="$1" tpl="$MF_DIR/slate-router.Modelfile" alias="slate-router"
+  say ""; say "== $alias =="
+  if [ -z "$gguf" ]; then say "  skipped, optional (LFM2.5-230M router GGUF not found)"; return; fi
+  if [ "$FORCE" = 0 ] && [ "$DRY" = 0 ] && have_model "$alias"; then
+    say "  already present, skipping (use --force to recreate)"; return
   fi
   [ -f "$tpl" ] || { fail "$alias: Modelfile template missing: $tpl"; return; }
-  if [ -n "$gguf" ]; then
-    say "  gguf: $gguf"; [ -n "$mm" ] && say "  mmproj: $mm"
-    if ! verify_file "$gguf" || { [ -n "$mm" ] && ! verify_file "$mm"; }; then fail "$alias: checksum mismatch, refusing to import"; return; fi
-    local mf="$TMP/$alias.Modelfile" ok=0
-    render "$tpl" "$mf" "$gguf" "$mm"
-    [ "$DRY" = 1 ] && { say "  --- Modelfile ---"; sed 's/^/  | /' "$mf"; }
-    if run "$OLLAMA" create "$alias" -f "$mf"; then ok=1
-    elif grep -qE '^(RENDERER|PARSER) ' "$mf"; then
-      warn "$alias: create failed, retrying without RENDERER/PARSER (ChatML TEMPLATE only)"
-      render "$tpl" "$TMP/$alias.plain.Modelfile" "$gguf" "$mm" plain
-      run "$OLLAMA" create "$alias" -f "$TMP/$alias.plain.Modelfile" && ok=1
-    fi
-    # A vision import is only good if Ollama reports the vision capability.
-    if [ "$ok" = 1 ] && [ -n "$mm" ] && [ "$DRY" = 0 ]; then
-      if ! "$OLLAMA" show "$alias" 2>&1 | grep -qi 'vision'; then
-        warn "$alias: created but Ollama does not report 'vision' (separate mmproj not usable on this engine)"
-        ok=0; "$OLLAMA" rm "$alias" >/dev/null 2>&1
-      fi
-    fi
-    if [ "$ok" = 1 ]; then smoke "$alias" || FAILS=$((FAILS + 1)); return; fi
-    warn "$alias: local GGUF import failed"
-  else
-    say "  local GGUF not found under $ROOT"
-  fi
-  if [ "$FALLBACK" = 1 ] && [ -n "$fb" ]; then
-    say "  FALLBACK: using official '$fb' from the Ollama library instead of your local file"
-    if run "$OLLAMA" pull "$fb" && run "$OLLAMA" cp "$fb" "$alias"; then smoke "$alias" || FAILS=$((FAILS + 1)); return; fi
-  fi
-  if [ -z "$fb" ] && [ -z "$gguf" ]; then
-    say "  skipped, optional (no local GGUF found; router and tool models are optional)"
-    return 0
-  fi
-  fail "$alias: not imported"
+  say "  gguf: $gguf"
+  verify_file "$gguf" || { fail "$alias: checksum mismatch, refusing to import"; return; }
+  local mf="$TMP/$alias.Modelfile"
+  render "$tpl" "$mf" "$gguf"
+  [ "$DRY" = 1 ] && { say "  --- Modelfile ---"; sed 's/^/  | /' "$mf"; }
+  run "$OLLAMA" create "$alias" -f "$mf" || { fail "$alias: local GGUF import failed"; return; }
+  smoke "$alias" || FAILS=$((FAILS + 1))
 }
 
 want() { case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
-CHAT="$(find_gguf '*Qwen3.5-4B*Q4_K_M*.gguf' '*mmproj*')"
+UNIFIED="$(find_gguf '*Qwen3.5-4B*Q4_K_M*.gguf' '*mmproj*')"
+MMPROJ="$(find_gguf '*mmproj*Qwen3.5-4B*BF16*.gguf')"
 ROUTER="$(find_gguf '*LFM2.5-230M*Q8_0*.gguf')"
-TOOL="$(find_gguf '*LFM2.5-1.2B*Nova*Q4_K_M*.gguf')"
-VIS="$(find_gguf '*Qwen2.5-VL-3B*Q4_K_M*.gguf' '*mmproj*')"
-MMP="$(find_gguf '*mmproj*Qwen2.5-VL-3B*Q8_0*.gguf')"
-[ -n "$VIS" ] && [ -z "$MMP" ] && { warn "vision GGUF found but mmproj-*Qwen2.5-VL-3B*Q8_0*.gguf is missing"; VIS=""; }
+[ -n "$UNIFIED" ] && [ -z "$MMPROJ" ] && warn "unified weights found but mmproj-*Qwen3.5-4B*BF16*.gguf is missing"
 [ -n "$MANIFEST" ] && [ "$VERIFY" = 1 ] && say "manifest: $MANIFEST" || say "manifest: none (checksums not verified)"
 
-want chat   && import_one slate-chat   slate-chat   "$CHAT"   ""     "qwen3.5:4b"
-want router && import_one slate-router slate-router "$ROUTER" ""     ""
-want tool   && import_one slate-tool   slate-tool   "$TOOL"   ""     ""
-want vision && import_one slate-vision slate-vision "$VIS"    "$MMP" "qwen2.5vl:3b"
+want unified && import_unified "$UNIFIED" "$MMPROJ"
+want router  && import_router  "$ROUTER"
 
 say ""; say "== ollama list =="
 if [ "$DRY" = 1 ]; then say "  [dry-run] $OLLAMA list"; else "$OLLAMA" list; fi

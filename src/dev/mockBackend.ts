@@ -18,12 +18,12 @@ import { approxTokens, planFor } from './mockStreams';
 
 const details = (family: string, parameterSize: string) => ({ format: 'gguf', family, families: [family], parameterSize, quantizationLevel: 'Q4_K_M' });
 const MODELS: ModelSummary[] = [
-  { name: 'slate-chat', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 2_710_000_000, details: details('qwen35', '4B') },
-  { name: 'slate-vision', modifiedAt: '2026-11-29T10:00:00Z', sizeBytes: 1_930_000_000, details: details('qwen25vl', '3B') },
+  { name: 'slate-unified', modifiedAt: '2026-12-28T10:00:00Z', sizeBytes: 3_383_000_000, details: details('qwen35', '4B') },
+  { name: 'slate-router', modifiedAt: '2026-12-28T10:00:00Z', sizeBytes: 246_000_000, details: details('lfm2', '230M') },
 ];
 const CAPS: Record<string, ModelCapabilities> = {
-  'slate-chat': { name: 'slate-chat', capabilities: ['completion', 'thinking', 'tools'], thinkingValues: [false, true], thinkingDefault: true, maxContextLength: 262144, fitContext: 16384, parameterSize: '4B', quantizationLevel: 'Q4_K_M' },
-  'slate-vision': { name: 'slate-vision', capabilities: ['completion', 'vision'], thinkingValues: [false], thinkingDefault: null, maxContextLength: 128000, fitContext: 8192, parameterSize: '3B', quantizationLevel: 'Q4_K_M' },
+  'slate-unified': { name: 'slate-unified', capabilities: ['completion', 'thinking', 'tools', 'vision'], thinkingValues: [false, true], thinkingDefault: true, maxContextLength: 262144, fitContext: 16384, parameterSize: '4B', quantizationLevel: 'Q4_K_M' },
+  'slate-router': { name: 'slate-router', capabilities: ['completion'], thinkingValues: [false], thinkingDefault: null, maxContextLength: 4096, fitContext: 4096, parameterSize: '230M', quantizationLevel: 'Q8_0' },
 };
 const RUNNING: RunningModel[] = [];
 
@@ -195,7 +195,7 @@ export const mockHandlers: Record<string, Handler> = {
     adapterName: 'Mock Radeon RX 7800', vendor: 'amd',
     vramTotalBytes: 8192 * 1024 * 1024, vramUsedBytes: 3412 * 1024 * 1024, vramFreeBytes: 4780 * 1024 * 1024,
     sharedMemoryBytes: null, source: 'dxgi', gpuOnly: true, ramFallbackAllowed: true, cpuFallbackAllowed: false,
-    sampledAt: '2026-12-12T12:00:00Z', tenants: ['slate-chat'], lastSpill: null, ep: 'CUDA 12',
+    sampledAt: '2026-12-12T12:00:00Z', tenants: ['slate-unified'], lastSpill: null, ep: 'CUDA 12',
   }),
   unload_model: () => null,
   warm_models: () => {
@@ -422,7 +422,7 @@ function mockEditRecord(tabId: string, conversationId: string): FileChangeRecord
 async function runScript(runId: string, req: { tabId: string; conversationId: string; userMessage: { content: string } }, send: (ev: AgentEvent) => void) {
   const dead = () => cancelled.has(runId);
   const stop = () => { send({ type: 'finished', data: { status: 'stopped', usage: null } }); };
-  send({ type: 'route', data: { route: 'codeEdit', source: 'heuristic', mode: 'auto', routerModel: null, executor: 'slate-chat', toolModel: null, toolMode: 'native', tools: true, thinking: 'off' } });
+  send({ type: 'route', data: { route: 'codeEdit', source: 'heuristic', mode: 'auto', routerModel: null, executor: 'slate-unified', toolModel: null, toolMode: 'native', tools: true, thinking: 'off' } });
   send({ type: 'stream', data: { type: 'thinkingDelta', data: 'Read the component first, then rename the state.' } });
   await sleep(250);
   for (const tok of ["I'll ", 'rename ', 'the ', 'counter ', 'state ', 'in ', 'App.tsx.']) { if (dead()) return stop(); send({ type: 'stream', data: { type: 'textDelta', data: tok } }); await sleep(30); }
@@ -515,7 +515,7 @@ mockHandlers.open_data_folder = () => '/mock/slate-data';
 mockHandlers.backup_data = args => ({ path: String(args.destPath ?? ''), files: mockConversations.size, bytes: 0 });
 mockHandlers.restore_backup = () => ({ files: mockConversations.size, asidePath: '/mock/slate-data-aside', restartRequired: true });
 mockHandlers.check_for_update = () => ({
-  currentVersion: '0.5.3', latestVersion: '0.5.3', updateAvailable: false,
+  currentVersion: '0.5.4', latestVersion: '0.5.4', updateAvailable: false,
   releaseUrl: 'https://github.com/ibra-Tuna/Slate/releases/latest', publishedAt: null, notes: null,
 });
 

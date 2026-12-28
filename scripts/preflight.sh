@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check that this machine can build and run Slate: node >= 22.12, rust, ollama (PATH + daemon + version >= 0.9.0)
-# and the slate-* models (chat and vision required; router and tool optional). Exit code 1 if any required check fails.
+# and the slate-* models (slate-unified required; slate-router and legacy compatibility aliases optional). Exit code 1 if any required check fails.
 # Env: SLATE_OLLAMA_URL (default http://127.0.0.1:11434), OLLAMA_BIN (default ollama)
 set -u
 URL="${SLATE_OLLAMA_URL:-http://127.0.0.1:11434}"
@@ -35,7 +35,7 @@ if command -v "$OLLAMA" >/dev/null 2>&1; then
   if [ -z "$raw" ]; then warn "could not read ollama version"
   elif ver_ge "$raw" "$MIN_OLLAMA"; then
     ok "ollama $raw on PATH"
-    ver_ge "$raw" "$RECOMMENDED_OLLAMA" || warn "ollama $raw < $RECOMMENDED_OLLAMA: Qwen3.5 (slate-chat) may need a newer Ollama"
+    ver_ge "$raw" "$RECOMMENDED_OLLAMA" || warn "ollama $raw < $RECOMMENDED_OLLAMA: Qwen3.5 (slate-unified) may need a newer Ollama"
   else bad "ollama $raw is too old, need >= $MIN_OLLAMA (https://ollama.com/download)"; fi
 else bad "ollama not found on PATH (https://ollama.com/download)"; fi
 
@@ -48,13 +48,10 @@ else warn "curl not found, daemon check skipped"; fi
 # models
 if command -v "$OLLAMA" >/dev/null 2>&1; then
   have="$("$OLLAMA" list 2>/dev/null | awk 'NR>1{print $1}')"
-  for m in slate-chat slate-router slate-tool slate-vision; do
+  for m in slate-unified slate-router slate-chat slate-tool slate-vision; do
     if printf '%s\n' "$have" | grep -qE "^$m(:latest)?$"; then ok "model $m"
-    else
-      case "$m" in
-        slate-router|slate-tool) warn "optional model $m not found (import local GGUF or skip; run scripts/import-local-models.sh)" ;;
-        *) bad "model $m missing (run scripts/import-local-models.sh)" ;;
-      esac
+    elif [ "$m" = "slate-unified" ]; then bad "model $m missing (run scripts/import-local-models.sh)"
+    else warn "optional model $m not found (import local GGUF or skip; run scripts/import-local-models.sh)"
     fi
   done
 fi

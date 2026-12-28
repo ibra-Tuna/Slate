@@ -1,9 +1,14 @@
 # Local models
 
-Slate talks to Ollama. The owner's local GGUFs are registered under four stable aliases.
+Slate talks to Ollama. On the owner's machine the local GGUFs are registered as one multimodal
+`slate-unified` model plus the small `slate-router` gatekeeper; `slate-chat`, `slate-tool` and
+`slate-vision` remain as zero-copy `ollama cp` compatibility aliases for one release. Slate's
+role defaults resolve chat, tool calling and vision directly to `slate-unified` (and routing to
+`slate-router`); the aliases exist only for older saved settings and scripts.
+
 Ollama owns the model store; the import script is the only thing that imports weights. Slate's
-Model folder setting (`modelRoot`) is read by the local model catalog and the local voice engines,
-and verifies `MANIFEST.json`.
+**Model folder** setting (`modelRoot`, in **Settings → Models**) is read by the local model
+catalog and the local voice engines, and verifies `MANIFEST.json`.
 
 ## Ownership: who stores and reads what
 
@@ -11,11 +16,11 @@ and verifies `MANIFEST.json`.
 |---|---|---|---|
 | Ollama service | Model blobs and manifests (`ollama create`, `ollama pull`, `ollama list`) | `OLLAMA_MODELS` if set, otherwise Ollama's default store (`%USERPROFILE%\.ollama\models` on Windows; `~/.ollama/models` on Linux/macOS) | Ollama only; Slate talks to it over HTTP |
 | Import script | Reads the raw GGUF folders | `-ModelRoot`, `SLATE_MODEL_ROOT`, or the first auto-discovered `Documents\*\models` folder containing a .gguf | `scripts\import-local-models.{ps1,sh}` only |
-| Slate setting `modelRoot` (Settings → General → Model folder, also shown in the Models panel) | Read-only target for local manifest verification, the local model catalog and the local voice engines (Parakeet/Chatterbox ONNX) | Slate's persisted settings | `verify_model_manifest` / the Models panel "Re-verify" button, `model_catalog`, Settings → Voice, composer dictation and voice mode |
+| Slate setting `modelRoot` (**Settings → Models → Model folder**) | Read-only target for local manifest verification, the local model catalog and the local voice engines (Parakeet/Chatterbox ONNX) | Slate's persisted settings | `verify_model_manifest` / the Models panel "Re-verify" button, `model_catalog`, Settings → Voice, composer dictation and the composer voice panel |
 
 - `ollama create` (called by the import script) copies the referenced weights into Ollama's store
-  as blobs and manifests. Your raw files stay where they are and are not modified, but budget disk
-  space for a second copy inside Ollama's store.
+  as blobs and manifests. Your raw files stay where they are and are not modified or deleted, but
+  budget disk space for a second copy inside Ollama's store.
 - Slate never sets `OLLAMA_MODELS`. That includes spawning `ollama serve` itself:
   `OllamaDaemon::RECOMMENDED_ENV` only sets `OLLAMA_NUM_PARALLEL`, `OLLAMA_MAX_LOADED_MODELS` and
   `OLLAMA_KEEP_ALIVE`. An adopted daemon keeps whatever environment it was started with. If you
@@ -33,16 +38,19 @@ and verifies `MANIFEST.json`.
 
 | Alias | Model | File pattern (searched recursively, case-insensitive) | Modelfile |
 |---|---|---|---|
-| `slate-chat` | Qwen3.5-4B Uncensored Aggressive, Q4_K_M | `*Qwen3.5-4B*Q4_K_M*.gguf` (not mmproj) | `modelfiles/slate-chat.Modelfile` |
+| `slate-unified` | Qwen3.5-4B Uncensored Aggressive, Q4_K_M + HauhauCS BF16 mmproj (chat, tools, thinking, vision) | `*Qwen3.5-4B*Q4_K_M*.gguf` (not mmproj) + `*mmproj*Qwen3.5-4B*BF16*.gguf` | `modelfiles/slate-unified.Modelfile` (two `FROM` lines: weights then projector) |
 | `slate-router` | LFM2.5-230M, Q8_0 | `*LFM2.5-230M*Q8_0*.gguf` | `modelfiles/slate-router.Modelfile` |
-| `slate-tool` | LFM2.5-1.2B Nova function calling, Q4_K_M | `*LFM2.5-1.2B*Nova*Q4_K_M*.gguf` | `modelfiles/slate-tool.Modelfile` |
-| `slate-vision` | Qwen2.5-VL-3B Instruct Q4_K_M + mmproj Q8_0 | `*Qwen2.5-VL-3B*Q4_K_M*.gguf` + `*mmproj*Qwen2.5-VL-3B*Q8_0*.gguf` | `modelfiles/slate-vision.Modelfile` |
+| `slate-chat`, `slate-tool`, `slate-vision` | Compatibility aliases: zero-copy `ollama cp` copies of `slate-unified` | (no separate file) | Created by the import script with `ollama cp slate-unified <alias>` |
 
-The roadmap (D-4) only requires chat and vision in v1; router and tool are imported too because the files exist. Use `-Only chat,vision` to skip them.
+The raw `tool\` and `vision\` GGUFs are kept on disk (raw files are never deleted) but are no
+longer imported or referenced by the script. `slate-router` stays on the 230M LFM gatekeeper; the
+4B unified model is not folded into routing. Use `-Only unified` or `-Only router` to import a
+subset. No official Ollama library model is pulled as a fallback (owner decision D-4); `-NoFallback`
+is accepted for compatibility and is a no-op.
 
 ## Set up a machine (Windows, PowerShell)
 
-1. Install Ollama (0.9.0 minimum; 0.17.4+ recommended for Qwen3.5 — unverified) and make sure it is
+1. Install Ollama (0.9.0 minimum; 0.17.4+ recommended for Qwen3.5) and make sure it is
    running: `ollama list` should succeed. If it does not, start the Ollama app (tray icon) or run
    `ollama serve` in another window. `ollama` must be on PATH, or set `OLLAMA_BIN` for the script.
 2. In the terminal where you will run the import script, point it at your raw model folders. Set
@@ -65,56 +73,80 @@ The roadmap (D-4) only requires chat and vision in v1; router and tool are impor
    scripts\import-local-models.ps1 -DryRun -ModelRoot "<models folder>"
    scripts\import-local-models.ps1 -ModelRoot "<models folder>"
    ollama list
-   ollama show slate-chat
+   ollama show slate-unified
    ```
 
-   Re-running is safe: existing `slate-*` aliases are skipped unless `-Force`.
-5. In Slate, Settings → General → Model folder (also shown in the Models panel) sets the folder
-   used by the Re-verify panel. Point it at the same `<models folder>` if you want to verify
-   `MANIFEST.json`; it is separate from `-ModelRoot` / `SLATE_MODEL_ROOT` and does not affect
-   Ollama's store.
+   The script verifies `ollama show` reports `vision`, `tools` and `thinking` (plus the projector);
+   if any capability is missing it removes the broken tag and fails before creating aliases.
+   Re-running is safe: existing `slate-unified` / `slate-router` tags are skipped unless `-Force`;
+   compatibility aliases are refreshed to point at `slate-unified`.
+5. In Slate, **Settings → Models → Model folder** sets the folder used by the Re-verify panel and
+   local voice. Point it at the same `<models folder>` if you want to verify `MANIFEST.json`; it is
+   separate from `-ModelRoot` / `SLATE_MODEL_ROOT` and does not affect Ollama's store.
 
 ## What the import does
 
-1. Locate each GGUF by pattern; report any that are missing.
-2. If `MANIFEST.json` is in the model root (or its parent) check SHA-256 for the files it lists. A mismatch blocks that model. Manifest shape is guessed (list or map of path + sha256); files without an entry are warned about, not blocked. Without a manifest the script continues without checksum verification (`-SkipVerify` skips the check explicitly). Needs `node` for the `.sh` version.
-3. Render the Modelfile with the absolute path, run `ollama create <alias> -f <Modelfile>`. Ollama copies the weights into its store (`OLLAMA_MODELS` or default), not into the model root.
-4. Vision only: confirm `ollama show` reports `vision`.
-5. `ollama list`, then a one-word `ollama run` smoke prompt per model.
+1. Locate the unified weights + mmproj by pattern and the router GGUF; report any that are missing.
+2. If `MANIFEST.json` is in the model root (or its parent) check SHA-256 for the files it lists. A
+   mismatch blocks that model. Manifest shape is guessed (list or map of path + sha256); files
+   without an entry are warned about, not blocked. Without a manifest the script continues without
+   checksum verification (`-SkipVerify` skips the check explicitly). Needs `node` for the `.sh` version.
+3. Render `slate-unified.Modelfile` with the absolute paths (weights first, projector second) and
+   run `ollama create slate-unified -f <Modelfile>`. Ollama copies the weights into its store
+   (`OLLAMA_MODELS` or default), not into the model root. The Modelfile keeps
+   `RENDERER qwen3.5` / `PARSER qwen3.5` and sampling (`num_ctx 4096`, `temperature 0.7`,
+   `top_p 0.8`, `top_k 20`). If Ollama rejects the renderer/parser lines the script retries without
+   them and warns that tool/thinking parsing may need attention.
+4. Confirm `ollama show slate-unified` reports the projector and `completion`, `vision`, `tools`,
+   `thinking`; then create the zero-copy aliases (`slate-chat`, `slate-tool`, `slate-vision`) with
+   `ollama cp`. The same model ID is shared by all four tags.
+5. Import `slate-router` from the LFM2.5-230M Q8_0 GGUF, then `ollama list` and a one-word
+   `ollama run` smoke prompt per model.
 
-All Modelfiles set `num_ctx 4096` (6 GB card; a larger context grows the KV cache and can push layers to CPU).
+## Facts verified on real Ollama (2026-12-28)
 
-## Facts checked in Ollama docs, and what is not verified
-
-- GGUF import with `FROM <path>.gguf`, optional `TEMPLATE`, `PARAMETER stop`, `PARAMETER num_ctx`: documented.
-- Ollama docs do **not** describe importing a vision model from a separate mmproj GGUF, and its new engine ships Qwen2.5-VL as a self-contained model.
-  `slate-vision.Modelfile` therefore tries two `FROM` lines (weights, then projector). If Ollama refuses or does not report `vision`,
-  the script falls back to `ollama pull qwen2.5vl:3b` then `ollama cp` to `slate-vision` and says so loudly. Whether the two-FROM form works is **unknown until run on real Ollama**.
-  Roadmap D-4 says to ask the owner before accepting a switch to official models permanently; use `-NoFallback` to disable the automatic fallback.
-- Qwen3.5 in Ollama uses a built-in renderer/parser (the official `qwen3.5:4b` page shows only `{{ .Prompt }}` as template, plus vision, tools and thinking). The Modelfile sets
-  `RENDERER qwen3.5` / `PARSER qwen3.5`, which the public Modelfile page does not document; the script retries without them using a plain ChatML `TEMPLATE`
-  (works for chat; tool calls and thinking blocks may not be parsed). Reports of Qwen3.5 tool-call problems in Ollama exist (ollama/ollama#14493). Unverified here.
-- The `slate-router` / `slate-tool` ChatML templates follow LFM2's `<|im_start|>` format from memory; unverified.
-- The official fallback for chat is `qwen3.5:4b` (3.3 GB + 2.6 GB projector, so it is bigger than the local text-only file); `qwen2.5vl:3b` is 3.2 GB.
+- **Two `FROM` lines work** for the projector: `slate-unified` built from the Q4_K_M weights and
+  the HauhauCS BF16 mmproj reports a `Projector` layer (clip, 333.51M, 2560 dims) and capabilities
+  `completion`, `vision`, `tools`, `thinking` (levels `false, true`; default `true`). `ADAPTER` is
+  not a projector directive and was not used. `RENDERER qwen3.5` / `PARSER qwen3.5` were accepted.
+- **Text/thinking:** `think:false` returns a short answer with no `thinking` field; `think:true`
+  returns the reasoning in `message.thinking` and then the answer.
+- **Vision:** a generated red-circle + blue-square PNG was described correctly in one sentence.
+- **Tool calling:** a native `get_weather` call returned `message.tool_calls`
+  (`get_weather`, `{"city":"Paris"}`); a follow-up with the tool result returned final text.
+- **Router:** `slate-router` still answers a JSON-constrained route (`{"route": ..., "thinking": ...}`).
+- **Aliases:** `slate-chat`, `slate-tool`, `slate-vision` and `slate-unified` all show ID
+  `ae82217b43d9`. Calling `slate-chat` then `slate-tool` then `slate-unified` back-to-back reused
+  the loaded runner (no reload; `ollama ps` kept one resident entry).
+- **VRAM (GTX 1060 6 GB, Ollama 0.40.22, with STT + TTS voice engines warmed):**
+  `num_ctx 4096` → `slate-unified` 3.2 GB, `100% GPU`, nvidia-smi 5952 / 6144 MiB (80 MiB free);
+  `num_ctx 8192` → 3.4 GB, `100% GPU`, 5880 / 6144 MiB (152 MiB free). Both stayed on GPU, so
+  Slate's saved `contextLength` stays 8192 with `autoFitContext` on; headroom is tight on a 6 GB
+  card (close GPU-heavy apps, or lower the ceiling in Settings → General if needed).
+- **Store:** Ollama blobs went from 7,135,240,180 to 3,629,683,237 bytes (−3,505,556,943 bytes
+  ≈ 3.51 GB / 3.27 GiB) after replacing the old LFM-1.2B tool, Qwen2.5-VL weights and old Qwen2.5-VL
+  projector blobs. All raw GGUFs under `llm\`, `router\`, `tool\` and `vision\` were kept on disk.
 
 ## Real Ollama verification matrix (manual)
 
-Status on 2026-12-25: the v0.5.0 release notes (`docs/RELEASE-PLAN.md`) record real Ollama chat
+Status on 2026-12-28: the v0.5.0 release notes (`docs/RELEASE-PLAN.md`) record real Ollama chat
 and agent tool turns on the owner's machine (v0.4.1 smoke, 2026-12-24: `read_file` and
 `list_directory` with final text after tool results; `100% GPU`, 3.9 GB model in VRAM), the
-packaged v0.5.0 installer smoke (silent install/upgrade/uninstall, installed app launched with
-Ollama adopted), and a live Rust ONNX voice round-trip plus catalog scan on installed hardware.
-The import script itself was still not run end-to-end on a clean machine, and most rows below
-remain manual checks; "mock-verified" rows were checked only against the mock backend.
+packaged v0.5.0 installer smoke, and a live Rust ONNX voice round-trip plus catalog scan on
+installed hardware. The 2026-12-28 unified-model smoke above verified the import/server side on
+Ollama 0.40.22. The import script was exercised in `-DryRun` mode (real file discovery and temp
+Modelfile rendering); a fresh-machine non-dry-run import remains a manual check, and "mock-verified"
+rows were checked only against the mock backend.
 
 | Area | What exists | Real Ollama status | Manual check |
 |---|---|---|---|
-| Model import (script) | `scripts\import-local-models.{ps1,sh}` and `modelfiles/*`; PowerShell script and real import unrun | **Real-unverified** | After the setup above: `scripts\import-local-models.ps1 -DryRun`, then run without `-DryRun`. Confirm `ollama list` shows `slate-chat` / `slate-vision` (plus `slate-router` / `slate-tool` if imported) and `ollama show slate-chat` reports the expected capabilities. PowerShell execution and SHA-256 paths on Windows are non-automatable here. |
-| Model list / load / unload | `list_models`, `show_model`, `list_running_models`, `unload_model` commands wired in Rust and the Models UI; mock-verified in unit/e2e | Owner smoke 2026-12-24: real Ollama chat/agent turns with the model resident (`100% GPU` recorded); Models UI load/unload clicks not automated | With Ollama running and models imported, launch `npm run tauri:dev`. Confirm the Models panel lists installed models. Send one message (or `ollama run slate-chat`) and confirm `ollama ps` shows the model, ideally `100% GPU`. Use Models → Unload (or wait for keep-alive) and confirm `ollama ps` no longer lists it. |
-| Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | Verified on the owner's machine 2026-12-24 (v0.4.1 smoke: real Ollama chat and agent tool turns; v0.5.0 packaged app launched with Ollama adopted) | In the `npm run tauri:dev` app, pick `slate-chat`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
-| Router alias (`slate-router`) | Runner in the app runtime: model roles can assign `slate-router`; the router turn returns a constrained JSON route that selects route/executor/tool/thinking before the agent or chat turn | Wired and unit-tested; smoke-tested on owner's machine with `slate-chat`/`slate-router` | Assign Router model = `slate-router` in settings, send a prompt and check the Session pane Route (source `router`) and router model. |
-| Tool caller | Agent loop and approval UI; native Ollama tools on the chat model plus directed tool-call fallback through the assigned tool role; route and tool mode are shown in the Session pane | Verified with `slate-chat` native tool calls on the owner's machine (read/list tools) | Ask for a task that needs a tool in an open workspace folder; confirm the tool row, approval flow for edits/commands, and that the assistant answers after the tool result. |
-| TTS / STT (voice) | Parakeet Ultra ONNX STT + Chatterbox Nano v2 ONNX TTS in Rust `ort`/DirectML, catalog-driven Settings pickers, composer dictation, voice stage (orb/wave/pillars), push-to-talk/VAD; no Python/CLI/cloud fallback | Live Rust round-trip verified on the owner machine (`SLATE_LIVE=1 cargo test --test voice_onnx_live`): Parakeet transcribed generated speech on DirectML (RTF ≈ 0.07 in debug), TTS generated 24 kHz audio with the embedded default voice | Open `Ctrl+M` or the composer mic button, confirm mic capture, transcript, dictation insert, audible reply and cancel; check `model_catalog` lists Parakeet + Chatterbox ready. |
+| Model import (script) | `scripts\import-local-models.{ps1,sh}` and `modelfiles\slate-unified.Modelfile` / `slate-router.Modelfile`; DryRun verified 2026-12-28 | **DryRun verified**; real `ollama create` run manually for `slate-unified` | After the setup above: `scripts\import-local-models.ps1 -DryRun`, then run without `-DryRun`. Confirm `ollama list` shows `slate-unified`, `slate-router` and the compatibility aliases with the same model ID, and `ollama show slate-unified` reports projector + `completion`/`vision`/`tools`/`thinking`. |
+| Model list / load / unload | `list_models`, `show_model`, `list_running_models`, `unload_model` commands wired in Rust and the embedded Models manager in Settings → Models; mock-verified in unit/e2e | Owner smoke 2026-12-24: real Ollama chat/agent turns with the model resident (`100% GPU` recorded); Models UI load/unload clicks not automated | With Ollama running and models imported, launch `npm run tauri:dev`. Confirm **Settings → Models** lists installed models. Send one message (or `ollama run slate-unified`) and confirm `ollama ps` shows the model, ideally `100% GPU`. Use Unload (or wait for keep-alive) and confirm `ollama ps` no longer lists it. |
+| Chat completion | `stream_chat` streams Ollama `/api/chat` NDJSON; thinking parser, token metrics and UI wired; mock-verified | Verified on the owner's machine 2026-12-24 (v0.4.1 smoke: real Ollama chat and agent tool turns; v0.5.0 packaged app launched with Ollama adopted); unified model text/think smoke 2026-12-28 | In the `npm run tauri:dev` app, pick `slate-unified`, send a real prompt, and confirm first-token latency, streaming reply/thinking, completion and token metrics. Hardware/GPU checks (GTX 1060 6 GB VRAM fit, tok/s, cold start to first paint, idle RSS) are manual and non-automatable. |
+| Router alias (`slate-router`) | Runner in the app runtime: model roles resolve router to `slate-router`; the router turn returns a constrained JSON route that selects route/executor/tool/thinking before the agent or chat turn | Wired and unit-tested; smoke-tested on owner's machine with `slate-unified`/`slate-router` (2026-12-28) | Assign Router model = `slate-router` in Settings → Agent, send a prompt and check the Session pane Route (source `router`) and router model. |
+| Tool caller | Agent loop and approval UI; native Ollama tools on the chat model (`slate-unified`) plus directed tool-call fallback through the assigned tool role; route and tool mode are shown in the Session pane | Verified native tool call + follow-up on `slate-unified` 2026-12-28; earlier agent run with approvals on `slate-chat` | Ask for a task that needs a tool in an open workspace folder; confirm the tool row, approval flow for edits/commands, and that the assistant answers after the tool result. |
+| Vision | `slate-unified` projector layer; image input needs a local vision model | Verified on `slate-unified` 2026-12-28 (shapes + colours described) | Attach an image in the composer and ask about it; confirm the reply describes it without switching models. |
+| TTS / STT (voice) | Parakeet Ultra ONNX STT + Chatterbox Nano v2 ONNX TTS in Rust `ort`/DirectML, catalog-driven Settings pickers, composer dictation, composer voice panel (listening/thinking/speaking/paused + title-bar pill), push-to-talk/VAD; no Python/CLI/cloud fallback | Live Rust round-trip re-verified 2026-12-28 (`SLATE_LIVE=1 cargo test --test voice_onnx_live`): Parakeet transcribed generated speech on DirectML (RTF 0.17 debug), TTS generated 24 kHz audio with the embedded default voice; mock UI states/screenshots verified | Open `Ctrl+M` or the composer voice button, confirm mic capture, transcript, dictation insert, audible reply, `Type instead` mute/resume, and the title-bar pill when minimized or on Settings; check `model_catalog` lists Parakeet + Chatterbox ready. |
 
 Non-automatable / external items: Windows PowerShell script execution, real Ollama daemon state
 (adopted vs spawned, restart/keep-alive, `OLLAMA_MODELS` environment), GPU/VRAM placement (`ollama ps`
@@ -123,10 +155,10 @@ microphone/audio devices. Record results here or in `docs/RELEASE-PLAN.md` when 
 
 ## Voice assets (separate from Ollama)
 
-Voice mode does not use Ollama models. Slate scans the configured Model folder (**Settings → General → Model folder**, `modelRoot`) **read-only** via the `model_catalog` command and runs the two local ONNX engines in Rust through ONNX Runtime's DirectML execution provider:
+Voice mode does not use Ollama models. Slate scans the configured Model folder (**Settings → Models → Model folder**, `modelRoot`) **read-only** via the `model_catalog` command and runs the two local ONNX engines in Rust through ONNX Runtime's DirectML execution provider:
 
 - **Parakeet Ultra ONNX (STT):** download `beshkenadze/parakeet-ultra-onnx` from Hugging Face (https://huggingface.co/beshkenadze/parakeet-ultra-onnx, about 1.3 GB). Place the model in `<modelRoot>/stt/<folder>/` with `encoder-model*.onnx` (the installed `encoder-model.fp16.onnx` is accepted), `decoder_joint-model*.onnx`, `vocab.txt`, `config.json`. 16 kHz mono input; long recordings are split on silence into 15–24 s segments with ~2 s overlap. Licence CC-BY-4.0; the catalog descriptor records the attribution (NVIDIA Parakeet TDT, moondream, Olicorne, re-host), and the CC-BY attribution should be kept with any redistribution.
-- **Chatterbox Nano v2 ONNX (TTS):** download `KitsuMate/chatterbox-nano-v2-onnx` from Hugging Face (https://huggingface.co/KitsuMate/chatterbox-nano-v2-onnx, about 1.9 GB). Place the model in `<modelRoot>/tts/<folder>/` with `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `conditional_decoder.onnx_data`, `tokenizer.json`, `tokenizer_config.json` (plus `manifest.json`/`SHA256SUMS` for optional verification). Four FP32 graphs run on DirectML (12 KV heads / head_dim 64 for Nano), output 24 kHz mono PCM. Licence MIT (Resemble AI Chatterbox; community ONNX export). Default voice is the embedded MIT reference clip from `onnx-community/chatterbox-ONNX` (see `src-tauri/assets/voice/NOTICE.md`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only in v0.5.0.
+- **Chatterbox Nano v2 ONNX (TTS):** download `KitsuMate/chatterbox-nano-v2-onnx` from Hugging Face (https://huggingface.co/KitsuMate/chatterbox-nano-v2-onnx, about 1.9 GB). Place the model in `<modelRoot>/tts/<folder>/` with `onnx/speech_encoder.onnx`, `onnx/embed_tokens.onnx`, `onnx/language_model.onnx`, `onnx/conditional_decoder.onnx` + `conditional_decoder.onnx_data`, `tokenizer.json`, `tokenizer_config.json` (plus `manifest.json`/`SHA256SUMS` for optional verification). Four FP32 graphs run on DirectML (12 KV heads / head_dim 64 for Nano), output 24 kHz mono PCM. Licence MIT (Resemble AI Chatterbox; community ONNX export). Default voice is the embedded MIT reference clip from `onnx-community/chatterbox-ONNX` (see `src-tauri/assets/voice/NOTICE.md`); a `default_voice.wav` in the model folder overrides it. Voice cloning is metadata-only.
 - **Step-by-step setup (download pages, sizes and folder tree):** see [SETUP.md](SETUP.md#local-voice-engines-parakeet-ultra-onnx--chatterbox-nano-v2-onnx-optional).
 - **No old engines:** whisper.cpp/Piper CLIs, `SLATE_WHISPER_*` / `SLATE_PIPER_*` env overrides and their engine ids were removed in v0.5.0. Settings from v0.4.x containing `whisper`/`piper` migrate to `parakeet`/`chatterbox` on load; there is no explicit CPU engine or cloud engine (ORT DirectML registration failure is a typed error; a few control/pre-post nodes may run on the default CPU EP).
 

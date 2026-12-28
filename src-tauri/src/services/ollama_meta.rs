@@ -26,8 +26,8 @@ use crate::services::provider::{MAX_REPLY_BYTES, read_body_limited};
 // would reject current daemons (0.1x-0.3x versions are current as of Dec 2026).
 pub const MIN_OLLAMA_VERSION: (u64, u64, u64) = (0, 9, 0);
 
-/// Alias of the default chat model.
-pub const DEFAULT_CHAT_MODEL: &str = "slate-chat";
+/// Alias of the default chat model (one multimodal model for chat, tools and vision).
+pub const DEFAULT_CHAT_MODEL: &str = "slate-unified";
 
 /// Unloading may have to wait for an in-flight generation to release the runner.
 const UNLOAD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
@@ -619,12 +619,12 @@ pub fn validate_model_name(model: &str) -> Result<&str, AppError> {
     Ok(m)
 }
 
-/// `slate-chat` (any tag): the model the chat UI selects by default.
+/// `slate-unified` (any tag) and, during the compatibility window, the legacy `slate-chat`
+/// alias (any tag): the models the chat UI prefers by default.
 pub fn is_default_chat(name: &str) -> bool {
-    name == DEFAULT_CHAT_MODEL
-        || name
-            .strip_prefix(DEFAULT_CHAT_MODEL)
-            .is_some_and(|t| t.starts_with(':'))
+    [DEFAULT_CHAT_MODEL, "slate-chat"]
+        .iter()
+        .any(|alias| name == *alias || name.strip_prefix(alias).is_some_and(|t| t.starts_with(':')))
 }
 
 /// Map a non-2xx Ollama response (`{"error": "..."}`) to `AppError`.
@@ -684,6 +684,16 @@ async fn read_json<T: DeserializeOwned>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_chat_alias_covers_unified_and_legacy_slate_chat() {
+        assert!(is_default_chat("slate-unified"));
+        assert!(is_default_chat("slate-unified:latest"));
+        assert!(is_default_chat("slate-chat"));
+        assert!(is_default_chat("slate-chat:latest"));
+        assert!(!is_default_chat("slate-router:latest"));
+        assert!(!is_default_chat("slate-chatty"));
+    }
 
     #[test]
     fn version_parsing() {
@@ -776,7 +786,7 @@ mod tests {
             }
         }))
         .unwrap();
-        let (caps, profile) = map_show("slate-chat", show, Some(6 * 1024 * 1024 * 1024));
+        let (caps, profile) = map_show("slate-unified", show, Some(6 * 1024 * 1024 * 1024));
         let profile = profile.unwrap();
         assert_eq!(profile.bytes_per_token, 32 * 8 * 256 * 2);
         let fit = caps.fit_context.unwrap();

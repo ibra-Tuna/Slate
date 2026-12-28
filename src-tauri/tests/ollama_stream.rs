@@ -318,11 +318,15 @@ async fn failing_sink_stops_the_stream_with_its_error() {
 }
 
 #[tokio::test]
-async fn list_models_puts_slate_chat_first() {
-    let models: Vec<Value> = ["aaa:latest", "slate-router:latest", "slate-chat:latest"]
-        .iter()
-        .map(|n| json!({"name": n, "model": n, "modified_at": "2026-12-01T10:00:00Z", "size": 1, "digest": "d", "details": {}}))
-        .collect();
+async fn list_models_puts_slate_unified_first() {
+    let models: Vec<Value> = [
+        "aaa:latest",
+        "slate-router:latest",
+        "slate-unified:latest",
+    ]
+    .iter()
+    .map(|n| json!({"name": n, "model": n, "modified_at": "2026-12-01T10:00:00Z", "size": 1, "digest": "d", "details": {}}))
+    .collect();
     let tags = json!({ "models": models });
     let router = Router::new().route("/api/tags", get(move || async move { Json(tags) }));
     let srv = mock_ollama(router).await;
@@ -336,6 +340,6 @@ async fn list_models_puts_slate_chat_first() {
         .collect();
     assert_eq!(
         names,
-        ["slate-chat:latest", "aaa:latest", "slate-router:latest"]
+        ["slate-unified:latest", "aaa:latest", "slate-router:latest"]
     );
 }
