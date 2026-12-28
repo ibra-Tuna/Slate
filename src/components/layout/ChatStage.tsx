@@ -5,7 +5,7 @@ import { lazyPreload } from '../../lib/lazyPreload';
 import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
-import { PromptCapsule } from '../chat/PromptCapsule';
+import { PromptCapsule, preloadVoicePanel } from '../chat/PromptCapsule';
 import { ActivityTray } from '../chat/ActivityTray';
 import { ChatHeader } from '../chat/ChatHeader';
 import { SetupNotice } from '../chat/SetupNotice';
@@ -17,12 +17,10 @@ import { useAppStore } from '../../store/StoreProvider';
 import s from './Shell.module.css';
 import dock from '../chat/Composer.module.css';
 
-const ModelsViewLazy = lazyPreload(() => import('../models/ModelsView').then(m => ({ default: m.ModelsView })));
 const SettingsViewLazy = lazyPreload(() => import('../settings/SettingsView').then(m => ({ default: m.SettingsView })));
-const ModelsView = ModelsViewLazy.Component;
 const SettingsView = SettingsViewLazy.Component;
-export const preloadModelsView = ModelsViewLazy.preload;
 export const preloadSettingsView = SettingsViewLazy.preload;
+export { preloadVoicePanel };
 
 /** Center stage: chat header, transcript (or the empty hero), first-run notice and composer. */
 export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
@@ -65,8 +63,8 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
 
   if (view !== 'chat') {
     return (
-      <m.main ref={ref} className={s.center} aria-label={view === 'models' ? 'Models' : 'Settings'} id="chat-main" tabIndex={-1} animate={stageAnimate} inert={overlayCovering || undefined}>
-        {view === 'models' ? <Suspense fallback={null}><ModelsView /></Suspense> : <Suspense fallback={null}><SettingsView /></Suspense>}
+      <m.main ref={ref} className={s.center} aria-label="Settings" id="chat-main" tabIndex={-1} animate={stageAnimate} inert={overlayCovering || undefined}>
+        <Suspense fallback={null}><SettingsView /></Suspense>
       </m.main>
     );
   }

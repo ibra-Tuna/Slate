@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { m } from 'motion/react';
+import { lazyPreload } from '../../lib/lazyPreload';
 import { chatControllerFor } from '../../chat/chatController';
 import { setPlanModeForTab } from '../../chat/planMode';
 import {
@@ -16,7 +17,7 @@ import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { composerOf } from '../../store/slices/composer';
 import { isBusy, streamOf } from '../../store/slices/stream';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { closeVoiceStage, toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
+import { closeVoiceStage, resumeVoice, toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
 import { useVoiceStore } from '../../voice/voiceStore';
 import { AttachmentChips } from './composer/AttachmentChips';
 import { AttachmentPreviewLazy } from './composer/attachmentPreviewLazy';
@@ -31,6 +32,9 @@ import cs from './composer/composer.module.css';
 
 const MENU_ID = 'composer-menu';
 const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+const VoicePanelLazy = lazyPreload(() => import('../voice/VoicePanel').then(m => ({ default: m.VoicePanel })));
+const VoicePanel = VoicePanelLazy.Component;
+export const preloadVoicePanel = VoicePanelLazy.preload;
 
 /** Composer: Enter sends, Shift+Enter inserts a newline, Stop replaces Send while a reply streams. */
 export function PromptCapsule() {
@@ -43,6 +47,9 @@ export function PromptCapsule() {
   const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   const sendKey = useAppStore(st => st.settings.ui.sendKey);
   const voiceOpen = useVoiceStore(st => st.open);
+  const voiceMinimized = useVoiceStore(st => st.minimized);
+  const voiceTyping = useVoiceStore(st => st.open && st.typing && !st.minimized);
+  const showVoicePanel = voiceOpen && !voiceMinimized && !voiceTyping;
   const dictatingAny = useVoiceStore(st => st.dictating);
   const dictatingOwner = useVoiceStore(st => st.dictating && st.ownerTabId === tabId);
   const dictationPartial = useVoiceStore(st => st.partial);
@@ -69,7 +76,20 @@ export function PromptCapsule() {
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [draft]);
+  }, [draft, showVoicePanel]);
+
+  // Returning from voice to the text composer puts focus in the message box.
+  useEffect(() => {
+    if (voiceTyping) ref.current?.focus();
+  }, [voiceTyping]);
+
+  // Closing/minimizing the voice panel puts focus back in the composer (never <body>).
+  const wasPanelOpen = useRef(false);
+  useEffect(() => {
+    const was = wasPanelOpen.current;
+    wasPanelOpen.current = showVoicePanel;
+    if (was && !showVoicePanel && !voiceTyping) ref.current?.focus();
+  }, [showVoicePanel, voiceTyping]);
 
   // Menus are cached per project tab; clearing the cache also drops any stale in-flight reply.
   useEffect(() => {
@@ -230,6 +250,9 @@ export function PromptCapsule() {
 
   return (
     <div className={s.wrap}>
+      {showVoicePanel ? (
+        <Suspense fallback={null}><VoicePanel /></Suspense>
+      ) : (
       <m.div layout="position" className={`${s.capsule} ${cs.capsuleRel}`} ref={setCapsule} data-has-value={canSend ? '' : undefined} data-dragging={dragging ? '' : undefined} data-testid="capsule">
         {dragging && <DropOverlay />}
         <AttachmentChips items={attachments} onRemove={c => { if (previewId === c.localId) setPreviewId(null); removeChip(store, tabId, c); }} onShowInField={c => restorePastedText(store, tabId, c)} onPreview={c => setPreviewId(c.localId)} />
@@ -296,17 +319,30 @@ export function PromptCapsule() {
               >
                 <Icon name="mic" size={16} />
               </button>
-              <button
-                type="button"
-                className={s.voiceBtn}
-                aria-label="Voice mode"
-                aria-pressed={voiceOpen}
-                aria-keyshortcuts="Control+M Meta+M"
-                title={voiceOpen ? 'Close voice mode (Ctrl M)' : 'Voice mode (Ctrl M)'}
-                onClick={() => toggleVoiceStage(store)}
-              >
-                <AnimatedIcon name={voiceOpen ? 'voice-wave' : 'voice-orb'} size={16} paused={!voiceOpen} />
-              </button>
+              {voiceTyping ? (
+                <button
+                  type="button"
+                  className={s.useVoiceBtn}
+                  aria-label="Use voice"
+                  aria-keyshortcuts="Control+M Meta+M"
+                  onClick={() => resumeVoice(store)}
+                >
+                  <AnimatedIcon name="voice-wave" size={16} />
+                  <span>Use voice</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={s.voiceBtn}
+                  aria-label="Voice mode"
+                  aria-pressed={voiceOpen}
+                  aria-keyshortcuts="Control+M Meta+M"
+                  title={voiceOpen ? 'Close voice mode (Ctrl M)' : 'Voice mode (Ctrl M)'}
+                  onClick={() => toggleVoiceStage(store)}
+                >
+                  <AnimatedIcon name={voiceOpen ? 'voice-wave' : 'voice-orb'} size={16} paused={!voiceOpen} />
+                </button>
+              )}
               <m.button
                 type="button"
                 className={s.send}
@@ -339,6 +375,7 @@ export function PromptCapsule() {
           />
         )}
       </m.div>
+      )}
     </div>
   );
 }

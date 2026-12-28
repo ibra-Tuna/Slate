@@ -29,7 +29,8 @@ function PlainMessage({ message }: { message: ChatMessage }) {
 
 /**
  * Transcript. Follows the stream while the reader stays at the bottom; scrolling up lets go
- * and shows a Latest pill. A polite live region announces start/finish, never per token.
+ * and shows a Jump to latest bar with an unread count. A polite live region announces
+ * start/finish, never per token.
  */
 export function MessageList() {
   const store = useAppStoreApi();
@@ -43,6 +44,8 @@ export function MessageList() {
   const following = useRef(true);
   const lastUserAction = useRef(0);
   const [away, setAway] = useState(false);
+  const [arrived, setArrived] = useState(0);
+  const prevCount = useRef<{ conversationId: string | null; count: number }>({ conversationId, count: 0 });
   // SPEED-3: very long chats render the latest 100 messages; earlier ones load while scrolling up.
   const [visibleCount, setVisibleCount] = useState(PAGE);
   const pendingPrepend = useRef<{ height: number; top: number } | null>(null);
@@ -56,6 +59,7 @@ export function MessageList() {
     if (el) el.scrollTop = el.scrollHeight;
     following.current = true;
     setAway(false);
+    setArrived(0);
   }, []);
 
   const loadEarlier = () => {
@@ -74,6 +78,7 @@ export function MessageList() {
     if (near) {
       following.current = true;
       setAway(false);
+      setArrived(0);
     } else if (Date.now() - lastUserAction.current < 300) {
       following.current = false;
       setAway(true);
@@ -102,6 +107,19 @@ export function MessageList() {
 
   // New thread or a freshly sent turn pins to the bottom.
   useEffect(() => { toBottom(); }, [conversationId, toBottom]);
+  // Count assistant messages that arrived while the reader was scrolled away.
+  useEffect(() => {
+    const prev = prevCount.current;
+    if (prev.conversationId !== conversationId) {
+      prevCount.current = { conversationId, count: messages.length };
+      setArrived(0);
+      return;
+    }
+    const delta = messages.length - prev.count;
+    prevCount.current = { conversationId, count: messages.length };
+    if (delta > 0 && !following.current) setArrived(n => n + delta);
+    else if (delta < 0) setArrived(n => Math.max(0, n + delta));
+  }, [conversationId, messages.length]);
   const last = messages[messages.length - 1];
   const lastLen = last ? last.blocks.reduce((n, b) => n + ('content' in b ? b.content.length : 0), 0) : 0;
   useLayoutEffect(() => {
@@ -162,15 +180,22 @@ export function MessageList() {
       <AnimatePresence initial={false}>
         {away && (
           <m.button
-            layout
             type="button"
             className={s.latest}
             onClick={toBottom}
+            aria-label={arrived > 0 ? `Jump to latest (${arrived} new ${arrived === 1 ? 'message' : 'messages'})` : 'Jump to latest'}
             initial={{ opacity: 0, y: 6, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
           >
-            <Icon name="arrow-down" size={12} /><span className={s.latestLabel}>Latest</span>
+            <Icon name="arrow-down" size={12} />
+            <span className={s.latestLabel}>Jump to latest</span>
+            {arrived > 0 && (
+              <span className={s.latestCount}>
+                <span className={s.latestDot} aria-hidden="true" />
+                {arrived}
+              </span>
+            )}
           </m.button>
         )}
       </AnimatePresence>

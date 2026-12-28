@@ -126,8 +126,11 @@ describe('settings registry', () => {
     expect(readPath(reloaded.getState().settings, path)).toEqual(sample);
   });
 
-  it('has one Default model row, in General', () => {
-    expect(rows.filter(row => row.label === 'Default model').map(row => row.id)).toEqual(['general.defaultModel']);
+  it('has one Default model row, in Models', () => {
+    const rowsForModel = rows.filter(row => row.label === 'Default model');
+    expect(rowsForModel.map(row => row.id)).toEqual(['general.defaultModel']);
+    expect(rowsForModel.map(row => row.section)).toEqual(['models']);
+    expect(rows.find(row => row.id === 'general.modelRoot')?.section).toBe('models');
   });
 
   it('leaves voice controls ungated now that the voice commands are wired', () => {

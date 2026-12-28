@@ -7,6 +7,7 @@ import { fireEvent } from '@testing-library/react';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from '../models/modelsRuntime';
 import { useTelemetry } from '../telemetry/telemetryStore';
+import { useVoiceStore } from '../../voice/voiceStore';
 import { rowDomId, SETTING_ROWS, type SettingRowSpec } from './registry';
 import { SettingsView } from './SettingsView';
 import { useMainView } from './viewStore';
@@ -19,18 +20,32 @@ beforeEach(() => {
 });
 
 describe('settings view', () => {
-  it('general: default model, context size, thinking and keep-alive persist through updateSettings', async () => {
+  it('general: context size, thinking and keep-alive persist through updateSettings', async () => {
     const persisted: unknown[] = [];
     const store = createAppStore({ backend: { persistSettings: s => { persisted.push(s); }, persistDelayMs: 5 } });
-    store.getState().setModels([{ name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } }, { name: 'slate-vision', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
+    store.getState().setModels([{ name: 'slate-unified', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
     const { user } = renderWithStore(<SettingsView />, { store });
-    await user.selectOptions(screen.getByLabelText('Default model'), 'slate-vision');
     await user.selectOptions(screen.getByLabelText('Context size'), '16384');
     await user.selectOptions(screen.getByLabelText('Thinking'), 'on');
     await user.selectOptions(screen.getByLabelText('Keep model loaded'), '30m');
     const s = store.getState().settings;
-    expect([s.defaultModel, s.contextLength, s.thinkingSetting, s.keepAlive]).toEqual(['slate-vision', 16384, 'on', '30m']);
+    expect([s.contextLength, s.thinkingSetting, s.keepAlive]).toEqual([16384, 'on', '30m']);
     await waitFor(() => expect(persisted.length).toBeGreaterThan(0));
+    // Default model and Model folder now live in Settings → Models.
+    expect(screen.queryByLabelText('Default model')).toBeNull();
+    expect(screen.queryByLabelText('Model folder')).toBeNull();
+  });
+
+  it('models: default model selector persists through updateSettings', async () => {
+    useMainView.setState({ section: 'models' });
+    const store = createAppStore();
+    store.getState().setModels([
+      { name: 'slate-unified', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+      { name: 'slate-router', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
+    ]);
+    const { user } = renderWithStore(<SettingsView />, { store });
+    await user.selectOptions(screen.getByLabelText('Default model'), 'slate-router');
+    expect(store.getState().settings.defaultModel).toBe('slate-router');
   });
 
   it('defaults thinking to explicit off and shows the selected model support', async () => {
@@ -92,7 +107,8 @@ describe('settings view', () => {
     expect(screen.getByTestId('ollama-url-warning')).toHaveTextContent('Enter a full');
   });
 
-  it('model folder is editable and offers the real default path from the core', async () => {
+  it('model folder is editable in Models and offers the real default path from the core', async () => {
+    useMainView.setState({ section: 'models' });
     mockBackend({
       default_model_root: () => 'C:\\Users\\me\\Documents\\Slate-Models\\models',
       update_settings: () => null, get_settings: () => ({}),
@@ -122,19 +138,26 @@ describe('settings view', () => {
     expect((persisted.at(-1) as { ollamaBaseUrl: string }).ollamaBaseUrl).toBe('http://10.0.0.5:11434');
   });
 
-  it('models: summarises the installed models and opens the model manager', async () => {
+  it('models: embeds the full model manager with default selector, folder and free GPU memory', async () => {
     useMainView.setState({ section: 'models' });
+    mockBackend({
+      list_models: () => [{ name: 'slate-unified', modifiedAt: '', sizeBytes: 1, details: { families: [] } }],
+      show_model: () => ({ name: 'slate-unified', capabilities: ['completion', 'thinking', 'tools', 'vision'], thinkingValues: [false, true], thinkingDefault: true }),
+      list_running_models: () => [],
+      ollama_version: () => '0.13.2',
+    });
     const store = createAppStore();
     store.getState().setHealth('ok');
-    store.getState().setModels([
-      { name: 'slate-chat', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
-      { name: 'slate-vision', modifiedAt: '', sizeBytes: 1, details: { families: [] } },
-    ]);
-    const { user } = renderWithStore(<SettingsView />, { store });
-    expect(screen.getByText('2 installed')).toBeInTheDocument();
+    store.getState().setModels([{ name: 'slate-unified', modifiedAt: '', sizeBytes: 1, details: { families: [] } }]);
+    renderWithStore(<SettingsView />, { store });
+    expect(screen.getByLabelText('Default model')).toBeInTheDocument();
+    expect(screen.getByLabelText('Model folder')).toBeInTheDocument();
+    expect(await screen.findByTestId('models-panel')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Free GPU memory' })).toBeInTheDocument();
     expect(screen.getByText('Ollama running')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open model manager' }));
-    expect(useMainView.getState().view).toBe('models');
+    expect(screen.queryByRole('button', { name: 'Open model manager' })).toBeNull();
+    const installed = await screen.findByRole('list', { name: 'Installed models' });
+    expect(within(installed).getByText('slate-unified')).toBeInTheDocument();
   });
 
   it('agent: model roles picker switches auto/manual and persists slots', async () => {
@@ -476,6 +499,15 @@ describe('settings view', () => {
       await user.selectOptions(screen.getByLabelText('Speech engine'), 'chatterbox');
       expect(store.getState().settings.voice.sttEngine).toBe('parakeet');
       expect(store.getState().settings.voice.ttsEngine).toBe('chatterbox');
+    });
+
+    it('voice: Open voice mode switches to Chat so the composer voice panel is visible', async () => {
+      useMainView.setState({ section: 'voice' });
+      mockBackend({ ollama_version: () => '0.13.2', voice_start: () => 'voice-1', voice_stop: () => null });
+      const { user } = renderWithStore(<SettingsView />);
+      await user.click(screen.getByRole('button', { name: 'Open voice mode' }));
+      expect(useMainView.getState().view).toBe('chat');
+      expect(useVoiceStore.getState().open).toBe(true);
     });
 
     it('voice: names unavailable device/voice discovery honestly', async () => {

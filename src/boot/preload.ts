@@ -21,8 +21,8 @@ export async function preloadChunks(): Promise<void> {
     import('../components/layout/WorkspaceStrip'),
   ]);
   await Promise.all([
-    chat.preloadModelsView(),
     chat.preloadSettingsView(),
+    chat.preloadVoicePanel(),
     left.preloadThreadsPane(),
     left.preloadFilesPane(),
     left.preloadHistoryPane(),

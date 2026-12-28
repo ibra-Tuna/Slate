@@ -6,7 +6,7 @@ import { ConfirmDialog } from '../../overlays/ConfirmDialog';
 import { emitToChannel, mockBackend } from '../../test/ipc';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { useModelsRuntime } from './modelsRuntime';
-import { ModelsView, DEFAULT_MODEL_ROOT } from './ModelsView';
+import { ModelsPanel, DEFAULT_MODEL_ROOT } from './ModelsView';
 
 const model = (name: string): ModelSummary => ({ name, modifiedAt: '', sizeBytes: 2_700_000_000, details: { format: 'gguf', family: 'q', families: ['q'], parameterSize: '4B', quantizationLevel: 'Q4' } });
 const caps = (name: string, capabilities: string[]) => ({ name, capabilities, thinkingValues: [], thinkingDefault: null, fitContext: 32768 });
@@ -28,7 +28,7 @@ function setup(handlers: Parameters<typeof mockBackend>[0] = {}, runningNames: s
     ollama_version: () => '0.13.2',
     ...handlers,
   });
-  const r = renderWithStore(<><ModelsView /><ConfirmDialog /></>);
+  const r = renderWithStore(<><ModelsPanel /><ConfirmDialog /></>);
   return { calls, ...r };
 }
 
@@ -37,7 +37,8 @@ beforeEach(() => useModelsRuntime.setState({ running: [], gpu: null, busy: {}, p
 describe('models view', () => {
   it('lists models with size, capability badges, default and loaded state', async () => {
     setup({}, ['slate-chat']);
-    const row = await screen.findByText('slate-chat').then(el => el.closest('li')!);
+    const list = await screen.findByRole('list', { name: 'Installed models' });
+    const row = within(list).getByText('slate-chat').closest('li')!;
     await waitFor(() => expect(within(row).getByText(/Loaded · Fully on GPU · 3\.0 GB in VRAM/)).toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('models-gpu')).toHaveTextContent(/GPU: Test Radeon · amd · 3\.3 GB \/ 8\.0 GB device VRAM · dxgi/));
     expect(within(row).getByText('Tools')).toBeInTheDocument();
@@ -45,7 +46,7 @@ describe('models view', () => {
     expect(within(row).getByText('Default')).toBeInTheDocument();
     expect(within(row).getByText('Local')).toBeInTheDocument();
     expect(within(row).getByText(/2\.7 GB/)).toBeInTheDocument();
-    const other = screen.getByText('other').closest('li')!;
+    const other = within(list).getByText('other').closest('li')!;
     expect(within(other).getByText('Vision')).toBeInTheDocument();
     expect(within(other).queryByRole('button', { name: /Unload/ })).toBeNull();
   });
@@ -57,8 +58,9 @@ describe('models view', () => {
         { ...running('other'), sizeVramBytes: 0, offloadBytes: 3e9, fullyOnGpu: false, fitsVram: false },
       ],
     });
-    const chat = await screen.findByText('slate-chat').then(el => el.closest('li')!);
-    const other = screen.getByText('other').closest('li')!;
+    const list = await screen.findByRole('list', { name: 'Installed models' });
+    const chat = within(list).getByText('slate-chat').closest('li')!;
+    const other = within(list).getByText('other').closest('li')!;
     await waitFor(() => expect(within(chat).getByText(/GPU\+RAM offload \(slower\) · 2\.0 GB in RAM/)).toBeInTheDocument());
     expect(within(other).getByText(/Blocked · CPU-only inference is disabled/)).toBeInTheDocument();
     expect(other).toHaveAttribute('data-status', 'error');
@@ -153,17 +155,22 @@ describe('models view', () => {
     await waitFor(() => expect(calls.some(c => c.cmd === 'unload_model' && c.args.model === 'slate-chat')).toBe(true));
   });
 
-  it('Set default writes settings.defaultModel', async () => {
-    const { user, store } = setup();
-    await screen.findByText('other');
-    await user.click(screen.getByRole('button', { name: 'Set default' }));
-    expect(store.getState().settings.defaultModel).toBe('other');
+  it('uses the default model badge instead of per-row Set default buttons', async () => {
+    const { store } = setup();
+    const list = await screen.findByRole('list', { name: 'Installed models' });
+    expect(screen.queryByRole('button', { name: 'Set default' })).toBeNull();
+    const rowOf = (name: string) => within(list).getByText(name).closest('li')!;
+    expect(within(rowOf('slate-chat')).getByText('Default')).toBeInTheDocument();
+    act(() => { store.getState().updateSettings({ defaultModel: 'other' }); });
+    await waitFor(() => expect(within(rowOf('other')).getByText('Default')).toBeInTheDocument());
+    expect(within(rowOf('slate-chat')).queryByText('Default')).toBeNull();
   });
 
-  it('shows the recommended pull model and the model folder (no source-only script)', async () => {
+  it('mentions slate-unified, the import script and the model folder', async () => {
     setup();
     expect(await screen.findByText(/docs\/LOCAL_MODELS\.md/)).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent('scripts/import-local-models.ps1');
+    expect(document.body).toHaveTextContent('scripts/import-local-models.ps1');
+    expect(document.body).toHaveTextContent('slate-unified');
     expect(screen.getByText(DEFAULT_MODEL_ROOT)).toBeInTheDocument();
   });
 
@@ -174,7 +181,7 @@ describe('models view', () => {
       list_running_models: () => [],
       ollama_version: () => '0.13.2',
     });
-    renderWithStore(<ModelsView />);
+    renderWithStore(<ModelsPanel />);
     expect(screen.queryByRole('status', { name: /Loading models/ })).toBeNull();
     await act(async () => { release([model('slate-chat')]); await Promise.resolve(); });
     const list = await screen.findByRole('list', { name: 'Installed models' });
@@ -183,7 +190,7 @@ describe('models view', () => {
 
   it('daemon down shows a plain-words error', async () => {
     mockBackend({ list_models: () => Promise.reject({ kind: 'OllamaUnavailable', message: 'x' }), list_running_models: () => [], ollama_version: () => Promise.reject('x') });
-    const { store } = renderWithStore(<ModelsView />);
+    const { store } = renderWithStore(<ModelsPanel />);
     await act(() => refreshModels(store));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ollama is not running');
   });

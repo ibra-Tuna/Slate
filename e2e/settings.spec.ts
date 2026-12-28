@@ -12,10 +12,11 @@ test('settings gates dead controls, keeps copy truthful and searches every secti
   await openView(page, 'Settings');
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'General' }).click();
+  await page.getByRole('button', { name: 'Models', exact: true }).click();
   const modelRoot = page.locator('[data-setting="general.modelRoot"]');
   await expect(modelRoot).toContainText('SLATE_MODEL_ROOT');
   await expect(modelRoot).not.toContainText('import-local-models.ps1 reads it');
+  await expect(page.getByLabel('Default model')).toBeVisible();
 
   await page.getByRole('button', { name: 'Interface' }).click();
   const startup = page.locator('[data-setting="interface.startup"]');

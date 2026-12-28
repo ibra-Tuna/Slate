@@ -41,7 +41,7 @@ until the backend proves them.
 |---|---|---|
 | `cloud` | keychain + provider adapters shipped | Settings → Cloud (true in 0.2.0) |
 | `cloudTools` | cloud turns carry tools | the "Text only" chip, cloud tool rows |
-| `voice` | capture + playback pipeline exists (true in 0.5.0: Parakeet/Chatterbox ONNX via Rust/ort DirectML) | Settings → Voice, voice stage, composer dictation |
+| `voice` | capture + playback pipeline exists (true in 0.5.0: Parakeet/Chatterbox ONNX via Rust/ort DirectML) | Settings → Voice, composer voice panel, title-bar pill, composer dictation |
 | `devServer` | a preview/proxy command exists | inspector → Run tab |
 | `skills` | skill discovery/enable commands exist | skill menu, `enabledSkills` |
 | `mcp` | MCP server commands exist | MCP section, approval rows |

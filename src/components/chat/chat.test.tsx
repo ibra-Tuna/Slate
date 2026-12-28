@@ -1,5 +1,5 @@
-import { act } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelSummary, OllamaStreamChunk } from '../../shared/bindings';
 import { isOsActionText } from '../../chat/chatController';
 import { refreshModels } from '../../chat/models';
@@ -8,14 +8,15 @@ import { createAppStore } from '../../store/createAppStore';
 import { emitToChannel, mockBackend } from '../../test/ipc';
 import { renderWithStore, screen, waitFor, within } from '../../test/render';
 import { ChatStage } from '../layout/ChatStage';
+import { useMainView } from '../settings/viewStore';
 
 const model = (name: string): ModelSummary => ({ name, modifiedAt: '', sizeBytes: 2_700_000_000, details: { format: 'gguf', family: 'q', families: ['q'], parameterSize: '4B', quantizationLevel: 'Q4' } });
 const caps = (name: string, capabilities: string[]) => ({ name, capabilities, thinkingValues: [], thinkingDefault: null });
 
 function setup(handlers: Parameters<typeof mockBackend>[0] = {}) {
   const calls = mockBackend({
-    list_models: () => [model('slate-chat'), model('slate-vision')],
-    show_model: a => (a.model === 'slate-vision' ? caps('slate-vision', ['completion', 'vision']) : caps('slate-chat', ['completion', 'thinking', 'tools'])),
+    list_models: () => [model('slate-unified'), model('slate-vision')],
+    show_model: a => (a.model === 'slate-vision' ? caps('slate-vision', ['completion', 'vision']) : caps('slate-unified', ['completion', 'thinking', 'tools', 'vision'])),
     abort_stream: () => null,
     ...handlers,
   });
@@ -29,6 +30,8 @@ const streamWith = (chunks: OllamaStreamChunk[]) => (a: Record<string, unknown>)
 const done = { type: 'done', data: { promptEvalCount: 1, evalCount: 2, totalDurationNs: 1, evalDurationNs: 1 } } as OllamaStreamChunk;
 
 describe('chat screen', () => {
+  beforeEach(() => { useMainView.setState({ view: 'chat', section: 'general' }); });
+
   it('empty hero renders the monogram mark and keeps the heading screen-reader-only', () => {
     setup();
     const mark = screen.getByRole('img', { name: 'slate.' });
@@ -98,15 +101,16 @@ describe('chat screen', () => {
     expect(screen.getByTestId('chat-status')).toHaveTextContent('Reply stopped');
   });
 
-  it('model picker lists models with capability badges, slate-chat default, and switches', async () => {
+  it('model picker lists models with capability badges, slate-unified default, and switches', async () => {
     const { user, store } = setup();
     await act(() => refreshModels(store));
-    const btn = screen.getByRole('button', { name: 'Model: slate-chat' });
+    const btn = screen.getByRole('button', { name: 'Model: slate-unified' });
     await user.click(btn);
     const opts = await screen.findAllByRole('menuitemradio');
-    expect(opts.map(o => o.textContent)).toEqual([expect.stringContaining('slate-chat'), expect.stringContaining('slate-vision')]);
+    expect(opts.map(o => o.textContent)).toEqual([expect.stringContaining('slate-unified'), expect.stringContaining('slate-vision')]);
     expect(opts[0]).toHaveTextContent('Thinking');
     expect(opts[0]).toHaveTextContent('Tools');
+    expect(opts[0]).toHaveTextContent('Vision');
     expect(opts[1]).toHaveTextContent('Vision');
     await user.click(opts[1]!);
     // Per-thread override: active model changes without mutating the global default.
@@ -152,14 +156,17 @@ describe('chat screen', () => {
     expect(screen.queryByText(/too old/i)).toBeNull();
   });
 
-  it('no models: recommends a model and links to Models (no source-only script)', async () => {
+  it('no models: recommends importing local models and links to Settings → Models', async () => {
     const { store } = setup({ list_models: () => [] });
     await act(() => refreshModels(store));
     await screen.findByRole('status');
     expect(document.body).toHaveTextContent('No models installed');
-    expect(document.body).toHaveTextContent('qwen3.5:4b');
-    expect(document.body).not.toHaveTextContent('import-local-models.ps1');
-    expect(screen.getByRole('button', { name: /Open Models/ })).toBeInTheDocument();
+    expect(document.body).toHaveTextContent('slate-unified');
+    expect(document.body).toHaveTextContent('import-local-models.ps1');
+    const open = screen.getByRole('button', { name: /Open Models/ });
+    expect(open).toBeInTheDocument();
+    await act(async () => { open.click(); });
+    expect(await import('../settings/viewStore').then(m => m.useMainView.getState())).toMatchObject({ view: 'settings', section: 'models' });
   });
 
   it('model-not-found error shows the cause and a Retry that regenerates', async () => {
@@ -215,5 +222,45 @@ describe('chat screen', () => {
     await waitFor(() => expect(document.querySelector('[data-role="user"]')).toHaveTextContent('hi'));
     expect(ps).toHaveTextContent('1/2');
     expect(await screen.findByText('reply 2')).toBeInTheDocument();
+  });
+
+  it('shows a border-only Jump to latest bar above the composer with an unread count', async () => {
+    const store = createAppStore();
+    store.getState().addTab({ title: 'T' });
+    const tabId = store.getState().activeTabId!;
+    const cid = store.getState().ensureConversation(tabId);
+    const long = 'Answer paragraph that takes up vertical space. '.repeat(12);
+    const seeded = Array.from({ length: 24 }, (_, i) => ({
+      id: `m-${i}`, role: i % 2 ? 'assistant' : 'user', timestamp: new Date().toISOString(),
+      model: i % 2 ? 'slate-unified' : null,
+      blocks: [{ type: 'text', id: `b-${i}`, content: i % 2 ? long : `Question ${i}` }],
+      tokenUsage: null, attachmentIds: [], status: 'complete', error: null,
+      variants: [], activeVariant: 0, source: 'typed',
+    }));
+    store.getState().setMessages(cid, seeded as never);
+    renderWithStore(<ChatStage />, { store });
+    const list = await screen.findByTestId('message-list');
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, value: 3000 });
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 600 });
+    Object.defineProperty(list, 'scrollTop', { configurable: true, writable: true, value: 0 });
+    fireEvent.pointerDown(list);
+    fireEvent.scroll(list);
+    const jump = await screen.findByRole('button', { name: 'Jump to latest' });
+    expect(jump).toHaveTextContent('Jump to latest');
+    expect(jump.querySelector('svg')).not.toBeNull();
+    expect(jump).not.toHaveTextContent('1');
+    // A new assistant message arrives while away: the bar shows a count.
+    act(() => {
+      store.getState().setMessages(cid, [...seeded, {
+        id: 'm-new', role: 'assistant', timestamp: new Date().toISOString(), model: 'slate-unified',
+        blocks: [{ type: 'text', id: 'b-new', content: 'New reply' }],
+        tokenUsage: null, attachmentIds: [], status: 'complete', error: null,
+        variants: [], activeVariant: 0, source: 'typed',
+      }] as never);
+    });
+    const counted = await screen.findByRole('button', { name: 'Jump to latest (1 new message)' });
+    expect(counted).toHaveTextContent('1');
+    await fireEvent.click(counted);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull());
   });
 });

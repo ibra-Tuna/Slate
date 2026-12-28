@@ -99,7 +99,7 @@ test('single boot gate: one overlay, one canvas, one titlebar, hidden shell, rea
 
 test('panels and overlays preload during the loading screen, not on demand', async ({ page }) => {
   const requested = new Set<string>();
-  const names = ['ModelsView.tsx', 'SettingsView.tsx', 'FilesPane.tsx', 'HistoryPane.tsx', 'SessionChanges.tsx', 'PreviewPane.tsx', 'SessionPane.tsx', 'TerminalView.tsx', 'VoiceStage.tsx', 'ProjectPickerDialog.tsx', 'AttachmentPreviewDialog.tsx'];
+  const names = ['ModelsView.tsx', 'SettingsView.tsx', 'FilesPane.tsx', 'HistoryPane.tsx', 'SessionChanges.tsx', 'PreviewPane.tsx', 'SessionPane.tsx', 'TerminalView.tsx', 'VoicePanel.tsx', 'ProjectPickerDialog.tsx', 'AttachmentPreviewDialog.tsx'];
   page.on('request', r => {
     for (const name of names) if (r.url().includes(name)) requested.add(name);
   });

@@ -8,7 +8,6 @@ import { Odometer } from '../../primitives/Odometer';
 import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 
-import { useMainView } from '../settings/viewStore';
 import { formatVramBytes, gpuAdapterLabel, gpuMemoryLabel, offloadBytesOf, residencyOf } from '../../chat/telemetry';
 import { modelsApi, toView, friendlyError } from './api';
 import { ctxLabel, gb, isLocalImport, modelCategory } from './format';
@@ -123,9 +122,9 @@ function PullRow({ model, pull, morphTarget }: { model: string; pull: PullState;
 interface RowProps {
   model: ModelSummary; caps: ModelCapabilities | undefined; running: RunningModel | undefined;
   isDefault: boolean; busy: 'delete' | 'unload' | undefined;
-  onDefault: () => void; onUnload: () => void; onDelete: () => void;
+  onUnload: () => void; onDelete: () => void;
 }
-function ModelRow({ model: m, caps, running, isDefault, busy, onDefault, onUnload, onDelete }: RowProps) {
+function ModelRow({ model: m, caps, running, isDefault, busy, onUnload, onDelete }: RowProps) {
   const local = isLocalImport(m.name);
   const category = modelCategory(m.name, caps?.capabilities);
   const detail = [m.details.family, m.details.parameterSize, m.details.quantizationLevel, gb(m.sizeBytes)].filter(Boolean).join(' · ');
@@ -169,7 +168,6 @@ function ModelRow({ model: m, caps, running, isDefault, busy, onDefault, onUnloa
         </div>
       </div>
       <div className={s.actions}>
-        {!isDefault && <Button size="sm" variant="ghost" onClick={onDefault}>Set default</Button>}
         {running && <Button size="sm" variant="ghost" disabled={busy === 'unload'} onClick={onUnload} aria-label={`Unload ${m.name}`}>Unload</Button>}
         <Button size="sm" variant="ghost" className={s.deleteBtn} icon="trash" disabled={busy === 'delete'} onClick={onDelete} aria-label={`Delete ${m.name}`}>Delete</Button>
       </div>
@@ -177,8 +175,8 @@ function ModelRow({ model: m, caps, running, isDefault, busy, onDefault, onUnloa
   );
 }
 
-/** Models screen (Task 1.6): installed models, running state, pull with progress, delete, unload, default. */
-export function ModelsView() {
+/** Embedded model manager (Settings → Models): installed models, running state, pull with progress, delete, unload. */
+export function ModelsPanel() {
   const store = useAppStoreApi();
   const models = useAppStore(st => st.models);
   const caps = useAppStore(st => st.capabilities);
@@ -188,7 +186,6 @@ export function ModelsView() {
   const defaultModel = useAppStore(st => st.settings.defaultModel ?? st.models[0]?.name ?? null);
   const modelRoot = useAppStore(st => st.settings.modelRoot);
   const { running, gpu, busy, pulls, lastDone, error } = useModelsRuntime();
-  const closeView = useMainView(v => v.closeView);
   const [name, setName] = useState('');
   const [doneModel, setDoneModel] = useState<string | null>(null);
   const [installedRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
@@ -225,14 +222,9 @@ export function ModelsView() {
         : `GPU: ${gpuAdapterLabel(gpu)}${gpu.sharedMemoryBytes ? ` · ${formatVramBytes(gpu.sharedMemoryBytes)} shared` : ''} · ${gpu.source}`;
 
   return (
-    <section className={s.view} aria-label="Models">
+    <section className={s.panel} aria-label="Models" data-testid="models-panel">
       <header className={s.head}>
-        <Button size="sm" variant="ghost" icon="arrow-left" onClick={closeView}>Chat</Button>
-        <div className={s.headText}>
-          <h1 className={s.title}>Models</h1>
-          <p className={s.subtitle}>Installed Ollama models, downloads and local manifest checks.</p>
-          <p className={s.subtitle} data-testid="models-gpu">{gpuLine}</p>
-        </div>
+        <p className={s.gpuLine} data-testid="models-gpu">{gpuLine}</p>
         <div className={s.headActions}>
           <span className={s.health} data-state={healthState}>
             <span className={s.statusDot} data-state={healthState} aria-hidden="true" />
@@ -259,12 +251,12 @@ export function ModelsView() {
             <span className={s.label}>Pull a model by name</span>
             <input
               className={s.input} value={name} onChange={e => changeName(e.target.value)}
-              placeholder="qwen3.5:4b" spellCheck={false} autoComplete="off" aria-label="Model name"
+              placeholder="model:tag" spellCheck={false} autoComplete="off" aria-label="Model name"
               aria-invalid={name.trim().length > 0 && !valid ? true : undefined}
               aria-describedby={name.trim().length > 0 && !valid ? 'pull-name-hint' : undefined}
             />
             {name.trim().length > 0 && !valid && (
-              <span id="pull-name-hint" className={s.pullError} role="status">Use a name like qwen3.5:4b (no spaces).</span>
+              <span id="pull-name-hint" className={s.pullError} role="status">Use a name like model:tag (no spaces).</span>
             )}
           </label>
           <span className={s.pullAction}>
@@ -281,7 +273,7 @@ export function ModelsView() {
 
         {pullEntries.length > 0 && (
           <section className={s.section} aria-label="Downloads">
-            <div className={s.sectionHead}><h2 className={s.sub}>Downloads</h2><span className={s.count}>{pullEntries.length}</span></div>
+            <div className={s.sectionHead}><h3 className={s.sub}>Downloads</h3><span className={s.count}>{pullEntries.length}</span></div>
             <m.ul ref={downloadsRef} className={s.list} aria-label="Downloads">
               {pullEntries.map(([model, p]) => <PullRow key={model} model={model} pull={p} morphTarget={model === activePullName} />)}
             </m.ul>
@@ -290,7 +282,7 @@ export function ModelsView() {
 
         <section className={s.section} aria-label="Installed">
           <div className={s.sectionHead}>
-            <h2 className={s.sub}>Installed</h2>
+            <h3 className={s.sub}>Installed</h3>
             <span className={s.count}>{models.length > 0 ? models.length : ''}</span>
           </div>
           {(loading || (health === 'unknown' && !loadError)) && models.length === 0 ? null : models.length === 0 ? (
@@ -304,7 +296,6 @@ export function ModelsView() {
                 <ModelRow
                   key={m.name} model={m} caps={caps[m.name]} running={running.find(r => r.name === m.name)}
                   isDefault={m.name === defaultModel} busy={busy[m.name]}
-                  onDefault={() => store.getState().updateSettings({ defaultModel: m.name })}
                   onUnload={() => void unloadModel(store, m.name)}
                   onDelete={() => void deleteModel(store, m.name)}
                 />
@@ -316,10 +307,10 @@ export function ModelsView() {
         <aside className={s.local} aria-label="Import local models">
           <div className={s.localHead}>
             <span className={s.localTitle}><Icon name="folder-open" size={14} />Local models</span>
-            <span className={s.localFolders}>Folders: llm · router · stt · tool · tts · vision</span>
+            <span className={s.localFolders}>Folders: llm · router · stt · tts</span>
           </div>
           <p className={s.localText}>
-            Pull <code>qwen3.5:4b</code> from the Model field above. For importing local GGUF files as slate-chat, slate-router, slate-tool and slate-vision, see <code>docs/LOCAL_MODELS.md</code>.
+            Use <code>scripts/import-local-models.ps1</code> (or <code>.sh</code>) and <code>docs/LOCAL_MODELS.md</code> to import your local GGUFs as <code>slate-unified</code> (with <code>slate-chat</code>, <code>slate-tool</code> and <code>slate-vision</code> compatibility aliases) and <code>slate-router</code>. Pulling an official model from the Model field above is optional.
           </p>
           <p className={s.localText}>Models folder: <code className={s.path}>{modelRoot || DEFAULT_MODEL_ROOT}</code></p>
           <ReverifyPanel root={modelRoot || null} />

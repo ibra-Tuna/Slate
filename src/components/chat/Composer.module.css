@@ -58,6 +58,16 @@ html[data-input-modality="pointer"] .capsule:focus-within { outline: none; }
 .voiceBtn:hover:not(:disabled) { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn[aria-pressed="true"] { background: var(--surface-hover); color: var(--text-primary); }
 .voiceBtn:disabled { opacity: .5; cursor: default; }
+.useVoiceBtn {
+  display: inline-flex; align-items: center; gap: var(--size-2);
+  height: var(--control-h); padding: var(--size-1) var(--size-3);
+  border: 1px solid var(--border-default); border-radius: var(--radius-1);
+  background: var(--surface-elevated); color: var(--text-primary);
+  font: inherit; font-size: var(--fs-meta); font-weight: var(--fw-medium); cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out-3), border-color var(--dur-1) var(--ease-out-3);
+}
+.useVoiceBtn:hover { background: var(--surface-hover); border-color: transparent; }
+.useVoiceBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 /* UI-9: dictation status line above the composer buttons (tokens only). */
 .listenStatus {
   display: flex; align-items: baseline; gap: var(--size-2);

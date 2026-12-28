@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
-/** Which screen fills the center stage. Chat stays mounted-by-default; Models and Settings replace it. */
-export type MainView = 'chat' | 'models' | 'settings';
+/** Which screen fills the center stage. Chat stays mounted-by-default; Settings replaces it. */
+export type MainView = 'chat' | 'settings';
 export type SettingsSection = 'general' | 'models' | 'cloud' | 'appearance' | 'agent' | 'interface' | 'profiles' | 'voice' | 'about';
 
 interface ViewState {

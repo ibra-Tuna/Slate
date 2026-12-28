@@ -23,7 +23,7 @@ the same command registry and contextual key table as this page).
 | `Ctrl+T` | New project tab |
 | `Ctrl+W` | Close project tab |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous project tab |
-| `Ctrl+Shift+A` | Focus oldest pending approval (in voice mode, minimizes the voice stage first) |
+| `Ctrl+Shift+A` | Focus oldest pending approval (in voice mode, minimizes the voice panel to the pill first) |
 | `F6` / `Shift+F6` | Cycle regions forward / backward (rail, drawer, chat, inspector, terminal) |
 | `Esc` | Close the top layer (dialog, palette, menu, drawer) |
 
@@ -72,10 +72,14 @@ picks in the composer apply to the current tab instead of changing the saved def
 - **Menus:** `Shift+F10` or the Menu key opens Slate's own context menu on messages, file rows,
   tabs, links and selections.
 
-## Voice stage
-`Ctrl+M` opens the local voice stage. Inside it: `M` mutes/unmutes in hands-free mode, `Space`
-interrupts, `Esc` closes the stage, and `Ctrl+Shift+E` ends a live voice session. The composer
-microphone button (`Dictate into message`) starts dictation: finalized speech appends to the draft
-and never auto-sends; click `Stop dictation` to cancel without changing the draft. Voice needs local
-Parakeet Ultra ONNX (STT) and Chatterbox Nano v2 ONNX (TTS) models in the Model folder (see
-[SETUP.md](SETUP.md)); missing DirectML or models show a typed error with Retry / Voice settings.
+## Voice panel
+`Ctrl+M` (or the composer voice button) replaces the composer with the in-flow voice panel on Chat.
+Inside it: `M` mutes/unmutes in hands-free mode, `Space` interrupts, `Esc` closes the panel, and
+`Ctrl+Shift+E` ends a live voice session. `Type instead` shows the text composer and mutes the mic;
+`Use voice` (or the title-bar pill) reopens the panel and resumes listening. Minimize moves the
+session to the title-bar pill; on Settings/Models only the pill shows and clicking it returns to
+Chat and reopens the panel. Settings → Voice owns devices, gain, VAD, visualizer style, models and
+auto-speak. The composer microphone button (`Dictate into message`) starts dictation: finalized
+speech appends to the draft and never auto-sends; click `Stop dictation` to cancel without changing
+the draft. Voice needs local Parakeet Ultra ONNX (STT) and Chatterbox Nano v2 ONNX (TTS) models in
+the Model folder (see [SETUP.md](SETUP.md)); missing DirectML or models show a typed error with Retry.

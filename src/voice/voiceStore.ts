@@ -17,6 +17,8 @@ export interface VoiceUiState {
   /** True while TTS audio chunks are still being played (drives the talking visual). */
   playbackActive: boolean;
   muted: boolean;
+  /** Typing instead of talking: text composer shown while the voice session stays open and muted. */
+  typing: boolean;
   /** Full current partial transcript (replace, never append). */
   partial: string;
   /** Last finalized transcript sent to the conversation. */
@@ -40,6 +42,7 @@ export const initialVoiceState: VoiceUiState = {
   backendState: 'idle',
   playbackActive: false,
   muted: false,
+  typing: false,
   partial: '',
   lastTranscript: '',
   dictating: false,

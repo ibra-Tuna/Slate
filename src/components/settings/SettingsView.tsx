@@ -29,7 +29,7 @@ import { Segmented } from '../../primitives/Segmented';
 import { Toggle } from '../../primitives/Toggle';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { refreshOllamaVersion, useModelsRuntime } from '../models/modelsRuntime';
-import { DEFAULT_MODEL_ROOT } from '../models/ModelsView';
+import { DEFAULT_MODEL_ROOT, ModelsPanel } from '../models/ModelsView';
 import { sameModel } from '../telemetry/useRuntimeInfo';
 import { useTelemetry, useTelemetryPolling } from '../telemetry/telemetryStore';
 import { rowDomId, searchSettingRows, SETTINGS_SECTIONS } from './registry';
@@ -60,8 +60,8 @@ const CONTEXT_SIZES = [4096, 8192, 16384, 32768, 65536, 131072];
 const FONT_SIZES = [13, 14, 15, 16].map(n => ({ value: n, label: `${n}px` }));
 const DENSITIES = [{ value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' }, { value: 'spacious', label: 'Spacious' }] as const;
 const SECTION_HINTS: Record<string, string> = {
-  general: 'Model, Ollama connection, context and memory defaults. Changes apply immediately and are stored per user.',
-  models: 'Installed local models and GPU memory controls. Everything stays on this machine.',
+  general: 'Ollama connection, context and memory defaults. Changes apply immediately and are stored per user.',
+  models: 'Default model, model folder, installed local models and GPU memory controls. Everything stays on this machine.',
   cloud: 'Provider keys and models. Keys are stored in the OS keychain and never returned to the window.',
   appearance: 'Theme, density, type size, motion and alignment for this profile.',
   agent: 'Permission and safety policy for tool calls made during agent runs.',
@@ -92,8 +92,8 @@ function ollamaUrlProblem(rawInput: string, allowRemote: boolean): string | null
 
 function General() {
   const store = useAppStoreApi();
-  const { models, providers, capabilities, defaultModel, modelRoot, contextLength, autoFitContext, memoryProfile, contextSafety, thinkingSetting, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
-    models: st.models, providers: st.cloud.providers, capabilities: st.capabilities, defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
+  const { models, providers, capabilities, defaultModel, contextLength, autoFitContext, memoryProfile, contextSafety, thinkingSetting, keepAlive, baseUrl, allowRemote } = useAppStore(useShallow(st => ({
+    models: st.models, providers: st.cloud.providers, capabilities: st.capabilities, defaultModel: st.settings.defaultModel ?? '',
     contextLength: st.settings.contextLength, autoFitContext: st.settings.autoFitContext, memoryProfile: st.settings.memoryProfile,
     contextSafety: st.settings.contextSafety,
     thinkingSetting: thinkingSettingOf(st.settings), keepAlive: st.settings.keepAlive,
@@ -104,15 +104,11 @@ function General() {
   useTelemetryPolling(true);
   const update = store.getState().updateSettings;
   const [urlDraft, setUrlDraft] = useState(baseUrl);
-  const [defaultRoot, setDefaultRoot] = useState<string | null>(null);
   useEffect(() => { setUrlDraft(baseUrl); }, [baseUrl]);
-  useEffect(() => { void commands.defaultModelRoot().then(setDefaultRoot, () => setDefaultRoot(null)); }, []);
   const ctxOptions = [...new Set([...CONTEXT_SIZES, contextLength])]
     .filter(n => n >= MIN_CONTEXT_LENGTH && n <= MAX_CONTEXT_LENGTH)
     .sort((a, b) => a - b);
   const names = models.map(m => m.name);
-  const cloudModels = providers.filter(p => providerReady(p)).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} \u00b7 ${m}` })));
-  const known = new Set([...names, ...cloudModels.map(c => c.id)]);
   const activeModel = defaultModel || names[0] || null;
   const parsedCloud = parseCloudModel(activeModel);
   const cloudProvider = parsedCloud ? providers.find(p => p.id === parsedCloud.providerId) : undefined;
@@ -165,14 +161,6 @@ function General() {
   };
   return (
     <>
-      <SettingRow setting="general.defaultModel" htmlFor="set-default-model">
-        <select id="set-default-model" className={s.select} value={defaultModel} onChange={e => update({ defaultModel: e.target.value || null })}>
-          <option value="">First installed model</option>
-          {defaultModel && !known.has(defaultModel) && <option value={defaultModel}>{defaultModel} (not installed)</option>}
-          {names.length > 0 && <optgroup label="On this machine">{names.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
-          {cloudModels.length > 0 && <optgroup label="Cloud">{cloudModels.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>}
-        </select>
-      </SettingRow>
       <SettingRow wide setting="general.ollamaAddress" htmlFor="set-ollama-url">
         <input
           id="set-ollama-url" className={s.input} value={urlDraft} spellCheck={false} autoComplete="off"
@@ -184,13 +172,6 @@ function General() {
         <Toggle checked={allowRemote} onChange={toggleRemote} label="Allow a remote Ollama address" />
         <span className={s.value}>Allow remote</span>
         {urlProblem && <p className={s.rowWarn} role="status" data-testid="ollama-url-warning">{urlProblem}</p>}
-      </SettingRow>
-      <SettingRow wide setting="general.modelRoot" htmlFor="set-model-root">
-        <input
-          id="set-model-root" className={s.input} value={modelRoot} spellCheck={false} autoComplete="off"
-          placeholder={defaultRoot ?? DEFAULT_MODEL_ROOT} onChange={e => update({ modelRoot: e.target.value })}
-        />
-        {!modelRoot && defaultRoot && <Button size="sm" icon="refresh" onClick={() => update({ modelRoot: defaultRoot })}>Use default path</Button>}
       </SettingRow>
       <SettingRow setting="general.context" htmlFor="set-context">
         <select id="set-context" className={s.select} value={contextLength} onChange={e => update({ contextLength: Number(e.target.value) })}>
@@ -233,13 +214,20 @@ function General() {
 }
 
 function Models() {
-  const { models, health } = useAppStore(useShallow(st => ({
-    models: st.models, health: st.health,
+  const store = useAppStoreApi();
+  const { models, providers, defaultModel, modelRoot } = useAppStore(useShallow(st => ({
+    models: st.models, providers: st.cloud.providers,
+    defaultModel: st.settings.defaultModel ?? '', modelRoot: st.settings.modelRoot,
   })));
-  const setView = useMainView(v => v.setView);
+  const update = store.getState().updateSettings;
+  const [defaultRoot, setDefaultRoot] = useState<string | null>(null);
+  useEffect(() => { void commands.defaultModelRoot().then(setDefaultRoot, () => setDefaultRoot(null)); }, []);
   const busy = useAppStore(st => Object.values(st.streams).some(stream => stream.status === 'streaming' || stream.status === 'stopping'));
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeNote, setFreeNote] = useState<string | null>(null);
+  const names = models.map(m => m.name);
+  const cloudModels = providers.filter(p => providerReady(p)).flatMap(p => p.models.map(m => ({ id: cloudModelId(p.id, m), label: `${p.name} \u00b7 ${m}` })));
+  const known = new Set([...names, ...cloudModels.map(c => c.id)]);
   const freeMemory = async () => {
     setFreeBusy(true);
     setFreeNote(null);
@@ -254,19 +242,28 @@ function Models() {
   };
   return (
     <>
-      <SettingRow setting="models.installed">
-        <span className={s.value}>{models.length === 0 ? 'None installed' : `${models.length} installed`}</span>
-        <Chip icon={health === 'ok' ? 'check' : 'cloud-off'} tone={health === 'ok' ? 'ok' : 'warn'}>
-          {health === 'ok' ? 'Ollama running' : health === 'down' ? 'Ollama not running' : 'Checking Ollama'}
-        </Chip>
+      <SettingRow setting="general.defaultModel" htmlFor="set-default-model">
+        <select id="set-default-model" className={s.select} value={defaultModel} onChange={e => update({ defaultModel: e.target.value || null })}>
+          <option value="">First installed model</option>
+          {defaultModel && !known.has(defaultModel) && <option value={defaultModel}>{defaultModel} (not installed)</option>}
+          {names.length > 0 && <optgroup label="On this machine">{names.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+          {cloudModels.length > 0 && <optgroup label="Cloud">{cloudModels.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</optgroup>}
+        </select>
+      </SettingRow>
+      <SettingRow wide setting="general.modelRoot" htmlFor="set-model-root">
+        <input
+          id="set-model-root" className={s.input} value={modelRoot} spellCheck={false} autoComplete="off"
+          placeholder={defaultRoot ?? DEFAULT_MODEL_ROOT} onChange={e => update({ modelRoot: e.target.value })}
+        />
+        {!modelRoot && defaultRoot && <Button size="sm" icon="refresh" onClick={() => update({ modelRoot: defaultRoot })}>Use default path</Button>}
       </SettingRow>
       <SettingRow wide setting="models.manager">
         <div className={s.inline}>
-          <Button size="sm" variant="primary" icon="grid" onClick={() => setView('models')}>Open model manager</Button>
           <Button size="sm" variant="ghost" icon="x" disabled={freeBusy || busy} title={busy ? 'Stop the active reply or agent run first' : undefined} onClick={() => void freeMemory()}>{freeBusy ? 'Freeing…' : 'Free GPU memory'}</Button>
           {freeNote && <span className={s.rowMeta} role="status">{freeNote}</span>}
         </div>
       </SettingRow>
+      <ModelsPanel />
     </>
   );
 }
@@ -650,9 +647,9 @@ function Appearance() {
 
 const AGENT_ROLE_FIELDS: readonly { key: 'chat' | 'tool' | 'router' | 'vision' | 'embeddings'; label: string; auto: string }[] = [
   { key: 'chat', label: 'Chat role', auto: 'Active chat model' },
-  { key: 'tool', label: 'Tool caller role', auto: 'Auto (tools-capable or slate-tool)' },
+  { key: 'tool', label: 'Tool caller role', auto: 'Auto (slate-unified or tools-capable)' },
   { key: 'router', label: 'Router role', auto: 'Auto (slate-router when installed)' },
-  { key: 'vision', label: 'Vision role', auto: 'Auto (slate-vision or vision model)' },
+  { key: 'vision', label: 'Vision role', auto: 'Auto (slate-unified or vision model)' },
   { key: 'embeddings', label: 'Embeddings role', auto: 'Auto (embedding model)' },
 ];
 const DEFAULT_AGENT_ROLES: ModelRoles = { mode: 'auto', chat: null, tool: null, router: null, vision: null, embeddings: null };
@@ -968,7 +965,15 @@ function Voice() {
     <>
       <SettingRow wide setting="voice.mode">
         <div className={s.inline}>
-          <Button size="sm" variant="primary" icon="mic" onClick={() => openVoiceStage(store)}>Open voice mode</Button>
+          <Button
+            size="sm"
+            variant="primary"
+            icon="mic"
+            onClick={() => {
+              useMainView.getState().setView('chat');
+              openVoiceStage(store);
+            }}
+          >Open voice mode</Button>
           <span className={s.value}>Ctrl+M</span>
         </div>
       </SettingRow>

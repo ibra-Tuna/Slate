@@ -33,7 +33,7 @@ export default defineConfig(() => ({
         './src/components/changes/SessionChanges.tsx',
         './src/components/preview/PreviewPane.tsx',
         './src/components/telemetry/SessionPane.tsx',
-        './src/components/voice/VoiceStage.tsx',
+        './src/components/voice/VoicePanel.tsx',
         './src/overlays/CommandPalette.tsx',
         './src/overlays/ShortcutsSheet.tsx',
         './src/overlays/ConfirmDialog.tsx',

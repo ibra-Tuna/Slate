@@ -1,4 +1,5 @@
 import type { AppStore } from '../store/createAppStore';
+import { useMainView } from '../components/settings/viewStore';
 import { initialVoiceState, useVoiceStore } from './voiceStore';
 
 /**
@@ -12,7 +13,7 @@ const runtime = (): Promise<Runtime> => (runtimePromise ??= import('./voiceRunti
 
 export function openVoiceStage(store: AppStore): void {
   const current = useVoiceStore.getState();
-  useVoiceStore.setState({ open: true, minimized: store.getState().settings.voice.startMinimized, dictating: false, ownerTabId: null });
+  useVoiceStore.setState({ open: true, minimized: store.getState().settings.voice.startMinimized, typing: false, dictating: false, ownerTabId: null });
   if (!current.sessionId && current.status !== 'starting') {
     void runtime().then(
       rt => rt.startVoiceSession(store),
@@ -40,8 +41,32 @@ export function closeVoiceStage(): void {
 }
 
 export function toggleVoiceStage(store: AppStore): void {
-  if (useVoiceStore.getState().open) closeVoiceStage();
+  const state = useVoiceStore.getState();
+  if (state.open && state.typing) resumeVoice(store);
+  else if (state.open) closeVoiceStage();
   else openVoiceStage(store);
+}
+
+/** Leave voice for the text composer: keep the session open but mute the microphone. */
+export function typeInstead(store: AppStore): void {
+  if (!useVoiceStore.getState().open) return;
+  useVoiceStore.setState({ typing: true, minimized: false });
+  void runtime().then(rt => rt.muteForTyping(store), () => {});
+}
+
+/** Return from the text composer to the voice panel: unmute/resume listening if live. */
+export function resumeVoice(store: AppStore): void {
+  const wasTyping = useVoiceStore.getState().typing;
+  useVoiceStore.setState({ typing: false, minimized: false });
+  if (wasTyping) void runtime().then(rt => rt.resumeAfterTyping(store), () => {});
+}
+
+/** Expand the title-bar pill: switch to Chat when off-chat, reopen the panel and resume if paused. */
+export function expandVoice(store: AppStore): void {
+  const wasTyping = useVoiceStore.getState().typing;
+  if (useMainView.getState().view !== 'chat') useMainView.getState().setView('chat');
+  useVoiceStore.setState({ minimized: false, typing: false });
+  if (wasTyping) void runtime().then(rt => rt.resumeAfterTyping(store), () => {});
 }
 
 /** Composer dictation: starts the same local voice session in insert-only mode; click again to stop. */

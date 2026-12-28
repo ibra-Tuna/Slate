@@ -158,16 +158,21 @@ function handleVoiceEvent(store: AppStore, event: VoiceEvent, token: number): vo
       break;
     }
     case 'audioLevel': {
-      voiceLevels.mic.set(levelsFromAudioEvent(Array.isArray(raw.data) ? raw.data as number[] : []));
+      const voice = useVoiceStore.getState();
+      if (voice.typing || voice.muted || voice.dictating) voiceLevels.mic.fill(0);
+      else voiceLevels.mic.set(levelsFromAudioEvent(Array.isArray(raw.data) ? raw.data as number[] : []));
       break;
     }
     case 'transcriptionDelta': {
-      useVoiceStore.setState({ partial: typeof raw.data === 'string' ? raw.data : '' });
+      const voice = useVoiceStore.getState();
+      useVoiceStore.setState({ partial: voice.typing || voice.muted ? '' : (typeof raw.data === 'string' ? raw.data : '') });
       break;
     }
     case 'transcriptFinal': {
       // CODE-11: while Slate is speaking, microphone text can only be echo of its own voice.
-      if (useVoiceStore.getState().playbackActive) {
+      // Typing instead or a muted mic must also stop feeding transcripts sent to the chat.
+      const voice = useVoiceStore.getState();
+      if (voice.playbackActive || voice.typing || voice.muted) {
         useVoiceStore.setState({ partial: '' });
         break;
       }
@@ -208,6 +213,8 @@ function handleVoiceEvent(store: AppStore, event: VoiceEvent, token: number): vo
         backendState: 'idle',
         playbackActive: false,
         muted: true,
+        typing: false,
+        minimized: false,
         dictating: false,
         partial: '',
         error: message,
@@ -270,19 +277,24 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
       return;
     }
     // Re-read the live store: opening the voice window while starting promotes dictation.
-    const applyPushToTalk = !useVoiceStore.getState().dictating && store.getState().settings.voice.pushToTalk;
+    const live = useVoiceStore.getState();
+    const applyPushToTalk = !live.dictating && store.getState().settings.voice.pushToTalk;
+    // Typing instead while the session starts keeps the microphone muted until the user returns.
+    const mustMute = applyPushToTalk || live.typing;
     useVoiceStore.setState(s => ({
       sessionId,
       status: 'live',
-      backendState: applyPushToTalk ? 'idle' : sawState ? s.backendState : 'listening',
-      muted: applyPushToTalk ? true : s.muted,
+      backendState: mustMute ? 'idle' : sawState ? s.backendState : 'listening',
+      muted: mustMute ? true : s.muted,
     }));
-    if (applyPushToTalk) {
+    if (mustMute) {
       try {
         await commands.voiceSetMode(sessionId, 'muted');
       } catch (error) {
         if (token === sessionToken) {
-          useVoiceStore.setState({ error: messageOf(error, 'Could not switch to push-to-talk mode.') });
+          useVoiceStore.setState({
+            error: messageOf(error, applyPushToTalk ? 'Could not switch to push-to-talk mode.' : 'Could not mute the microphone.'),
+          });
         }
       }
     }
@@ -294,6 +306,8 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
       backendState: 'idle',
       muted: false,
       playbackActive: false,
+      typing: false,
+      minimized: false,
       dictating: false,
       error: messageOf(error, 'Could not start the voice session.'),
     });
@@ -313,7 +327,7 @@ export function openVoiceStage(store: AppStore): void {
   const { sessionId, status, dictating } = useVoiceStore.getState();
   const startMinimized = store.getState().settings.voice.startMinimized;
   // Opening the full stage from an active dictation converts the same session into voice mode.
-  useVoiceStore.setState({ open: true, minimized: startMinimized, dictating: false, ownerTabId: null });
+  useVoiceStore.setState({ open: true, minimized: startMinimized, typing: false, dictating: false, ownerTabId: null });
   if (!sessionId && status !== 'starting') void startVoiceSession(store);
   else {
     attachRuntime(store);
@@ -398,6 +412,25 @@ export function finishVoiceSession(): Promise<void> {
     finishing = null;
   });
   return finishing;
+}
+
+/** Typing instead: mute the running session (or mark the mic muted before it goes live). */
+export async function muteForTyping(store: AppStore): Promise<void> {
+  const state = useVoiceStore.getState();
+  if (!state.open) return;
+  if (!state.sessionId) {
+    useVoiceStore.setState({ muted: true, backendState: 'idle' });
+    return;
+  }
+  await setVoiceMuted(store, true);
+}
+
+/** Return to voice: unmute and resume listening when the session is live. */
+export async function resumeAfterTyping(store: AppStore): Promise<void> {
+  const state = useVoiceStore.getState();
+  if (!state.open || state.typing || !state.sessionId || state.status !== 'live' || !state.muted) return;
+  if (store.getState().settings.voice.pushToTalk) return;
+  await setVoiceMuted(store, false);
 }
 
 /** Apply a microphone-gain change to the running capture stream (CODE-42). */

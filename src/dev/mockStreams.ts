@@ -71,7 +71,7 @@ const CODE_REPLY = `Reconciled the token layer against the **slate.** foundation
 
 const LONG_REPLY = Array.from({ length: 14 }, (_, i) => (i % 5 === 3
   ? `\`\`\`rust\nfn step_${i}(state: &mut State) -> Result<(), AppError> {\n    state.tick += 1;\n    Ok(())\n}\n\`\`\``
-  : `**Step ${i + 1}.** The stream keeps following while you stay at the bottom; scroll up and it lets go, so you can read earlier paragraphs while tokens keep arriving. Scroll back down (or press the Latest pill) and it pins again. Paragraph ${i + 1} adds enough text to make the transcript scroll at every window size.`)).join('\n\n');
+  : `**Step ${i + 1}.** The stream keeps following while you stay at the bottom; scroll up and it lets go, so you can read earlier paragraphs while tokens keep arriving. Scroll back down (or press Jump to latest) and it pins again. Paragraph ${i + 1} adds enough text to make the transcript scroll at every window size.`)).join('\n\n');
 
 const THINKING = [
   'The user wants this to stay small and local. ',

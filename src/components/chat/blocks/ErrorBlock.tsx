@@ -7,7 +7,6 @@ import { useMainView } from '../../settings/viewStore';
 import s from '../Message.module.css';
 
 export const OLLAMA_SERVE = 'ollama serve';
-export const RECOMMENDED_MODEL = 'qwen3.5:4b';
 
 /** Reply failure (§5.6 Error row): one cause, one action, plus a copyable fix for first-run problems. */
 export function ErrorBlock({ error, onRetry, onContinue }: { error: AppErrorView | null | undefined; onRetry?: () => void; onContinue?: () => void }) {
@@ -30,9 +29,8 @@ export function ErrorBlock({ error, onRetry, onContinue }: { error: AppErrorView
       )}
       {kind === 'ModelNotFound' && (
         <div className={s.errorRow}>
-          <span className={s.errorMsg}>Pull a small recommended model in Models, or run:</span>
-          <CommandSnippet command={`ollama pull ${RECOMMENDED_MODEL}`} />
-          <Button size="sm" onClick={() => useMainView.getState().setView('models')}>Open Models</Button>
+          <span className={s.errorMsg}>Open Models to import your local GGUFs with <code>scripts/import-local-models.ps1</code> (or <code>.sh</code>), or pull a model you want.</span>
+          <Button size="sm" onClick={() => useMainView.getState().setView('settings', 'models')}>Open Models</Button>
         </div>
       )}
       {act && <Button size="sm" icon={canContinue ? 'play' : 'refresh'} onClick={act}>{action}</Button>}

@@ -3,9 +3,9 @@ import { prefersReducedMotion } from '../../lib/motionPref';
 import { voiceLevels, type VoiceStageState, type VoiceStyle } from '../../voice/voiceStore';
 import {
   createDots, createFeatures, featuresFromLevels, ORB_GRID_HALF, PILLAR_COUNT, PILLAR_MAX_PROFILES,
-  syntheticSpeechFeatures, WAVE_COLS, zeroFeatures, type VisualFeatures, type VisualizerDot,
+  syntheticSpeechFeatures, WAVE_COLS, zeroFeatures, type VisualizerDot,
 } from './visualizerModel';
-import s from './VoiceStage.module.css';
+import s from './VoicePanel.module.css';
 
 type Rgb = [number, number, number];
 
@@ -29,17 +29,42 @@ function hasSignal(levels: Float32Array): boolean {
   return false;
 }
 
-function drawStaticFrame(
+const REDUCED_PULSE_PERIOD_S: Record<VoiceStageState, number> = {
+  idle: 0, listening: 1.6, thinking: 1.4, talking: 1.5,
+};
+
+/**
+ * Explicit Reduced (Settings → Appearance → Reduced) uses the slow breathing pulse; System and
+ * Full always animate. Only falls back to the OS media query when the appearance layer has not
+ * written `data-motion-pref` yet.
+ */
+export function visualizerReducedMotion(): boolean {
+  if (typeof document === 'undefined') return false;
+  const pref = document.documentElement.dataset.motionPref;
+  if (pref) return pref === 'reduce';
+  return prefersReducedMotion();
+}
+
+/** Slow low-amplitude state-driven breathing pulse for explicit Reduced (period 1.4–1.6 s). */
+export function reducedPulse(state: VoiceStageState, nowMs: number): number {
+  const period = REDUCED_PULSE_PERIOD_S[state];
+  if (!period) return 0;
+  return Math.sin((nowMs / 1000) * ((Math.PI * 2) / period));
+}
+
+export function drawReducedFrame(
   ctx: CanvasRenderingContext2D, cw: number, ch: number,
-  state: VoiceStageState, style: VoiceStyle, features: VisualFeatures, palette: { ink: Rgb; muted: Rgb },
+  state: VoiceStageState, style: VoiceStyle, palette: { ink: Rgb; muted: Rgb }, pulse: number,
+  dots: VisualizerDot[] = createDots(),
 ): void {
-  const dots = createDots();
   const cx = cw * 0.5;
   const cy = ch * 0.5;
   const minDim = Math.min(cw, ch);
   const orbStep = (minDim * 0.39) / ORB_GRID_HALF;
-  const scale = state === 'thinking' ? 0.64 : 0.96;
+  const baseScale = state === 'thinking' ? 0.64 : 0.96;
+  const scale = baseScale * (1 + (state === 'idle' ? 0 : 0.028 * pulse));
   const geom = state === 'talking' ? style : 'orb';
+  const alphaPulse = state === 'idle' ? 1 : 0.82 + 0.18 * (pulse * 0.5 + 0.5);
   ctx.clearRect(0, 0, cw, ch);
   ctx.fillStyle = `rgb(${palette.ink[0]}, ${palette.ink[1]}, ${palette.ink[2]})`;
   for (const d of dots) {
@@ -52,7 +77,7 @@ function drawStaticFrame(
       const colNorm = d.waveCol / (WAVE_COLS - 1);
       const win = Math.sin(colNorm * Math.PI);
       const waveWidth = Math.min(cw * 0.86, 490);
-      const waveHeight = Math.min(ch * 0.44, 156);
+      const waveHeight = Math.min(ch * 0.44, 156) * (1 + 0.08 * pulse);
       x = cx - waveWidth * 0.5 + colNorm * waveWidth;
       y = cy + d.waveRowNorm * waveHeight * 0.2;
       radius = 1.4;
@@ -62,13 +87,14 @@ function drawStaticFrame(
       const pillarWidth = Math.min(cw * 0.095, 50);
       const pillarGap = Math.min(cw * 0.052, 28);
       const total = PILLAR_COUNT * pillarWidth + (PILLAR_COUNT - 1) * pillarGap;
-      const maxH = Math.min(ch * 0.72, 260) * PILLAR_MAX_PROFILES[d.pillarIdx]!;
+      const maxH = Math.min(ch * 0.72, 260) * PILLAR_MAX_PROFILES[d.pillarIdx]! * (1 + 0.08 * pulse);
       const halfH = Math.max((pillarWidth * 0.5) * 1.08, maxH * 0.5 * 0.42);
       x = (cx - total * 0.5) + d.pillarIdx * (pillarWidth + pillarGap) + pillarWidth * 0.5 + d.pillarColNorm * (pillarWidth * 0.5 - 3.2);
       y = cy + d.pillarRowNorm * halfH * 0.8;
       radius = 1.5;
       alpha = 0.55;
     }
+    alpha *= alphaPulse;
     if (alpha <= 0.02) continue;
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.beginPath();
@@ -76,7 +102,6 @@ function drawStaticFrame(
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  void features;
 }
 
 function createRenderer(
@@ -93,6 +118,8 @@ function createRenderer(
   let raf = 0;
   let disposed = false;
   let lastFrameMs = 0;
+  let lastReducedDraw = 0;
+  let reducedMode = false;
   let lastActiveGeom: VoiceStyle = 'orb';
   let lastVisualState: VoiceStageState = 'idle';
   let morphStartMs = 0;
@@ -347,36 +374,35 @@ function createRenderer(
     }
   };
 
+  const drawReduced = (nowMs: number) => {
+    if (lastReducedDraw !== 0 && nowMs - lastReducedDraw < 66) return;
+    lastReducedDraw = nowMs;
+    const { state, style } = getVisual();
+    drawReducedFrame(ctx, cw, ch, state, style, palette, reducedPulse(state, nowMs), dots);
+  };
+
   const frame = (nowMs: number) => {
     if (disposed) return;
-    if (prefersReducedMotion()) {
-      raf = 0;
-      const { state, style } = getVisual();
-      zeroFeatures(raw);
-      if (state === 'talking') syntheticSpeechFeatures(0, raw);
-      drawStaticFrame(ctx, cw, ch, state, style, raw, palette);
+    raf = requestAnimationFrame(frame);
+    const reducedNow = visualizerReducedMotion();
+    if (reducedNow !== reducedMode) {
+      reducedMode = reducedNow;
+      lastFrameMs = 0;
+      lastReducedDraw = 0;
+    }
+    if (reducedNow) {
+      drawReduced(nowMs);
       return;
     }
     drawFrame(nowMs, false);
-    raf = requestAnimationFrame(frame);
   };
 
   const refresh = () => {
     if (disposed) return;
     palette = readPalette();
-    if (prefersReducedMotion()) {
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
-      const { state, style } = getVisual();
-      zeroFeatures(raw);
-      if (state === 'talking') syntheticSpeechFeatures(0, raw);
-      drawStaticFrame(ctx, cw, ch, state, style, raw, palette);
-      return;
-    }
-    if (!raf) {
-      lastFrameMs = 0;
-      raf = requestAnimationFrame(frame);
-    }
+    lastReducedDraw = 0;
+    lastFrameMs = 0;
+    if (!raf) raf = requestAnimationFrame(frame);
   };
 
   resize();
@@ -389,7 +415,7 @@ function createRenderer(
   window.addEventListener('resize', onWindowResize);
   if (typeof MutationObserver !== 'undefined') {
     mutationObserver = new MutationObserver(() => refresh());
-    mutationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tone', 'data-motion'] });
+    mutationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tone', 'data-motion', 'data-motion-pref'] });
   }
   refresh();
 

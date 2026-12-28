@@ -132,26 +132,29 @@ html[data-user-align="left"] .userLine { flex-direction: row-reverse; }
 }
 .cmd code { overflow-wrap: anywhere; }
 
-/* latest pill — floating UI, the one place a shadow belongs. Full-pill optical room:
-   strip = (1 - pi / 4) * R with R = height / 2 (~0.2146 R). The label gains the strip;
-   the icon edge equals its vertical room so it stays concentric with the round end. */
+/* latest bar — slim border-only bar above the composer, matching composer width; no shadow. */
 .latest {
-  position: absolute; inset-inline-start: 50%; inset-block-end: var(--size-3); translate: -50% 0; z-index: var(--z-raised);
-  --pill-h: var(--hit-min);
-  --pill-r: calc(var(--pill-h) / 2);
-  --pill-strip: calc(var(--pill-r) * (1 - pi / 4));
-  --pill-px: var(--size-3);
-  --pill-icon-edge: calc((var(--pill-h) - 2px - 12px) / 2 - var(--pill-px));
-  display: inline-flex; align-items: center; gap: var(--size-1);
-  height: var(--pill-h); padding: 0 var(--size-3);
-  border: 1px solid var(--border-default); border-radius: var(--pill-r);
-  background: var(--surface-elevated); color: var(--text-primary); font: inherit; font-size: var(--fs-sm);
-  box-shadow: var(--shadow-default); cursor: pointer;
+  flex: none;
+  display: flex; align-items: center; justify-content: center; gap: var(--size-2);
+  width: calc(100% - var(--space-4) * 2);
+  max-width: var(--read-w);
+  min-height: var(--hit-min);
+  margin: 0 auto var(--size-2);
+  padding: var(--size-1) var(--size-3);
+  border: 1px solid var(--border-default); border-radius: var(--radius-2);
+  background: var(--surface-elevated); color: var(--text-secondary);
+  font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition: border-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
-.latest > svg { --edge: var(--pill-icon-edge); translate: 0 -0.5px; }
-.latestLabel { --edge: var(--pill-strip); }
-.latest > :first-child { margin-inline-start: var(--edge); }
-.latest > :last-child { margin-inline-end: var(--edge); }
+.latest:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.latest > svg { translate: 0 -0.5px; flex: none; }
+.latestLabel { line-height: 1; }
+.latestCount {
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  color: var(--text-muted); font-variant-numeric: tabular-nums;
+}
+.latestDot { width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--ink); flex: none; }
 .latest:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 
 /* version switcher */

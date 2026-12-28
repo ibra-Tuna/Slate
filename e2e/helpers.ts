@@ -74,7 +74,7 @@ export async function seedTranscript(page: Page, count: number) {
         : `Answer ${i}: the render path stays short.\n\n- point one\n- point two\n\n\`\`\`ts\nconst n = ${i};\n\`\`\``;
       return {
         id: `seed-${i}`, role: user ? 'user' : 'assistant', timestamp: ts,
-        model: user ? null : 'slate-chat', blocks: [{ type: 'text', id: `seed-b-${i}`, content: body }],
+        model: user ? null : 'slate-unified', blocks: [{ type: 'text', id: `seed-b-${i}`, content: body }],
         tokenUsage: null, attachmentIds: [], status: 'complete', error: null,
         variants: [], activeVariant: 0, source: 'typed',
       };

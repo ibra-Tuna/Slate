@@ -40,9 +40,9 @@ export interface SettingRowSpec {
 
 export const SETTING_ROWS = [
   {
-    id: 'general.defaultModel', section: 'general', label: 'Default model',
+    id: 'general.defaultModel', section: 'models', label: 'Default model',
     hint: 'Fallback for tabs without a per-tab override. The model picker in the composer switches only the current tab.',
-    keys: ['defaultModel'], keywords: 'model ollama cloud composer',
+    keys: ['defaultModel'], keywords: 'model ollama cloud composer slate-unified',
   },
   {
     id: 'general.ollamaAddress', section: 'general', label: 'Ollama address',
@@ -50,9 +50,9 @@ export const SETTING_ROWS = [
     keys: ['ollamaBaseUrl', 'allowRemoteOllama'], keywords: 'server url host remote',
   },
   {
-    id: 'general.modelRoot', section: 'general', label: 'Model folder',
-    hint: 'Read by the model manager when it verifies a local folder. The import script takes -ModelRoot or SLATE_MODEL_ROOT instead.',
-    keys: ['modelRoot'], keywords: 'gguf backup path import',
+    id: 'general.modelRoot', section: 'models', label: 'Model folder',
+    hint: 'Read by the model manager when it verifies a local folder. Lists llm, router, stt and tts folders. The import script takes -ModelRoot or SLATE_MODEL_ROOT instead.',
+    keys: ['modelRoot'], keywords: 'gguf backup path import llm router stt tts',
   },
   {
     id: 'general.context', section: 'general', label: 'Context size',
@@ -80,13 +80,9 @@ export const SETTING_ROWS = [
     keys: ['memoryProfile'], keywords: 'vram ram unload keep resident profile',
   },
   {
-    id: 'models.installed', section: 'models', label: 'Installed models',
-    hint: 'The local Ollama models Slate can run.', keys: [], keywords: 'ollama list',
-  },
-  {
     id: 'models.manager', section: 'models', label: 'Model manager',
-    hint: 'Pull a model by name, unload it from memory, delete it, or re-verify the local model folder.',
-    keys: [], keywords: 'pull delete unload verify',
+    hint: 'Pull a model by name, unload it from memory, delete it, free GPU memory, or re-verify the local model folder.',
+    keys: [], keywords: 'pull delete unload verify gpu memory installed',
   },
   {
     id: 'cloud.add', section: 'cloud', label: 'Add a provider',
@@ -165,7 +161,7 @@ export const SETTING_ROWS = [
   {
     id: 'agent.modelRoles', section: 'agent', label: 'Model roles',
     hint: 'Auto matches installed models to chat, tool-calling, router, vision and embeddings. Manual uses only the slots you assign; router and tool-caller turns stay local.',
-    keys: ['modelRoles'], keywords: 'router tool vision embeddings auto manual chat role slate-router slate-tool',
+    keys: ['modelRoles'], keywords: 'router tool vision embeddings auto manual chat role slate-unified slate-router slate-chat slate-tool slate-vision',
   },
   {
     id: 'interface.sendKey', section: 'interface', label: 'Send key',
@@ -199,7 +195,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.mode', section: 'voice', label: 'Voice mode',
-    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Dictate from the composer mic button (recognition model only); open the stage with Ctrl+M to hear replies.',
+    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Dictate from the composer mic button (recognition model only); open voice mode with Ctrl+M to hear replies.',
     keys: [], keywords: 'microphone speech audio stage start',
   },
   {
@@ -209,7 +205,7 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.outputDevice', section: 'voice', label: 'Output device',
-    hint: 'Speaker used for spoken replies. Headphones are recommended: with speakers, listening pauses while Slate speaks so a reply is not heard as your next message. If playback is unavailable the voice window says so.',
+    hint: 'Speaker used for spoken replies. Headphones are recommended: with speakers, listening pauses while Slate speaks so a reply is not heard as your next message. If playback is unavailable the voice panel says so.',
     keys: ['voice.outputDeviceId'], keywords: 'speaker headphones playback output',
   },
   {
@@ -259,17 +255,17 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.pushToTalk', section: 'voice', label: 'Push to talk',
-    hint: 'Hold the stage talk button to capture instead of hands-free listening. Dictation from the composer microphone ignores this and toggles with its own button.',
+    hint: 'Hold the voice panel talk button to capture instead of hands-free listening. Dictation from the composer microphone ignores this and toggles with its own button.',
     keys: ['voice.pushToTalk'], keywords: 'ptt hold manual push',
   },
   {
     id: 'voice.visualizer', section: 'voice', label: 'Visualizer',
-    hint: 'Style used by the voice stage.',
+    hint: 'Style used by the voice panel.',
     keys: ['voice.style'], keywords: 'orb wave pillars style',
   },
   {
     id: 'voice.startMinimized', section: 'voice', label: 'Start minimized',
-    hint: 'Opens the voice stage as a compact title-bar pill; expand it when you need the canvas.',
+    hint: 'Opens voice mode as a compact title-bar pill; expand it when you need the panel.',
     keys: ['voice.startMinimized'], keywords: 'collapsed composer pill',
   },
   {

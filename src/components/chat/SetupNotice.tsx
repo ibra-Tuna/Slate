@@ -5,7 +5,7 @@ import { openExternal } from '../../lib/openExternal';
 import { Button } from '../../primitives/Button';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { CommandSnippet } from './CommandSnippet';
-import { RECOMMENDED_MODEL, OLLAMA_SERVE } from './blocks/ErrorBlock';
+import { OLLAMA_SERVE } from './blocks/ErrorBlock';
 import { useMainView } from '../settings/viewStore';
 import s from './Composer.module.css';
 
@@ -53,10 +53,9 @@ export function SetupNotice() {
     return (
       <div className={s.notice} role="status" data-state="no-models">
         <span className={s.noticeHead}><Icon name="database" size={14} />No models installed</span>
-        <span className={s.noticeText}>Open Models to pull a model, or run <code>ollama pull {RECOMMENDED_MODEL}</code> (a small model that can use tools), then retry.</span>
+        <span className={s.noticeText}>Open Models to import your local GGUF files as <code>slate-unified</code> with <code>scripts/import-local-models.ps1</code> (or <code>.sh</code>; see <code>docs/LOCAL_MODELS.md</code>), then retry.</span>
         <span className={s.noticeRow}>
-          <CommandSnippet command={`ollama pull ${RECOMMENDED_MODEL}`} />
-          <Button size="sm" onClick={() => useMainView.getState().setView('models')}>Open Models</Button>
+          <Button size="sm" onClick={() => useMainView.getState().setView('settings', 'models')}>Open Models</Button>
           {retry}
         </span>
       </div>

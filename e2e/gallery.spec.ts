@@ -37,7 +37,7 @@ async function shot(page: Page, name: string) {
 
 async function pinToBottom(page: Page) {
   // Seeded/streamed content can grow after the layout effect (fonts, code blocks); pin again so
-  // the "Latest" pill is gone and no bubble is clipped at the top edge.
+  // the "Jump to latest" bar is gone and no bubble is clipped at the top edge.
   await page.getByTestId('message-list').evaluate(el => { el.scrollTop = el.scrollHeight; });
   await page.waitForTimeout(250);
 }

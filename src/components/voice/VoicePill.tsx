@@ -1,17 +1,25 @@
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
-import { useAppStore } from '../../store/StoreProvider';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { isBusy } from '../../store/slices/stream';
-import { closeVoiceStage } from '../../voice/voiceActions';
+import { closeVoiceStage, expandVoice } from '../../voice/voiceActions';
 import { resolveVoiceVisualState, useVoiceStore } from '../../voice/voiceStore';
+import { useMainView } from '../settings/viewStore';
 import s from './VoicePill.module.css';
 
 const LABELS = { idle: 'Paused', listening: 'Listening', thinking: 'Thinking', talking: 'Speaking' } as const;
 
-/** Compact title-bar pill for the minimized voice stage; expands on click. */
+/**
+ * Compact title-bar pill for voice mode: shown when minimized, while typing instead, or while
+ * the user is on Settings/Models. Clicking it returns to Chat, reopens the composer voice panel
+ * and resumes listening when the mic was muted by typing.
+ */
 export function VoicePill() {
+  const store = useAppStoreApi();
+  const view = useMainView(st => st.view);
   const open = useVoiceStore(st => st.open);
   const minimized = useVoiceStore(st => st.minimized);
+  const typing = useVoiceStore(st => st.typing);
   const status = useVoiceStore(st => st.status);
   const backendState = useVoiceStore(st => st.backendState);
   const playbackActive = useVoiceStore(st => st.playbackActive);
@@ -20,13 +28,13 @@ export function VoicePill() {
     for (const stream of Object.values(st.streams)) if (isBusy(stream)) return true;
     return false;
   });
-  if (!open || !minimized) return null;
+  if (!open || !(minimized || typing || view !== 'chat')) return null;
   const visual = resolveVoiceVisualState({ open, status, backendState, muted, playbackActive, chatBusy });
-  const label = LABELS[visual];
+  const label = status === 'error' ? 'Offline' : status === 'starting' ? 'Connecting' : LABELS[visual];
   const live = status === 'live' && visual !== 'idle';
   return (
     <div className={s.pill} data-state={visual} data-testid="voice-pill">
-      <button type="button" className={s.expand} onClick={() => useVoiceStore.setState({ minimized: false })} aria-label={`Expand voice mode (${label})`}>
+      <button type="button" className={s.expand} onClick={() => expandVoice(store)} aria-label={`Expand voice mode (${label})`}>
         <AnimatedIcon
           name={visual === 'listening' || visual === 'talking' ? 'voice-wave' : 'voice-orb'}
           size={14}

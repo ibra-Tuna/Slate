@@ -6,11 +6,13 @@ test('send a message and see the streamed reply', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  // model picker lists the mock models with slate-chat first
-  await page.getByRole('button', { name: /Model: slate-chat/ }).click();
+  // model picker lists the mock models with slate-unified first
+  await page.getByRole('button', { name: /Model: slate-unified/ }).click();
   const options = page.getByRole('menuitemradio');
-  await expect(options.first()).toContainText('slate-chat');
-  await expect(options.nth(1)).toContainText('slate-vision');
+  await expect(options.first()).toContainText('slate-unified');
+  await expect(options.first()).toContainText('Tools');
+  await expect(options.first()).toContainText('Vision');
+  await expect(options.nth(1)).toContainText('slate-router');
   await page.keyboard.press('Escape');
 
   const input = page.getByRole('textbox', { name: 'Message Slate' });

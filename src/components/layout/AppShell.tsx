@@ -11,7 +11,6 @@ import { useLayer } from '../../primitives/LayerStackProvider';
 import { Splitter } from '../../primitives/Splitter';
 import { DEFAULT_TERMINAL_H, drawerVisible, inspectorVisible, panelMode } from '../../store/slices/layout';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { useVoiceStore } from '../../voice/voiceStore';
 import { useMainView } from '../settings/viewStore';
 import { BottomTerminal } from './BottomTerminal';
 import { ChatStage } from './ChatStage';
@@ -27,14 +26,12 @@ const ConfirmDialogLazy = lazyPreload(() => import('../../overlays/ConfirmDialog
 const ImageViewerLazy = lazyPreload(() => import('../../overlays/ImageViewer').then(m => ({ default: m.ImageViewer })));
 const ShortcutsSheetLazy = lazyPreload(() => import('../../overlays/ShortcutsSheet').then(m => ({ default: m.ShortcutsSheet })));
 const ToasterLazy = lazyPreload(() => import('../../overlays/Toaster').then(m => ({ default: m.Toaster })));
-const VoiceStageLazy = lazyPreload(() => import('../voice/VoiceStage').then(m => ({ default: m.VoiceStage })));
 const AppContextMenuLazy = lazyPreload(() => import('./AppContextMenu').then(m => ({ default: m.AppContextMenu })));
 const CommandPalette = CommandPaletteLazy.Component;
 const ConfirmDialog = ConfirmDialogLazy.Component;
 const ImageViewer = ImageViewerLazy.Component;
 const ShortcutsSheet = ShortcutsSheetLazy.Component;
 const Toaster = ToasterLazy.Component;
-const VoiceStage = VoiceStageLazy.Component;
 const AppContextMenu = AppContextMenuLazy.Component;
 
 /** Keeps Esc closing an overlay while its lazy chunk is still loading (no suspended dead key). */
@@ -50,14 +47,13 @@ export const preloadOverlays = () => Promise.all([
   ImageViewerLazy.preload(),
   ShortcutsSheetLazy.preload(),
   ToasterLazy.preload(),
-  VoiceStageLazy.preload(),
   AppContextMenuLazy.preload(),
 ]);
 
 /** Frameless workspace shell (§5.1): title bar, rail, drawer, center, inspector, terminal, overlays. */
 export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boolean }) {
   const store = useAppStoreApi();
-  const commands = useMemo(() => buildCommands({ store, openSettings: () => useMainView.getState().setView('settings'), openModels: () => useMainView.getState().setView('models') }), [store]);
+  const commands = useMemo(() => buildCommands({ store, openSettings: () => useMainView.getState().setView('settings'), openModels: () => useMainView.getState().setView('settings', 'models') }), [store]);
   useGlobalShortcuts(commands);
   // CODE-65: notices raised by the core after startup (e.g. a damaged conversation moved aside)
   // reach the user as a lasting danger toast, like the startup notices in hydrate().
@@ -80,13 +76,12 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
     mode: panelMode(st), drawerOpen: drawerVisible(st), inspOpen: inspectorVisible(st), overlayPanel: st.overlayPanel,
     terminalOpen: st.settings.ui.terminalOpen, closeOverlay: st.closeOverlayPanel,
   })));
-  const voiceStageOpen = useVoiceStore(st => st.open);
   const paletteOpen = useAppStore(st => st.paletteOpen);
   const shortcutsOpen = useAppStore(st => st.shortcutsOpen);
   const confirmOpen = useAppStore(st => st.confirmRequest !== null);
   const imageOpen = useAppStore(st => st.imageViewer !== null);
-  // Voice mode is a non-modal floating panel: the title bar, rail, panes and window controls
-  // stay interactive (dragging, minimize, close) while it is open.
+  // Voice mode lives in the composer (Chat) and the title-bar pill (minimized or off-chat);
+  // the title bar, rail, panes and window controls stay interactive.
   const sizes = usePanelSizes();
   const docked = mode === 'docked';
   const centerRef = useRef<HTMLElement>(null);
@@ -135,7 +130,6 @@ export function AppShell({ mac, booted = true }: { mac?: boolean; booted?: boole
             <ErrorBoundary label="Terminal"><BottomTerminal /></ErrorBoundary>
           </div>
         </div>
-        {voiceStageOpen && <Suspense fallback={null}><VoiceStage /></Suspense>}
         <Suspense fallback={null}><Toaster /></Suspense>
         <Suspense fallback={<PendingOverlay open={confirmOpen} onClose={() => store.getState().settleConfirm(false)} />}><ConfirmDialog /></Suspense>
         <Suspense fallback={<PendingOverlay open={paletteOpen} onClose={() => store.getState().setPaletteOpen(false)} />}><CommandPalette /></Suspense>
