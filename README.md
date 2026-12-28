@@ -2,42 +2,34 @@
   <img src="assets/banner/slate-banner.png" alt="Slate — a local-first AI coding workspace" width="100%">
 </p>
 
-<h1 align="center">Slate: a local AI coding agent for Windows and Ollama</h1>
+<h1 align="center">Slate: a local AI coding agent for Windows</h1>
 
 <p align="center">
-  <strong>Slate</strong> is a free, open-source (MIT) local-first AI coding workspace for Windows 10/11.
-  Chat with your own Ollama models and let an agent work in your project. Slate asks before it edits
+  Free, open-source (MIT) local-first AI coding workspace for Windows 10/11.
+  Chat with your own models and let an agent work in your project. Slate asks before it edits
   a file or runs a command unless you approve that action. Cloud models are optional and chat-only
   for now.
-</p>
-
-<p align="center">
+  <br><br>
   <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.3"><strong>Download Slate 0.5.3 Beta</strong></a>
   &nbsp;·&nbsp; <a href="#get-slate-windows">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
   &nbsp;·&nbsp; <a href="docs/SCREENSHOTS.md">Screenshots</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ibra-Tuna/Slate/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI status"></a>
-  <a href="https://github.com/ibra-Tuna/Slate/releases/latest"><img src="https://img.shields.io/github/v/release/ibra-Tuna/Slate?style=for-the-badge&label=release&logo=github&logoColor=white" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/ibra-Tuna/Slate?style=for-the-badge&label=license&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>
-  <a href="https://github.com/ibra-Tuna/Slate/releases"><img src="https://img.shields.io/github/downloads/ibra-Tuna/Slate/total?style=for-the-badge&label=downloads&logo=github&logoColor=white" alt="Downloads"></a>
-  <a href="https://github.com/ibra-Tuna/Slate/commits/main"><img src="https://img.shields.io/github/last-commit/ibra-Tuna/Slate?style=for-the-badge&label=last%20commit&logo=git&logoColor=white" alt="Last commit"></a>
-</p>
+<br>
 
 <p align="center">
   <img src="https://img.shields.io/badge/local--first-AI%20coding%20agent-111111?style=for-the-badge" alt="Local-first AI coding agent">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10 and 11 x64">
-  <img src="https://img.shields.io/badge/Tauri-2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri 2">
   <img src="https://img.shields.io/badge/Rust-stable-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust">
-  <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19">
   <img src="https://img.shields.io/badge/Ollama-0.9%2B-111111?style=for-the-badge&logo=ollama&logoColor=white" alt="Ollama 0.9+">
+  <br>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ibra-Tuna/Slate?style=for-the-badge&label=license&logo=opensourceinitiative&logoColor=white" alt="License: MIT"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/ibra-Tuna/Slate/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white" alt="CI status"></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases"><img src="https://img.shields.io/github/downloads/ibra-Tuna/Slate/total?style=for-the-badge&label=downloads&logo=github&logoColor=white" alt="Downloads"></a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/01-empty-state.png" alt="Slate empty workspace with the monogram, composer and suggested prompts" width="100%">
-</p>
+<br>
 
 ## Before you download (v0.5.3 Beta)
 
