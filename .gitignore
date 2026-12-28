@@ -40,3 +40,6 @@ oc_tree.json
 # Graphify generated output (local knowledge graph, never part of Slate)
 graphify-out/
 .graphifyignore
+
+# Local audit artifacts (screenshots, probes)
+artifacts/

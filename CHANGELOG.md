@@ -4,6 +4,68 @@ Notable changes to Slate, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.5.4] - 2026-12-28
+
+The "unified local model and quieter UI" beta (tag `v0.5.4`, published as a pre-release). One
+local multimodal `slate-unified` model now covers chat, tool calling, vision and coding, with the
+230M `slate-router` kept as the gatekeeper and all raw GGUFs kept on disk.
+
+### Added
+
+- **`slate-unified` local runtime.** Built on Ollama 0.40.22 from the owner's Qwen3.5-4B Uncensored
+  Aggressive Q4_K_M GGUF plus the HauhauCS Qwen3.5-4B Uncensored Aggressive BF16 mmproj (SHA-256
+  verified before use) using two `FROM` lines (weights, then projector), `RENDERER qwen3.5`,
+  `PARSER qwen3.5` and known-good sampling. `ollama show` reports the projector and `completion`,
+  `vision`, `tools`, `thinking`; text/thinking, vision and native tool-call smokes pass.
+- **Compatibility aliases.** `slate-chat`, `slate-tool` and `slate-vision` are zero-copy
+  `ollama cp` copies sharing `slate-unified`'s model ID for one release; Slate's role defaults
+  resolve chat, tool and vision directly to `slate-unified` and routing to `slate-router`.
+- **Repo alignment.** New `modelfiles/slate-unified.Modelfile`; import script rewritten for
+  `slate-unified` (+ aliases) and optional `slate-router` with capability verification and no
+  official Ollama fallback; preflight requires `slate-unified`; boot warm-up skips legacy aliases
+  by digest; mock data, tests and docs updated.
+- **Embedded model manager.** The full model manager (GPU line, Ollama health, Refresh, pull form,
+  downloads, installed models with Unload/Delete, local manifest Re-verify) now lives inside
+  **Settings → Models**. The standalone Models screen and "Open model manager" button are removed;
+  rail/menu and command-palette Models entries deep-link to Settings → Models. **Default model**
+  and **Model folder** moved from General to Models, with a single default selector and row badge
+  instead of per-row Set default buttons.
+- **Composer voice panel.** Voice mode is now an in-flow panel in the composer (same width/radius
+  as the prompt input, no floating overlay or scrim) with one status label, visualizer, transcript
+  only when there is text, approval/notice/error panels with one action each, Listen/Mute/Interrupt,
+  End, minimize and tiny key hints. `Type instead` shows the text composer, mutes the mic and shows
+  `Use voice` to resume; minimize goes to the title-bar VoicePill, and on Settings/Models only the
+  pill shows and clicking it returns to Chat and reopens the panel. Removed the Audio settings
+  popover, Style cycle, transport label, duplicate status/caption and duplicate settings links;
+  Settings → Voice remains the single home for voice settings.
+- **Visualizer motion fix.** System/Full animate while listening and speaking (all of orb, wave,
+  pillars verified live); explicit **Reduced** now draws a slow, low-amplitude state-driven
+  breathing pulse (1.4–1.6 s period) instead of a frozen frame.
+- **Jump to latest bar.** Replaced the floating shadow pill with a slim border-only,
+  composer-width bar above the composer (`arrow-down` + "Jump to latest") with a subtle unread
+  count when assistant messages arrive while scrolled away.
+- **Smaller title-bar mark.** `BrandMark` box 30 → 26px and monogram 24×20 → 21×17.5px.
+
+### Changed
+
+- **Quiet headers (Settings / Models / panel sections only).** Page titles 14px semibold,
+  card/section titles 13px semibold, sub-labels 12px medium muted; Chat header, voice panel
+  heading and drawer titles keep their existing hierarchy.
+- **Settings defaults.** Saved Slate settings now use `defaultModel: "slate-unified"`,
+  `thinkingSetting: "default"` and `modelRoot: "E:\Local Models\models"` (portable code defaults
+  unchanged). `contextLength` stays 8192 with auto-fit on; measured 100% GPU at both 4096 and 8192
+  with the voice stack warm (see `docs/PERF.md`).
+- **Copy and docs.** Settings/empty-state copy points at `slate-unified` / `slate-router` and the
+  local import script instead of pulling an official fallback model; `docs/LOCAL_MODELS.md`,
+  `docs/SETUP.md`, `docs/PERF.md`, `docs/SHORTCUTS.md`, `docs/ROADMAP.md` (D-4 note) and README
+  updated.
+
+### Removed
+
+- `modelfiles/slate-chat.Modelfile`, `slate-tool.Modelfile`, `slate-vision.Modelfile` and the
+  standalone Models view (`ModelsView` screen path, `VoiceStage` floating overlay, Audio settings
+  popover, visualizer Style cycle, static `drawStaticFrame` visualizer path).
+
 ## [0.5.3] - 2026-12-27
 
 The "UI polish, launch model warm-up and calmer loading" release (tag `v0.5.3`). Same Ollama

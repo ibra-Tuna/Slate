@@ -1,7 +1,8 @@
 # Slate. plan and status
 
-Last updated 2026-12-27 (v0.5.3 UI polish, launch model warm-up and calmer loading release; v0.5.2
-startup/memory/workspace remains available).
+Last updated 2026-12-28 (v0.5.4 unified local model and quieter UI beta pre-release; v0.5.3 UI
+polish, launch model warm-up and calmer loading release remains `releases/latest` until the beta
+is promoted).
 status document. `docs/ROADMAP.md` is the historical implementation plan (tasks 0.1 to 5.4), and
 `docs/RELEASE-PLAN.md` records what shipped in each release.
 
@@ -44,7 +45,19 @@ What v0.5.0 contains:
    is the current release (`releases/latest`, published 2026-12-27T09:14:05Z, asset
    `SlateSetup.exe` 65,929,216 bytes, SHA-256
    `df865a17a8632d91bdea8ef8f2c04bf036d0d903150559ea24f4b0d982bd4ecb`).
-4. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
+4. **v0.5.4 unified local model and quieter UI (published as a beta pre-release).** One local
+   multimodal `slate-unified` model (Qwen3.5-4B Q4_K_M + HauhauCS BF16 projector, verified
+   projector + completion/vision/tools/thinking) covers chat/tools/vision/coding; `slate-router`
+   stays on the 230M gatekeeper; `slate-chat`/`slate-tool`/`slate-vision` are zero-copy
+   compatibility aliases; all raw GGUFs are kept and no official Ollama fallback is used.
+   Settings → Models embeds the full model manager (Default model + Model folder moved there);
+   voice mode becomes an in-flow composer panel with `Type instead` mute/resume and title-bar
+   pill off-chat; explicit Reduced uses a slow breathing visualizer pulse while System/Full
+   animate; the Latest pill becomes a composer-width Jump to latest bar; Settings/Models headers
+   use a 14/13/12 ladder and the title-bar BrandMark is smaller. Plan in
+   `docs/plans/2026-12-28-unified-model-and-ui-overhaul.md`. Measured on the owner's GTX 1060:
+   4096/8192 context 100% GPU with the voice stack warm (see `docs/PERF.md` §12).
+5. **Installed-app manual acceptance.** Real microphone capture/dictation and interactive approval
    clicks in the packaged WebView were not automated; AMD/Intel GPU probes, a live cloud-provider
    turn, the 200% zoom/screen-reader pass, packaged white-screen/safe-mode smoke, a large
    home-folder workspace smoke and cold-start/first-token/React Profiler/resource matrix
@@ -59,8 +72,9 @@ What v0.5.0 contains:
    enforcement remains follow-up work.
 7. **Not built yet.** Dev-server runner, preview server and reverse proxy, element picker, worktree tabs, skills and MCP host, shortcuts recorder, runtime subagents. Cloud models are chat-only for now; the agent and images need a local model. Update checks are on demand in **Settings → About** (weekly automatic opt-in checks are not implemented yet).
 8. **Local model import script.** The GGUF import scripts and the PowerShell preflight are
-   covered by unit/manual checks where available, but a clean run on another machine with real
-   Ollama remains a manual acceptance step; router and tool models are optional.
+   covered by DryRun/parser checks where available, but a clean run on another machine with real
+   Ollama remains a manual acceptance step; `slate-unified` is required and `slate-router` is
+   optional.
 
 ## Known gaps and risks
 

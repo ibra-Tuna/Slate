@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import pkg from '../../../package.json';
 import { mockBackend } from '../../test/ipc';
 import { renderWithStore, screen, waitFor } from '../../test/render';
 import { createAppStore } from '../../store/createAppStore';
@@ -29,7 +30,7 @@ describe('WorkspaceStrip + project picker', () => {
     const { store } = setup();
     const { user } = renderWithStore(<WorkspaceStrip />, { store });
     const strip = screen.getByTestId('workspace-strip');
-    expect(strip).toHaveTextContent('Slate v0.5.3');
+    expect(strip).toHaveTextContent(`Slate v${pkg.version}`);
     expect(strip).toHaveTextContent('/work/demo');
     await waitFor(() => expect(strip).toHaveTextContent('main'));
 

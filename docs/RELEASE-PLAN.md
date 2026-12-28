@@ -23,6 +23,46 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
+## v0.5.4 Beta - unified local model and quieter UI (2026-12-28)
+
+Plan: `docs/plans/2026-12-28-unified-model-and-ui-overhaul.md`. Published as a **beta
+pre-release** (tag `v0.5.4`, release title `Slate v0.5.4 (Beta)`, `--latest=false`); release
+URL/timestamp/asset size/SHA-256 and run IDs are recorded below after the tag workflow finishes.
+
+- [x] Track A runtime: verified HauhauCS mmproj SHA-256/size (675,568,768 B,
+  `a1e32e86...a0f22`), built `slate-unified` with two `FROM` lines + `RENDERER`/`PARSER qwen3.5`
+  (projector + completion/vision/tools/thinking gate passed), smoke-tested text/thinking/vision/
+  tool call + follow-up/router, replaced `slate-chat`/`slate-tool`/`slate-vision` with zero-copy
+  `ollama cp` aliases sharing ID `ae82217b43d9` (runner reuse verified), kept `slate-router` and
+  all raw GGUFs. Ollama blobs 7,135,240,180 → 3,629,683,237 B (reclaimed 3,505,556,943 B ≈ 3.51 GB).
+  VRAM with voice stack warm: 4096 = 3.2 GB/100% GPU/5952 MiB used; 8192 = 3.4 GB/100% GPU/5880
+  MiB used (no spill; saved `contextLength` stays 8192 with auto-fit on).
+- [x] Saved Slate settings backup made beside settings.json and updated: `defaultModel:
+  "slate-unified"`, `thinkingSetting: "default"`, `modelRoot: "E:\Local Models\models"`, roles
+  auto/null.
+- [x] Repo alignment: `modelfiles/slate-unified.Modelfile` (+ retired chat/tool/vision
+  Modelfiles), import/preflight scripts, Rust `DEFAULT_CHAT/TOOL/VISION_MODEL = "slate-unified"`
+  with router kept, boot warm-up alias/digest dedupe, mocks/tests/docs updated; no official
+  fallback anywhere.
+- [x] Track B UI: embedded Models manager in Settings → Models (standalone screen removed;
+  Default model + Model folder moved; single selector + row badge), in-flow composer VoicePanel
+  (Type instead mute + Use voice resume; pill on minimize and Settings/Models; transport-only;
+  Audio settings popover/Style cycle/transport label/duplicate links removed; Settings → Voice
+  owns all voice controls), visualizer live probe + explicit-Reduced breathing pulse, quiet
+  14/13/12 Settings/Models/panel headers, composer-width border-only Jump to latest bar with
+  unread count, smaller BrandMark (26px/21×17.5). Screenshot audit (before + after, 1440×900,
+  dark + light) at git-ignored `test-results/ui-audit/2026-12-28/`.
+- [x] Local gates: typecheck; 76 files / 570 unit tests; build + check:size (entry JS gzip
+  239.0 KB / 240); tokens (63 CSS files, 12 themes); icons; secrets; bindings; full Chromium e2e
+  (115 passed, 13 gallery-skipped); cargo fmt/clippy `-D warnings`/tests; installer tests (37);
+  live ONNX voice round-trip (debug, RTF 0.17 STT); visualizer live browser probe. Screenshots at
+  git-ignored `artifacts/ui-audit/2026-12-28/` (before 12 + after 46 PNGs, ~3.85 MB).
+- [x] Versions aligned to 0.5.4 in `package.json`, `package-lock.json` (root + `packages[""]`),
+  `src-tauri/Cargo.toml`/`Cargo.lock` (slate), `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/
+  `Cargo.lock` (slate-installer); CHANGELOG/README/RELEASE-PLAN/release notes updated.
+- [ ] Commit/push `main`; wait for CI green; tag and push `v0.5.4`; watch Release workflow;
+  verify release metadata/assets/checksum/attestation and record them here.
+
 ## v0.5.3 - UI polish, launch model warm-up and calmer loading (2026-12-27)
 
 Plan: `docs/plans/2026-12-27-v0.5.3-ui-polish-and-launch-warmup.md`. Base: `main` at `7043f3d`

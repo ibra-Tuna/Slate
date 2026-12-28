@@ -287,3 +287,61 @@ Run on 2026-12-27 on the implementation machine (Windows, mock dev server for br
 
 Packaged WebView2 boot timing with real model warm-up and the installed-build resource matrix
 remain manual acceptance steps and are not claimed as measured.
+
+## 12. v0.5.4 unified local model, composer voice panel and UI overhaul (2026-12-28)
+
+### Runtime / VRAM (owner machine, GTX 1060 6 GB, NVIDIA driver 32.0.15.8278, Ollama 0.40.22)
+
+`slate-unified` was built on 2026-12-28 from Qwen3.5-4B Uncensored Aggressive Q4_K_M (2,707,513,697 B)
++ HauhauCS BF16 mmproj (675,568,768 B, SHA-256 verified `a1e32e86...a0f22`) with two `FROM`
+lines and `RENDERER`/`PARSER qwen3.5`. `ollama show` reported `Projector` (clip, 333.51M) and
+`completion`, `vision`, `tools`, `thinking` (levels `false, true`; default `true`). Runtime smoke
+on `http://localhost:11434/api/chat`:
+
+| Check | Result |
+|---|---|
+| Text, `think:false` | 2.8 s, `message.content = "OK"`, no `thinking` field |
+| Thinking, `think:true` | 3.6 s, `message.thinking` present (779 chars), final `message.content = "yes"` |
+| Vision | Generated red-circle + blue-square PNG described correctly in 1.2 s |
+| Tool call | Native `tool_calls` `get_weather({"city":"Paris"})`; follow-up with tool result returned final text |
+| Router (`slate-router`) | JSON-constrained route returned (`{"route": ..., "thinking": false}`) |
+| Aliases | `slate-chat`, `slate-tool`, `slate-vision`, `slate-unified` share ID `ae82217b43d9`; back-to-back calls reused one loaded runner (`ollama ps` unchanged, no reload) |
+| Disk | Ollama blobs 7,135,240,180 → 3,629,683,237 B (reclaimed 3,505,556,943 B ≈ 3.51 GB / 3.27 GiB); raw GGUFs kept |
+
+VRAM with the real local voice stack warmed through `VoiceService::warm` (STT + TTS, `autoSpeak: true`):
+
+| Context | `ollama ps` | nvidia-smi (used / total / free) |
+|---|---|---|
+| 4096 | `slate-unified` 3.2 GB, `100% GPU`, context 4096 | 5952 / 6144 / 80 MiB |
+| 8192 | `slate-unified` 3.4 GB, `100% GPU`, context 8192 | 5880 / 6144 / 152 MiB |
+
+Neither context spilled, so the saved `contextLength` stays 8192 with `autoFitContext` on; headroom
+on 6 GB is tight. Live voice round-trip (debug `voice_onnx_live`, 2026-12-28): catalog found both
+models ready; Chatterbox TTS 39.5 s cold / 4.29 s warm for 2.80 s audio (debug); Parakeet STT
+793 ms (RTF 0.17) transcribed the generated sentence exactly.
+
+### Visualizer motion probe (live browser against `dev:mock`, 2026-12-28)
+
+| Setting | `data-motion` / `data-motion-pref` | `prefersReducedMotion()` | Visualizer path | 500 ms rAF callbacks | Canvas hashes |
+|---|---|---|---|---|---|
+| System, listening | `full` / `system` | false | full animation | 64 | changed |
+| System, speaking | `full` / `system` | false | full animation | 60 | changed |
+| Full, speaking | `full` / `full` | false | full animation | 31 | changed |
+| Reduced, speaking | `reduce` / `reduce` | true | slow pulse (1.4–1.6 s period; ~15 fps draws) | loop continues, throttled | changed |
+| System + OS `prefers-reduced-motion`, speaking | `reduce` / `system` | true | full animation (only explicit Reduced pulses) | 30 | changed |
+
+Wave, pillars and orb styles all changed canvas hashes over 4×250 ms samples under System and
+explicit Reduced; the old frozen `drawStaticFrame` path is removed. Per the locked 2026-12-28
+decision, the visualizer animates under System/Full even when the OS `prefers-reduced-motion`
+query is on; only explicit **Reduced** uses the pulse (the rest of the UI still resolves System +
+OS reduce to `data-motion="reduce"`). This is a deliberate deviation from DESIGN.md's general
+visualizer motion rule, limited to this canvas.
+
+### v0.5.4 local gate snapshot
+
+Recorded after the version bump in `docs/RELEASE-PLAN.md`: typecheck, 76 files / 570 unit tests
+(plus new VoicePanel/voice visualizer tests), entry JS gzip **239.0 KB** / 240 KB, tokens (63 CSS
+files, 12 themes), icons (137 static + 117 animated), secrets, build, full Chromium e2e (115
+passed, 13 gallery skipped), cargo fmt/clippy/tests + installer tests. Screenshot audit captures
+(before 12 + after 46, 1440×900 dark + light/nord spot checks) are kept under the git-ignored
+`artifacts/ui-audit/2026-12-28/` (~3.85 MB).
