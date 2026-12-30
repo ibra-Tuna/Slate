@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport"/>
+    <meta content="#09090B" name="theme-color"/>
+<meta content="Learn how Slate uses Ollama and local models, plus the scope of optional cloud chat providers." name="description"/>
+<title>Slate local-first — Your models, your machine</title>
+
+<link href="styles.css" rel="stylesheet"/>
+<link rel="stylesheet" href="tailwind-utilities.css" />
+<script defer="" src="app.js"></script>
+<link rel="stylesheet" href="site.css"/>
+<link rel="icon" href="assets/s.svg"/>
+<meta property="og:image" content="assets/slate-banner.webp"/>
+<link rel="stylesheet" href="motion.css">
+<script defer src="releases.js"></script>
+
+<link rel="stylesheet" href="slate-icons.css">
+<link rel="stylesheet" href="appearance.css">
+<link rel="stylesheet" href="controls.css">
+<script defer src="vendor/animejs/anime.min.js"></script>
+<script defer src="controls.js"></script>
+<script src="appearance.js"></script>
+</head>
+<body data-page="local">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="nav-shell" aria-label="Main navigation">
+    <a class="brand-home" href="index.html" aria-label="Slate home"><img class="brand-wordmark" src="assets/slate-wordmark.svg" alt="Slate" width="110" height="25"></a>
+    <div class="nav-links" id="nav-links">
+      <span class="slider" aria-hidden="true"></span>
+      <a href="product.html">Features</a>
+      <a href="workflow.html">How it works</a>
+      <a href="local-first.html" aria-current="page">Local AI</a>
+      <a class="nav-faq" href="index.html#faq">FAQ</a>
+      <a href="https://github.com/ibra-Tuna/Slate/blob/main/docs/SETUP.md" rel="noreferrer" target="_blank">Docs</a>
+    </div>
+    <div class="nav-actions"><button type="button" class="appearance" role="switch" aria-label="Light mode" aria-checked="false">
+<svg class="si si-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6.36 6.36 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+<svg class="si si-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.64 5.64l1.41 1.41M16.95 16.95l1.41 1.41M5.64 18.36l1.41-1.41M16.95 7.05l1.41-1.41"/></svg><svg class="si si-anim si-theme-toggle" data-si="theme-toggle" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-state="dark"><defs><mask id="si-theme-toggle-out-40" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48"><rect x="-12" y="-12" width="48" height="48" fill="#fff"/><circle cx="16.25" cy="7.75" r="6" fill="#000"/></mask><mask id="si-theme-toggle-in-40" maskUnits="userSpaceOnUse" x="-12" y="-12" width="48" height="48"><circle cx="12" cy="12" r="8.5" fill="#fff"/></mask></defs><g class="si-body"><g class="si-shift"><g mask="url(#si-theme-toggle-out-40)"><circle class="si-core" cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/></g></g><g mask="url(#si-theme-toggle-in-40)"><circle class="si-edge" cx="16.25" cy="7.75" r="6" vector-effect="non-scaling-stroke"/></g></g><path class="si-ray" d="M12 5V3" pathLength="1"/><path class="si-ray" d="M12 19v2" pathLength="1"/><path class="si-ray" d="M5 12H3" pathLength="1"/><path class="si-ray" d="M19 12h2" pathLength="1"/><path class="si-ray" d="M7.05 7.05L5.64 5.64" pathLength="1"/><path class="si-ray" d="M16.95 16.95l1.41 1.41" pathLength="1"/><path class="si-ray" d="M7.05 16.95l-1.41 1.41" pathLength="1"/><path class="si-ray" d="M16.95 7.05l1.41-1.41" pathLength="1"/></svg>
+</button>
+      <a class="button button-small button-light nav-download" aria-label="Download Slate for Windows" data-installer href="https://github.com/ibra-Tuna/Slate/releases/download/v0.5.4/SlateSetup.exe" download="SlateSetup.exe"><svg class="si si-anim si-download" data-si="download" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><clipPath id="si-download-clip-41"><rect x="3" y="1" width="18" height="14.6"/></clipPath></defs><g clip-path="url(#si-download-clip-41)"><path class="si-arrow" d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/></g><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></svg>Download</a>
+      <button class="menu-toggle" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="nav-links"><svg class="si si-anim si-menu-close" data-si="menu-close" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-state="menu"><path class="si-t" d="M4 6h16"/><path class="si-m" d="M4 12h16"/><path class="si-b" d="M4 18h16"/></svg></button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="page-hero"><div class="section-inner page-hero-inner"><h1>Local models in Slate</h1><p class="section-copy">Run the agent and process images with Ollama on your computer. You can also connect a cloud provider for chat.</p></div></section><section class="section local-section" id="local">
+<div class="section-inner local-grid">
+<div class="local-copy reveal">
+<h2>Connect to Ollama</h2>
+<p class="section-copy">Your project context stays on your machine when you use a local model. No account or hosted workspace required.</p>
+<div class="local-points">
+<div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>Local models power the coding agent and image input.</span></div>
+<div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>Optional cloud-provider API keys stay in Windows Credential Manager.</span></div>
+<div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>Choose optional cloud providers for chat when you configure them.</span></div>
+</div>
+<p class="local-caveat">Cloud models support chat only. Agent actions and image input require a local model.<br><a class="text-link" href="https://github.com/ibra-Tuna/Slate/blob/main/docs/LOCAL_MODELS.md">Local model guide</a></p>
+</div>
+<button class="photo" type="button" aria-label="Enlarge Models screenshot"><img class="shot-dark" width="2048" height="1280" src="assets/screens/07-models-manager-dark.webp" alt="Local model settings, GPU memory and installed models"><img class="shot-light" width="2048" height="1280" src="assets/screens/07-models-manager-light.webp" alt="Local model settings, GPU memory and installed models"></button>
+</div>
+</section><section class="page-bottom-link"><div class="section-inner"><p><a class="text-link" href="download.html#requirements">Check system requirements</a></p><a class="button button-light" data-installer href="https://github.com/ibra-Tuna/Slate/releases/download/v0.5.4/SlateSetup.exe" download="SlateSetup.exe"><svg class="si si-anim si-download" data-si="download" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><clipPath id="si-download-clip-45"><rect x="3" y="1" width="18" height="14.6"/></clipPath></defs><g clip-path="url(#si-download-clip-45)"><path class="si-arrow" d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5"/></g><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></svg>Download for Windows</a></div></section>
+</main>
+<footer class="site-footer">
+<div class="footer-inner">
+<a href="index.html" aria-label="Slate home"><img class="brand-wordmark footer-brand" src="assets/slate-wordmark.svg" alt="Slate" width="264" height="60"></a>
+<nav aria-label="Footer"><div><a href="index.html">Home</a><a href="product.html">Features</a><a href="workflow.html">How it works</a><a href="local-first.html">Local AI</a></div><div><a href="download.html">Installation</a><a href="download.html#requirements">Requirements</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/docs/SETUP.md">Setup guide</a><a href="index.html#faq">FAQ</a></div><div><a href="https://github.com/ibra-Tuna/Slate" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/ibra-Tuna/Slate/releases">Releases</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/ibra-Tuna/Slate/issues">Issues</a></div></nav>
+<a href="https://github.com/ibra-Tuna/Slate/blob/main/LICENSE">MIT License</a>
+</div>
+</footer>
+<dialog aria-label="Screenshot viewer"><button class="close-photo" aria-label="Close screenshot"><svg class="si si-anim si-x-draw" data-si="x-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-a" d="M6 6l12 12" pathLength="1"/><path class="si-b" d="M18 6L6 18" pathLength="1"/></svg></button><div class="magnify"></div></dialog>
+</body>
+</html>

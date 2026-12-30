@@ -1,0 +1,48 @@
+name: Slate website
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - '.github/workflows/slate-website.yml'
+      - '.github/pages/snapshot.cjs'
+  release:
+    types: [published, edited, released, unpublished, deleted]
+  # Covers late asset uploads and releases created with GITHUB_TOKEN.
+  schedule:
+    - cron: '23 3,15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: slate-website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # A release tag may predate the current website.
+          ref: main
+          persist-credentials: false
+          sparse-checkout: |
+            website
+            .github/pages
+      - uses: actions/configure-pages@v5
+      - name: Update the static fallback from public releases
+        run: node .github/pages/snapshot.cjs
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: website
+      - id: deployment
+        uses: actions/deploy-pages@v4

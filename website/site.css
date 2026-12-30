@@ -1,0 +1,150 @@
+:root {
+  --font-sans: Inter, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --content-width: 1216px;
+  --text-secondary: #b3b3bb;
+  --text-muted: #97979f;
+  --text-faint: #8b8b92;
+  --wrap: min(85%, var(--content-width));
+  --rule: 1px solid #28282c;
+}
+body{background:#09090b}
+[hidden]{display:none!important}
+.site-header{top:0;border-bottom:1px solid #ffffff17;background:#09090bf2;backdrop-filter:blur(18px)}
+.nav-shell{background:none;box-shadow:none;border:none;border-radius:0;backdrop-filter:none;width:var(--wrap);height:80px;padding:0}
+.nav-links{gap:13px}
+.nav-links a,.button{font-size:.9rem}
+.nav-links a{color:#adadb4;font-weight:500;letter-spacing:0}
+.nav-links a[aria-current=page]{background:transparent;border-color:transparent;color:#fff}
+.nav-download{min-height:37px;padding:0 15px;font-size:.875rem}
+.nav-download svg{width:16px;height:16px}
+.button{gap:10px;font-weight:600}
+.button .solid{stroke:none;fill:currentColor;width:18px;height:18px}
+.button-outline{border-color:#39393f;background:#141416}
+.letter-reveal{--letter-stagger:12ms}
+.letter-reveal .letter-reveal-char{transition-duration:.46s;will-change:auto}
+#main{overflow:clip}
+.opening{width:var(--wrap);margin:80px auto 0;position:relative;padding:clamp(50px,4.6vw,73px) 0 clamp(50px,4.6vw,72px)}
+.lead{position:relative;z-index:1;width:52%}
+.version{display:flex;align-items:center;gap:14px;color:#aeaeb5;margin-bottom:21px;font: .79rem/1.3 var(--font-mono);letter-spacing:.065em}
+.version span{display:flex;align-items:center;gap:10px;color:#d7d7dd}
+.version span:before,.bar small:before{content:'';width:7px;height:7px;display:inline-block;background:#89e6ab;border-radius:50%;box-shadow:0 0 10px #73ffac4a}
+.version i{height:12px;width:1px;background:#46464a}
+.lead h1,.download-inner h1{font-size:clamp(3rem,6.65vw,6.05rem);font-weight:600;line-height:.982;letter-spacing:-.061em;margin:0 0 0 -.042em}
+.lead h1>span:not(.letter-reveal-word){color:#94949d}
+.description{font-size:clamp(1.08rem,1.39vw,1.25rem);max-width:25em;width:93%;line-height:1.55;letter-spacing:-.013em;color:#b0b0b7;margin:22px 0 28px;text-wrap:pretty}
+.actions{display:flex;align-items:center;gap:13px}
+.actions .button,.download-actions .button{min-height:50px;padding:0 22px;font-size:.96rem;border-radius:8px}
+.system-links{display:flex;align-items:center;flex-wrap:wrap;gap:6px 13px;margin:17px 0 0;font: .78rem/1.5 var(--font-mono);color:#9e9ea7}
+.system-links span{color:#54545c}
+.system-links a{color:#b6b6bf;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#46464c}
+.system-links a:hover{color:#fff;text-decoration-color:currentColor}
+.footer-inner{flex-wrap:wrap}
+.footer-links,.download-meta{flex-wrap:wrap}
+.footer-inner p,.footer-links a,.text-link,.local-caveat,.demo-actions button,.page-bottom-link p,.model-setting,.model-setting strong,.model-main strong,.demo-title,.demo-footer-note,.demo-file,.diff-code,.model-panel-footer,.local-points>div{font-size:.875rem}
+.footer-version{display:none}
+.section-kicker,.page-hero .section-kicker,.download-meta,.demo-state,.demo-footnote,.workflow-meta,.model-tag,.model-panel-header,.model-main span,.model-panel-caption,.requirement-index{font-size:.76rem}
+.section-copy,.capability-row p,.workflow-step p,.download-inner>p:not(.section-kicker),.faq-item p,.faq-item summary,.requirement-row p,.requirement-row strong,.faq-links a{font-size:1rem}
+.page-hero .section-copy{font-size:1.1rem}
+.page-hero h1,.download-inner h1{font-size:clamp(2.75rem,6vw,5rem)}
+.page-hero,.download-section{padding-top:175px;padding-bottom:85px}
+.section{padding-block:90px}
+.story-grid,.local-grid,.requirements-grid,.faq-grid{grid-template-columns:minmax(0, .9fr) minmax(0, 1.1fr);gap:5%}
+.demo-actions button{min-height:38px}
+.demo-footer{flex-wrap:wrap}
+.demo-topline,.demo-file{flex-wrap:wrap;gap:8px}
+.home-link-card h3{margin-top:5px}
+.home-link-card{min-height:230px}
+.home-link-card:hover .workflow-meta{border-bottom-color:#eee;color:#fff}
+@media(max-width:1100px){
+ :root{--wrap:90%}
+ .nav-links{gap:4px}
+ .actions .button{padding-inline:16px;font-size:.875rem}
+}
+@media(max-width:900px){
+ .nav-links a{font-size:.83rem;padding-inline:6px}
+ .actions{gap:9px}
+ .actions .button{font-size:.855rem;padding-inline:10px;gap:7px;min-height:46px}
+ .lead{width:56%}
+ .story-grid,.local-grid,.requirements-grid,.faq-grid{grid-template-columns:minmax(0,1fr);gap:42px}
+}
+@media(max-width:760px){
+ .nav-shell{height:65px}
+ .nav-links a{padding:13px;font-size:1rem}
+ .brand-wordmark{width:88px}
+ .opening{padding:50px 0 16px;margin-top:65px}
+ .lead{width:100%}
+ .version{font-size:.75rem;margin-bottom:21px;gap:10px}
+ .lead h1{font-size:clamp(3rem,13.7vw,5.1rem)}
+ .description{font-size:1.06rem;margin:22px 0 24px;width:100%}
+ .actions{flex-wrap:wrap}
+ .actions .button{padding-inline:14px}
+ .system-links{font-size:.75rem;gap:5px 10px}
+ .description{max-width:29em}
+ .page-hero,.download-section{padding-top:122px;padding-bottom:56px}
+ .section{padding-block:60px}
+ .footer-links{gap:15px}
+ .footer-inner>p{flex-basis:100%}
+ .workflow-grid,.capability-grid{grid-template-columns:minmax(0,1fr)}
+ .workflow-step+.workflow-step{border-left:0;border-top:var(--rule)}
+}
+@media(max-width:440px){
+ .actions{flex-wrap:nowrap;gap:8px}
+ .actions .button{font-size:.82rem;padding-inline:10px}
+ .actions .button .solid{width:16px;height:16px}
+ .nav-download{font-size:.82rem}
+ .demo-file{font-size:.78rem}
+ .page-hero h1,.download-inner h1{font-size:10vw}
+ .model-panel-body{padding-inline:8px}
+ .model-setting,.model-setting strong{font-size:.78rem}
+}
+@media(max-width:385px){
+ .actions{flex-wrap:wrap}
+ .actions .button{font-size:.78rem;padding-inline:9px}
+ .system-links{font-size:.69rem;gap:5px 8px}
+ .version{font-size:.7rem}
+ .menu-toggle{width:32px}
+ .nav-download{padding:0 8px}
+}
+
+
+body[data-page=home] .section{padding-inline:0;border-top:var(--rule)}
+body[data-page=home] .section-inner{width:var(--wrap)}
+.get-slate .actions{margin-top:32px}
+.get-slate .release-options{font-size:.84rem;color:var(--text-secondary)}
+@media (max-width:440px) {
+  .lead .actions .button-light{flex:1}
+  .lead .actions .button-outline{padding-inline:15px}
+  .system-links{font-size:.76rem;letter-spacing:0;font-family:var(--font-sans)}
+}
+@media (max-width:365px) {
+  .lead .actions .button-light{flex:auto}
+  .system-links{font-size:.72rem;gap:5px 7px}
+  .version{font-size:.65rem;letter-spacing:.045em}
+  .lead h1{font-size:13.6vw}
+  .actions{flex-direction:column;align-items:stretch}
+}
+
+/* Keep the editor visible alongside the introduction at common laptop sizes. */
+.version{font:500 .9rem/1.5 var(--font-sans);letter-spacing:0;margin-bottom:22px}
+.lead h1{font-size:clamp(3rem,6.48vw,5.85rem);line-height:1.02;letter-spacing:-.056em}
+.description{max-width:25em}
+.capability-grid,.workflow-grid{display:block;border:none;border-top:var(--rule);border-radius:0}
+.capability-row,.workflow-step,.workflow-step+.workflow-step{display:grid;align-items:center;grid-template-columns:44px minmax(190px,1fr) 2fr;gap:24px;border:0;border-bottom:var(--rule);background:none;min-height:0;padding:27px 0}
+.capability-row h3,.workflow-step h3,.capability-row .capability-icon,.workflow-step .workflow-number{margin:0;position:static}
+.capability-row p,.workflow-step p{min-height:0;max-width:60ch;line-height:1.6}
+.workflow-step .workflow-number{font:1rem var(--font-mono);color:#b8b8bd}
+.page-hero h1{font-size:clamp(2.55rem,5.4vw,4.8rem)}
+@media(min-width:761px){
+  .opening{min-height:min(44vw,630px);display:flex;align-items:center}
+  .get-slate .download-inner{display:grid;grid-template-columns:1fr auto;text-align:left;row-gap:12px}
+  .get-slate .download-inner h2{font-size:clamp(2rem,3.6vw,3.4rem)}
+  .get-slate .actions{grid-column:2;grid-row:1/3;margin:0}
+  .get-slate .release-options{justify-content:flex-start;margin:0}
+}
+@media(max-width:760px){
+  .lead h1{font-size:min(13.2vw,5rem)}
+  .capability-row,.workflow-step,.workflow-step+.workflow-step{grid-template-columns:36px 1fr;gap:12px 15px}
+  .capability-row p,.workflow-step p{grid-column:1/-1}
+  .version{font-size:.85rem}
+}

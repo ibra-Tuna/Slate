@@ -11,6 +11,7 @@
   for now.
   <br><br>
   <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4"><strong>Download Slate 0.5.4 Beta</strong></a>
+  &nbsp;·&nbsp; <a href="https://ibra-tuna.github.io/Slate/">Website</a>
   &nbsp;·&nbsp; <a href="#get-slate-windows">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
   &nbsp;·&nbsp; <a href="docs/SCREENSHOTS.md">Screenshots</a>

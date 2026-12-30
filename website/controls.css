@@ -1,0 +1,82 @@
+html,body,body * {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+a,img,svg { -webkit-user-drag:none }
+:is(button,.button,summary) { touch-action:manipulation; -webkit-tap-highlight-color:transparent }
+:is(button,.button,summary):focus-visible {
+  outline:2px solid var(--text-primary);
+  outline-offset:4px;
+}
+.views button:focus-visible { outline-offset:1px }
+.close-photo {border-radius:50%}
+:is(.button,button):is(:disabled,[aria-disabled=true]) {opacity:.46;cursor:not-allowed;box-shadow:none}
+:is(.button,button):active {filter:brightness(.9)}
+:is(.appearance,.browse,.close-photo,.button,.menu-toggle):active {border-color:var(--text-secondary)}
+@media (hover:hover) {
+  .appearance:hover,.browse:hover {border-color:var(--text-muted)}
+  .close-photo:hover,.views button[aria-pressed=false]:hover {background:var(--surface-hover)}
+}
+html .kinetic:is(button,.button) {
+  scale:var(--size-feedback,1);
+  translate:0 var(--lift-feedback,0px);
+  transition:color .16s,background-color .16s,border-color .16s,box-shadow .2s,filter .12s;
+}
+html .kinetic.button:hover {transform:none}
+html .kinetic:is(.browse,.button) svg {
+  transition:none;
+}
+.views i.spring { transition:none }
+@media(prefers-reduced-motion:reduce) {
+  html body :is(.button,button,.button svg,summary):is(:hover,:active,:focus-visible) {
+    translate:none;scale:none;transform:none;
+  }
+}
+
+/* Shared feedback for filled and outlined actions across both themes. */
+html .button {
+  --rest-bg:var(--surface-inset);
+  --rest-border:var(--border-strong);
+  --ink:var(--text-primary);
+  color:var(--ink);
+  background:var(--rest-bg);
+  border-color:var(--rest-border);
+  box-shadow:none;
+}
+html .button.button-light {
+  --rest-bg:var(--text-primary);
+  --rest-border:var(--text-primary);
+  --ink:var(--surface-rail);
+}
+html .button.button-outline {
+  --rest-bg:color-mix(in srgb,var(--text-primary) 5%,var(--surface-rail));
+  --rest-border:color-mix(in srgb,var(--text-primary) 18%,transparent);
+}
+html .button::before{background:radial-gradient(140px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--ink) 4%,transparent),transparent)}
+html .button:is(:hover,:focus-visible):not([aria-disabled=true]) {
+  background:color-mix(in srgb,var(--rest-bg) 93%,var(--ink));
+  border-color:color-mix(in srgb,var(--rest-border) 80%,var(--ink));
+  box-shadow:0 3px 10px rgb(0 0 0 / 9%);
+}
+html .button:is(:active,[aria-disabled=true]){
+  box-shadow:none;
+  background:color-mix(in srgb,var(--rest-bg) 88%,var(--ink));
+  filter:none;
+}
+html .button:active::before{opacity:0}
+
+/* Custom Windows glyph with the per-part timing of the Slate icon set. */
+.button .si-windows{fill:currentColor;stroke:none}
+@media(prefers-reduced-motion:no-preference){
+  .button:is(:hover,:focus-visible) .si-windows rect{
+    animation:windows-pane 460ms var(--si-ease-out) var(--pane-delay,0ms) both;
+  }
+  .si-windows rect:nth-child(2),.si-windows rect:nth-child(3){--pane-delay:55ms}
+  .si-windows rect:nth-child(4){--pane-delay:110ms}
+  @keyframes windows-pane {
+    0%,100%{transform:none;opacity:1}
+    32%{transform:translateY(-1.5px) scale(.88);opacity:.75}
+    65%{transform:translateY(.5px) scale(1.04);opacity:1}
+  }
+}
