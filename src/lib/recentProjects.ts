@@ -1,5 +1,7 @@
 /** Remembered project folders for the project picker (local to this browser/webview). */
 
+import { os } from './platform';
+
 const KEY = 'slate.recentProjects';
 const MAX_RECENTS = 12;
 
@@ -31,7 +33,7 @@ export function recentProjects(): string[] {
 export function rememberProject(path: string): void {
   const clean = path.trim();
   if (!clean || typeof localStorage === 'undefined') return;
-  const next = [clean, ...read().filter(p => p.toLowerCase() !== clean.toLowerCase())].slice(0, MAX_RECENTS);
+  const next = [clean, ...read().filter(p => (os === 'windows' ? p.toLowerCase() !== clean.toLowerCase() : p !== clean))].slice(0, MAX_RECENTS);
   write(next);
 }
 

@@ -50,7 +50,6 @@ pub fn wrap_untrusted(tool: &str, text: &str) -> String {
     format!("<tool_output tool=\"{tool}\" untrusted>\n{safe}\n</tool_output>")
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

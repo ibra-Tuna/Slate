@@ -27,7 +27,11 @@ fn timestamp() -> String {
 /// (path traversal, absolute paths, unknown files, keys, logs, snapshots).
 fn classify_entry(name: &str) -> Option<EntryKind> {
     let name = name.replace('\\', "/");
-    if name.is_empty() || name.starts_with('/') || name.contains(':') {
+    if name.is_empty()
+        || name.starts_with('/')
+        || name.contains(':')
+        || crate::services::workspace::check_path_syntax(&name, true).is_err()
+    {
         return None;
     }
     if name
@@ -54,7 +58,6 @@ fn classify_entry(name: &str) -> Option<EntryKind> {
             && !rest.contains('/')
             && !rest.contains('\\')
             && !rest.starts_with('.')
-            && !rest.ends_with(['.', ' '])
             && !rest.chars().any(|c| c.is_control() || "<>\"|?*".contains(c))
             && rest.len() <= 200
         {
@@ -153,7 +156,12 @@ pub fn backup(persistence: &Persistence, dest: &Path) -> Result<BackupReport, Ap
                 .as_bytes(),
         )?;
         for (name, path) in &files {
-            let meta = fs::metadata(path)?;
+            let meta = fs::symlink_metadata(path)?;
+            if !meta.is_file() {
+                return Err(std::io::Error::other(format!(
+                    "{name} is not a regular file"
+                )));
+            }
             if meta.len() > MAX_ENTRY_BYTES {
                 return Err(std::io::Error::other(format!(
                     "{name} is larger than the {} MB backup limit",
@@ -368,7 +376,6 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
     }
 }
 
-
 // Keep the recovery directory if rollback fails and tell the user where the original files are.
 fn rollback_error(cause: AppError, aside: &Path, moved: Vec<(PathBuf, PathBuf)>) -> AppError {
     let mut failed = false;
@@ -391,14 +398,19 @@ fn rollback_error(cause: AppError, aside: &Path, moved: Vec<(PathBuf, PathBuf)>)
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn rejects_ambiguous_attachment_names() {
-        for name in ["attachments/name.", "attachments/name ", "attachments/a?b"] {
+        for name in [
+            "attachments/name.",
+            "attachments/name ",
+            "attachments/a?b",
+            "attachments/NUL.txt",
+            "conversations/CON.json",
+        ] {
             assert!(classify_entry(name).is_none());
         }
         assert!(classify_entry("attachments/file.png").is_some());
