@@ -22,5 +22,6 @@ describe('toSpeechText', () => {
     expect(spoken.endsWith('.')).toBe(true);
     expect(toSpeechText('🎉 😀')).toBe('');
     expect(toSpeechText('')).toBe('');
+    expect(toSpeechText('a'.repeat(MAX_SPEECH_CHARS + 1)).length).toBe(MAX_SPEECH_CHARS);
   });
 });

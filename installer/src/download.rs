@@ -136,10 +136,6 @@ pub fn download_file(
     let parsed = parse_url(url)?;
     let agent = wide("SlateSetup/1.0 (Windows)");
     let session = open_session(&agent)?;
-    let mut guard = PartialFile {
-        path: dest,
-        keep: false,
-    };
 
     unsafe {
         // Bound stalled servers so the installer UI cannot hang forever.
@@ -227,8 +223,14 @@ pub fn download_file(
             std::fs::create_dir_all(parent)
                 .map_err(|e| format!("Could not create download folder: {e}"))?;
         }
+        // Do not remove a pre-existing destination if the request fails before opening it.
+        let mut guard = PartialFile {
+            path: dest,
+            keep: true,
+        };
         let mut file =
             File::create(dest).map_err(|e| format!("Could not create {}: {e}", dest.display()))?;
+        guard.keep = false;
 
         let mut buf = vec![0u8; 64 * 1024];
         let mut done: u64 = 0;

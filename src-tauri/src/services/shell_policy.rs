@@ -4,9 +4,8 @@
 //! `shellAllowlist` / `autoApproveShell` / taint rules.
 //!
 //! Injection surface: `argv` input and shell-metacharacter-free `command` strings are spawned
-//! directly (no shell parses them). Only a `command` that needs a shell (pipes, redirects,
-//! `$`, ...) goes through `/bin/sh -c` (PowerShell on Windows), and such a command is never
-//! auto-approved.
+//! directly on Unix. On Windows text commands use PowerShell for compatibility. Commands
+//! interpreted by a shell are never auto-approved; explicit argv remains available.
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -317,6 +316,11 @@ pub fn is_allowlisted(inv: &Invocation, allowlist: &[String]) -> bool {
     let Some(words) = &inv.words else {
         return false;
     };
+    // Windows text commands have logical words for classification, but PowerShell executes
+    // the original text. Only allowlist the actual direct argv invocation.
+    if &inv.exec_argv != words {
+        return false;
+    }
     allowlist.iter().any(|entry| {
         let entry = entry.trim();
         let wildcard = entry.ends_with('*');
@@ -463,11 +467,21 @@ mod tests {
 
     #[test]
     fn allowlist_matrix() {
-        let inv = cmd("npm test");
+        let inv = parse_invocation(&json!({"argv": ["npm", "test"]})).unwrap();
         let allow = ["npm test", "git status"];
         // allowlisted + autoApproveShell -> Auto
         let a = assess(&settings(true, &allow), &inv, false, None);
         assert_eq!(a.classification.verdict, Verdict::Auto);
+        // Windows text commands still need approval even if their logical words match.
+        let text = assess(&settings(true, &allow), &cmd("npm test"), false, None);
+        assert_eq!(
+            text.classification.verdict,
+            if cfg!(windows) {
+                Verdict::Ask
+            } else {
+                Verdict::Auto
+            }
+        );
         // autoApproveShell off -> Ask even when allowlisted
         let a = assess(&settings(false, &allow), &inv, false, None);
         assert_eq!(a.classification.verdict, Verdict::Ask);

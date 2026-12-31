@@ -978,7 +978,9 @@ impl Run<'_, '_> {
             &target,
             ToolCallStatus::Running,
         );
-        let out = execute(deps, req, call_id, name, args).await;
+        let mut out = execute(deps, req, call_id, name, args).await;
+        // Native tools and file contents may contain NULs; never persist them into a conversation.
+        out.text.retain(|c| c != '\0');
         if let Some(change) = out.change.clone() {
             self.emit(AgentEvent::FileChanged(change));
         }

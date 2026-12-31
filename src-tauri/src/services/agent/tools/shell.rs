@@ -124,7 +124,7 @@ impl Capped {
             );
         }
         bytes.extend(self.tail.iter());
-        (String::from_utf8_lossy(&bytes).into_owned(), omitted > 0)
+        (String::from_utf8_lossy(&bytes).replace('\0', ""), omitted > 0)
     }
 }
 
@@ -387,6 +387,13 @@ async fn run_prepared(cmd: Command, timeout: Duration, cancel: &CancellationToke
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capped_output_drops_nuls() {
+        let mut output = Capped::default();
+        output.push(b"a\0b\0");
+        assert_eq!(output.render(), ("ab".to_string(), false));
+    }
 
     #[test]
     fn selects_shell_argv_for_powershell_and_cmd() {

@@ -14,7 +14,7 @@
       Number.isFinite(Date.parse(item.published_at)) && Array.isArray(item.assets));
     candidates.sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at));
     for(const item of candidates){
-      const has=name=>item.assets.some(asset=>asset.name===name && asset.state==='uploaded' && asset.size>0);
+      const has=name=>item.assets.some(asset=>asset && asset.name===name && asset.state==='uploaded' && asset.size>0);
       if(!has('SlateSetup.exe'))continue;
       return {
         tag:item.tag_name, pre:Boolean(item.prerelease),

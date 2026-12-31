@@ -54,6 +54,8 @@ fn classify_entry(name: &str) -> Option<EntryKind> {
             && !rest.contains('/')
             && !rest.contains('\\')
             && !rest.starts_with('.')
+            && !rest.ends_with(['.', ' '])
+            && !rest.chars().any(|c| c.is_control() || "<>\"|?*".contains(c))
             && rest.len() <= 200
         {
             return Some(EntryKind::Attachment);
@@ -124,6 +126,9 @@ pub fn backup(persistence: &Persistence, dest: &Path) -> Result<BackupReport, Ap
         }
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
+    if files.len() > MAX_ENTRIES {
+        return Err(AppError::Config("too many files to back up".into()));
+    }
 
     let mut total: u64 = 0;
     let mut written: u32 = 0;
@@ -155,13 +160,15 @@ pub fn backup(persistence: &Persistence, dest: &Path) -> Result<BackupReport, Ap
                     MAX_ENTRY_BYTES / (1024 * 1024)
                 )));
             }
-            let mut f = File::open(path)?;
-            let mut buf = Vec::with_capacity(meta.len() as usize);
-            f.read_to_end(&mut buf)?;
+            let limit = MAX_ENTRY_BYTES.min(MAX_TOTAL_BYTES - total);
+            let f = File::open(path)?;
             zip.start_file(name.as_str(), opts)
                 .map_err(std::io::Error::other)?;
-            zip.write_all(&buf)?;
-            total += buf.len() as u64;
+            let copied = std::io::copy(&mut f.take(limit + 1), &mut zip)?;
+            if copied > limit {
+                return Err(std::io::Error::other("backup exceeds size limit"));
+            }
+            total += copied;
             written += 1;
         }
         zip.finish().map_err(std::io::Error::other)?;
@@ -209,7 +216,12 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
             continue;
         }
         // Duplicate ZIP paths can overwrite earlier staged data; reject them first.
-        if !names.insert(name.clone()) {
+        let key = if cfg!(windows) {
+            name.to_lowercase()
+        } else {
+            name.clone()
+        };
+        if !names.insert(key) {
             return Err(AppError::Config(format!("duplicate backup entry `{name}`")));
         }
         if name == FORMAT_MANIFEST {
@@ -253,8 +265,9 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
         .prefix(".slate-restore-")
         .tempdir_in(persistence.data_dir())?;
     let mut staged: Vec<(String, EntryKind)> = Vec::with_capacity(planned.len());
+    let mut unpacked = 0;
     for item in &planned {
-        let mut entry = zip
+        let entry = zip
             .by_index(item.index)
             .map_err(|e| AppError::Config(format!("unreadable backup entry: {e}")))?;
         let out_path = staging.path().join(&item.name);
@@ -262,13 +275,15 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
             fs::create_dir_all(parent)?;
         }
         let mut out = File::create(&out_path)?;
-        let copied = std::io::copy(&mut entry, &mut out)?;
-        if copied > MAX_ENTRY_BYTES {
+        let limit = MAX_ENTRY_BYTES.min(MAX_TOTAL_BYTES - unpacked);
+        let copied = std::io::copy(&mut entry.take(limit + 1), &mut out)?;
+        if copied > limit {
             return Err(AppError::Config(format!(
                 "backup entry `{}` exceeded the size limit while unpacking",
                 item.name
             )));
         }
+        unpacked += copied;
         out.flush()?;
         staged.push((item.name.clone(), item.kind));
     }
@@ -277,7 +292,9 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
     let aside = persistence
         .data_dir()
         .join(format!("pre-restore-{}", timestamp()));
-    fs::create_dir_all(aside.join("config"))?;
+    // Never reuse a previously saved recovery directory.
+    fs::create_dir(&aside)?;
+    fs::create_dir(aside.join("config"))?;
     fs::create_dir_all(aside.join("data"))?;
     let mut moved_aside: Vec<(PathBuf, PathBuf)> = Vec::new();
     let mut move_aside = |from: PathBuf, to: PathBuf| -> Result<(), AppError> {
@@ -311,13 +328,7 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
         Ok(())
     })();
     if let Err(error) = prepare {
-        for (from, to) in moved_aside.into_iter().rev() {
-            if let Some(parent) = from.parent() {
-                let _ = fs::create_dir_all(parent);
-            }
-            let _ = fs::rename(to, from);
-        }
-        return Err(error);
+        return Err(rollback_error(error, &aside, moved_aside));
     }
 
     // 4. Install the staged files; on failure put the previous data back.
@@ -352,16 +363,62 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
                 let _ = fs::remove_file(persistence.data_dir().join(name));
             }
             let _ = fs::remove_file(persistence.settings_path());
-            for (from, to) in moved_aside.into_iter().rev() {
-                if let Some(parent) = from.parent() {
-                    let _ = fs::create_dir_all(parent);
-                }
-                let _ = fs::rename(&to, &from).or_else(|_| {
-                    fs::copy(&to, &from)?;
-                    fs::remove_file(&to)
-                });
-            }
-            Err(e)
+            Err(rollback_error(e, &aside, moved_aside))
         }
+    }
+}
+
+
+// Keep the recovery directory if rollback fails and tell the user where the original files are.
+fn rollback_error(cause: AppError, aside: &Path, moved: Vec<(PathBuf, PathBuf)>) -> AppError {
+    let mut failed = false;
+    for (from, to) in moved.into_iter().rev() {
+        if let Some(parent) = from.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::rename(&to, &from).is_err() {
+            failed = true;
+        }
+    }
+    if failed {
+        AppError::Io(format!(
+            "{}; rollback incomplete, original data retained at {}",
+            cause.message(),
+            aside.display()
+        ))
+    } else {
+        cause
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_ambiguous_attachment_names() {
+        for name in ["attachments/name.", "attachments/name ", "attachments/a?b"] {
+            assert!(classify_entry(name).is_none());
+        }
+        assert!(classify_entry("attachments/file.png").is_some());
+    }
+
+    #[test]
+    fn rollback_reports_recovery_location_on_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let aside = dir.path().join("aside");
+        fs::create_dir(&aside).unwrap();
+        let original = aside.join("settings.json");
+        fs::write(&original, "original").unwrap();
+        let destination = dir.path().join("blocked");
+        fs::create_dir(&destination).unwrap();
+        let error = rollback_error(
+            AppError::Io("restore failed".into()),
+            &aside,
+            vec![(destination, original.clone())],
+        );
+        assert!(error.message().contains("rollback incomplete"));
+        assert_eq!(fs::read_to_string(original).unwrap(), "original");
     }
 }

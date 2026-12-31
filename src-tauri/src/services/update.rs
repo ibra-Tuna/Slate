@@ -47,15 +47,23 @@ pub fn parse_release(current_version: &str, body: &[u8]) -> Result<UpdateInfo, A
         .filter(|s| !s.is_empty())
         .ok_or_else(|| AppError::Http("GitHub release has no tag".into()))?;
     let latest_version = tag.trim_start_matches(['v', 'V']).to_string();
-    let mut release_url = v
+    let fallback = format!("https://github.com/{REPO}/releases/latest");
+    let release_url = v
         .get("html_url")
         .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim()
-        .to_string();
-    if !release_url.starts_with(&format!("https://github.com/{REPO}/releases/")) {
-        release_url = format!("https://github.com/{REPO}/releases/latest");
-    }
+        .and_then(|raw| url::Url::parse(raw).ok())
+        .filter(|url| {
+            url.scheme() == "https"
+                && url.host_str() == Some("github.com")
+                && url.port().is_none()
+                && url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+                && url.path().starts_with(&format!("/{REPO}/releases/"))
+        })
+        .map(|url| url.to_string())
+        .unwrap_or(fallback);
     let notes = v
         .get("body")
         .and_then(Value::as_str)
@@ -141,7 +149,16 @@ mod tests {
 
         let off_repo = br#"{"tag_name":"v9.9.9","html_url":"https://github.com/another/repo/releases/tag/v9.9.9"}"#;
         let info = parse_release("0.5.1", off_repo).unwrap();
-        assert_eq!(info.release_url, "https://github.com/ibra-Tuna/Slate/releases/latest");
+        assert_eq!(
+            info.release_url,
+            "https://github.com/ibra-Tuna/Slate/releases/latest"
+        );
+        let traversal = br#"{"tag_name":"v9.9.9","html_url":"https://github.com/ibra-Tuna/Slate/releases/%2e%2e/issues"}"#;
+        let info = parse_release("0.5.1", traversal).unwrap();
+        assert_eq!(
+            info.release_url,
+            "https://github.com/ibra-Tuna/Slate/releases/latest"
+        );
         assert!(parse_release("0.5.1", br#"{}"#).is_err());
     }
 }
