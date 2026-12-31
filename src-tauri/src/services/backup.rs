@@ -193,6 +193,7 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
     let mut planned: Vec<Planned> = Vec::new();
     let mut total_size: u64 = 0;
     let mut has_manifest = false;
+    let mut names = std::collections::HashSet::new();
     if zip.len() > MAX_ENTRIES + 1 {
         return Err(AppError::Config("backup contains too many files".into()));
     }
@@ -206,6 +207,10 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
             .replace('\\', "/");
         if entry.is_dir() {
             continue;
+        }
+        // Duplicate ZIP paths can overwrite earlier staged data; reject them first.
+        if !names.insert(name.clone()) {
+            return Err(AppError::Config(format!("duplicate backup entry `{name}`")));
         }
         if name == FORMAT_MANIFEST {
             has_manifest = true;
