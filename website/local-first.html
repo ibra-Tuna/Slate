@@ -23,6 +23,8 @@
 <script defer src="vendor/animejs/anime.min.js"></script>
 <script defer src="controls.js"></script>
 <script src="appearance.js"></script>
+<link rel="stylesheet" href="details.css">
+<script defer src="details.js"></script>
 </head>
 <body data-page="local">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -47,15 +49,34 @@
   </nav>
 </header>
 <main id="main">
-<section class="page-hero"><div class="section-inner page-hero-inner"><h1>Local models in Slate</h1><p class="section-copy">Run the agent and process images with Ollama on your computer. You can also connect a cloud provider for chat.</p></div></section><section class="section local-section" id="local">
+<section class="page-hero"><div class="section-inner page-hero-inner"><h1>Local models in Slate</h1><p class="section-copy">Run the agent and process images with Ollama on your computer. You can also connect a cloud provider for chat.</p></div></section><section class="section privacy" id="privacy">
+<div class="section-inner story-grid">
+<div class="section-intro"><h2>Where does your code go?</h2>
+<div class="route-switch" role="group" aria-label="Model connection"><button aria-pressed="true">Local model</button><button aria-pressed="false">Cloud chat</button></div>
+<p class="section-copy" aria-live="polite">Slate sends your prompt and project context to Ollama on this PC. Both stay on your machine.</p>
+</div>
+<figure class="network" aria-label="Local and cloud model connections">
+<svg viewBox="0 0 520 258" aria-hidden="true">
+<defs><pattern id="mesh" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1" fill="currentColor" opacity=".17"/></pattern></defs>
+<rect width="520" height="258" fill="url(#mesh)"/>
+<path d="M324 0V258" class="boundary"/>
+<g class="net-label"><text x="20" y="28">Your PC</text><text x="350" y="28">Internet</text></g>
+<g class="route local-wire"><path d="M85 145H135Q153 145 153 127V103Q153 85 171 85H232"/><path class="packet" d="M85 145H135Q153 145 153 127V103Q153 85 171 85H232"/></g>
+<g class="route cloud-wire"><path d="M85 145H135Q153 145 153 163V179Q153 197 171 197H416"/><path class="packet" d="M85 145H135Q153 145 153 163V179Q153 197 171 197H416"/></g>
+<g class="source" transform="translate(66,145)"><rect x="-26" y="-26" width="52" height="52" rx="9"/><path fill="var(--surface-rail)" d="M-6 -12H9V-7H-6V-2H9V13H-11V8H4V3H-11V-7H-6ZM14 8h5v5h-5z" transform="translate(-3 0)"/><text y="54">Slate</text></g>
+<g class="route local-wire" transform="translate(245,85)"><circle r="26"/><path class="device" d="M-11 -11H11V11H-11ZM-4 -4H4V4H-4ZM-5 -15V-11M5 -15V-11M-5 11V15M5 11V15M11 -5H15M11 5H15M-11 -5H-15M-11 5H-15"/><text y="53">Ollama</text></g>
+<g class="route cloud-wire" transform="translate(433,197)"><circle r="26"/><path class="device" d="M-8 8a7 7 0 0 1 -2 -13a10 10 0 0 1 19 1a6 6 0 1 1 0 12z"/><text y="-43">Provider</text></g>
+</svg>
+</figure>
+</div></section><section class="section local-section" id="local">
 <div class="section-inner local-grid">
 <div class="local-copy reveal">
 <h2>Connect to Ollama</h2>
-<p class="section-copy">Your project context stays on your machine when you use a local model. No account or hosted workspace required.</p>
+<p class="section-copy">Start Ollama, then open Models in Slate’s settings to choose the model for your workspace.</p>
 <div class="local-points">
 <div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>Local models power the coding agent and image input.</span></div>
 <div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>Optional cloud-provider API keys stay in Windows Credential Manager.</span></div>
-<div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>Choose optional cloud providers for chat when you configure them.</span></div>
+<div><span class="point-check"><svg class="si si-anim si-check-draw" data-si="check-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-check" d="M4.5 12l5 5 10-10" pathLength="1"/></svg></span><span>You can choose a different model for each tab.</span></div>
 </div>
 <p class="local-caveat">Cloud models support chat only. Agent actions and image input require a local model.<br><a class="text-link" href="https://github.com/ibra-Tuna/Slate/blob/main/docs/LOCAL_MODELS.md">Local model guide</a></p>
 </div>
@@ -65,11 +86,12 @@
 </main>
 <footer class="site-footer">
 <div class="footer-inner">
-<a href="index.html" aria-label="Slate home"><img class="brand-wordmark footer-brand" src="assets/slate-wordmark.svg" alt="Slate" width="264" height="60"></a>
+<a href="index.html" aria-label="Slate home"><svg class="brand-wordmark footer-brand" viewBox="0 0 22 5" aria-hidden="true" shape-rendering="crispEdges"><g fill="#FAFAFA"><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="5" y="2" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="7" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="9" y="0" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="7" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="12" y="0" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/><rect x="12" y="3" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="16" y="0" width="1" height="1"/><rect x="17" y="0" width="1" height="1"/><rect x="18" y="0" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="19" y="1" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="19" y="2" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="19" y="4" width="1" height="1"/><rect x="21" y="4" width="1" height="1"/></g>
+</svg></a>
 <nav aria-label="Footer"><div><a href="index.html">Home</a><a href="product.html">Features</a><a href="workflow.html">How it works</a><a href="local-first.html">Local AI</a></div><div><a href="download.html">Installation</a><a href="download.html#requirements">Requirements</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/docs/SETUP.md">Setup guide</a><a href="index.html#faq">FAQ</a></div><div><a href="https://github.com/ibra-Tuna/Slate" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/ibra-Tuna/Slate/releases">Releases</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/ibra-Tuna/Slate/issues">Issues</a></div></nav>
 <a href="https://github.com/ibra-Tuna/Slate/blob/main/LICENSE">MIT License</a>
 </div>
 </footer>
-<dialog aria-label="Screenshot viewer"><button class="close-photo" aria-label="Close screenshot"><svg class="si si-anim si-x-draw" data-si="x-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-a" d="M6 6l12 12" pathLength="1"/><path class="si-b" d="M18 6L6 18" pathLength="1"/></svg></button><div class="magnify"></div></dialog>
+<dialog aria-label="Screenshot viewer"><button class="close-photo" aria-label="Close screenshot"><svg class="si si-anim si-x-draw" data-si="x-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-a" d="M6 6l12 12" pathLength="1"/><path class="si-b" d="M18 6L6 18" pathLength="1"/></svg></button><div class="magnify"></div><button type="button" class="focus-shot" aria-pressed="false"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5 M10 10h4v4h-4z"/></svg><span>Focus</span></button></dialog>
 </body>
 </html>

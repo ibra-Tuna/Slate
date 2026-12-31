@@ -23,6 +23,8 @@
 <script defer src="vendor/animejs/anime.min.js"></script>
 <script defer src="controls.js"></script>
 <script src="appearance.js"></script>
+<link rel="stylesheet" href="details.css">
+<script defer src="details.js"></script>
 </head>
 <body data-page="product">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -71,7 +73,7 @@
 <article class="capability-row reveal si-host">
 <div class="capability-icon"><svg class="si si-anim si-headphones" data-si="headphones" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 16v-4a9 9 0 0 1 18 0v4"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/><path class="si-s1" d="M10.5 16v2"/><path class="si-s2" d="M12 14.5v5"/><path class="si-s3" d="M13.5 16v2"/></svg></div>
 <h3 class="slate-heading text-base sm:text-lg lg:text-xl font-semibold tracking-tight text-zinc-100 transition-colors duration-500 ease-out hover:text-white">Voice input and playback</h3>
-<p>Install the optional voice models to dictate prompts and hear replies on your machine.</p>
+<p>Install the optional voice models to dictate prompts and hear replies on your machine.<a class="voice-preview" href="index.html#voice"><span class="sound-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>View voice mode</a></p>
 </article>
 <article class="capability-row reveal si-host">
 <div class="capability-icon"><svg class="si si-anim si-sliders" data-si="sliders" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/><path class="si-k1" d="M15 3.5v5"/><path class="si-k2" d="M8 9.5v5"/><path class="si-k3" d="M13 15.5v5"/></svg></div>
@@ -81,7 +83,14 @@
 <article class="capability-row reveal si-host">
 <div class="capability-icon"><svg class="si si-anim si-command" data-si="command" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-base" d="M9 9V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z"/><path class="si-trace" d="M9 9V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" pathLength="1"/></svg></div>
 <h3 class="slate-heading text-base sm:text-lg lg:text-xl font-semibold tracking-tight text-zinc-100 transition-colors duration-500 ease-out hover:text-white">Keyboard shortcuts</h3>
-<p>Use the command palette and native shortcuts to move through the app without breaking focus.</p>
+<p>Open pending approvals or control a voice session from the keyboard.</p>
+<details class="shortcuts" id="shortcuts">
+<summary>Show shortcuts</summary>
+<div><span>Review approvals</span><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>A</kbd></span></div>
+<div><span>Interrupt speech</span><kbd>Space</kbd></div>
+<div><span>Mute microphone</span><kbd>M</kbd></div>
+<div><span>End voice session</span><kbd>Esc</kbd></div>
+</details>
 </article>
 </div>
 </div>
@@ -89,7 +98,8 @@
 </main>
 <footer class="site-footer">
 <div class="footer-inner">
-<a href="index.html" aria-label="Slate home"><img class="brand-wordmark footer-brand" src="assets/slate-wordmark.svg" alt="Slate" width="264" height="60"></a>
+<a href="index.html" aria-label="Slate home"><svg class="brand-wordmark footer-brand" viewBox="0 0 22 5" aria-hidden="true" shape-rendering="crispEdges"><g fill="#FAFAFA"><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="5" y="2" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="7" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="9" y="0" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="7" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="12" y="0" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/><rect x="12" y="3" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="16" y="0" width="1" height="1"/><rect x="17" y="0" width="1" height="1"/><rect x="18" y="0" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="19" y="1" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="19" y="2" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="19" y="4" width="1" height="1"/><rect x="21" y="4" width="1" height="1"/></g>
+</svg></a>
 <nav aria-label="Footer"><div><a href="index.html">Home</a><a href="product.html">Features</a><a href="workflow.html">How it works</a><a href="local-first.html">Local AI</a></div><div><a href="download.html">Installation</a><a href="download.html#requirements">Requirements</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/docs/SETUP.md">Setup guide</a><a href="index.html#faq">FAQ</a></div><div><a href="https://github.com/ibra-Tuna/Slate" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/ibra-Tuna/Slate/releases">Releases</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/ibra-Tuna/Slate/issues">Issues</a></div></nav>
 <a href="https://github.com/ibra-Tuna/Slate/blob/main/LICENSE">MIT License</a>
 </div>

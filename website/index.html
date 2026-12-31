@@ -23,6 +23,8 @@
 <script defer src="vendor/rebound/rebound.js"></script>
 <script defer src="controls.js"></script>
 <script src="appearance.js"></script>
+<link rel="stylesheet" href="details.css">
+<script defer src="details.js"></script>
 </head>
 <body data-page="home">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -70,6 +72,7 @@
 <div class="slide" hidden><button class="photo" type="button" aria-label="Enlarge Models screenshot"><img class="shot-dark" width="2048" height="1280" src="assets/screens/07-models-manager-dark.webp" alt="Local model settings, GPU memory and installed models"><img class="shot-light" width="2048" height="1280" src="assets/screens/07-models-manager-light.webp" alt="Local model settings, GPU memory and installed models"></button></div>
 </div>
 <button type="button" class="browse next" aria-label="Next screenshot"><svg class="si si-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+<div class="shot-caption"><span aria-live="polite">Review the edit and command separately.</span><a href="workflow.html#product-story">Try the approval demo</a></div>
 </section>
 <section class="section faq-section" id="faq">
 <div class="section-inner faq-grid">
@@ -111,11 +114,12 @@
 </main>
 <footer class="site-footer">
 <div class="footer-inner">
-<a href="index.html" aria-label="Slate home"><img class="brand-wordmark footer-brand" src="assets/slate-wordmark.svg" alt="Slate" width="264" height="60"></a>
+<a href="index.html" aria-label="Slate home"><svg class="brand-wordmark footer-brand" viewBox="0 0 22 5" aria-hidden="true" shape-rendering="crispEdges"><g fill="#FAFAFA"><rect x="1" y="0" width="1" height="1"/><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="0" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="5" y="2" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="7" y="0" width="1" height="1"/><rect x="8" y="0" width="1" height="1"/><rect x="9" y="0" width="1" height="1"/><rect x="10" y="1" width="1" height="1"/><rect x="7" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="9" y="2" width="1" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="7" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="9" y="4" width="1" height="1"/><rect x="12" y="0" width="1" height="1"/><rect x="12" y="1" width="1" height="1"/><rect x="12" y="2" width="1" height="1"/><rect x="13" y="2" width="1" height="1"/><rect x="14" y="2" width="1" height="1"/><rect x="12" y="3" width="1" height="1"/><rect x="13" y="4" width="1" height="1"/><rect x="14" y="4" width="1" height="1"/><rect x="16" y="0" width="1" height="1"/><rect x="17" y="0" width="1" height="1"/><rect x="18" y="0" width="1" height="1"/><rect x="16" y="1" width="1" height="1"/><rect x="19" y="1" width="1" height="1"/><rect x="16" y="2" width="1" height="1"/><rect x="17" y="2" width="1" height="1"/><rect x="18" y="2" width="1" height="1"/><rect x="19" y="2" width="1" height="1"/><rect x="16" y="3" width="1" height="1"/><rect x="17" y="4" width="1" height="1"/><rect x="18" y="4" width="1" height="1"/><rect x="19" y="4" width="1" height="1"/><rect x="21" y="4" width="1" height="1"/></g>
+</svg></a>
 <nav aria-label="Footer"><div><a href="index.html">Home</a><a href="product.html">Features</a><a href="workflow.html">How it works</a><a href="local-first.html">Local AI</a></div><div><a href="download.html">Installation</a><a href="download.html#requirements">Requirements</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/docs/SETUP.md">Setup guide</a><a href="#faq">FAQ</a></div><div><a href="https://github.com/ibra-Tuna/Slate" target="_blank" rel="noreferrer">GitHub</a><a href="https://github.com/ibra-Tuna/Slate/releases">Releases</a><a href="https://github.com/ibra-Tuna/Slate/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/ibra-Tuna/Slate/issues">Issues</a></div></nav>
 <a href="https://github.com/ibra-Tuna/Slate/blob/main/LICENSE">MIT License</a>
 </div>
 </footer>
-<dialog aria-label="Screenshot viewer"><button class="close-photo" aria-label="Close screenshot"><svg class="si si-anim si-x-draw" data-si="x-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-a" d="M6 6l12 12" pathLength="1"/><path class="si-b" d="M18 6L6 18" pathLength="1"/></svg></button><button type="button" class="browse previous" aria-label="Previous screenshot"><svg class="si si-chevron-left" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><div class="magnify"></div><button type="button" class="browse next" aria-label="Next screenshot"><svg class="si si-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></dialog>
+<dialog aria-label="Screenshot viewer"><button class="close-photo" aria-label="Close screenshot"><svg class="si si-anim si-x-draw" data-si="x-draw" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="si-a" d="M6 6l12 12" pathLength="1"/><path class="si-b" d="M18 6L6 18" pathLength="1"/></svg></button><button type="button" class="browse previous" aria-label="Previous screenshot"><svg class="si si-chevron-left" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><div class="magnify"></div><button type="button" class="focus-shot" aria-pressed="false"><svg class="si" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5 M10 10h4v4h-4z"/></svg><span>Focus</span></button><button type="button" class="browse next" aria-label="Next screenshot"><svg class="si si-chevron-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></dialog>
 </body>
 </html>

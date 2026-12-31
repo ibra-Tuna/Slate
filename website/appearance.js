@@ -39,8 +39,33 @@
           root.classList.add('splash');
           try {
             if(document.startViewTransition){
-              const transition=document.startViewTransition(change);
-              await transition.finished;
+              // Clip the real new page in stepped rows. No rasterized DOM or duplicate images.
+              {
+                const cell=Math.max(10,Math.round(innerHeight/65));
+                const rows=Math.ceil(innerHeight/cell);
+                function outline(fraction){
+                  const left=[],right=[];
+                  const r=radius*fraction;
+                  for(let row=0;row<rows;row++){
+                    const top=row*cell;
+                    const dy=top+cell/2-y;
+                    const wobble=(Math.sin(row*47)*.95+Math.cos(row*16)*.7)*cell;
+                    const reach=Math.max(0,r+wobble*Math.sin(Math.PI*fraction));
+                    const dx=Math.sqrt(Math.max(0,reach*reach-dy*dy));
+                    const edge=sign=>Math.round((x+sign*dx)/cell)*cell;
+                    left.push(edge(-1)+'px '+top+'px',edge(-1)+'px '+(top+cell)+'px');
+                    right.push(edge(1)+'px '+top+'px',edge(1)+'px '+(top+cell)+'px');
+                  }
+                  return 'polygon('+left.concat(right.reverse()).join(',')+')';
+                }
+                const keys=Array.from({length:26},(_,i)=>
+                  (4*i)+'%{clip-path:'+outline(i/25*1.06)+'}').join('');
+                const style=document.createElement('style');
+                style.textContent='@keyframes pixels{'+keys+'} .splash::view-transition-new(root){animation:pixels .48s cubic-bezier(.32,0,.18,1) both}';
+                document.head.append(style);
+                try{await document.startViewTransition(change).finished}
+                finally{style.remove()}
+              }
             }else{
               const wave=document.createElement('div');
               wave.className='theme-wave';
@@ -70,10 +95,39 @@
     const tabs=[...document.querySelectorAll('.views button')];
     let current=slides.findIndex(el=>!el.hidden);
     let opener;
+    const focusButton=viewer.querySelector('.focus-shot');
+    const caption=document.querySelector('.shot-caption');
+    // Normalized coordinates refer to the same native screenshot in both themes.
+    const subjects=[
+      ['composer',.51,.54,'Attach a file or type @ to add project context.','Explore workspace tools','product.html'],
+      ['response',.50,.46,'Read a local model’s reply alongside its code.','Explore local AI','local-first.html'],
+      ['edit',.475,.48,'Review the edit and command separately.','Try the approval demo','workflow.html#product-story'],
+      ['changes',.465,.60,'Compare the original and edited lines of App.tsx.','See how edits work','workflow.html'],
+      ['diff sidebar',.875,.41,'Review one hunk or revert the entire file.','Explore the workflow','workflow.html#workflow'],
+      ['voice controls',.51,.56,'Interrupt a reply or switch back to typing.','View voice shortcuts','product.html#shortcuts'],
+      ['model manager',.56,.75,'Check model size, GPU usage and Ollama status.','Explore local models','local-first.html']
+    ];
+    function subject(){
+      if(current>=0)return subjects[current];
+      const number=Number(area.querySelector('img')?.getAttribute('src').split('/').pop().slice(0,2));
+      return subjects[number-1]||subjects[0];
+    }
+    function describe(){
+      const [label,,,description,link,url]=subject();
+      const zoomed=area.classList.contains('zoom');
+      focusButton.lastElementChild.textContent=zoomed?'Show full screenshot':'Focus on '+label;
+      focusButton.setAttribute('aria-pressed',String(zoomed));
+      if(caption){
+        caption.querySelector('span').textContent=description;
+        caption.querySelector('a').textContent=link;
+        caption.querySelector('a').href=url;
+      }
+    }
     function enlarge(photo) {
       area.setAttribute('aria-label',photo.querySelector('img').alt+'. Toggle zoom');
       area.replaceChildren(...[...photo.children].map(img=>img.cloneNode()));
       area.scrollTo(0,0);
+      describe();
     }
     const pill=document.querySelector('.views i');
     const system=pill && window.rebound && new rebound.SpringSystem();
@@ -157,6 +211,7 @@
           tab.setAttribute('aria-pressed',String(i===current));
           slides[i].hidden=i!==current;
         });
+        describe();
         if(viewer.open){
           resetZoom();
           enlarge(slides[current].querySelector('.photo'));
@@ -174,11 +229,21 @@
       document.fonts.ready.then(position);
     }
     tabs.forEach((tab,i)=>tab.onclick=()=>select(i));
-    if(tabs.length)select(current);
+    if(tabs.length){
+      function deepLink(){
+        const dest=tabs.findIndex(tab=>'#'+tab.textContent.toLowerCase()===location.hash.toLowerCase());
+        select(dest<0?current:dest,false,false);
+        describe();
+        if(dest>=0)document.querySelector('#preview').scrollIntoView({behavior:'instant'});
+      }
+      deepLink();
+      addEventListener('hashchange',deepLink);
+    }
     function resetZoom(){
       area.classList.remove('zoom');
       area.setAttribute('aria-pressed','false');
       area.scrollTo(0,0);
+      describe();
     }
     function morph(rect,reverse){
       if(!motion())return;
@@ -223,15 +288,48 @@
     area.tabIndex=0;
     area.setAttribute('role','button');
     area.setAttribute('aria-pressed','false');
-    area.onclick=()=>{
+    let pan=null,dragged=false;
+    area.onpointerdown=e=>{
+      dragged=false;
+      if(!area.classList.contains('zoom')||e.pointerType!=='mouse'||e.button!==0)return;
+      area.setPointerCapture(e.pointerId);
+      pan={x:e.clientX,y:e.clientY,left:area.scrollLeft,top:area.scrollTop};
+    };
+    area.onpointermove=e=>{
+      if(!pan)return;
+      const dx=e.clientX-pan.x,dy=e.clientY-pan.y;
+      if(Math.hypot(dx,dy)>4)dragged=true;
+      if(dragged){
+        area.classList.add('dragging');
+        area.scrollTo(pan.left-dx,pan.top-dy);
+      }
+    };
+    area.onlostpointercapture=()=>{pan=null;area.classList.remove('dragging')};
+    focusButton.onclick=()=>area.click();
+    function centerSubject(){
+      const [,x,y]=subject();
+      const width=Math.max(1200,area.clientWidth*1.15,Math.min(2560,area.clientWidth*1.82));
+      area.style.setProperty('--focused-width',width+'px');
+      // Keep the first column visible on phones, even for long lines.
+      const leftEdge=[.26,.26,.26,.26,.75,.26,.345][current] ?? .345;
+      const centered=area.scrollWidth*x-area.clientWidth/2;
+      const offset=[0,5].includes(current)?centered:Math.min(centered,area.scrollWidth*leftEdge);
+      area.scrollTo(offset,area.scrollHeight*y-area.clientHeight/2);
+    }
+    addEventListener('resize',()=>{if(viewer.open && area.classList.contains('zoom'))centerSubject()});
+    area.onclick=event=>{
+      if(dragged&&event.detail)return;
       if(closing)return;
       finishSlide();
       const zooming=!area.classList.contains('zoom');
       const img=activeImage(area);
       const before=img.getBoundingClientRect();
+      img.getAnimations().forEach(animation=>animation.cancel());
       area.classList.toggle('zoom',zooming);
       area.setAttribute('aria-pressed',String(zooming));
-      if(zooming)area.scrollTo((area.scrollWidth-area.clientWidth)/2,(area.scrollHeight-area.clientHeight)/2);
+      if(zooming)centerSubject();
+      else area.scrollTo(0,0);
+      describe();
       if(motion()){
         const after=img.getBoundingClientRect();
         const from='translate('+(before.left-after.left)+'px,'+(before.top-after.top)+'px) scale('+before.width/after.width+')';

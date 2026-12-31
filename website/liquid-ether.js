@@ -16,6 +16,10 @@
   let pulseAt=-10, origin=[0,0], sweep=[0,0];
   let lastPoint, point, pointerInside = false, lastAuto = false;
 
+  let sign=0,activeBrand=false;
+  const brand=document.querySelector('.brand-home');
+  const highlight=()=>{activeBrand=brand.matches(':hover,:focus-visible')};
+  for(const event of ['pointerenter','pointerleave','focus','blur'])brand.addEventListener(event,highlight);
   function sync(){
     if (reduce.matches || document.hidden || !inView) {
       stop();
@@ -98,6 +102,7 @@
     // Sweep the brush across samples so quick movements leave a continuous wake.
     sweep=[dx,dy];
     lastPoint=pos;
+    sign+=((activeBrand && width>760 ? 1 : 0)-sign)*(1-Math.exp(-dt*7));
     renderer.draw(pos,power,radius,dt);
     if(renderer.canvas.hidden)renderer.canvas.hidden=false;
     stage.classList.add('running');
@@ -120,7 +125,7 @@
       out vec4 color;
       uniform sampler2D velocity, pressure, divergence;
       uniform vec2 px, screen, center, force, sweep, origin;
-      uniform float age;
+      uniform float age, phase, stamp;
       uniform float dt, damping, radius, spacing, intensity, pointer;
     `;
     function compile(type,src){
@@ -137,7 +142,7 @@
       gl.deleteShader(fs);
       if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
       const loc={};
-      for(const name of 'velocity pressure divergence px screen center force sweep origin age dt damping radius spacing intensity pointer'.split(' ')){
+      for(const name of 'velocity pressure divergence px screen center force sweep origin age phase stamp dt damping radius spacing intensity pointer'.split(' ')){
         loc[name]=gl.getUniformLocation(p,name);
       }
       gl.useProgram(p);
@@ -184,6 +189,14 @@
       }`);
     // Liquid Ether halftone: the cursor and advected velocity each drive dot size.
     const halftone=program(`
+      float signature(vec2 g,vec2 grid){
+        if(stamp<.005)return 0.;
+        vec2 cell=floor(g)-floor(grid*vec2(.13,.5))+vec2(2.,2.);
+        if(any(lessThan(cell,vec2(0.)))||cell.x>5.||cell.y>4.)return 0.;
+        int row=int(cell.y);
+        int bits=row==0?47:row==1?8:row==2?15:row==3?1:14;
+        return float((bits>>int(cell.x))&1)*stamp;
+      }
       void main(){
         vec2 grid=screen/spacing;
         vec2 g=uv*grid;
@@ -195,17 +208,24 @@
         vec2 radial=(cc-origin)*screen;
         float distancePx=length(radial);
         float ring=(1.-smoothstep(0.,34.,abs(distancePx-age*285.)))*(1.-smoothstep(.08,1.15,age));
-        float driver=max(max(wave,cursor),ring);
+        // Two curved wave fronts modulate the printed dots without moving the grid.
+        float u=cc.y+.17*sin(6.2*cc.x+phase*.48)+.085*cos(10.*cc.x-phase*.35);
+        float edge=smoothstep(.12,.43,abs(cc.x-.5));
+        float tide=.52+.48*cos(u*9.+phase*.75+cc.x*8.);
+        float swell=edge*(.11+.46*tide*tide*tide);
+        float mark=signature(g,grid);
+        float energy=max(max(wave,cursor),ring);
+        float driver=mix(energy+swell*(1.-energy),mark,mark);
         // Keep every displaced dot inside its own cell, including the AA fringe.
         vec2 drift=flow/(.26+speed)+ring*radial/max(distancePx,1.);
         drift/=max(1.,length(drift));
         float r=1.29/spacing+driver*(.14+.22*intensity);
-        float d=length(fract(g)-.5-drift*.138);
+        float d=length(fract(g)-.5-drift*.138*(1.-mark));
         float aa=max(fwidth(d)*.67,.032);
         float alpha=1.-smoothstep(r-aa,r+aa,d);
         vec3 ground=vec3(9.,9.,11.)/255.;
         vec3 ink=vec3(.824,.866,.95);
-        vec3 col=mix(ground,ink,alpha*(.23+driver*intensity*1.2));
+        vec3 col=mix(ground,ink,alpha*(.23+driver*intensity*1.2+mark*.37));
         float glow=smoothstep(.0,.58,length(texture(velocity,uv).xy));
         col+=(1.-col)*ink*glow*intensity*.24;
         color=vec4(col,1.);
@@ -268,6 +288,8 @@
       gl.uniform1f(halftone.loc.spacing,settings.spacing);
       gl.uniform1f(halftone.loc.intensity,settings.intensity);
       gl.uniform1f(halftone.loc.pointer,presence);
+      gl.uniform1f(halftone.loc.phase,time);
+      gl.uniform1f(halftone.loc.stamp,sign);
       gl.uniform2fv(halftone.loc.origin,origin);
       gl.uniform1f(halftone.loc.age,Math.min(2,time-pulseAt));
       gl.viewport(0,0,canvas.width,canvas.height);run();
@@ -338,8 +360,15 @@
         const tx=fx/(.26+speed)+ring*rx/Math.max(dist,1),ty=fy/(.26+speed)+ring*ry/Math.max(dist,1);
         const shift=.138*step/Math.max(1,Math.hypot(tx,ty));
         const cursor=presence*Math.max(0,1-Math.hypot(x-cx,y-cy)/radius);
-        const energy=Math.min(1,Math.max(cursor,ring,speed/.38));
-        ctx.globalAlpha=.23+energy*settings.intensity*1.2;
+        const col=Math.floor(x/step)-Math.floor(width/step*.13)+2;
+        const row=Math.floor(y/step)-Math.floor(height/step*.5)+2;
+        const mark=col>=0 && col<6 && ([47,8,15,1,14][row]>>col&1)?sign:0;
+        const bend=y/height+.17*Math.sin(6.2*x/width+time*.48)+.085*Math.cos(10*x/width-time*.35);
+        const edge=clamp((Math.abs(x/width-.5)-.12)/.31,0,1);
+        const tide=.52+.48*Math.cos(bend*9+time*.75+x/width*8);
+        const swell=edge*edge*(3-2*edge)*(.11+.46*tide**3);
+        const energy=Math.min(1,Math.max(mark,cursor,ring,speed/.38,swell));
+        ctx.globalAlpha=.23+energy*settings.intensity*1.2+mark*.37;
         ctx.beginPath();
         ctx.arc(x+tx*shift,y+ty*shift,1.29+energy*step*(.14+settings.intensity*.22),0,2*Math.PI);
         ctx.fill();

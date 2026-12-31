@@ -30,7 +30,7 @@
   }
   if (!window.anime) return;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const buttons = document.querySelectorAll('.button,.browse,.appearance,.menu-toggle,.close-photo,.views button');
+  const buttons = document.querySelectorAll('.button,.browse,.appearance,.menu-toggle,.close-photo,.views button,.plain-action,.focus-shot,.route-switch button');
   const held = new Map();
   for (const button of buttons) {
     button.classList.add('kinetic');

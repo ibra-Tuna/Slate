@@ -51,6 +51,28 @@
       a.href=links.checksum;
     });
   }
+  // Use the same filtered feed and cache for the download page and the installer.
+  function historyRows(items){
+    const list=document.querySelector('#release-list');
+    if(!list || !Array.isArray(items))return;
+    const valid=items.filter(item=>validTag(item?.tag) && Number.isFinite(item.published) && !isNaN(new Date(item.published)));
+    if(!valid.length)return;
+    const date=new Intl.DateTimeFormat('en',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+    list.replaceChildren(...valid.slice(0,4).map((item,i)=>{
+      const row=document.createElement('a');
+      row.href=urls(item).notes;
+      row.className='release-row';
+      row.style.setProperty('--lag',i*50+'ms');
+      const name=document.createElement('span');
+      name.textContent=label(item);
+      const when=document.createElement('time');
+      when.dateTime=new Date(item.published).toISOString();
+      when.textContent=date.format(item.published);
+      row.append(name,when);
+      return row;
+    }));
+    list.parentElement.hidden=false;
+  }
   let busy=false;
   let next=0;
   async function refresh(){
@@ -61,7 +83,7 @@
     const snapshot=document.querySelector('meta[name="slate-release"]');
     const builtAt=Number(snapshot?.content||0);
     if(cached?.checked<=now && cached.checked>=builtAt && validTag(cached?.release?.tag)){
-      if(now-cached.checked<86400000) show(cached.release);
+      if(now-cached.checked<86400000){show(cached.release); historyRows(cached.history)}
       if(now-cached.checked<ttl){next=cached.checked+ttl;return}
     }
     busy=true;
@@ -70,11 +92,14 @@
     try{
       const response=await fetch(endpoint,{signal:controller.signal,credentials:'omit',cache:'no-cache',referrerPolicy:'no-referrer'});
       if(!response.ok)throw Error('Release feed unavailable');
-      const release=select(await response.json());
+      const feed=await response.json();
+      const release=select(feed);
       if(!release)throw Error('Windows release unavailable');
       show(release);
+      const history=feed.map(item=>select([item])).filter(Boolean).sort((a,b)=>b.published-a.published).slice(0,4);
+      historyRows(history);
       next=now+ttl;
-      try{localStorage.setItem(key,JSON.stringify({checked:now,release}))}catch{}
+      try{localStorage.setItem(key,JSON.stringify({checked:now,release,history}))}catch{}
     } catch {
       // Preserve the static release link on network errors or rate limits.
       next=now+120000;
