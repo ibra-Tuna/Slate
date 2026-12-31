@@ -1,0 +1,124 @@
+/* Slate's canvas, diff and command styles carry through to the interactive examples. */
+[hidden]{display:none!important}
+.plain-action,.focus-shot,.route-switch button{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;background:none;
+  color:var(--text-secondary);border:0;cursor:pointer;padding:0;min-height:40px;font:500 .9rem var(--font-sans)
+}
+.plain-action:hover,.focus-shot:hover,.voice-preview:hover,.shot-caption a:hover,.shortcuts summary:hover{color:var(--text-primary)}
+.plain-action svg,.focus-shot svg{width:17px}
+.shot-caption{display:flex;align-items:baseline;gap:16px;justify-content:space-between;margin:18px auto 0;
+  max-width:min(1110px,100vw - 164px);font-size:.94rem;line-height:1.5;color:var(--text-secondary)}
+.shot-caption a,.voice-preview,.shortcuts summary{font-weight:500;color:var(--text-primary);font-size:.9rem;cursor:pointer;text-decoration:underline;text-decoration-color:var(--border-strong);text-underline-offset:5px}
+.shot-caption a:hover,.voice-preview:hover,.shortcuts summary:hover{text-decoration-color:currentColor}
+.focus-shot{position:absolute;top:9px;left:18px;padding:0 12px;min-height:38px;background:var(--surface-inset);border:var(--rule);border-radius:24px}
+dialog[open],dialog[open]:has(.zoom){--viewer-width:min(calc(100% - 152px),calc((100dvh - 116px)*1.6))}
+.magnify,.magnify.zoom{max-height:calc(100dvh - 116px)}
+.magnify.zoom img{max-width:none;width:var(--focused-width);display:block}
+.dark .magnify.zoom .shot-light,.light .magnify.zoom .shot-dark{display:none}
+.magnify.zoom{overscroll-behavior:contain;scrollbar-width:none;cursor:zoom-out}
+.magnify.zoom::-webkit-scrollbar{display:none}
+.magnify.zoom.dragging{cursor:grabbing}
+.magnify.zoom img{pointer-events:none}
+.section-intro code{font:.94em var(--font-mono);color:var(--text-primary)}
+.trial,.shell{min-width:0;border-block:1px solid var(--border-strong)}
+.trial-head,.trial-actions,.release-row{display:flex;align-items:center;gap:12px}
+.trial-head,.trial-step,.sample-note,.trial-content p,.release-row time,.release-row small,.shell p{color:var(--text-secondary);font-size:.91rem;line-height:1.6}
+.trial-head{justify-content:space-between;min-height:54px;border-bottom:var(--rule);font-family:var(--font-mono)}
+.trial-content{padding:24px 0 16px}
+.trial-content h3,.recent h3{margin:0;font-size:1.35rem;line-height:1.3;letter-spacing:-.035em;font-weight:570}
+.trial-content h3:focus{outline:none}
+#trial-code{min-height:6.25rem;margin:18px 0 14px}
+#trial-code code,.shell code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font:400 .93rem/1.6 var(--font-mono);padding:5px 10px;background:var(--surface-inset)}
+#trial-code .plus{color:#73dfa2;background:#3fc87914}
+#trial-code .minus{color:#ff9096;background:#ff636316}
+.light #trial-code .plus{color:#006837}
+.light #trial-code .minus{color:#a22332}
+.trial-content p{min-height:3.2em;margin:0}
+.trial-step{margin-right:auto;display:flex;align-items:center;gap:10px}
+.trial-step:before{content:'';width:14px;height:12px;background:linear-gradient(var(--text-muted) 2px,transparent 2px) top left/100% 5px}
+.trial-actions{padding:15px 0;border-top:var(--rule)}
+html .trial-actions .button{min-height:40px;width:auto;font-size:.92rem;padding:0 15px}
+.sample-note{max-width:34ch;margin:20px 0 0}
+.privacy .section-copy{min-height:7.25em}
+.route-switch{display:inline-flex;position:relative;margin:28px 0 0;border:var(--rule);padding:4px;border-radius:30px;background:var(--surface-inset);isolation:isolate}
+.route-switch:before{content:'';position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:24px;background:var(--text-primary);transition:transform .36s cubic-bezier(.25,.08,.16,1);z-index:-1}
+.cloud .route-switch:before{transform:translateX(100%)}
+.route-switch button{min-width:7.75rem;border-radius:24px}
+.route-switch button[aria-pressed=true]{color:var(--surface-rail)}
+.network{margin:0;min-width:0}
+.network svg{display:block;width:100%;overflow:visible}
+.network .boundary{stroke:var(--text-muted);stroke-dasharray:4 6}
+.network .net-label{font:14px var(--font-mono);fill:var(--text-secondary)}
+.network :is(.source,.route) text{text-anchor:middle;font-size:17px;fill:currentColor;font-weight:540}
+.network .source rect{fill:currentColor}
+.network .route path,.network .route circle{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.network .route circle{fill:var(--surface-rail)}
+.network .route path:first-child{opacity:.36}
+.network .route{transition:opacity .28s}
+.network .packet{stroke-width:5px!important;stroke-linecap:butt!important;stroke-dasharray:5 15;animation:travel 1s linear infinite}
+@keyframes travel{to{stroke-dashoffset:-40}}
+.privacy:not(.cloud) .cloud-wire,.privacy.cloud .local-wire{opacity:.49}
+.privacy:not(.cloud) .cloud-wire .packet,.privacy.cloud .local-wire .packet{visibility:hidden;animation:none}
+.voice-preview{display:flex;align-items:center;width:fit-content;gap:10px;margin-top:12px}
+.sound-dots{height:22px;display:flex;align-items:center;gap:2px}
+.sound-dots i{width:2px;height:6px;background:repeating-linear-gradient(to bottom,currentColor 0 2px,transparent 2px 4px)}
+.sound-dots i:nth-child(even){height:10px;animation-delay:-.35s}
+.sound-dots i:nth-child(3n){height:14px;animation-delay:-.21s}
+.sound-dots i:nth-child(5n+2){height:18px;animation-delay:-.5s}
+.voice-preview:is(:hover,:focus-visible) i{animation-name:talk;animation-duration:.75s;animation-iteration-count:infinite}
+@keyframes talk{0%,100%{clip-path:inset(38% 0)}50%{clip-path:inset(0)}}
+.shortcuts{grid-column:3;margin-top:-10px}
+.shortcuts summary{list-style:none;line-height:2}
+.shortcuts summary::-webkit-details-marker{display:none}
+.shortcuts div{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:30rem;min-height:48px;border-bottom:var(--rule);font-size:.92rem}
+.shortcuts[open] div,.release-row{animation:lines-in .28s ease-out backwards;animation-delay:var(--lag,0ms)}
+@keyframes lines-in{from{opacity:0;transform:translateY(5px)}}
+.shell{padding-bottom:20px}
+.shell code{margin:15px 0}
+.shell .text-link{margin:0;font-size:.92rem}
+.recent{margin-top:70px}
+.recent h3{padding-bottom:22px;border-bottom:var(--rule)}
+.release-row{padding:17px 0;border-bottom:var(--rule);font-size:1rem}
+.release-row time{margin-left:auto}
+.release-row:hover{background-color:var(--surface-inset)}
+.release-row:hover span{text-decoration:underline;text-underline-offset:5px}
+@media(max-width:900px){
+ .shortcuts{grid-column:1/-1;margin:0}
+ .privacy .section-copy{min-height:0}
+ .network{max-width:580px}
+}
+@media(max-width:760px){
+ .shot-caption{max-width:calc(100% - 74px);flex-direction:column;gap:8px;font-size:.9rem}
+ dialog[open] .magnify{max-height:calc(100dvh - 122px)}
+ dialog[open] .magnify:not(.zoom){width:min(100%,calc((100dvh - 122px)*1.6))}
+ dialog[open] .browse{top:auto;bottom:4px;justify-items:center}
+ dialog[open] .previous{left:calc(50% - 64px)}
+ dialog[open] .next{right:calc(50% - 64px)}
+ .network .net-label{font-size:18px}
+ .network :is(.source,.route) text{font-size:20px}
+ .privacy .section-copy{min-height:7em}
+ .trial-actions{gap:6px}
+ .trial-step:before{display:none}
+ html .trial-actions .button{font-size:.85rem;padding:0 11px}
+ .trial-head,.plain-action,.trial-step{font-size:.85rem}
+ #trial-code code{font-size:.83rem}
+ .trial-content p{min-height:4.8em}
+ .release-row time{font-size:.8rem}
+}
+@media(prefers-reduced-motion:reduce){.network .packet,.sound-dots i,.shortcuts div,.release-row{animation:none!important}.route-switch:before{transition:none}}
+/* Let a second switch press reach the queue while a snapshot is on screen. */
+.splash::view-transition{pointer-events:none}
+@media(max-width:760px){
+ #trial-code{min-height:7.4rem}
+ .network .net-label{font-size:20px}
+ .network :is(.source,.route) text{font-size:22px}
+}
+@media(max-width:360px){
+ #trial-code{min-height:9.6rem}
+ .trial-step{display:none}
+ .trial-actions{justify-content:flex-end}
+ .route-switch button{min-width:7rem}
+}
+@media(prefers-reduced-motion:no-preference){
+ .magnify.zoom.dragging{cursor:grabbing}
+}

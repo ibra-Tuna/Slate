@@ -87,6 +87,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node --test .github/pages/website.test.cjs
       - run: npm run typecheck
       - run: npm test -- --run
       - run: npm run build

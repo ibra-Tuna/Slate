@@ -978,7 +978,9 @@ impl Run<'_, '_> {
             &target,
             ToolCallStatus::Running,
         );
-        let out = execute(deps, req, call_id, name, args).await;
+        let mut out = execute(deps, req, call_id, name, args).await;
+        // Native tools and file contents may contain NULs; never persist them into a conversation.
+        out.text.retain(|c| c != '\0');
         if let Some(change) = out.change.clone() {
             self.emit(AgentEvent::FileChanged(change));
         }
@@ -1000,6 +1002,10 @@ impl Run<'_, '_> {
 }
 
 fn path_in_workspace(abs: &str, workspace_root: &std::path::Path) -> bool {
+    if !cfg!(windows) {
+        return !workspace_root.as_os_str().is_empty()
+            && Path::new(abs).starts_with(workspace_root);
+    }
     let norm = |p: &str| {
         p.replace('\\', "/")
             .trim_end_matches('/')
@@ -1012,11 +1018,10 @@ fn path_in_workspace(abs: &str, workspace_root: &std::path::Path) -> bool {
 
 fn action_key_for(name: &str, target: &Target) -> String {
     let norm_path = |p: &str| {
-        let s = p.replace('\\', "/");
         if cfg!(windows) {
-            s.to_ascii_lowercase()
+            p.replace('\\', "/").to_ascii_lowercase()
         } else {
-            s
+            p.to_string()
         }
     };
     match name {
@@ -1130,6 +1135,15 @@ async fn execute(
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn workspace_membership_respects_case_and_path_boundaries() {
+        let root = Path::new("/home/user/Project");
+        assert!(path_in_workspace("/home/user/Project/file", root));
+        assert!(!path_in_workspace("/home/user/project/file", root));
+        assert!(!path_in_workspace("/home/user/Project-other/file", root));
+    }
+
     #[test]
     fn persistent_open_app_key_uses_canonical_argv_json_and_no_args_rule() {
         let base = Target {
@@ -1211,23 +1225,36 @@ mod tests {
         );
         assert!(!can_always_allow("open_app", &doc_a, None));
         assert!(!can_always_allow("open_path", &base, None)); // executable: not persistent-always
+        let (root, outside_path, inside_path) = if cfg!(windows) {
+            (
+                r"C:\Users\Test\Project",
+                r"C:\Users\Test\Documents\new",
+                r"C:\Users\Test\Project\new",
+            )
+        } else {
+            (
+                "/home/test/Project",
+                "/home/test/Documents/new",
+                "/home/test/Project/new",
+            )
+        };
         let outside = Target {
-            abs: Some(r"C:\Users\Test\Documents\new".into()),
+            abs: Some(outside_path.into()),
             ..Target::default()
         };
         assert!(!can_always_allow(
             "create_folder",
             &outside,
-            Some(std::path::Path::new(r"C:\Users\Test\Project"))
+            Some(Path::new(root))
         ));
         let inside = Target {
-            abs: Some(r"C:\Users\Test\Project\new".into()),
+            abs: Some(inside_path.into()),
             ..Target::default()
         };
         assert!(can_always_allow(
             "create_folder",
             &inside,
-            Some(std::path::Path::new(r"C:\Users\Test\Project"))
+            Some(Path::new(root))
         ));
     }
 }

@@ -141,6 +141,9 @@ impl Approvals {
     /// `open_app` entries that point inside the user's home folder (or carry arguments) are
     /// ignored so an older build cannot keep a changeable program pre-approved (SEC-21).
     pub fn load_store(&self, path: &Path) {
+        if let Ok(mut slot) = self.store_path.lock() {
+            *slot = Some(path.to_path_buf());
+        }
         if let Ok(text) = fs::read_to_string(path)
             && let Ok(rows) = serde_json::from_str::<Vec<(String, String)>>(&text)
             && let Ok(mut s) = self.always.lock()
@@ -157,9 +160,6 @@ impl Approvals {
             if dropped && let Ok(s) = self.always.lock() {
                 self.persist_always(&s);
             }
-        }
-        if let Ok(mut slot) = self.store_path.lock() {
-            *slot = Some(path.to_path_buf());
         }
     }
 
@@ -379,6 +379,10 @@ mod tests {
             "{list:?}"
         );
         assert_eq!(list.len(), 1, "{list:?}");
+        let persisted: Vec<(String, String)> =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(persisted.len(), 1);
+        assert_eq!(persisted[0].1, list[0].target);
     }
 
     #[test]

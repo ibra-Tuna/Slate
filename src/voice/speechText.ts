@@ -31,7 +31,7 @@ export function toSpeechText(input: string): string {
   text = text.replace(/\s+/g, ' ').trim();
   text = text.replace(/\s+([,.;:!?])/g, '$1');
   if (text.length > MAX_SPEECH_CHARS) {
-    const slice = text.slice(0, MAX_SPEECH_CHARS);
+    const slice = text.slice(0, MAX_SPEECH_CHARS - 1);
     const sentenceEnd = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('! '), slice.lastIndexOf('? '));
     if (sentenceEnd >= 200) {
       text = slice.slice(0, sentenceEnd + 1);
