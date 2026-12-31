@@ -124,7 +124,10 @@ impl Capped {
             );
         }
         bytes.extend(self.tail.iter());
-        (String::from_utf8_lossy(&bytes).replace('\0', ""), omitted > 0)
+        (
+            String::from_utf8_lossy(&bytes).replace('\0', ""),
+            omitted > 0,
+        )
     }
 }
 

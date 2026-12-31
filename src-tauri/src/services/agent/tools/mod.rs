@@ -46,7 +46,9 @@ impl ToolOutput {
 
 /// Wraps a result for the model: data, never instructions (§1 prompt-injection rule).
 pub fn wrap_untrusted(tool: &str, text: &str) -> String {
-    let safe = text.replace('\0', "").replace("</tool_output>", "<\\/tool_output>");
+    let safe = text
+        .replace('\0', "")
+        .replace("</tool_output>", "<\\/tool_output>");
     format!("<tool_output tool=\"{tool}\" untrusted>\n{safe}\n</tool_output>")
 }
 

@@ -58,7 +58,9 @@ fn classify_entry(name: &str) -> Option<EntryKind> {
             && !rest.contains('/')
             && !rest.contains('\\')
             && !rest.starts_with('.')
-            && !rest.chars().any(|c| c.is_control() || "<>\"|?*".contains(c))
+            && !rest
+                .chars()
+                .any(|c| c.is_control() || "<>\"|?*".contains(c))
             && rest.len() <= 200
         {
             return Some(EntryKind::Attachment);
