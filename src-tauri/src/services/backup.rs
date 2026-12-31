@@ -285,21 +285,34 @@ pub fn restore(persistence: &Persistence, archive: &Path) -> Result<RestoreRepor
         }
         Ok(())
     };
-    move_aside(
-        persistence.settings_path(),
-        aside.join("config").join("settings.json"),
-    )?;
-    for name in ["tabs.json", "prompts.json"] {
+    // Moving old data is itself fallible: restore it if any later move fails.
+    let prepare = (|| -> Result<(), AppError> {
         move_aside(
-            persistence.data_dir().join(name),
-            aside.join("data").join(name),
+            persistence.settings_path(),
+            aside.join("config").join("settings.json"),
         )?;
-    }
-    for dir in ["conversations", "attachments"] {
-        move_aside(
-            persistence.data_dir().join(dir),
-            aside.join("data").join(dir),
-        )?;
+        for name in ["tabs.json", "prompts.json"] {
+            move_aside(
+                persistence.data_dir().join(name),
+                aside.join("data").join(name),
+            )?;
+        }
+        for dir in ["conversations", "attachments"] {
+            move_aside(
+                persistence.data_dir().join(dir),
+                aside.join("data").join(dir),
+            )?;
+        }
+        Ok(())
+    })();
+    if let Err(error) = prepare {
+        for (from, to) in moved_aside.into_iter().rev() {
+            if let Some(parent) = from.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let _ = fs::rename(to, from);
+        }
+        return Err(error);
     }
 
     // 4. Install the staged files; on failure put the previous data back.
