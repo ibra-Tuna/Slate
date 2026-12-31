@@ -21,6 +21,10 @@ pub fn parse_version(v: &str) -> Option<(u64, u64, u64)> {
     let major = parts.next()?.ok()?;
     let minor = parts.next().unwrap_or(Ok(0)).ok()?;
     let patch = parts.next().unwrap_or(Ok(0)).ok()?;
+    // Reject extra numeric components instead of silently comparing only the first three.
+    if parts.next().is_some() {
+        return None;
+    }
     Some((major, minor, patch))
 }
 
@@ -49,7 +53,7 @@ pub fn parse_release(current_version: &str, body: &[u8]) -> Result<UpdateInfo, A
         .unwrap_or("")
         .trim()
         .to_string();
-    if !release_url.starts_with("https://github.com/") {
+    if !release_url.starts_with(&format!("https://github.com/{REPO}/releases/")) {
         release_url = format!("https://github.com/{REPO}/releases/latest");
     }
     let notes = v
@@ -114,6 +118,8 @@ mod tests {
         assert!(!is_newer("0.5.1", "0.5.0"));
         assert!(is_newer("0.5.1", "0.6.0-rc1"));
         assert!(!is_newer("0.5.1", "not-a-version"));
+        assert_eq!(parse_version("1.2.3.4"), None);
+        assert_eq!(parse_version("1.2.3."), None);
     }
 
     #[test]
@@ -133,6 +139,9 @@ mod tests {
                 .starts_with("https://github.com/ibra-Tuna/Slate/")
         );
 
+        let off_repo = br#"{"tag_name":"v9.9.9","html_url":"https://github.com/another/repo/releases/tag/v9.9.9"}"#;
+        let info = parse_release("0.5.1", off_repo).unwrap();
+        assert_eq!(info.release_url, "https://github.com/ibra-Tuna/Slate/releases/latest");
         assert!(parse_release("0.5.1", br#"{}"#).is_err());
     }
 }
