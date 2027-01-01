@@ -7,7 +7,9 @@ import { useVoiceStore } from '../voice/voiceStore';
 import { zoomIn, zoomOut, zoomReset } from './zoom';
 import { commands } from '../shared/bindings';
 import { chatControllerFor } from '../chat/chatController';
+import { runCompaction } from '../chat/compactionCore';
 import { activeConversationId, messagesOf } from '../store/slices/chat';
+import { isBusy, streamOf } from '../store/slices/stream';
 import { cycleRegion, focusFileTree, focusPaneFirst } from './focusRegions';
 import { openProjectFolder, startNewSession } from './projectActions';
 import { requestCloseTab } from './tabActions';
@@ -52,6 +54,18 @@ export function buildCommands({ store, openSettings, openModels }: CommandContex
       id: 'thread.clear', label: 'Clear thread', group: 'Session', keywords: 'delete remove reset conversation',
       when: () => { const st = s(); const tabId = st.activeTabId; const cid = tabId ? activeConversationId(st, tabId) : null; return !!cid && messagesOf(st, cid).length > 0; },
       run: () => { const tabId = s().activeTabId; if (tabId) void chatControllerFor(store).clearThread(tabId); },
+    },
+    {
+      id: 'thread.compact', label: 'Compact context', group: 'Session', keywords: 'summarize summary context tokens long chat history',
+      when: () => {
+        const st = s(); const tabId = st.activeTabId;
+        if (!tabId) return false;
+        const cid = activeConversationId(st, tabId);
+        if (!cid || messagesOf(st, cid).length < 2) return false;
+        if (isBusy(streamOf(st, tabId))) return false;
+        return st.compactionRuns[tabId]?.status !== 'running';
+      },
+      run: () => { const tabId = s().activeTabId; if (tabId) void runCompaction(store, tabId, 'manual'); },
     },
     {
       id: 'folder.open', label: 'Open folder…', group: 'Actions', keywords: 'workspace project',

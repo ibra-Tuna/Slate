@@ -1,9 +1,13 @@
 import { useState } from 'react';
+import { runCompaction } from '../../chat/compactionCore';
 import { contextLevel, contextTierLabel, formatPercent, formatTps, gpuAdapterLabel, gpuMemoryLabel, residencyLabel, residencyOf } from '../../chat/telemetry';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { Button } from '../../primitives/Button';
 import { Popover } from '../../primitives/Popover';
 import { parseCloudModel } from '../../store/slices/cloud';
+import { isBusy, streamOf } from '../../store/slices/stream';
+import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { ContextMeter, ContextRing } from './ContextRing';
 import { SpillRows } from './SpillRows';
 import { useTelemetry, useTelemetryPolling } from './telemetryStore';
@@ -13,11 +17,16 @@ import s from './Telemetry.module.css';
 /** Composer-bar chip: model, context ring and %, opening the runtime popover (polls only while open). */
 export function RuntimeChip({ compact }: { compact?: boolean } = {}) {
   const [open, setOpen] = useState(false);
+  const store = useAppStoreApi();
+  const tabId = useAppStore(st => st.activeTabId);
+  const compacting = useAppStore(st => !!(tabId && st.compactionRuns[tabId]?.status === 'running'));
+  const busy = useAppStore(st => isBusy(streamOf(st, st.activeTabId)));
   useTelemetryPolling(open);
   const info = useRuntimeInfo();
   const f = info.meter.limit > 0 ? info.meter.used / info.meter.limit : 0;
   const label = info.label ?? info.model ?? 'No model';
   const risk = info.tier !== 'safe' ? contextTierLabel(info.tier) : null;
+  const canCompact = f >= 0.8 && !!info.model && !parseCloudModel(info.model);
   return (
     <Popover
       open={open} onOpenChange={setOpen} label="Runtime" side="top" align="end" className={s.pop}
@@ -40,6 +49,18 @@ export function RuntimeChip({ compact }: { compact?: boolean } = {}) {
           <span className={s.mono}>{formatTps(info.tps)}</span>
         </div>
         <ContextMeter meter={info.meter} />
+        {canCompact && (
+          <div className={s.row}>
+            <Button
+              size="sm" variant="ghost" icon="archive"
+              disabled={busy || compacting}
+              title={busy ? 'Stop the active reply before compacting' : 'Summarize older messages for the model; full history is kept'}
+              onClick={() => tabId && void runCompaction(store, tabId, 'manual')}
+            >
+              {compacting ? 'Compacting…' : 'Compact context'}
+            </Button>
+          </div>
+        )}
         {info.warnings.length > 0 && (
           <div className={s.warnList} data-tier={info.tier} role="status">
             {info.warnings.map(w => (

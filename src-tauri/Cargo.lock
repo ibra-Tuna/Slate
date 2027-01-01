@@ -737,8 +737,6 @@ dependencies = [
 [[package]]
 name = "chatterbox-rs"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c978e9aed461ee3d4f97935f4705c06055f2511ba5a1d7cb0c735b619e860fc3"
 dependencies = [
  "directories",
  "half",
@@ -5014,7 +5012,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slate"
-version = "0.5.4"
+version = "0.6.0"
 dependencies = [
  "axum",
  "base64 0.22.1",

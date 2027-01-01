@@ -60,6 +60,19 @@ fn start_session(
     service.start(config, sink)
 }
 
+/// Starting a voice session loads ONNX graphs and opens audio devices (blocking work), so the
+/// async command moves it off the async workers to keep the app and cancellation responsive.
+async fn start_session_blocking(
+    service: Arc<VoiceService>,
+    store: Arc<WorkspaceStore>,
+    request: VoiceSessionRequest,
+    channel: Channel<VoiceEvent>,
+) -> Result<String, AppError> {
+    tokio::task::spawn_blocking(move || start_session(&service, &store, request, channel))
+        .await
+        .map_err(|e| AppError::Internal(format!("voice_start task failed: {e}")))?
+}
+
 /// Start a local voice session: cpal microphone capture → VAD → local Parakeet Ultra ONNX STT
 /// (+ local Chatterbox ONNX TTS when `voice_speak` is called). Returns the session id used by the other commands;
 /// the returned channel receives `VoiceEvent`s until `voice_stop`.
@@ -70,7 +83,7 @@ pub async fn voice_start(
     request: VoiceSessionRequest,
     channel: Channel<VoiceEvent>,
 ) -> Result<String, AppError> {
-    start_session(&state.voice, &store, request, channel)
+    start_session_blocking(state.voice.clone(), store.inner().clone(), request, channel).await
 }
 
 /// End a voice session: stops capture, cancels TTS, clears playback, emits final `idle` state.
@@ -141,7 +154,7 @@ pub async fn start_voice_session(
     request: VoiceSessionRequest,
     channel: Channel<VoiceEvent>,
 ) -> Result<String, AppError> {
-    start_session(&state.voice, &store, request, channel)
+    start_session_blocking(state.voice.clone(), store.inner().clone(), request, channel).await
 }
 
 /// Contract alias for [`voice_stop`].

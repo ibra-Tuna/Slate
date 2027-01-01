@@ -21,7 +21,7 @@ describe('ToolApprovalCard', () => {
     expect(container.querySelector('[data-approval="r1:a"]')).not.toBeNull();
   });
 
-  it('Enter allows once, Esc denies, A allows for the session, only from the focused card', () => {
+  it('Enter allows once, Esc denies, A allows for the session, only from the focused card', async () => {
     const respond = vi.fn(async () => null);
     setAgentDeps({ respond });
     const { store } = renderWithStore(<ToolApprovalCard approval={approval('a', { category: 'edit', toolName: 'edit_file' })} />);
@@ -38,7 +38,19 @@ describe('ToolApprovalCard', () => {
     respond.mockClear();
     fireEvent.keyDown(screen.getByRole('button', { name: /^Deny/ }), { key: 'a' });
     expect(respond).not.toHaveBeenCalled();
-    expect(store.getState().approvals).toHaveLength(0);
+    // The card is removed after the core accepts the decision (failed responses keep it).
+    await waitFor(() => expect(store.getState().approvals).toHaveLength(0));
+    setAgentDeps(null);
+  });
+
+  it('keeps the approval card and reports a failure when the decision cannot be delivered', async () => {
+    const respond = vi.fn(async () => { throw { kind: 'Busy', message: 'run ended' }; });
+    setAgentDeps({ respond });
+    const { store } = renderWithStore(<ToolApprovalCard approval={approval('fail', { category: 'edit', toolName: 'edit_file' })} />);
+    store.getState().addApproval(approval('fail', { category: 'edit', toolName: 'edit_file' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Approve/ }));
+    await waitFor(() => expect(store.getState().toasts.some(t => t.tone === 'danger')).toBe(true));
+    expect(store.getState().approvals).toHaveLength(1);
     setAgentDeps(null);
   });
 

@@ -549,24 +549,18 @@ pub fn prepare_speech_text(text: &str) -> String {
     cap_speech_text(normalized.trim())
 }
 
-/// Split text into sentence-sized synthesis chunks (≤ [`MAX_TTS_CHARS`]) without breaking
-/// words where avoidable. Each sentence is synthesized separately so playback can begin before
-/// the whole reply is rendered and cancellation is observed between sentences. Spoken text is
-/// sanitized first (see [`prepare_speech_text`]).
+/// Split text into speech synthesis chunks (≤ [`MAX_TTS_CHARS`]) without breaking words where
+/// avoidable. Sentences are the primary unit; longer sentences are further split at clause
+/// punctuation or word boundaries (target ~90 chars) so the first audio chunk starts earlier and
+/// a cancelled utterance waits on at most one short clause. Spoken text is sanitized first.
 pub fn split_text_for_tts(text: &str) -> Vec<String> {
-    fn push_piece(out: &mut Vec<String>, piece: &str) {
-        let piece = piece.trim();
-        if piece.is_empty() {
-            return;
-        }
-        if piece.chars().count() <= MAX_TTS_CHARS {
-            out.push(piece.to_string());
-            return;
-        }
+    // Short clauses keep time-to-first-audio and interruption latency bounded on the GPU while
+    // still leaving prosody intact (splits prefer punctuation and never break words).
+    const TARGET_CLAUSE_CHARS: usize = 48;
+    fn push_words(out: &mut Vec<String>, piece: &str, max_chars: usize) {
         let mut chunk = String::new();
         for word in piece.split_whitespace() {
-            if !chunk.is_empty() && chunk.chars().count() + word.chars().count() + 1 > MAX_TTS_CHARS
-            {
+            if !chunk.is_empty() && chunk.chars().count() + word.chars().count() + 1 > max_chars {
                 out.push(std::mem::take(&mut chunk));
             }
             if !chunk.is_empty() {
@@ -576,6 +570,44 @@ pub fn split_text_for_tts(text: &str) -> Vec<String> {
         }
         if !chunk.is_empty() {
             out.push(chunk);
+        }
+    }
+    fn push_piece(out: &mut Vec<String>, piece: &str) {
+        let piece = piece.trim();
+        if piece.is_empty() {
+            return;
+        }
+        let chars: Vec<char> = piece.chars().collect();
+        if chars.len() <= TARGET_CLAUSE_CHARS {
+            out.push(piece.to_string());
+            return;
+        }
+        // Split at natural clause punctuation while keeping the punctuation with its clause.
+        let mut start = 0usize;
+        for i in 0..chars.len() {
+            let c = chars[i];
+            let at_clause = matches!(c, ',' | ';' | ':' | '—');
+            let at_dash = c == '-' && i > 0 && chars[i - 1] == ' ';
+            if !(at_clause || at_dash) {
+                continue;
+            }
+            let end = if at_dash { i.saturating_sub(1) } else { i + 1 };
+            if end <= start {
+                continue;
+            }
+            let candidate: String = chars[start..end].iter().collect();
+            if candidate.chars().count() > MAX_TTS_CHARS {
+                push_words(out, &candidate, TARGET_CLAUSE_CHARS);
+            } else {
+                out.push(candidate.trim().to_string());
+            }
+            start = end;
+        }
+        if start < chars.len() {
+            let rest: String = chars[start..].iter().collect();
+            if !rest.trim().is_empty() {
+                push_words(out, &rest, TARGET_CLAUSE_CHARS);
+            }
         }
     }
     let prepared = prepare_speech_text(text);
@@ -596,7 +628,25 @@ pub fn split_text_for_tts(text: &str) -> Vec<String> {
         }
         push_piece(&mut out, &buf);
     }
-    out
+    // Merge tiny fragments back into a neighbour so we do not synthesize single words alone.
+    let mut merged: Vec<String> = Vec::new();
+    for piece in out {
+        let piece = piece.trim().to_string();
+        if piece.is_empty() {
+            continue;
+        }
+        if let Some(last) = merged.last_mut() {
+            let combined_len = last.chars().count() + 1 + piece.chars().count();
+            let last_small = last.chars().count() < 18;
+            if last_small && combined_len <= TARGET_CLAUSE_CHARS {
+                last.push(' ');
+                last.push_str(&piece);
+                continue;
+            }
+        }
+        merged.push(piece);
+    }
+    merged
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -649,9 +699,9 @@ impl ChatterboxTts {
                 variant: model::Variant::<f32>::FP32,
             },
             language_model_session_builder: Some(builder("language_model")?),
-            // FP32 graphs run on DirectML with the KV cache in host memory; Chatterbox Nano v2
-            // has 12 layers with 12 KV heads and head_dim 64.
-            language_model_kv_device: language_model::KvCacheDevice::Cpu,
+            // FP32 graphs run on DirectML with the KV cache kept in DirectML device memory;
+            // Chatterbox Nano v2 has 12 layers with 12 KV heads and head_dim 64.
+            language_model_kv_device: language_model::KvCacheDevice::Dml { device_id: 0 },
             conditional_decoder: conditional_decoder::Metadata {
                 variant: model::Variant::<f32>::FP32,
             },

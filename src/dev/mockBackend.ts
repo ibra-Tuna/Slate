@@ -514,8 +514,38 @@ mockHandlers.delete_old_checkpoints = args => {
 mockHandlers.open_data_folder = () => '/mock/slate-data';
 mockHandlers.backup_data = args => ({ path: String(args.destPath ?? ''), files: mockConversations.size, bytes: 0 });
 mockHandlers.restore_backup = () => ({ files: mockConversations.size, asidePath: '/mock/slate-data-aside', restartRequired: true });
+mockHandlers.restart_app = () => null;
+mockHandlers.cancel_compaction = () => null;
+mockHandlers.compact_conversation = args => {
+  const request = args.request as {
+    model: string;
+    entries?: Array<{ messageId: string; role: string; content: string }>;
+  };
+  const entries = request.entries ?? [];
+  const cut = Math.max(1, entries.length - 2);
+  if (entries.length <= 2) {
+    return {
+      summary: '', throughMessageId: '', summarizedMessages: 0, keptMessages: entries.length,
+      tokensBefore: 0, tokensAfter: 0, model: request.model, inputBounded: false, summaryTruncated: false, changed: false,
+    };
+  }
+  const summarized = entries.slice(0, cut);
+  const summary = `Mock summary of ${cut} earlier messages: ${summarized.map(e => e.content.slice(0, 60)).join(' | ')}`.slice(0, 1200);
+  return {
+    summary,
+    throughMessageId: entries[cut - 1]!.messageId,
+    summarizedMessages: cut,
+    keptMessages: entries.length - cut,
+    tokensBefore: entries.reduce((n, e) => n + Math.ceil(e.content.length / 3.4), 0),
+    tokensAfter: Math.ceil(summary.length / 3.4),
+    model: request.model,
+    inputBounded: false,
+    summaryTruncated: false,
+    changed: true,
+  };
+};
 mockHandlers.check_for_update = () => ({
-  currentVersion: '0.5.4', latestVersion: '0.5.4', updateAvailable: false,
+  currentVersion: '0.6.0', latestVersion: '0.6.0', updateAvailable: false,
   releaseUrl: 'https://github.com/ibra-Tuna/Slate/releases/latest', publishedAt: null, notes: null,
 });
 

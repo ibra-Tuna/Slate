@@ -15,6 +15,7 @@ pub mod attachments;
 pub mod backup;
 pub mod boot_warmup;
 pub mod checkpoints;
+pub mod compaction;
 pub mod file_watcher;
 pub mod git;
 pub mod gpu;

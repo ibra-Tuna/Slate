@@ -1,6 +1,6 @@
 [package]
 name = "slate"
-version = "0.5.4"
+version = "0.6.0"
 description = "Slate: a local-first desktop AI workspace"
 authors = ["Slate contributors"]
 edition = "2024"
@@ -103,3 +103,7 @@ lto = true
 opt-level = "s"    # D-15: size target; inference runs in Ollama/ORT, not Slate's code
 panic = "unwind"   # C-14: one parser panic must not kill the app; panic hook writes a crash file
 strip = true
+
+# Local patch: expose a DirectML KV-cache device for Chatterbox Nano (see vendor/chatterbox-rs).
+[patch.crates-io]
+chatterbox-rs = { path = "vendor/chatterbox-rs" }

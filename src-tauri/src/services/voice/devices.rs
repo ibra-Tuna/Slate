@@ -618,12 +618,19 @@ impl PcmPlayer {
     }
 
     pub fn clear(&self) {
-        if let Ok(mut queue) = self.state.queue.lock() {
-            queue.clear();
-        }
-        if let Ok(mut resampler) = self.state.resampler.lock() {
-            *resampler = LinearResampler::new(SAMPLE_RATE_24K, self.state.device_rate);
-        }
+        let mut queue = self
+            .state
+            .queue
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        queue.clear();
+        drop(queue);
+        let mut resampler = self
+            .state
+            .resampler
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *resampler = LinearResampler::new(SAMPLE_RATE_24K, self.state.device_rate);
     }
 
     pub fn queued_samples(&self) -> usize {
@@ -654,6 +661,11 @@ fn push_samples_waiting(
             Err(poisoned) => poisoned.into_inner(),
         };
         let free = capacity.saturating_sub(guard.len());
+        // Re-check cancellation after taking the queue lock so a barge-in/clear that raced us
+        // cannot be followed by one stale frame from the previous utterance.
+        if cancel.is_cancelled() {
+            return Err(AppError::StreamAborted("voice cancelled".into()));
+        }
         if free > 0 {
             let take = free.min(samples.len() - offset);
             for &sample in &samples[offset..offset + take] {
@@ -693,6 +705,12 @@ where
             *config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
                 let Ok(mut queue) = queue.try_lock() else {
+                    // Never reuse the previous buffer when the producer holds the lock briefly:
+                    // write explicit silence so the device cannot replay stale audio.
+                    let silence = T::from_sample(0.0);
+                    for slot in data.iter_mut() {
+                        *slot = silence;
+                    }
                     return;
                 };
                 for frame in data.chunks_mut(channels) {

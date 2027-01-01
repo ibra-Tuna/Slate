@@ -74,6 +74,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::conversations::conversation_load,
             commands::conversations::conversation_save,
             commands::conversations::conversation_delete,
+            commands::compaction::compact_conversation,
+            commands::compaction::cancel_compaction,
             commands::diagnostics::diagnostics_bundle,
             commands::files::read_directory,
             commands::files::read_file,
@@ -119,6 +121,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::maintenance::open_data_folder,
             commands::maintenance::backup_data,
             commands::maintenance::restore_backup,
+            commands::maintenance::restart_app,
             commands::maintenance::check_for_update,
             commands::maintenance::reset_webview_cache
         ])
@@ -133,6 +136,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         .typ::<WorkspaceSnapshot>()
         .typ::<ProjectTabState>()
         .typ::<Conversation>()
+        .typ::<ConversationCompaction>()
+        .typ::<CompactionContext>()
+        .typ::<CompactionEntry>()
+        .typ::<CompactionRequest>()
+        .typ::<CompactionResult>()
         .typ::<ConversationSummary>()
         .typ::<ChatMessage>()
         .typ::<MessageBlock>()

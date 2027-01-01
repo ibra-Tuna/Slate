@@ -12,10 +12,17 @@
   background: none; color: inherit; font: inherit; cursor: pointer;
   transition: background-color var(--dur-1) var(--ease-out-3), color var(--dur-1) var(--ease-out-3);
 }
-.expand { padding: 0 var(--size-1); font-size: var(--fs-micro); font-weight: var(--fw-medium); }
+.expand { padding: 0 var(--size-1); font-size: var(--fs-micro); font-weight: var(--fw-medium); min-width: 0; }
 .expand > :global(.icon) { translate: 0 -0.5px; }
 .endBtn { width: var(--hit-min); color: var(--text-muted); }
 .expand:hover, .endBtn:hover { background: var(--surface-hover); color: var(--text-primary); }
 .expand:focus-visible, .endBtn:focus-visible { outline: var(--focus-w) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 .label { white-space: nowrap; }
-@media (max-width: 900px) { .label { display: none; } }
+.approvalBadge {
+  display: inline-flex; align-items: center; gap: var(--size-1);
+  color: var(--status-warn); font-variant-numeric: tabular-nums;
+}
+.where {
+  max-width: 140px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+@media (max-width: 900px) { .label, .where { display: none; } }

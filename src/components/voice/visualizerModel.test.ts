@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createDots, createFeatures, featuresFromLevels, ORB_GRID_HALF, PILLAR_COUNT, syntheticSpeechFeatures, WAVE_COLS, zeroFeatures,
+  COMPACT_ORB_GRID_HALF, createDots, createFeatures, featuresFromLevels, ORB_GRID_HALF, PILLAR_COUNT,
+  syntheticSpeechFeatures, WAVE_COLS, zeroFeatures,
 } from './visualizerModel';
 
 describe('voice visualizer model', () => {
@@ -15,6 +16,18 @@ describe('voice visualizer model', () => {
     expect(new Set(dots.map(d => d.pillarIdx)).size).toBe(PILLAR_COUNT);
     expect(dots.some(d => d.pillarActive)).toBe(true);
     expect(ORB_GRID_HALF).toBe(17);
+  });
+
+  it('builds a smaller compact lattice for the composer strip while keeping all styles', () => {
+    const full = createDots();
+    const compact = createDots(COMPACT_ORB_GRID_HALF);
+    expect(COMPACT_ORB_GRID_HALF).toBe(13);
+    expect(compact.length).toBeLessThan(full.length);
+    expect(compact.length).toBeGreaterThan(350);
+    expect(compact.every(d => d.dist <= 1.03)).toBe(true);
+    expect(new Set(compact.map(d => d.waveCol)).size).toBe(WAVE_COLS);
+    expect(new Set(compact.map(d => d.pillarIdx)).size).toBe(PILLAR_COUNT);
+    expect(compact.some(d => d.pillarActive)).toBe(true);
   });
 
   it('derives features from normalized level bins', () => {

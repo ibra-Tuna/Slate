@@ -251,3 +251,60 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   argv for approval cards; `agent/approvals.rs` keeps persistent "always" memory for safe actions
   only (workspace folder creation, open app/path). `run.rs` gates workspace-only tools when no
   folder is open while keeping OS actions available.
+
+## Voice ownership, inference gate and context compaction (v0.6.0)
+
+- **Voice ownership.** `src/voice/voiceStore.ts` records the session's `ownerTabId` and
+  `ownerConversationId` and exposes `voiceOwnsContext`; `src/voice/voiceRuntime.ts` routes
+  transcripts, replies, speech requests and state updates to that owner, suppresses auto-speak when
+  the owner is not the active tab/conversation, exposes explicit ownership transfer ("Move here"),
+  handles owner tab/conversation closure, and ignores stale output using per-utterance generation
+  and strict chunk sequence checks. `src/voice/voiceOwnerEvents.ts` bridges owner changes to chat
+  actions. `src/voice/voiceActions.ts` binds new sessions/dictation to the active context, expands
+  the owner when needed and flushes pending dictation on send; `ChatController` targets the explicit
+  conversation and guards stale settle. `VoicePanel`/`VoicePill` show the owner, scope approval
+  cards and errors to it, and keep voice controls accessible while minimized.
+- **Interruption and local inference gate.** `src-tauri/src/services/voice/mod.rs` owns the session
+  actor, invalidates TTS generations on cancel/interrupt, keeps the state `talking` until playback
+  drains, discards STT while Slate speaks unless barge-in is requested, and uses the shared
+  `llm_gate` permit (in `src-tauri/src/services/voice/mod.rs` / `state.rs`) so LLM turns and TTS
+  synthesis do not overlap on the same GPU; STT stays outside the gate so manual barge-in can
+  transcribe. `services/voice/tts.rs` splits speech into clause-sized chunks (target ~48 chars),
+  and the vendored `src-tauri/vendor/chatterbox-rs` patch adds `KvCacheDevice::Dml` so the language
+  model's KV cache lives on the DirectML device. `PcmPlayer` handles poison/cancel/silence safely.
+  Hands-free barge-in while Slate is speaking is intentionally echo-suppressed; Space/Interrupt/PTT
+  cuts speech off first (documented in the panel hints and `docs/SHORTCUTS.md`).
+- **Context compaction data flow.** `Conversation.compaction` persists
+  `{ summary, throughMessageId, createdAt, model?, source }`; messages themselves are never removed.
+  `src/chat/compactionCore.ts` holds the synchronous cutoff/injection helpers used by the entry
+  bundle; `src/chat/compaction.ts` (lazy-loaded) builds entries, triggers automatic compaction when
+  the effective budget is near, calls the allowlisted `compact_conversation` /
+  `compactionRuns` status, and lets the UI inspect, recompact or
+  clear the summary. `src/chat/chatController.ts` sends the summary plus messages after the cutoff
+  and invalidates/clears state on edit, rewind, clear, regenerate and conversation switch.
+- **Rust request building.** `services/compaction.rs` runs the local model over bounded entries
+  (streaming, cancellable, preserving existing summaries incrementally) and refuses cloud models.
+  `services/request_builder.rs` estimates tokens more conservatively (ASCII prose/code vs non-ASCII),
+  `truncate_text_tokens`, `prepare_history_for_request` and `render_compaction_message` insert the
+  summary as an untrusted `<compacted_context>` user message after the frozen system prompt (bounded
+  to a quarter of the history budget with a truncation marker; closing tags neutralised),
+  `repair_tool_pairs` keeps tool-call/result sequences valid (adds missing-result placeholders,
+  drops unmatched orphans inside a tool block while preserving standalone directed tool results),
+  and `build_payload_with_trim` rejects an oversized kept request instead of silently truncating the
+  system prompt/tool schemas. `services/agent/run.rs` sizes the agent turn from the effective
+  context cap, subtracts summary tokens from history budget, taints runs when a summary is present
+  and wires cancellation into blocking tools (including grep). New commands
+  `compact_conversation`, `cancel_compaction` and `restart_app` are in the allowlist, generated
+  bindings/permissions and capabilities.
+- **Visualizer/composer.** `VoicePanel` is visualizer-first with an accessible transcript
+  disclosure (`aria-expanded`, keyboard reachable) and compact controls; `VoiceVisualizer` draws a
+  13-point lattice, batches colours, sizes the canvas with `devicePixelContentBoxSize` when
+  available, listens for visibility/context-loss/DPR changes, caps idle updates at 30 fps and follows
+  `html[data-motion="reduce"]` (System + OS reduce also pulses), superseding the v0.5.4 explicit-
+  Reduced-only deviation. `CompactionBanner` is lazy-loaded above the transcript with inspect /
+  recompact / cancel / remove states.
+- **Persistence/restore safety.** `src/store/persistence.ts` preserves `unavailableTabs` and adds
+  `freezePersistence`; backup restore picks the file before confirming, flushes pending writes
+  before the safety backup, freezes persistence and calls `restart_app`. `ModelsView` separates
+  Ollama's store from the read-only Model folder, shows local voice model readiness and disables
+  delete/unload while runs are active.

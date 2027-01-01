@@ -54,16 +54,18 @@ function snapshotOf(st: AppState): WorkspaceSnapshot {
     const text = savedDraftOf(composer);
     if (text.length > 0) drafts[tabId] = text;
   }
-  return {
+  const snapshot = {
     schemaVersion: WORKSPACE_SCHEMA_VERSION,
     tabs: st.tabs,
     activeTabId: st.activeTabId,
     settings: st.settings,
     drafts,
     conversations: st.conversations,
-    unavailableTabs: [],
+    // Preserve missing-folder markers so the recovery banner survives a restart.
+    unavailableTabs: Object.keys(st.unavailableTabs),
     notices: [],
   };
+  return snapshot;
 }
 
 function conversationStreaming(st: AppState, conversationId: string): boolean {
@@ -373,7 +375,12 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
   });
   const unsubMessages = store.subscribe(s => s.messages, (next, prev) => markConversationsChanged(prev, next));
   const unsubConvMeta = store.subscribe(s => s.convMeta, (next, prev) => markConversationsChanged(prev, next));
-  cleanups.push(unsubTabs, unsubActiveTab, unsubComposers, unsubMessages, unsubConvMeta);
+  // Accepting a compaction summary (or clearing one) must persist with the conversation.
+  const unsubCompactions = store.subscribe(
+    s => s.compactions,
+    (next, prev) => markConversationsChanged(prev as Record<string, unknown>, next as Record<string, unknown>),
+  );
+  cleanups.push(unsubTabs, unsubActiveTab, unsubComposers, unsubMessages, unsubConvMeta, unsubCompactions);
 
   if (options.listen !== false && typeof window !== 'undefined') {
     const onBlur = () => { void flushAll(false); };
@@ -434,6 +441,20 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
 
 export function persistenceFor(store: AppStore): PersistenceController | null {
   return controllers.get(store) ?? null;
+}
+
+/**
+ * Stops every pending autosave/unload flush without writing anything. Used right after a backup
+ * restore so restarting the app cannot overwrite the restored data with the old in-memory state.
+ */
+export function freezePersistence(store: AppStore): void {
+  controllers.get(store)?.dispose();
+  const backend = store.backend;
+  backend.persistSettings = undefined;
+  backend.saveConversation = undefined;
+  backend.persistWorkspace = undefined;
+  backend.closeTab = undefined;
+  backend.deleteConversation = undefined;
 }
 
 /** Flush pending workspace/settings/conversation saves (used by send and close hooks). */

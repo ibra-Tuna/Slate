@@ -9,10 +9,11 @@ const clearMotionAttrs = () => {
 afterEach(clearMotionAttrs);
 
 describe('voice visualizer reduced-motion path', () => {
-  it('uses the pulse only for explicit Reduced; System and Full animate', () => {
+  it('respects data-motion reduce (System + OS reduce and explicit Reduced); Full stays animated', () => {
+    // System + OS reduce resolves data-motion=reduce: the visualizer must follow the app rule.
     document.documentElement.dataset.motion = 'reduce';
     document.documentElement.dataset.motionPref = 'system';
-    expect(visualizerReducedMotion()).toBe(false);
+    expect(visualizerReducedMotion()).toBe(true);
 
     document.documentElement.dataset.motion = 'full';
     document.documentElement.dataset.motionPref = 'full';
@@ -21,6 +22,10 @@ describe('voice visualizer reduced-motion path', () => {
     document.documentElement.dataset.motion = 'reduce';
     document.documentElement.dataset.motionPref = 'reduce';
     expect(visualizerReducedMotion()).toBe(true);
+
+    delete document.documentElement.dataset.motion;
+    document.documentElement.dataset.motionPref = 'full';
+    expect(visualizerReducedMotion()).toBe(false);
   });
 
   it('produces a slow low-amplitude breathing pulse for active states (period 1.2–1.8 s)', () => {

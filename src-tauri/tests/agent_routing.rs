@@ -205,6 +205,7 @@ fn request(text: &str) -> AgentRunRequest {
         mentions: vec![],
         think: None,
         plan_mode: false,
+        compaction: None,
     }
 }
 

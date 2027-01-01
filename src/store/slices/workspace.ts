@@ -109,13 +109,20 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     delete tabModels[id];
     const planModeTabs = { ...get().planModeTabs };
     delete planModeTabs[id];
+    // Drop per-tab runtime maps so closed tabs never leak streams/routes/changes in memory.
+    const streams = { ...get().streams };
+    delete streams[id];
+    const routes = { ...get().routes };
+    delete routes[id];
+    const changes = { ...get().changes };
+    delete changes[id];
     if (rest.length === 0) {
       const fresh = makeTab();
-      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers, expandedFolders, tabModels, planModeTabs });
+      set({ tabs: [fresh], activeTabId: fresh.id, unavailableTabs, composers, expandedFolders, tabModels, planModeTabs, streams, routes, changes });
       return;
     }
     const nextActive = activeTabId === id ? (rest[idx] ?? rest[idx - 1] ?? rest[0]!).id : activeTabId;
-    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers, expandedFolders, tabModels, planModeTabs });
+    set({ tabs: rest, activeTabId: nextActive, unavailableTabs, composers, expandedFolders, tabModels, planModeTabs, streams, routes, changes });
   },
   cycleTab: dir => {
     const { tabs, activeTabId } = get();
@@ -147,8 +154,14 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     const oldComposer = composers[oldId];
     if (oldId !== tab.id) {
       delete composers[oldId];
-      if (oldComposer) composers[tab.id] = { ...(composers[tab.id] ?? EMPTY_COMPOSER), draft: oldComposer.draft || (composers[tab.id]?.draft ?? '') };
+      if (oldComposer) composers[tab.id] = { ...(composers[tab.id] ?? EMPTY_COMPOSER), ...oldComposer, draft: oldComposer.draft || (composers[tab.id]?.draft ?? '') };
     }
+    const streams = { ...s.streams };
+    if (oldId !== tab.id && streams[oldId]) { streams[tab.id] = streams[oldId]!; delete streams[oldId]; }
+    const routes = { ...s.routes };
+    if (oldId !== tab.id && routes[oldId]) { routes[tab.id] = routes[oldId]!; delete routes[oldId]; }
+    const changes = { ...s.changes };
+    if (oldId !== tab.id && changes[oldId]) { changes[tab.id] = changes[oldId]!; delete changes[oldId]; }
     const expandedFolders = { ...s.expandedFolders };
     if (oldId !== tab.id && expandedFolders[oldId]) {
       expandedFolders[tab.id] = expandedFolders[oldId]!;
@@ -178,6 +191,9 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
       convMeta,
       tabModels,
       planModeTabs,
+      streams,
+      routes,
+      changes,
     });
   },
   hydrateWorkspace: snapshot => {

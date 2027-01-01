@@ -23,6 +23,10 @@ export async function preloadChunks(): Promise<void> {
   await Promise.all([
     chat.preloadSettingsView(),
     chat.preloadVoicePanel(),
+    chat.preloadSetupNotice(),
+    chat.preloadWorkspaceStrip(),
+    chat.preloadActivityTray(),
+    chat.preloadChatHeader(),
     left.preloadThreadsPane(),
     left.preloadFilesPane(),
     left.preloadHistoryPane(),

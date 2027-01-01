@@ -25,8 +25,10 @@ export interface VoiceUiState {
   lastTranscript: string;
   /** Dictation mode: finalized transcripts append to the composer draft instead of sending. */
   dictating: boolean;
-  /** Tab that started dictation; finalized text is inserted there even if another tab is active. */
+  /** Tab that owns the session; transcripts, replies and speech stay bound to this tab. */
   ownerTabId: string | null;
+  /** Conversation inside the owner tab that voice listens to (null until first bound). */
+  ownerConversationId: string | null;
   /** Last assistant reply handed to `voice_speak`. */
   lastReply: string;
   /** Non-fatal notice shown in the voice window (e.g. replies cannot be played). */
@@ -47,6 +49,7 @@ export const initialVoiceState: VoiceUiState = {
   lastTranscript: '',
   dictating: false,
   ownerTabId: null,
+  ownerConversationId: null,
   lastReply: '',
   notice: null,
   error: null,
@@ -93,6 +96,22 @@ export interface VoiceVisualInput {
  * playback amplitude -> talking, in-flight run/transcription -> thinking,
  * active listening -> listening, otherwise idle.
  */
+/**
+ * True when voice/dictation belongs to the given tab + conversation. A live voice session keeps
+ * its owner across tab/chat switches; other contexts never render its panel or receive its
+ * transcripts, replies or speech.
+ */
+export function voiceOwnsContext(
+  voice: Pick<VoiceUiState, 'ownerTabId' | 'ownerConversationId' | 'dictating'>,
+  tabId: string | null | undefined,
+  conversationId: string | null | undefined,
+): boolean {
+  if (!voice.ownerTabId || voice.ownerTabId !== tabId) return false;
+  if (voice.dictating) return true;
+  if (!voice.ownerConversationId) return true;
+  return voice.ownerConversationId === conversationId;
+}
+
 export function resolveVoiceVisualState(input: VoiceVisualInput): VoiceStageState {
   if (!input.open || input.status === 'closed' || input.status === 'error') return 'idle';
   if (input.playbackActive) return 'talking';

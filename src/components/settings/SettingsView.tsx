@@ -27,6 +27,7 @@ import { Chip } from '../../primitives/Chip';
 import { Foldout } from '../../primitives/Foldout';
 import { Segmented } from '../../primitives/Segmented';
 import { Toggle } from '../../primitives/Toggle';
+import { flushPersistence, freezePersistence } from '../../store/persistence';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 import { refreshOllamaVersion, useModelsRuntime } from '../models/modelsRuntime';
 import { DEFAULT_MODEL_ROOT, ModelsPanel } from '../models/ModelsView';
@@ -1138,6 +1139,7 @@ function About() {
   const [resetBusy, setResetBusy] = useState(false);
   const [resetNote, setResetNote] = useState<string | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  const [restoreBusy, setRestoreBusy] = useState(false);
   const [backup, setBackup] = useState<BackupReport | null>(null);
   const [restored, setRestored] = useState<RestoreReport | null>(null);
   const [backupError, setBackupError] = useState<string | null>(null);
@@ -1192,7 +1194,10 @@ function About() {
   const backupNow = async () => {
     setBackupBusy(true);
     setBackupError(null);
+    setRestored(null);
     try {
+      // Flush debounced drafts/settings/conversation saves so the archive captures the latest data.
+      await flushPersistence(store, true);
       const { save } = await import('@tauri-apps/plugin-dialog');
       const dest = await save({ defaultPath: 'slate-backup.zip', filters: [{ name: 'Zip archive', extensions: ['zip'] }] });
       if (!dest) return;
@@ -1204,24 +1209,37 @@ function About() {
     }
   };
   const restoreNow = async () => {
-    const ok = await store.getState().requestConfirm({
-      title: 'Restore from a backup?',
-      body: 'The current settings, tabs, drafts, conversations and attachments are moved aside first, then the backup is unpacked. Slate needs a restart afterwards. This cannot be undone from here.',
-      confirmLabel: 'Restore', danger: true,
-    });
-    if (!ok) return;
-    setBackupBusy(true);
     setBackupError(null);
     setRestored(null);
     try {
+      // Pick the archive before the destructive confirmation so Cancel is never confusing.
       const { open } = await import('@tauri-apps/plugin-dialog');
       const picked = await open({ multiple: false, filters: [{ name: 'Zip archive', extensions: ['zip'] }] });
       if (typeof picked !== 'string') return;
-      setRestored(await commands.restoreBackup(picked));
+      const ok = await store.getState().requestConfirm({
+        title: 'Restore from this backup?',
+        body: `Archive: ${picked}\n\nYour current settings, tabs, drafts, conversations and attachments are moved aside to a recovery folder first, then the backup is unpacked. Slate stops saving immediately after the restore and needs a restart to load the restored data. The previous data stays in the recovery folder.`,
+        confirmLabel: 'Restore',
+        danger: true,
+      });
+      if (!ok) return;
+      setRestoreBusy(true);
+      const report = await commands.restoreBackup(picked);
+      // Protect the restored files: no autosave or unload flush may write old in-memory state.
+      freezePersistence(store);
+      setRestored(report);
     } catch (e) {
       setBackupError(errText(e, 'Could not restore that backup'));
     } finally {
-      setBackupBusy(false);
+      setRestoreBusy(false);
+    }
+  };
+  const restartNow = async () => {
+    freezePersistence(store);
+    try {
+      await commands.restartApp();
+    } catch (e) {
+      setBackupError(errText(e, 'Could not restart Slate. Close Slate and open it again; the restored data is already on disk and saving is paused.'));
     }
   };
   const status = health === 'ok' ? 'Running' : health === 'down' ? 'Not running' : 'Checking';
@@ -1269,13 +1287,13 @@ function About() {
       </SettingRow>
       <SettingRow wide setting="about.backup">
         <div className={s.inline}>
-          <Button size="sm" variant="secondary" icon="download" disabled={backupBusy} onClick={() => void backupNow()}>{backupBusy ? 'Working…' : 'Back up everything'}</Button>
-          <Button size="sm" variant="ghost" icon="upload" disabled={backupBusy} onClick={() => void restoreNow()}>Restore from backup</Button>
-          {backup && <span className={s.rowMeta} role="status">Saved {backup.files} {backup.files === 1 ? 'file' : 'files'} to <code>{backup.path}</code></span>}
+          <Button size="sm" variant="secondary" icon="download" disabled={backupBusy || restoreBusy} onClick={() => void backupNow()}>{backupBusy ? 'Backing up…' : 'Back up everything'}</Button>
+          <Button size="sm" variant="ghost" icon="upload" disabled={backupBusy || restoreBusy} onClick={() => void restoreNow()}>{restoreBusy ? 'Restoring…' : 'Restore from backup'}</Button>
+          {backup && <span className={s.rowMeta} role="status">Saved {backup.files} {backup.files === 1 ? 'file' : 'files'} to <code>{backup.path}</code> (API keys stay in the OS keychain and are not included).</span>}
           {restored && (
             <>
-              <span className={s.rowMeta} role="status">Restored {restored.files} {restored.files === 1 ? 'file' : 'files'}. Previous data kept at <code>{restored.asidePath}</code>.</span>
-              {restored.restartRequired && <Button size="sm" variant="primary" icon="refresh" onClick={() => window.location.reload()}>Restart Slate</Button>}
+              <span className={s.rowMeta} role="status">Restored {restored.files} {restored.files === 1 ? 'file' : 'files'}. Previous data kept at <code>{restored.asidePath}</code>. Saving is paused until Slate restarts.</span>
+              {restored.restartRequired && <Button size="sm" variant="primary" icon="refresh" onClick={() => void restartNow()}>Restart Slate</Button>}
             </>
           )}
           {backupError && <span className={s.rowMeta} role="alert">{backupError}</span>}

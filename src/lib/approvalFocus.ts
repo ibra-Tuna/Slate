@@ -1,6 +1,7 @@
 import type { PendingApproval } from '../shared/uiTypes';
 import type { AppStore } from '../store/createAppStore';
 import { useVoiceStore } from '../voice/voiceStore';
+import { useMainView } from '../components/settings/viewStore';
 
 export const approvalKeyOf = (a: Pick<PendingApproval, 'runId' | 'callId'>) => `${a.runId}:${a.callId}`;
 
@@ -12,6 +13,8 @@ export async function focusOldestApproval(store: AppStore, approval: PendingAppr
   if (!approval) return;
   const st = store.getState();
   if (st.overlayPanel) st.closeOverlayPanel();
+  // Approval cards only exist on the chat stage; leave Settings/Models when Review is clicked.
+  if (useMainView.getState().view !== 'chat') useMainView.getState().setView('chat');
   const voice = useVoiceStore.getState();
   if (voice.open && !voice.minimized) useVoiceStore.setState({ minimized: true });
   if (st.activeTabId !== approval.tabId) {

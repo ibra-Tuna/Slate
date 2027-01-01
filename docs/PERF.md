@@ -345,3 +345,65 @@ files, 12 themes), icons (137 static + 117 animated), secrets, build, full Chrom
 passed, 13 gallery skipped), cargo fmt/clippy/tests + installer tests. Screenshot audit captures
 (before 12 + after 46, 1440×900 dark + light/nord spot checks) are kept under the git-ignored
 `artifacts/ui-audit/2026-12-28/` (~3.85 MB).
+
+## 13. v0.6.0 audit: voice ownership, local voice performance and compaction (2027-01-01)
+
+Measured on the owner's machine: Windows 11 Pro 10.0.26200, NVIDIA GeForce GTX 1060 6 GB
+(driver 32.0.15.8278), Ollama 0.40.22, modelRoot `E:\Local Models\models` (models
+`stt-parakeet-ultra`, `tts-chatterbox-nano-v2`). Voice numbers are from the **debug** live test
+(`SLATE_LIVE=1 cargo test --manifest-path src-tauri/Cargo.toml --locked --test voice_onnx_live --
+--nocapture`, DirectML, ORT 1.31, `chatterbox-rs` 0.2.0 with the DirectML KV-cache patch), not a
+packaged release build and not a hardware-audio smoke. They vary run to run because graph loading
+and Ollama/voice residency share the same 6 GB GPU.
+
+### Local voice before/after (debug, DirectML)
+
+| Metric | Baseline (before v0.6.0 changes) | Current (runs after changes) |
+|---|---|---|
+| TTS cold: first chunk | 37,453 ms | 12,230–17,401 ms |
+| TTS cold: total | 43,667 ms (RTF 9.25) | 19,016–23,833 ms (RTF 3.93–4.92) |
+| TTS warm total (2.80 s utterance) | 4,021 ms (RTF 1.44) | 3,977–4,553 ms (RTF 1.38–1.63) |
+| Realistic reply (~9.64 s audio) | not separately captured | first chunk 4,150–5,001 ms, total 13,386–14,707 ms (RTF 1.39–1.53) |
+| TTS cancellation response | not separately captured | 1,377–1,443 ms (`StreamAborted`) |
+| Parakeet Ultra STT (4.72–4.84 s clip) | 703 ms (RTF 0.15) | 329–724 ms (RTF 0.07–0.15), transcript matched the generated sentence |
+| TTS chunks | sentence-level | clause-sized: long reply `[6, 42, 7, 46, 21, 6, 44, 48, 17]`; realistic reply `[51, 33, 31, 41]` chars |
+
+What changed: clause-sized TTS splitting (target ~48 chars) shortens the first synthesis job and
+makes cancel land sooner; the vendored `chatterbox-rs` patch exposes `KvCacheDevice::Dml` so the
+language-model KV cache stays on DirectML instead of bouncing across PCIe. Warm throughput still
+misses the v0.5.0 targets (first chunk <= 700 ms, RTF <= 1.0) and cold start is dominated by loading
+the four FP32 graphs from E:. There is no before/after claim for release-build (optimized) voice
+timings in this pass.
+
+### Ollama / VRAM smoke (debug live test, `SLATE_MEASURE_LLM=1`)
+
+Short single-prompt `slate-unified` turns (`num_ctx: 8192`, `think: false`) were measured to record
+co-residency, not as a token-throughput benchmark. Two runs showed 14.1–37.4 tok/s and
+0.9–24.5 s per short prompt depending on whether the model was still loading; nvidia-smi reported
+5,818–5,986 MiB used of 6,144 MiB with the voice stack also resident and 3,664–3,671 MiB after
+`VoiceEngineProvider::evict` (model alone). No pre-change Ollama baseline was captured, so no
+LLM speedup is claimed. The shared `llm_gate` permit serializes LLM turns and TTS synthesis so they
+do not fight for VRAM/GPU at once; STT stays outside the gate for barge-in.
+
+### Frontend bundle and gates (v0.6.0)
+
+| Check | Result |
+|---|---|
+| Entry JS gzip | **239.6 KB** / 240 KB (`npm run build && npm run check:size`; compaction orchestration, setup notice, workspace strip, activity tray, chat header and compaction banner lazy-loaded/preloaded) |
+| Unit tests | 79 files / 592 tests (`npm test -- --run`) |
+| Tokens / icons / secrets | tokens ok (63 CSS files, 12 themes); icons ok (137 static + 117 animated/pixel); secret scan ok |
+| Rust | `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` (lib 249 passed + 1 ignored, all integration suites incl. new mock-Ollama compaction tests) |
+| Installer | `cargo test --manifest-path installer/Cargo.toml --locked` 37 passed |
+| Live voice | debug DirectML round-trip passed (see table above) |
+
+### Not measured / not verified in v0.6.0
+
+- Real microphone capture, audible speaker playback, device switching and hands-free barge-in with a
+  physical audio device (the live test covers ONNX graph round-trip, cancellation and timing only).
+- Packaged `slate.exe`/installer interactive smoke, packaged WebView2 timing/memory, updater/restore
+  restart smoke.
+- Chromium Playwright e2e in this environment (Chromium is not installed in the local Playwright
+  browser cache; the headless browser suites from v0.5.4 were not rerun).
+- Cloud-model compaction (intentionally refused) and compaction quality/faithfulness across long
+  real conversations (only mock-Ollama request/response and persistence/unit tests are automated).
+- Release-build (optimized) voice timings and any AMD/Intel GPU behavior.

@@ -49,6 +49,7 @@ fn request(base_url: &str) -> ChatRequest {
             model: "test-model".into(),
             provider_max_context: None,
         }),
+        compaction: None,
     }
 }
 

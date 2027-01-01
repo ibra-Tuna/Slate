@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::error::AppError;
 use crate::models::{BackupReport, RestoreReport, UpdateInfo};
@@ -56,6 +56,13 @@ pub async fn restore_backup(
     }
     let persistence = store.persistence().clone();
     blocking(move || crate::services::backup::restore(&persistence, &archive)).await
+}
+
+/// Restarts Slate after a backup restore so the Rust workspace reloads the restored data from
+/// disk. The webview freezes persistence first so old in-memory state cannot be flushed back.
+#[tauri::command]
+pub fn restart_app(app: AppHandle) -> Result<(), AppError> {
+    app.restart()
 }
 
 /// Asks GitHub for the latest release version (SURV-5). Only called on user request; nothing is

@@ -219,6 +219,7 @@ async fn chat_encodes_attachment_images_and_sends_keep_alive() {
         context_length: 8192,
         think: None,
         cloud: None,
+        compaction: None,
     };
     let mut chunks: Vec<OllamaStreamChunk> = vec![];
     stream_chat_turn(&state, &req, &CancellationToken::new(), &mut |c| {

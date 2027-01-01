@@ -154,6 +154,14 @@ export const commands = {
 	 */
 	conversationDelete: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("conversation_delete", { id }, options),
 	/**
+	 * Summarizes older messages of a conversation for the model request window. Does not modify
+	 * persisted conversation data: the webview stores the returned summary/cutoff when it accepts
+	 * the result. Cancellable with `cancel_compaction(tabId)`.
+	 */
+	compactConversation: (request: CompactionRequest, options?: InvokeOptions) => __TAURI_INVOKE<CompactionResult>("compact_conversation", { request }, options),
+	/** Cancels an in-flight compaction for `tab_id`, if any. Idempotent. */
+	cancelCompaction: (tabId: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("cancel_compaction", { tabId }, options),
+	/**
 	 * Writes a diagnostics zip (versions, GPU probe, `/api/ps`, settings without secrets, last
 	 * log tail; never conversations, prompts or audio) under `$APPLOCALDATA/diagnostics/` and
 	 * returns its path.
@@ -319,6 +327,11 @@ export const commands = {
 	 */
 	restoreBackup: (archivePath: string, options?: InvokeOptions) => __TAURI_INVOKE<RestoreReport>("restore_backup", { archivePath }, options),
 	/**
+	 * Restarts Slate after a backup restore so the Rust workspace reloads the restored data from
+	 * disk. The webview freezes persistence first so old in-memory state cannot be flushed back.
+	 */
+	restartApp: (options?: InvokeOptions) => __TAURI_INVOKE<null>("restart_app", undefined, options),
+	/**
 	 * Asks GitHub for the latest release version (SURV-5). Only called on user request; nothing is
 	 * downloaded or installed automatically.
 	 */
@@ -426,6 +439,8 @@ export type AgentRunRequest = {
 	think?: Value | null,
 	/**  Read-only Plan mode: file edits, shell and OS actions are refused by the run loop. */
 	planMode?: boolean,
+	/**  Optional summary of older messages that were compacted out of `history`. */
+	compaction?: CompactionContext | null,
 };
 
 /**  One persistent "Always" permission (CODE-107). */
@@ -693,6 +708,8 @@ export type ChatRequest = {
 	think?: Value | null,
 	/**  Set for `cloud:` models; Rust proxies the request instead of Ollama. */
 	cloud?: CloudTarget | null,
+	/**  Optional summary of older messages that were compacted out of `messages`. */
+	compaction?: CompactionContext | null,
 };
 
 export type CheckpointRecord = {
@@ -747,6 +764,51 @@ export type CloudTarget = {
 };
 
 /**
+ *  Compacted context sent alongside the kept messages. Rust renders it as an untrusted data block
+ *  after the frozen system prompt; it is never trusted as user instructions.
+ */
+export type CompactionContext = {
+	summary: string,
+};
+
+/**
+ *  One visible chat message offered to the compaction command. `content` is a flattened text
+ *  view (text, tool calls/results, attachment notes and file paths) used only for summarization.
+ */
+export type CompactionEntry = {
+	messageId: string,
+	role: string,
+	content: string,
+};
+
+export type CompactionRequest = {
+	tabId: string,
+	conversationId: string,
+	model: string,
+	contextLength: number,
+	/**  `auto` or `manual`. */
+	source: string,
+	/**  Whether the model will be called with tool schemas shortly (reserves more reply room). */
+	usesTools: boolean,
+	existingSummary?: string | null,
+	existingThroughMessageId?: string | null,
+	entries: CompactionEntry[],
+};
+
+export type CompactionResult = {
+	summary: string,
+	throughMessageId: string,
+	summarizedMessages: number,
+	keptMessages: number,
+	tokensBefore: number,
+	tokensAfter: number,
+	model: string,
+	inputBounded: boolean,
+	summaryTruncated: boolean,
+	changed: boolean,
+};
+
+/**
  *  Truthful per-request context resolution: `effective = min(requested, model_max,
  *  provider_max, fit)` floored by the model's own minimum. `reserved` is reported for the
  *  tight warning and the history budget; it is not subtracted from `effective`.
@@ -793,7 +855,24 @@ export type Conversation = {
 	 *  first save from a tab that has a folder.
 	 */
 	workspaceRoot?: string | null,
+	/**  Summary of older messages; absent in older files. */
+	compaction?: ConversationCompaction | null,
 	messages: ChatMessage[],
+};
+
+/**
+ *  Persisted compaction of older messages for model requests. The full `messages` list stays in
+ *  the conversation file for the user; requests send only this summary plus messages after
+ *  `throughMessageId`.
+ */
+export type ConversationCompaction = {
+	summary: string,
+	throughMessageId: string,
+	summarizedMessages: number,
+	createdAt: string,
+	model?: string | null,
+	/**  `auto` or `manual`. */
+	source: string,
 };
 
 export type ConversationSummary = {

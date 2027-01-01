@@ -2,12 +2,22 @@ import { useEffect, useRef, useState } from 'react';
 import { prefersReducedMotion } from '../../lib/motionPref';
 import { voiceLevels, type VoiceStageState, type VoiceStyle } from '../../voice/voiceStore';
 import {
-  createDots, createFeatures, featuresFromLevels, ORB_GRID_HALF, PILLAR_COUNT, PILLAR_MAX_PROFILES,
-  syntheticSpeechFeatures, WAVE_COLS, zeroFeatures, type VisualizerDot,
+  COMPACT_ORB_GRID_HALF, createDots, createFeatures, featuresFromLevels, ORB_GRID_HALF, PILLAR_COUNT,
+  PILLAR_MAX_PROFILES, syntheticSpeechFeatures, WAVE_COLS, zeroFeatures, type VisualizerDot,
 } from './visualizerModel';
 import s from './VoicePanel.module.css';
 
 type Rgb = [number, number, number];
+
+const TWO_PI = Math.PI * 2;
+const LUM_LEVELS = 5;
+const ALPHA_LEVELS = 6;
+const BUCKET_COUNT = LUM_LEVELS * ALPHA_LEVELS;
+const ALPHA_VALUES = Array.from({ length: ALPHA_LEVELS }, (_, i) => (i + 0.5) / ALPHA_LEVELS);
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
 
 function readRgb(styles: CSSStyleDeclaration, name: string, fallback: Rgb): Rgb {
   const raw = styles.getPropertyValue(name).trim();
@@ -24,6 +34,19 @@ function readPalette(): { ink: Rgb; muted: Rgb } {
   };
 }
 
+/** Precomputed quantized fills: 5 luminance steps x 6 alpha steps avoid per-dot strings. */
+function paletteBuckets(palette: { ink: Rgb; muted: Rgb }): string[] {
+  const colors: string[] = [];
+  for (let lum = 0; lum < LUM_LEVELS; lum += 1) {
+    const norm = (lum + 0.5) / LUM_LEVELS;
+    const r = Math.round(palette.muted[0] + (palette.ink[0] - palette.muted[0]) * norm);
+    const g = Math.round(palette.muted[1] + (palette.ink[1] - palette.muted[1]) * norm);
+    const b = Math.round(palette.muted[2] + (palette.ink[2] - palette.muted[2]) * norm);
+    colors.push(`rgb(${r}, ${g}, ${b})`);
+  }
+  return colors;
+}
+
 function hasSignal(levels: Float32Array): boolean {
   for (let i = 0; i < levels.length; i += 1) if ((levels[i] ?? 0) > 0.015) return true;
   return false;
@@ -34,33 +57,33 @@ const REDUCED_PULSE_PERIOD_S: Record<VoiceStageState, number> = {
 };
 
 /**
- * Explicit Reduced (Settings → Appearance → Reduced) uses the slow breathing pulse; System and
- * Full always animate. Only falls back to the OS media query when the appearance layer has not
- * written `data-motion-pref` yet.
+ * Resolves reduced motion from the appearance layer (`html[data-motion]`), falling back to the OS
+ * media query before appearance has written the attribute. System + OS reduce therefore respects
+ * the user's reduced-motion preference like the rest of Slate.
  */
 export function visualizerReducedMotion(): boolean {
   if (typeof document === 'undefined') return false;
-  const pref = document.documentElement.dataset.motionPref;
-  if (pref) return pref === 'reduce';
+  const motion = document.documentElement.dataset.motion;
+  if (motion) return motion === 'reduce';
   return prefersReducedMotion();
 }
 
-/** Slow low-amplitude state-driven breathing pulse for explicit Reduced (period 1.4–1.6 s). */
+/** Slow low-amplitude state-driven breathing pulse for reduced motion (period 1.4–1.6 s). */
 export function reducedPulse(state: VoiceStageState, nowMs: number): number {
   const period = REDUCED_PULSE_PERIOD_S[state];
   if (!period) return 0;
-  return Math.sin((nowMs / 1000) * ((Math.PI * 2) / period));
+  return Math.sin((nowMs / 1000) * (TWO_PI / period));
 }
 
 export function drawReducedFrame(
   ctx: CanvasRenderingContext2D, cw: number, ch: number,
   state: VoiceStageState, style: VoiceStyle, palette: { ink: Rgb; muted: Rgb }, pulse: number,
-  dots: VisualizerDot[] = createDots(),
+  dots: VisualizerDot[] = createDots(), gridHalf: number = ORB_GRID_HALF,
 ): void {
   const cx = cw * 0.5;
   const cy = ch * 0.5;
   const minDim = Math.min(cw, ch);
-  const orbStep = (minDim * 0.39) / ORB_GRID_HALF;
+  const orbStep = (minDim * 0.39) / gridHalf;
   const baseScale = state === 'thinking' ? 0.64 : 0.96;
   const scale = baseScale * (1 + (state === 'idle' ? 0 : 0.028 * pulse));
   const geom = state === 'talking' ? style : 'orb';
@@ -96,9 +119,9 @@ export function drawReducedFrame(
     }
     alpha *= alphaPulse;
     if (alpha <= 0.02) continue;
-    ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    ctx.globalAlpha = clamp01(alpha);
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.arc(x, y, radius, 0, TWO_PI);
     ctx.fill();
   }
   ctx.globalAlpha = 1;
@@ -107,18 +130,26 @@ export function drawReducedFrame(
 function createRenderer(
   canvas: HTMLCanvasElement, wrap: HTMLDivElement, getVisual: () => { state: VoiceStageState; style: VoiceStyle },
 ): { refresh: () => void; destroy: () => void } | null {
-  const ctx = canvas.getContext('2d');
+  let ctx: CanvasRenderingContext2D | null = canvas.getContext('2d');
   if (!ctx) return null;
-  const dots: VisualizerDot[] = createDots();
+  const gridHalf = COMPACT_ORB_GRID_HALF;
+  const dots: VisualizerDot[] = createDots(gridHalf);
+  const maxDots = dots.length;
   const raw = createFeatures();
   const cur = createFeatures();
+  // Batched draw buffers: one path + fill per luminance/alpha bucket instead of ~530 draw calls.
+  const bucketData: Float32Array[] = Array.from({ length: BUCKET_COUNT }, () => new Float32Array(maxDots * 3));
+  const bucketCounts = new Uint32Array(BUCKET_COUNT);
+  let bucketColors = paletteBuckets(readPalette());
   let cw = 0;
   let ch = 0;
-  let dpr = 0;
   let raf = 0;
   let disposed = false;
+  let visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
   let lastFrameMs = 0;
+  let lastDrawMs = 0;
   let lastReducedDraw = 0;
+  let lastReducedState: VoiceStageState | null = null;
   let reducedMode = false;
   let lastActiveGeom: VoiceStyle = 'orb';
   let lastVisualState: VoiceStageState = 'idle';
@@ -126,27 +157,50 @@ function createRenderer(
   let palette = readPalette();
   let resizeObserver: ResizeObserver | null = null;
   let mutationObserver: MutationObserver | null = null;
+  let dprMedia: MediaQueryList | null = null;
 
-  /** Sizes the backing store to the CSS box; returns false when nothing changed (never clears the canvas). */
-  const resize = () => {
+  /** Sizes the backing store to exact device pixels; returns false when nothing changed. */
+  const resize = (entry?: ResizeObserverEntry) => {
+    if (!ctx) return false;
     const rect = wrap.getBoundingClientRect();
-    const nextW = Math.max(1, Math.floor(rect.width || 540));
-    const nextH = Math.max(1, Math.floor(rect.height || 380));
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
-    if (nextW === cw && nextH === ch && nextDpr === dpr) return false;
-    cw = nextW;
-    ch = nextH;
-    dpr = nextDpr;
-    canvas.width = Math.floor(cw * dpr);
-    canvas.height = Math.floor(ch * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cssW = rect.width;
+    const cssH = rect.height;
+    if (cssW <= 0 || cssH <= 0 || rect.width === 0) {
+      if (cw !== 0 || ch !== 0) {
+        cw = 0;
+        ch = 0;
+      }
+      return false;
+    }
+    const dprBox = entry?.devicePixelContentBoxSize?.[0];
+    let devW: number;
+    let devH: number;
+    if (dprBox && dprBox.inlineSize > 0 && dprBox.blockSize > 0) {
+      devW = Math.round(dprBox.inlineSize);
+      devH = Math.round(dprBox.blockSize);
+    } else {
+      const dpr = window.devicePixelRatio || 1;
+      devW = Math.max(1, Math.round(cssW * dpr));
+      devH = Math.max(1, Math.round(cssH * dpr));
+    }
+    if (canvas.width === devW && canvas.height === devH && Math.abs(cw - cssW) < 0.01 && Math.abs(ch - cssH) < 0.01) {
+      return false;
+    }
+    const wasEmpty = cw === 0 || ch === 0;
+    cw = cssW;
+    ch = cssH;
+    canvas.width = devW;
+    canvas.height = devH;
+    // Map CSS coordinates to exact device pixels; handles fractional display scaling sharply.
+    ctx.setTransform(devW / cssW, 0, 0, devH / cssH, 0, 0);
+    if (wasEmpty) placeOrb();
     return true;
   };
 
   const placeOrb = () => {
     const cx = cw * 0.5;
     const cy = ch * 0.5;
-    const orbStep = (Math.min(cw, ch) * 0.39) / ORB_GRID_HALF;
+    const orbStep = (Math.min(cw, ch) * 0.39) / gridHalf;
     for (const d of dots) {
       d.x = cx + d.gx * orbStep;
       d.y = cy + d.gy * orbStep;
@@ -156,8 +210,10 @@ function createRenderer(
   };
 
   const drawFrame = (nowMs: number, instant: boolean) => {
+    if (!ctx || cw <= 0 || ch <= 0) return;
     const { state, style } = getVisual();
     if (!lastFrameMs) lastFrameMs = nowMs;
+    if (nowMs - lastFrameMs > 250) lastFrameMs = nowMs; // resume after a paused/occluded gap
     const dt = instant ? 0.016 : Math.min(0.033, Math.max(0.001, (nowMs - lastFrameMs) * 0.001));
     lastFrameMs = nowMs;
     const t = nowMs * 0.001;
@@ -199,7 +255,7 @@ function createRenderer(
     const mid = cur.mid;
     const treble = cur.treble;
     const orbRadius = minDim * 0.39;
-    const orbStep = orbRadius / ORB_GRID_HALF;
+    const orbStep = orbRadius / gridHalf;
     const waveWidth = Math.min(cw * 0.86, 490);
     const waveHeight = Math.min(ch * 0.44, 156);
     const pillarWidth = Math.min(cw * 0.095, 50);
@@ -209,6 +265,7 @@ function createRenderer(
     const visualEase = instant ? 1 : 1 - Math.exp(-12.5 * dt);
     const fadeOutEase = instant ? 1 : isReshaping ? 1 - Math.exp(-7.2 * dt) : visualEase;
 
+    bucketCounts.fill(0);
     for (let i = 0; i < dots.length; i += 1) {
       const d = dots[i]!;
       let tx = cx;
@@ -251,7 +308,7 @@ function createRenderer(
           tLum = 55 + energy * 155;
           tAlpha = (0.30 + energy * 0.55) * edgeFade;
         } else if (state === 'thinking') {
-          const sweep = Math.sin((d.gx / ORB_GRID_HALF) * 2.6 - t * 2.4) * 0.5 + 0.5;
+          const sweep = Math.sin((d.gx / gridHalf) * 2.6 - t * 2.4) * 0.5 + 0.5;
           const shimmer = 0.24 + sweep * 0.50 + organic * 0.20 + rimFactor * 0.14;
           tr = (0.95 + shimmer * 1.65) * (d.isOuterHalo ? edgeFade * 0.82 : 1.0);
           tLum = 65 + shimmer * 172;
@@ -362,57 +419,147 @@ function createRenderer(
       }
 
       if (d.alpha > 0.015 && d.r > 0.22) {
-        const norm = Math.max(0, Math.min(1, (d.lum - 40) / 210));
-        const r = Math.round(palette.muted[0] + (palette.ink[0] - palette.muted[0]) * norm);
-        const g = Math.round(palette.muted[1] + (palette.ink[1] - palette.muted[1]) * norm);
-        const b = Math.round(palette.muted[2] + (palette.ink[2] - palette.muted[2]) * norm);
-        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(1, d.alpha).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
-        ctx.fill();
+        const lumNorm = clamp01((d.lum - 40) / 210);
+        const lumBucket = Math.min(LUM_LEVELS - 1, Math.floor(lumNorm * LUM_LEVELS));
+        const alphaBucket = Math.min(ALPHA_LEVELS - 1, Math.floor(clamp01(d.alpha) * ALPHA_LEVELS));
+        const bucket = lumBucket * ALPHA_LEVELS + alphaBucket;
+        const count = bucketCounts[bucket]!;
+        const data = bucketData[bucket]!;
+        const off = count * 3;
+        data[off] = d.x;
+        data[off + 1] = d.y;
+        data[off + 2] = d.r;
+        bucketCounts[bucket] = count + 1;
       }
     }
+
+    for (let bucket = 0; bucket < BUCKET_COUNT; bucket += 1) {
+      const count = bucketCounts[bucket]!;
+      if (!count) continue;
+      ctx.fillStyle = bucketColors[Math.floor(bucket / ALPHA_LEVELS)]!;
+      ctx.globalAlpha = ALPHA_VALUES[bucket % ALPHA_LEVELS]!;
+      ctx.beginPath();
+      const data = bucketData[bucket]!;
+      for (let k = 0; k < count; k += 1) {
+        const off = k * 3;
+        const x = data[off]!;
+        const y = data[off + 1]!;
+        const r = data[off + 2]!;
+        ctx.moveTo(x + r, y);
+        ctx.arc(x, y, r, 0, TWO_PI);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   };
 
   const drawReduced = (nowMs: number) => {
     if (lastReducedDraw !== 0 && nowMs - lastReducedDraw < 66) return;
-    lastReducedDraw = nowMs;
     const { state, style } = getVisual();
-    drawReducedFrame(ctx, cw, ch, state, style, palette, reducedPulse(state, nowMs), dots);
+    // Idle has no pulse: draw it once per state change instead of redrawing a static frame.
+    if (state === 'idle' && lastReducedState === 'idle') return;
+    lastReducedState = state;
+    lastReducedDraw = nowMs;
+    if (!ctx) return;
+    drawReducedFrame(ctx, cw, ch, state, style, palette, reducedPulse(state, nowMs), dots, gridHalf);
   };
 
   const frame = (nowMs: number) => {
+    raf = 0;
     if (disposed) return;
+    if (!visible) return;
     raf = requestAnimationFrame(frame);
+    if (!ctx || cw <= 0 || ch <= 0) return;
     const reducedNow = visualizerReducedMotion();
     if (reducedNow !== reducedMode) {
       reducedMode = reducedNow;
       lastFrameMs = 0;
       lastReducedDraw = 0;
+      lastReducedState = null;
+      lastDrawMs = 0;
     }
     if (reducedNow) {
       drawReduced(nowMs);
       return;
     }
+    // Idle is a gentle breathing lattice: 30 fps keeps it smooth without burning a full core.
+    if (getVisual().state === 'idle' && nowMs - lastDrawMs < 32) return;
+    lastDrawMs = nowMs;
     drawFrame(nowMs, false);
+  };
+
+  const startLoop = () => {
+    if (disposed || !visible || raf) return;
+    if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(frame);
+  };
+  const stopLoop = () => {
+    if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf);
+    raf = 0;
   };
 
   const refresh = () => {
     if (disposed) return;
     palette = readPalette();
+    bucketColors = paletteBuckets(palette);
     lastReducedDraw = 0;
+    lastReducedState = null;
     lastFrameMs = 0;
-    if (!raf) raf = requestAnimationFrame(frame);
+    lastDrawMs = 0;
+    startLoop();
   };
 
-  resize();
-  placeOrb();
-  const onWindowResize = () => { if (resize()) refresh(); };
+  const onWindowResize = () => { if (resize()) refresh(); else refresh(); };
+  const onVisibility = () => {
+    visible = document.visibilityState !== 'hidden';
+    if (visible) {
+      lastFrameMs = 0;
+      lastDrawMs = 0;
+      lastReducedDraw = 0;
+      lastReducedState = null;
+      if (resize()) refresh();
+      else startLoop();
+    } else stopLoop();
+  };
+  const onContextLost = (event: Event) => {
+    event.preventDefault();
+    stopLoop();
+  };
+  const onContextRestored = () => {
+    ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    if (resize()) refresh();
+    else refresh();
+  };
+  const onDprChange = () => {
+    watchDpr();
+    if (resize()) refresh();
+    else refresh();
+  };
+  const watchDpr = () => {
+    if (dprMedia) dprMedia.removeEventListener('change', onDprChange);
+    if (typeof window.matchMedia !== 'function') return;
+    dprMedia = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprMedia.addEventListener('change', onDprChange);
+  };
+
+  if (resize()) placeOrb();
+  else placeOrb();
   if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => { if (resize()) refresh(); });
-    resizeObserver.observe(wrap);
+    resizeObserver = new ResizeObserver(entries => {
+      const entry = entries[entries.length - 1];
+      if (resize(entry)) refresh();
+    });
+    try {
+      resizeObserver.observe(wrap, { box: 'device-pixel-content-box' });
+    } catch {
+      resizeObserver.observe(wrap);
+    }
   }
   window.addEventListener('resize', onWindowResize);
+  document.addEventListener('visibilitychange', onVisibility);
+  canvas.addEventListener('contextlost', onContextLost);
+  canvas.addEventListener('contextrestored', onContextRestored);
+  watchDpr();
   if (typeof MutationObserver !== 'undefined') {
     mutationObserver = new MutationObserver(() => refresh());
     mutationObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-tone', 'data-motion', 'data-motion-pref'] });
@@ -423,11 +570,14 @@ function createRenderer(
     refresh,
     destroy() {
       disposed = true;
-      if (raf) cancelAnimationFrame(raf);
-      raf = 0;
+      stopLoop();
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
+      dprMedia?.removeEventListener('change', onDprChange);
       window.removeEventListener('resize', onWindowResize);
+      document.removeEventListener('visibilitychange', onVisibility);
+      canvas.removeEventListener('contextlost', onContextLost);
+      canvas.removeEventListener('contextrestored', onContextRestored);
     },
   };
 }

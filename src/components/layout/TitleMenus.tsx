@@ -26,7 +26,7 @@ export function useTitleMenuModel(): { id: TitleMenuId; label: string; items: Me
   return useMemo(() => {
     const c = (id: string, o?: Parameters<typeof commandItem>[1]) => commandItem(cmds.find((x: AppCommand) => x.id === id), o);
     return [
-      { id: 'file', label: 'File', items: [...c('session.new'), ...c('tab.new'), ...c('folder.open'), sep('f1'), ...c('thread.export'), sep('f2'), ...c('palette.open'), ...c('settings.open')] },
+      { id: 'file', label: 'File', items: [...c('session.new'), ...c('tab.new'), ...c('folder.open'), sep('f1'), ...c('palette.open'), ...c('settings.open')] },
       {
         id: 'view', label: 'View', items: [
           ...c('view.drawer'), ...c('view.inspector'), ...c('view.terminal'), sep('v1'),

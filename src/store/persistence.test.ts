@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createChatController } from '../chat/chatController';
 import type { ChatMessage, Conversation, WorkspaceSnapshot } from '../shared/bindings';
 import { createAppStore } from './createAppStore';
-import { attachPersistence, persistenceFor } from './persistence';
+import { attachPersistence, freezePersistence, persistenceFor } from './persistence';
 import { composerOf } from './slices/composer';
 
 const stores: ReturnType<typeof createAppStore>[] = [];
@@ -47,6 +47,34 @@ describe('workspace auto-save', () => {
     expect(snapshots[0]).toMatchObject({ activeTabId: tab, drafts: { [tab]: 'a longer draft' } });
     expect(snapshots[0]!.tabs[0]).toMatchObject({ id: tab, title: 'alpha' });
     ctl.flushWorkspace();
+  });
+
+  it('freezePersistence stops scheduled and unload saves after a backup restore', async () => {
+    vi.useFakeTimers();
+    const saved: Conversation[] = [];
+    let workspaces = 0;
+    let settingsWrites = 0;
+    const store = makeStore({
+      backend: {
+        persistWorkspace: () => { workspaces += 1; },
+        saveConversation: c => { saved.push(c); },
+        persistSettings: () => { settingsWrites += 1; },
+      },
+    });
+    const tab = store.getState().addTab({ title: 'alpha' });
+    const cid = store.getState().ensureConversation(tab);
+    store.getState().appendMessages(cid, msg('u1', 'hello'));
+    const ctl = attachPersistence(store, { delayMs: 10, conversationDelayMs: 10, listen: false });
+    store.getState().setDraft(tab, 'unsaved draft');
+    store.getState().ensureConversation(tab);
+    freezePersistence(store);
+    await vi.advanceTimersByTimeAsync(1000);
+    await ctl.flushAll(true);
+    store.getState().updateSettings({ contextLength: 4096 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(workspaces).toBe(0);
+    expect(saved).toHaveLength(0);
+    expect(settingsWrites).toBe(0);
   });
 
   it('flushes immediately when a tab switches conversation', async () => {

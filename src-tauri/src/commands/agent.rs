@@ -57,9 +57,15 @@ pub async fn agent_run(
     let settings = store.settings();
     let snaps = snaps.inner().clone();
     let run_id = uuid::Uuid::new_v4().to_string();
+    if state.is_active(&request.tab_id) {
+        return Err(AppError::Busy(
+            "another reply is still running in this tab".into(),
+        ));
+    }
     if !state.try_register_agent_run(&request.tab_id, &run_id) {
         return Err(AppError::Busy("this tab already has an agent run".into()));
     }
+    state.cancel(&format!("compact:{}", request.tab_id));
     let token = state.begin(run_id.clone());
     let id = run_id.clone();
     tauri::async_runtime::spawn(async move {

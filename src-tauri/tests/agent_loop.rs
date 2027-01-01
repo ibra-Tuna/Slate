@@ -133,6 +133,7 @@ fn request(mentions: &[&str]) -> AgentRunRequest {
         mentions: mentions.iter().map(|s| s.to_string()).collect(),
         think: None,
         plan_mode: false,
+        compaction: None,
     }
 }
 

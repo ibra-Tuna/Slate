@@ -36,6 +36,8 @@ pub const COMMANDS: &[&str] = &[
     "conversation_load",
     "conversation_save",
     "conversation_delete",
+    "compact_conversation",
+    "cancel_compaction",
     "open_workspace_tab",
     "relocate_workspace_tab",
     "close_tab",
@@ -99,6 +101,7 @@ pub const COMMANDS: &[&str] = &[
     "open_data_folder",
     "backup_data",
     "restore_backup",
+    "restart_app",
     "check_for_update",
     "reset_webview_cache",
 ];

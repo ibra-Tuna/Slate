@@ -552,6 +552,7 @@ mod tests {
             context_length: 8192,
             think: None,
             cloud: None,
+            compaction: None,
         };
         let result = preflight(&state, &req).await;
         server.abort();
@@ -651,6 +652,7 @@ mod tests {
             context_length: 8192,
             think: None,
             cloud: None,
+            compaction: None,
         };
         let mut chunks: Vec<OllamaStreamChunk> = Vec::new();
         let result = stream_chat_turn(&state, &req, &CancellationToken::new(), &mut |c| {

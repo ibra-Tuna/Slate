@@ -3,6 +3,7 @@ import { contextCapWarning, contextLevel, contextTierLabel, formatPercent, forma
 import { Icon } from '../../design/icons/Icon';
 import { useTauriEvent } from '../../hooks/useTauriEvent';
 import { Odometer } from '../../primitives/Odometer';
+import { activeConversationId } from '../../store/slices/chat';
 import type { SpillEvent } from '../../shared/bindings';
 import { useAppStore } from '../../store/StoreProvider';
 import { ContextRing } from './ContextRing';
@@ -33,6 +34,8 @@ export function SessionPane({ visible }: { visible: boolean }) {
   const gpu = useTelemetry(t => t.gpu);
   const unavailable = useTelemetry(t => t.unavailable);
   const loaded = useTelemetry(t => t.loaded);
+  const conversationId = useAppStore(st => activeConversationId(st, st.activeTabId));
+  const compaction = useAppStore(st => (conversationId ? st.compactions[conversationId] ?? null : null));
   const u = info.usage;
   if (!info.model) {
     return <div className={s.pane}><p className={s.empty}>No model selected. Pick one in the composer to see runtime stats.</p></div>;
@@ -64,6 +67,14 @@ export function SessionPane({ visible }: { visible: boolean }) {
         )}
       </div>
       {capWarn && <div className={s.row} role="status"><Icon name="alert" size={13} /><span>{capWarn}</span></div>}
+      {compaction && (
+        <div className={s.row} role="status" data-testid="session-compaction">
+          <Icon name="archive" size={13} />
+          <span>
+            Context compacted: {compaction.summarizedMessages} earlier {compaction.summarizedMessages === 1 ? 'message' : 'messages'} summarized for the model; full history is kept. Next reply refreshes the meter.
+          </span>
+        </div>
+      )}
       <LoadedRow info={info} />
       {unavailable && <div className={s.row} role="status"><Icon name="alert" size={13} /><span>Could not reach Ollama. Stats may be out of date.</span></div>}
       <dl className={s.stats}>

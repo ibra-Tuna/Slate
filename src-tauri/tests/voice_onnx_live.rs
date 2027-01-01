@@ -148,6 +148,62 @@ fn real_voice_engines_roundtrip_on_directml() {
             warm_total as f32 / 1000.0 / warm_seconds.max(0.01)
         );
     }
+    {
+        // Realistic two-sentence voice reply (with clause punctuation) for time-to-first-audio.
+        let reply = "I found the parser issue and updated the tokenizer, so long chats keep their context. The regression test passes now, and the full history stays in the thread.";
+        let started = Instant::now();
+        let mut pcm: Vec<i16> = Vec::new();
+        let mut first_chunk_ms: Option<u128> = None;
+        tts.speak(reply, &cancel, &mut |chunk| {
+            if first_chunk_ms.is_none() {
+                first_chunk_ms = Some(started.elapsed().as_millis());
+            }
+            pcm.extend_from_slice(chunk);
+            Ok(())
+        })
+        .expect("reply synthesize");
+        let total_ms = started.elapsed().as_millis();
+        let seconds = pcm.len() as f32 / 24_000.0;
+        eprintln!(
+            "SLATE_VOICE tts_reply_first_chunk_ms={} tts_reply_total_ms={total_ms} samples={} audio_s={seconds:.2} rtf={:.2}",
+            first_chunk_ms.unwrap_or(0),
+            pcm.len(),
+            total_ms as f32 / 1000.0 / seconds.max(0.01)
+        );
+    }
+    {
+        // Interruption latency with a long multi-clause reply: cancel shortly after starting.
+        let cancel_live = CancellationToken::new();
+        let started = Instant::now();
+        let cancel_at = cancel_live.clone();
+        let canceller = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            cancel_at.cancel();
+        });
+        let long = "First, Slate checks the context window carefully. Second, it summarizes the older messages while keeping the complete history. Third, the local model answers the newest question, and speech continues without pausing the rest of the conversation.";
+        let long_chunks = slate_lib::services::voice::tts::split_text_for_tts(long);
+        let reply_chunks = slate_lib::services::voice::tts::split_text_for_tts(
+            "I found the parser issue and updated the tokenizer, so long chats keep their context. The regression test passes now, and the full history stays in the thread.",
+        );
+        eprintln!(
+            "SLATE_VOICE tts_chunks long={:?} reply={:?}",
+            long_chunks
+                .iter()
+                .map(|c| c.chars().count())
+                .collect::<Vec<_>>(),
+            reply_chunks
+                .iter()
+                .map(|c| c.chars().count())
+                .collect::<Vec<_>>()
+        );
+        let result = tts.speak(long, &cancel_live, &mut |_chunk| Ok(()));
+        let response_ms = started.elapsed().as_millis();
+        let _ = canceller.join();
+        eprintln!(
+            "SLATE_VOICE tts_cancel_response_ms={response_ms} outcome={:?}",
+            result.as_ref().err().map(|e| e.kind())
+        );
+    }
 
     let out_dir = std::env::temp_dir().join("opencode");
     let _ = std::fs::create_dir_all(&out_dir);
@@ -183,4 +239,97 @@ fn real_voice_engines_roundtrip_on_directml() {
         text.to_lowercase().contains("slate"),
         "expected transcript to mention Slate, got {text:?}"
     );
+
+    if std::env::var("SLATE_MEASURE_LLM").as_deref() == Ok("1") {
+        let llm = "slate-unified";
+        eprintln!("SLATE_VOICE vram_before_llm={}", nvidia_vram());
+        measure_ollama(llm, "Reply with one short sentence about local models.");
+        measure_ollama(
+            llm,
+            "Reply with one short sentence about context compaction.",
+        );
+        // Evict cached voice graphs, then compare warm LLM speed without the voice stack loaded.
+        VoiceEngineProvider::evict(&*provider);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        eprintln!("SLATE_VOICE vram_after_evict={}", nvidia_vram());
+        measure_ollama(llm, "Reply with one short sentence about speech playback.");
+        measure_ollama(llm, "Reply with one short sentence about warm models.");
+    }
+}
+
+fn nvidia_vram() -> String {
+    let output = std::process::Command::new("nvidia-smi")
+        .args([
+            "--query-gpu=memory.used,memory.total",
+            "--format=csv,noheader,nounits",
+        ])
+        .output();
+    match output {
+        Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout)
+            .lines()
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_string(),
+        _ => "unavailable".into(),
+    }
+}
+
+fn measure_ollama(model: &str, prompt: &str) {
+    let body = serde_json::json!({
+        "model": model,
+        "messages": [{ "role": "user", "content": prompt }],
+        "stream": false,
+        "keep_alive": "30m",
+        "think": false,
+        "options": { "num_ctx": 8192 }
+    });
+    let started = Instant::now();
+    let output = std::process::Command::new("curl")
+        .args([
+            "-s",
+            "--max-time",
+            "180",
+            "http://127.0.0.1:11434/api/chat",
+            "-H",
+            "Content-Type: application/json",
+            "-d",
+            &body.to_string(),
+        ])
+        .output();
+    let elapsed_ms = started.elapsed().as_millis();
+    let Ok(out) = output else {
+        eprintln!("SLATE_VOICE llm_error=curl unavailable");
+        return;
+    };
+    if !out.status.success() {
+        eprintln!("SLATE_VOICE llm_error=curl status {}", out.status);
+        return;
+    }
+    match serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+        Ok(v) => {
+            let eval_count = v.get("eval_count").and_then(|x| x.as_u64()).unwrap_or(0);
+            let eval_ns = v.get("eval_duration").and_then(|x| x.as_u64()).unwrap_or(0);
+            let prompt_tokens = v
+                .get("prompt_eval_count")
+                .and_then(|x| x.as_u64())
+                .unwrap_or(0);
+            let tps = if eval_ns > 0 {
+                eval_count as f64 / (eval_ns as f64 / 1e9)
+            } else {
+                0.0
+            };
+            eprintln!(
+                "SLATE_VOICE llm_ms={elapsed_ms} prompt_tokens={prompt_tokens} eval_tokens={eval_count} tokens_per_s={tps:.1} vram={}",
+                nvidia_vram()
+            );
+        }
+        Err(e) => {
+            let preview: String = String::from_utf8_lossy(&out.stdout)
+                .chars()
+                .take(200)
+                .collect();
+            eprintln!("SLATE_VOICE llm_parse_error={e} body={preview}");
+        }
+    }
 }

@@ -56,8 +56,8 @@ export const SETTING_ROWS = [
   },
   {
     id: 'general.context', section: 'general', label: 'Context size',
-    hint: "Upper limit in tokens. The model's own maximum, provider limit and your VRAM fit can lower it.",
-    keys: ['contextLength'], keywords: 'tokens window vram',
+    hint: "Upper limit in tokens. The model's own maximum, provider limit and your VRAM fit can lower it. When a long chat nears the effective budget, older messages are summarized automatically for the model while the full history stays in the thread; use /compact, the Session menu or the runtime popover to compact manually.",
+    keys: ['contextLength'], keywords: 'tokens window vram compact summary',
   },
   {
     id: 'general.autoFit', section: 'general', label: 'Auto context (fits VRAM)',
@@ -195,18 +195,18 @@ export const SETTING_ROWS = [
   },
   {
     id: 'voice.mode', section: 'voice', label: 'Voice mode',
-    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Dictate from the composer mic button (recognition model only); open voice mode with Ctrl+M to hear replies.',
-    keys: [], keywords: 'microphone speech audio stage start',
+    hint: 'Local microphone capture, Parakeet speech recognition and Chatterbox speech playback. Each voice session stays bound to the chat where it started; switching tabs or chats keeps replies and speech with that chat. Dictate from the composer mic button (recognition model only); open voice mode with Ctrl+M to hear replies. While Slate speaks, the microphone pauses to avoid echo: press Space or Interrupt (or hold push-to-talk) to stop it and speak.',
+    keys: [], keywords: 'microphone speech audio stage start interrupt barge-in',
   },
   {
     id: 'voice.inputDevice', section: 'voice', label: 'Input device',
-    hint: 'Microphone used for voice capture. System default follows the operating system setting.',
+    hint: 'Microphone used for voice capture. System default follows the operating system setting. Device changes apply when voice mode is next started.',
     keys: ['voice.inputDeviceId'], keywords: 'microphone mic capture',
   },
   {
     id: 'voice.outputDevice', section: 'voice', label: 'Output device',
-    hint: 'Speaker used for spoken replies. Headphones are recommended: with speakers, listening pauses while Slate speaks so a reply is not heard as your next message. If playback is unavailable the voice panel says so.',
-    keys: ['voice.outputDeviceId'], keywords: 'speaker headphones playback output',
+    hint: 'Speaker used for spoken replies. Headphones are recommended: with speakers, listening pauses while Slate speaks so a reply is not heard as your next message; press Space or Interrupt (or push-to-talk) to cut Slate off and speak. Device changes apply when voice mode is next started. If playback is unavailable the voice panel says so.',
+    keys: ['voice.outputDeviceId'], keywords: 'speaker headphones playback output barge-in',
   },
   {
     id: 'voice.micGain', section: 'voice', label: 'Microphone gain',

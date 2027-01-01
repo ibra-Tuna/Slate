@@ -41,6 +41,8 @@
     "allow-conversation-load",
     "allow-conversation-save",
     "allow-conversation-delete",
+    "allow-compact-conversation",
+    "allow-cancel-compaction",
     "allow-open-workspace-tab",
     "allow-relocate-workspace-tab",
     "allow-close-tab",
@@ -98,6 +100,7 @@
     "allow-open-data-folder",
     "allow-backup-data",
     "allow-restore-backup",
+    "allow-restart-app",
     "allow-check-for-update",
     "allow-reset-webview-cache"
   ]

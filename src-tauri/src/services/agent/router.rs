@@ -386,6 +386,7 @@ pub async fn run_constrained_turn(
         context_length,
         think: Some(Value::String("off".into())),
         cloud: None,
+        compaction: None,
     };
     let tuning = TurnTuning {
         system_prompt: Some(system_prompt),
