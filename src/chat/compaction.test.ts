@@ -6,9 +6,10 @@ import { messagesOf } from '../store/slices/chat';
 import { makeAssistantMessage, makeUserMessage } from './messages';
 import {
   cancelCompaction, compactConversation, compactedMessages, compactionContextOf, estimateTextTokens,
-  needsAutoCompaction, toCompactionEntries,
+  needsAutoCompaction, scheduleAutoCompactionNow, toCompactionEntries,
 } from './compaction';
 import { mockBackend } from '../test/ipc';
+import { useVoiceStore } from '../voice/voiceStore';
 
 function conversationHarness() {
   const store = createAppStore();
@@ -166,6 +167,83 @@ describe('compaction execution', () => {
     store.getState().setMessages(conversationId, messages.slice(3));
     expect(store.getState().compactions[conversationId]).toBeUndefined();
     expect(store.getState().conversationOf(conversationId)?.compaction).toBeNull();
+  });
+
+  it('cancel then restart keeps the newer run visible when the cancelled one settles', async () => {
+    const resolvers: Array<(result: CompactionResult) => void> = [];
+    mockBackend({
+      compact_conversation: args => new Promise<CompactionResult>(resolve => {
+        resolvers.push(resolve);
+        void args;
+      }),
+      cancel_compaction: () => null,
+    });
+    const { store, tabId, conversationId } = conversationHarness();
+    const first = compactConversation(store, tabId, { source: 'manual' });
+    await waitFor(() => expect(resolvers).toHaveLength(1));
+    cancelCompaction(store, tabId);
+    const second = compactConversation(store, tabId, { source: 'manual' });
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    expect(store.getState().compactionRuns[tabId]?.status).toBe('running');
+    const entries = toCompactionEntries(messagesOf(store.getState(), conversationId));
+    resolvers[0]!(resultFor(entries));
+    expect(await first).toBe(false);
+    // The cancelled run's finally must not clear the still-running replacement.
+    expect(store.getState().compactionRuns[tabId]?.status).toBe('running');
+    resolvers[1]!(resultFor(entries));
+    expect(await second).toBe(true);
+    expect(store.getState().compactions[conversationId]?.summary).toContain('Goals');
+    expect(store.getState().compactionRuns[tabId]).toBeUndefined();
+  });
+
+  it('auto compaction never compacts a different conversation after a switch', async () => {
+    vi.useFakeTimers();
+    const calls = mockBackend({
+      compact_conversation: args => resultFor((args.request as { entries: Array<{ messageId: string }> }).entries),
+    });
+    const { store, tabId, conversationId } = conversationHarness();
+    const big = [];
+    for (let i = 0; i < 12; i += 1) {
+      const u = makeUserMessage(`question ${i} ${'context detail '.repeat(60)}`);
+      const a = makeAssistantMessage('slate-unified');
+      a.blocks = [{ type: 'text', id: `b${i}`, content: `answer ${i} ${'more details '.repeat(60)}` }];
+      big.push(u, a);
+    }
+    store.getState().setMessages(conversationId, big);
+    const other = store.getState().newConversation(tabId);
+    scheduleAutoCompactionNow(store, tabId, conversationId);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(calls.some(c => c.cmd === 'compact_conversation')).toBe(false);
+    expect(store.getState().compactions[conversationId]).toBeUndefined();
+    expect(store.getState().compactions[other]).toBeUndefined();
+  });
+
+  it('defers auto compaction while voice is open, then retries after it closes', async () => {
+    vi.useFakeTimers();
+    const calls = mockBackend({
+      compact_conversation: args => resultFor((args.request as { entries: Array<{ messageId: string }> }).entries),
+    });
+    const { store, tabId, conversationId } = conversationHarness();
+    const big = [];
+    for (let i = 0; i < 12; i += 1) {
+      const u = makeUserMessage(`question ${i} ${'context detail '.repeat(60)}`);
+      const a = makeAssistantMessage('slate-unified');
+      a.blocks = [{ type: 'text', id: `b${i}`, content: `answer ${i} ${'more details '.repeat(60)}` }];
+      big.push(u, a);
+    }
+    store.getState().setMessages(conversationId, big);
+    useVoiceStore.setState({ open: true, status: 'live', sessionId: 'voice-1' });
+    try {
+      scheduleAutoCompactionNow(store, tabId, conversationId);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(calls.some(c => c.cmd === 'compact_conversation')).toBe(false);
+      useVoiceStore.setState({ open: false, status: 'closed', sessionId: null });
+      await vi.advanceTimersByTimeAsync(1600);
+      await Promise.resolve();
+      expect(calls.some(c => c.cmd === 'compact_conversation')).toBe(true);
+    } finally {
+      useVoiceStore.setState({ open: false, status: 'closed', sessionId: null });
+    }
   });
 
   it('refuses cloud models with a clear explanation instead of calling the local summarizer', async () => {

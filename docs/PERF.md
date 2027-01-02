@@ -407,3 +407,105 @@ do not fight for VRAM/GPU at once; STT stays outside the gate for barge-in.
 - Cloud-model compaction (intentionally refused) and compaction quality/faithfulness across long
   real conversations (only mock-Ollama request/response and persistence/unit tests are automated).
 - Release-build (optimized) voice timings and any AMD/Intel GPU behavior.
+
+## 14. v0.6.0 follow-up: hands-free barge-in, CPU language model and sentence chunks (2027-01-01)
+
+Same owner machine as section 13: Windows 11 Pro 10.0.26200, GTX 1060 6 GB (driver 32.0.15.8278),
+32 GB RAM, Ollama 0.40.22, `E:\Local Models\models`. All voice TTS/STT numbers below are from the
+**debug** `voice_onnx_live` test with the same model folder, text, settings and DirectML build as the
+section 13 baseline (`8765a5f`); the hardware smoke is a debug test binary using the real cpal/ONNX
+stack. Cold timings include loading the four ONNX graphs (dominated by disk/`E:` + DirectML compile)
+and vary noticeably between runs; warm numbers are after the graphs are loaded.
+
+### TTS: before/after (debug, same text/settings)
+
+| Metric | Baseline (8765a5f, clause chunks, GPU LM) | Current (sentence chunks, CPU LM/embed, GPU decoder) |
+|---|---|---|
+| Cold first chunk (includes graph load) | 25,394 ms (earlier runs 12–18 s) | 12,119–17,779 ms (still load-bound) |
+| Warm 2.80 s reply | 3,928 ms, RTF 1.40 | 1,743–1,867 ms, RTF 0.62–0.67 |
+| Realistic 9.0–9.6 s reply | first 4,172 ms / total 13,448 ms, RTF 1.40 | first 2,663–3,792 ms / total 4,850–6,363 ms, RTF 0.54–0.71 |
+| Cancellation (request during synthesis) | ~780 ms after the cancel request (the old report's ~1.4 s included the test's 600 ms pre-cancel delay) | 4 ms after the cancel request (token loop checks every token) |
+| Cancellation after first audio callback | not separately measured | 0 ms (next 100 ms slice checks the token/stream) |
+| Speech chunks (long / realistic reply) | `[6, 42, 7, 46, 21, 6, 44, 48, 17]` / `[51, 33, 31, 41]` chars | `[49, 195]` / `[85, 73]` chars |
+| STT (4.6–4.8 s clip) | 703–737 ms, RTF 0.15 | 319–474 ms, RTF 0.07–0.10; same sentence recognized |
+
+Pipeline changes and evidence:
+
+- **Language model placement.** ORT profile of the GPU language model showed ~994 node executions per
+  speech token (485 DirectML dispatches + 509 CPU shape ops), ~38–44 ms/token. Moving the Chatterbox
+  language model and token embedder to the ORT CPU EP (MLAS, Level3) measured ~13–14 ms/token
+  (~3x faster) and keeps their weights/KV cache in host RAM. Sentence/conditional decoder stay on
+  DirectML. Generated speech-token counts and sample durations matched in the profiler comparison.
+- **DirectML KV-cache patch.** On the GPU-LM path, `KvCacheDevice::Dml` improved the warm reply from
+  RTF 1.83 (CPU KV) to 1.36–1.40 (DirectML KV) and the realistic reply from 1.67 to 1.38–1.40, with
+  the same token/sample counts. It remains in the vendored crate as the optional GPU path, but the CPU
+  LM path is faster overall and is the default.
+- **Graph optimization.** Level3 reduced GPU token time roughly 10% vs Level1 and is used for the
+  TTS sessions; cold load is dominated by I/O for the large FP32 graphs, not optimization time.
+- **Chunking/quality.** Sentence-level chunks with a short first chunk reduce independent prosody
+  resets and decoder invocations (2 chunks instead of 4/9) while keeping first audio prompt.
+  Per-chunk peak normalisation was replaced by a soft limiter (consistent level, no pumping) and one
+  continuous resampler is shared across chunks. No subjective listening test was possible in this
+  environment; objective checks were matching token/sample durations, no clipping (limiter bounded),
+  faster synthesis and identical STT recognition of the generated sentence.
+- **Scheduling/gate.** TTS now holds the shared local-inference permit for the whole utterance (so an
+  LLM turn cannot preempt between chunks and create gaps) and acquires the voice permit per chunk so
+  control/barge-in cancels stay responsive. The `llm_gate` still serialises LLM turns with TTS.
+
+### LLM + voice co-residency smoke (debug, short prompts; not a benchmark)
+
+These are short single-prompt `slate-unified` turns (`num_ctx: 8192`, `think: false`) and show high
+run-to-run variance on this desktop, so they are recorded as observations rather than an LLM speed
+claim. With voice engines loaded and Ollama already resident, `vram_before_llm` was 5,926–5,937 MiB /
+6,144 MiB (including the ~3.4 GB Ollama model); with Ollama unloaded first, the voice stack alone
+reported 3,969 MiB vs 4,628 MiB on the baseline (~659 MiB lower with CPU LM/embed). After evicting
+voice engines with Ollama resident, `nvidia-smi` reported 4,300–4,352 MiB. Concurrently synthesising
+a long TTS reply while an Ollama turn ran (bypassing the app gate in the native test) measured
+6.6 tok/s for 18 tokens in 3,156 ms vs 14.8 tok/s solo in the same run; an earlier solo run measured
+34.7–37.9 tok/s. The product serialises these jobs via `llm_gate`, so they do not overlap in normal
+use.
+
+### Real-device smoke (fifine SC3 microphone + fifine SC3 speakers)
+
+`SLATE_HW_LIVE=1 cargo test --test voice_hardware_live -- --nocapture` (debug build, real cpal WASAPI
+devices, real Parakeet/Chatterbox engines, `SLATE_HW_MIC`/`SLATE_HW_OUT` default `fifine SC3`):
+
+- Session started in 2.1–6.5 s; microphone delivered 40 frames in the 1.2 s sample, ambient peak level
+  0.036. The first test run exposed a real hardware bug: WASAPI reported a transient buffer
+  overrun (`Xrun`) which the actor treated as fatal. Transient `Xrun` / route-change / busy /
+  realtime-denied stream errors now log and continue; device-loss errors remain fatal. After the
+  fix the session stayed live and produced no errors.
+- Real TTS playback on the speakers produced 9 streamed chunks, `talking` at 59 ms, first
+  `speechAudioChunk` at 15,950 ms (cold graph load not finished when speak was queued), and returned
+  to `listening` at 20,339 ms (~4.4 s playback). Hands-free barge-in count was **0** with Slate's own
+  voice playing; microphone peak during playback was 0.040 (near ambient), i.e. little acoustic
+  coupling on this device pair.
+- Not verified by this smoke: a human speaking into the microphone to trigger barge-in (no human
+  voice injector was available), subjective audio quality/pacing, and Bluetooth/Voicemeeter/default
+  virtual devices beyond enumeration. The default Windows input is currently a Voicemeeter virtual
+  outlet; the smoke explicitly selects the physical fifine devices.
+
+### Automated checks and packaged smoke (follow-up)
+
+- Frontend: `npm run typecheck`; `npm test -- --run` — **79 files / 606 tests passed**;
+  `npm run build` + `npm run check:size` — entry JS gzip **239.7 KB / 240 KB**; `check:tokens` ok
+  (63 CSS files, 12 themes); `check:icons` ok (137 static + 117 animated/pixel); `check:secrets` ok.
+- Browser e2e: `npx playwright test --project=chromium --no-deps` with the local Helium Chromium
+  executable (`SLATE_PW_CHROMIUM`) — **115 passed, 13 gallery-skipped** against `dev:mock`.
+- Rust: `cargo fmt --check`; `cargo clippy --all-targets --locked -- -D warnings`; `cargo test
+  --locked` — lib **257 passed + 1 ignored**, all integration suites pass (including new
+  barge-in detector/actor tests, TTS chunk/limiter tests, compaction tests); live voice and
+  hardware tests are env-gated and skip by default; installer tests 37 passed.
+- Packaged app/installer: release `slate.exe` 46,034,432 bytes and `SlateSetup.exe` 66,313,216 bytes
+  built from the branch (`installer:build`). Silent install (`--silent --dir
+  <temp>\SlateInstallTest\Slate --no-shortcuts --no-desktop-shortcut --no-start-menu-shortcut`)
+  exited 0 and installed `slate.exe`, `DirectML.dll`, `LICENSE`, `THIRD-PARTY-NOTICES.txt` and
+  `uninstall.exe`. Launching the installed `slate.exe` (0.6.0) showed a responding window
+  (`Slate`, ~762 MB working set) with the boot log warming STT and TTS engines; a real desktop
+  screenshot confirmed the shell/composer renders. `Ctrl+M` started voice mode: the title-bar pill
+  showed `Listening` with live visualizer bars, and expanding showed the voice panel with the owner
+  label (`in New project`), Orb visualizer canvas, Mute/End, Transcript, Type instead, Settings and
+  the updated hands-free hint. Wave/Pillars styles were not re-run in the packaged window (the
+  mock-browser e2e suite covers Settings/style selection; the visualizer model/unit tests cover all
+  three canvases). Interactive packaged chat/tool/approval and packaged voice turn with a human
+  speaking into the mic remain manual checks.

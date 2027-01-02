@@ -1,5 +1,6 @@
 import type { ConversationSummary, ProjectTabState, RightDrawerTab, WorkspaceSnapshot } from '../../shared/bindings';
 import type { SliceCreator } from '../types';
+import { notifyVoiceTabReplaced } from '../../voice/voiceOwnerEvents';
 import { EMPTY_COMPOSER } from './composer';
 
 export interface WorkspaceSlice {
@@ -181,6 +182,9 @@ export const createWorkspaceSlice: SliceCreator<WorkspaceSlice> = (set, get) => 
     const convMeta = Object.fromEntries(
       Object.entries(s.convMeta).map(([id, meta]) => [id, meta.tabId === oldId ? { ...meta, tabId: tab.id } : meta]),
     ) as typeof s.convMeta;
+    // Relocating/repairing a project can change its tab id; keep live voice/dictation bound
+    // before subscribers see the old tab id disappear.
+    if (oldId !== tab.id) notifyVoiceTabReplaced(oldId, tab.id);
     set({
       tabs,
       activeTabId: s.activeTabId === oldId ? tab.id : s.activeTabId,

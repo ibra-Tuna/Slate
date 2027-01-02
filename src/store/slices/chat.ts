@@ -1,6 +1,8 @@
 import { commands, type ChatMessage, type Conversation, type ConversationCompaction, type ConversationSummary } from '../../shared/bindings';
 import { messageText, newId, nowIso } from '../../chat/messages';
 import { notifyVoiceConversationRemoved } from '../../voice/voiceOwnerEvents';
+import { useVoiceStore } from '../../voice/voiceStore';
+import { waitForBackendConversationSave } from '../persistence';
 import type { AppState, SliceCreator, StoreBackend } from '../types';
 import { makeTab } from './workspace';
 
@@ -125,6 +127,12 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     const active = activeConversationId(st);
     const protectedIds = new Set<string>();
     if (active) protectedIds.add(active);
+    const voice = useVoiceStore.getState();
+    if (!voice.dictating && voice.ownerConversationId && (voice.open || voice.sessionId)) {
+      // A live voice session's conversation must stay hydrated even if the reader is browsing
+      // another tab; losing it would make the next spoken turn bind to a fresh empty thread.
+      protectedIds.add(voice.ownerConversationId);
+    }
     for (const stream of Object.values(st.streams)) {
       if ((stream.status === 'streaming' || stream.status === 'stopping') && stream.conversationId) {
         protectedIds.add(stream.conversationId);
@@ -403,6 +411,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     deleteConversation: async conversationId => {
       const known = !!get().convMeta[conversationId] || get().conversations.some(c => c.id === conversationId);
       if (!known) return;
+      // Let an in-flight save finish before deleting so it cannot recreate the file afterwards.
+      await waitForBackendConversationSave(backend, conversationId);
       if (backend.deleteConversation) await backend.deleteConversation(conversationId);
       const idx = hydratedOrder.indexOf(conversationId);
       if (idx >= 0) hydratedOrder.splice(idx, 1);

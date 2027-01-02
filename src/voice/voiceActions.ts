@@ -15,11 +15,15 @@ const runtime = (): Promise<Runtime> => (runtimePromise ??= import('./voiceRunti
 export function openVoiceStage(store: AppStore): void {
   const current = useVoiceStore.getState();
   const st = store.getState();
-  const ownerTabId = current.dictating && current.ownerTabId && st.tabs.some(t => t.id === current.ownerTabId)
+  const hasLive = !!current.sessionId || current.status === 'starting';
+  const savedOwnerValid = !!current.ownerTabId && st.tabs.some(t => t.id === current.ownerTabId);
+  // A live full-voice session keeps its owner: opening the stage must never silently retarget it
+  // to whichever tab is active (ownership only moves through the explicit Move here action).
+  const ownerTabId = hasLive && savedOwnerValid
     ? current.ownerTabId
-    : st.activeTabId ?? null;
-  const ownerConversationId = current.open && current.ownerTabId === ownerTabId
-    ? current.ownerConversationId
+    : (st.activeTabId ?? null);
+  const ownerConversationId = hasLive && savedOwnerValid && current.ownerTabId === ownerTabId
+    ? (current.dictating ? null : current.ownerConversationId)
     : (ownerTabId ? activeConversationId(st, ownerTabId) ?? null : null);
   useVoiceStore.setState({
     open: true,
@@ -75,9 +79,9 @@ export function toggleVoiceStage(store: AppStore): void {
   const state = useVoiceStore.getState();
   const st = store.getState();
   const ownerHere = voiceOwnsContext(state, st.activeTabId, activeConversationId(st, st.activeTabId));
-  if (state.open && !state.typing && !ownerHere) {
+  if (state.open && !ownerHere) {
     // Ctrl+M / the composer button on another chat returns to the live voice chat instead of
-    // ending the session from an unrelated tab.
+    // ending the session or unmuting a hidden microphone from an unrelated tab.
     expandVoice(store);
     return;
   }
@@ -96,7 +100,15 @@ export function typeInstead(store: AppStore): void {
 
 /** Return from the text composer to the voice panel: unmute/resume listening if live. */
 export function resumeVoice(store: AppStore): void {
-  const wasTyping = useVoiceStore.getState().typing;
+  const voice = useVoiceStore.getState();
+  const st = store.getState();
+  const ownerHere = voiceOwnsContext(voice, st.activeTabId, activeConversationId(st, st.activeTabId));
+  if (!ownerHere) {
+    // "Use voice" on another chat returns to the owner before resuming the hidden microphone.
+    expandVoice(store);
+    return;
+  }
+  const wasTyping = voice.typing;
   useVoiceStore.setState({ typing: false, minimized: false });
   if (wasTyping) void runtime().then(rt => rt.resumeAfterTyping(store), () => {});
 }

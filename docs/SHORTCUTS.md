@@ -88,9 +88,17 @@ DirectML or models show a typed error with Retry.
 Voice sessions belong to the tab and conversation where they started. Switching tabs, chats or
 workspaces keeps speech with that owner; the panel/pill shows the owner and offers **Move here** to
 return ownership to the active chat. Auto-speak only plays while the owner conversation is active.
-While Slate speaks, the microphone pauses to avoid echo: press `Space`, click **Interrupt**, or hold
-push-to-talk to stop speech and speak (hands-free barge-in while Slate's own voice is playing is not
-supported). Closing the owner tab/conversation stops or clears its voice session safely.
+Closing the owner tab/conversation stops or clears its voice session safely.
+
+Hands-free barge-in works while Slate is generating or speaking: start speaking and Slate stops the
+owner conversation's response and playback, then captures your new request through the same voice
+session. To reject Slate's own voice and ordinary noise, the backend watches a rolling noise floor
+and, while audio is audible, pauses playback briefly (echo probe) to verify that speech persists
+without the assistant's echo; a false alarm resumes playback and raises an echo guard. Practical
+limits: with open speakers at high volume or a very noisy room, a quiet user voice may not exceed the
+echo/noise gate; headphones or a close microphone give the most reliable hands-free interruption.
+`Space`, **Interrupt**, and push-to-talk remain manual alternatives. Push-to-talk release flushes
+the last phrase; muting or switching to `Type instead` never auto-interrupts.
 
 Context compaction: when a long chat nears the effective model budget, Slate can summarize older
 messages locally; `/compact` or **Compact context** in the Session menu/runtime popover runs it

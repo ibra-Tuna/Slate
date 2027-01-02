@@ -43,27 +43,42 @@ and publishing require explicit approval). Base: `6040668` (`v0.5.4`). Plan/resu
 - [x] Voice composer/visualizer: visualizer-first compact panel, accessible transcript disclosure,
   scoped approvals/errors, DPR-correct/batched/visibility-aware canvas, 30 fps idle cap, reduced
   motion follows `html[data-motion="reduce"]` (supersedes v0.5.4 explicit-Reduced-only deviation).
-- [x] Performance: clause-split TTS (~48 chars), vendored `chatterbox-rs` DirectML KV-cache patch
-  (`KvCacheDevice::Dml`; MIT/Apache notices kept, `SLATE-PATCH.md` added), lazy/preloaded chunks keep
-  entry gzip 239.6 KB / 240 KB. See `docs/PERF.md` §13 for measured numbers and limitations.
-- [x] QoL/safety: approval focus leaves Settings; approval cards removed only after backend success
-  with failure toast; closeTab map cleanup; replaceTab full composer/remap; persistence preserves
-  unavailable tabs; restore picks file before confirm, flushes before backup, freezes persistence and
-  calls new allowlisted `restart_app`; Models panel clarifies Ollama store vs Model folder, shows
-  voice readiness and blocks delete/unload during active runs.
+- [x] Performance (initial audit): clause-split TTS (~48 chars), vendored `chatterbox-rs` DirectML
+  KV-cache patch, lazy/preloaded chunks keep entry gzip 239.6 KB / 240 KB. See `docs/PERF.md` §13.
+- [x] Follow-up (2027-01-01): hands-free barge-in while generating/speaking via adaptive noise-floor
+  and echo-probe detector (pauses/resumes playback without dropping audio; `VoiceEvent::BargeIn`;
+  frontend stops only the owner conversation and accepts the new request; PTT/mute excluded);
+  per-token Chatterbox cancellation hook (cancel latency ~4 ms during synthesis, 0 ms after first
+  audio); Chatterbox language model + token embedder moved to ORT CPU EP (~13 ms/token vs ~38 ms
+  DirectML dispatch; ~659 MiB less VRAM; DML KV evaluated and retained as optional path); sentence
+  chunks with short first chunk, soft limiter and continuous resampler; warm reply RTF 1.40 →
+  0.62–0.71 (debug); real fifine SC3 mic/speaker hardware smoke added (transient cpal Xrun now
+  non-fatal); follow-up regression fixes for PTT flush, starting mute/stop, agent abort race, owner
+  retarget/eviction, review mute, replaceTab binding, suppressed regenerate, compaction timer/cancel,
+  variant compaction, persistence freeze and visualizer transforms. See `docs/PERF.md` §14.
 - [x] Versions aligned to 0.6.0 (`package.json`/lock, `src-tauri/Cargo.toml`/lock,
   `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/lock, mock/test version strings); bindings,
   allowlist, capabilities, permissions and `THIRD-PARTY-NOTICES.txt` regenerated.
 - [x] Local gates (final run recorded in the commit/PR summary): frontend typecheck/tests/tokens/
   icons/secrets/build/check:size; `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D
-  warnings`, `cargo test --locked`; installer tests; live debug ONNX voice round-trip with metrics.
-- [ ] Before publishing: run packaged GUI/installer smoke, physical mic/speaker barge-in smoke,
-  Chromium Playwright e2e and any release-build voice timing re-measure; review the vendored
-  `chatterbox-rs` patch on upstream updates. Not required for this branch hand-off.
+  warnings`, `cargo test --locked`; installer tests; live debug ONNX voice round-trip with metrics;
+  real fifine SC3 hardware smoke (capture, playback, no self-triggered barge-in).
+- [x] Follow-up local gates (2027-01-01/02): typecheck; 79 files / 606 unit tests (full run);
+  build + check:size **239.7 KB** / 240; tokens/icons/secrets; Chromium e2e via local Helium
+  **115 passed + 13 gallery-skipped**; cargo fmt/clippy `-D warnings`/test (lib 257 passed + 1
+  ignored, all integration suites, env-gated live/hardware skipped by default); installer tests;
+  live debug ONNX voice round-trip with before/after metrics and concurrent LLM/TTS smoke; real
+  fifine SC3 mic/speaker hardware smoke; packaged release build + silent install + launch
+  screenshot + voice pill/panel (Orb) check. Details in `docs/PERF.md` §14.
+- [ ] Before publishing: human-speaking-into-microphone barge-in check, packaged GUI interactive
+  chat/approval/voice-turn smoke, Wave/Pillars in the packaged window, optional release-build voice
+  timing re-measure; review the vendored `chatterbox-rs` patch on upstream updates. Not required for
+  this branch hand-off.
 
-Known limitations are listed in `CHANGELOG.md` and `docs/PERF.md` §13 (no physical audio/packaged
-GUI/e2e run here; TTS warm RTF still > 1 on GTX 1060; cloud compaction unsupported; hands-free
-speech while Slate speaks is echo-suppressed).
+Known limitations are listed in `CHANGELOG.md` and `docs/PERF.md` §14 (human physical barge-in and
+packaged GUI interactions not automated; cold TTS load still dominates first audio; echo-probe
+limits with loud open speakers/noisy rooms; cloud compaction unsupported; vendored patch needs
+re-applying on upstream updates).
 
 ## v0.5.4 Beta - unified local model and quieter UI (2026-12-28)
 

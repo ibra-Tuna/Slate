@@ -35,12 +35,13 @@
 ## Before you download (v0.5.4 Beta)
 
 > **Upcoming v0.6.0 (branch, not yet published):** the `release/v0.6.0-audit-voice-context` branch
-> hardens voice ownership/interruption across tabs and conversations, adds local context compaction
-> with inspectable summaries, redesigns the voice composer around a compact visualizer with an
-> accessible transcript disclosure, improves local voice latency (clause-split TTS + DirectML
-> KV-cache patch; see `docs/PERF.md` §13), and fixes settings/restore/model-manager QoL issues.
-> Nothing below changes for the published v0.5.4 download until this branch is approved, merged and
-> released.
+> hardens voice ownership/interruption across tabs and conversations, adds hands-free barge-in while
+> Slate generates or speaks (with an echo-probe gate against its own voice), adds local context
+> compaction with inspectable summaries, redesigns the voice composer around a compact visualizer
+> with an accessible transcript disclosure, improves local voice latency and natural pacing
+> (sentence chunks, CPU language model + DirectML encoder/decoder, per-token cancellation; see
+> `docs/PERF.md` §14), and fixes settings/restore/model-manager QoL issues. Nothing below changes for
+> the published v0.5.4 download until this branch is approved, merged and released.
 
 **Release status:** this repository is on **v0.5.4 Beta** (tag `v0.5.4`), the unified local model and quieter UI pass recorded in [CHANGELOG.md](CHANGELOG.md), published as a beta pre-release while `releases/latest` remains on v0.5.3. Earlier releases remain available on the [releases page](https://github.com/ibra-Tuna/Slate/releases). Download v0.5.4 from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4). Back up your data before upgrading and keep a copy of files you edit.
 

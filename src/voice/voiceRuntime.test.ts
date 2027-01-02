@@ -356,4 +356,91 @@ describe('voice runtime', () => {
     expect(useVoiceStore.getState().error).toBe('no input audio device is available');
     expect(useVoiceStore.getState().sessionId).toBeNull();
   });
+
+  it('hands-free bargeIn stops the owner reply, closes playback and accepts the new request', async () => {
+    const { calls, store, channel } = setup({
+      stream_chat: args => {
+        emitToChannel(args.channel, [{ type: 'textDelta', data: 'partial reply' }]);
+        return new Promise<null>(() => { /* held open until stopped */ });
+      },
+    });
+    const tabId = store.getState().activeTabId!;
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emit(channel(), [{ type: 'transcriptFinal', data: 'first request' }]);
+    await waitFor(() => expect(calls.some(c => c.cmd === 'stream_chat')).toBe(true));
+    const pcm = new Int16Array(480).fill(3000);
+    const chunk: AudioChunk = { seq: 0, pcmBase64: base64Pcm(pcm), sampleRate: 24000, channels: 1, isLast: false };
+    emit(channel(), [
+      { type: 'state', data: 'talking' },
+      { type: 'speechAudioChunk', data: chunk },
+      { type: 'bargeIn' } as unknown as VoiceEvent,
+    ]);
+    expect(useVoiceStore.getState().playbackActive).toBe(false);
+    expect(useVoiceStore.getState().backendState).toBe('listening');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'abort_stream' && c.args.tabId === tabId)).toBe(true));
+    // Late audio from the interrupted utterance must not restart playback.
+    emit(channel(), [{ type: 'speechAudioChunk', data: { ...chunk, seq: 1 } }]);
+    expect(useVoiceStore.getState().playbackActive).toBe(false);
+    // The user's barge-in speech becomes the next request in the same conversation.
+    emit(channel(), [{ type: 'state', data: 'listening' }, { type: 'transcriptFinal', data: 'second request' }]);
+    await waitFor(() => expect(calls.filter(c => c.cmd === 'stream_chat')).toHaveLength(2));
+    const second = calls.filter(c => c.cmd === 'stream_chat')[1]!;
+    const messages = (second.args.request as { messages: Array<{ role: string; content: string }> }).messages;
+    expect(messages.some(m => m.role === 'user' && m.content.includes('second request'))).toBe(true);
+  });
+
+  it('accepts the flushed push-to-talk phrase while muted, then ignores late muted speech', async () => {
+    const { calls, store, channel } = setup();
+    store.getState().updateSettings({ voice: { pushToTalk: true } });
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    await waitFor(() => expect(useVoiceStore.getState().muted).toBe(true));
+    await beginPushToTalk();
+    await endPushToTalk();
+    expect(useVoiceStore.getState().muted).toBe(true);
+    emit(channel(), [{ type: 'transcriptFinal', data: 'flushed last words' }]);
+    await waitFor(() => expect(calls.some(c => c.cmd === 'stream_chat')).toBe(true));
+    const req = calls.find(c => c.cmd === 'stream_chat')!.args.request as { messages: Array<{ role: string; content: string }> };
+    expect(req.messages.some(m => m.role === 'user' && m.content.includes('flushed last words'))).toBe(true);
+    emit(channel(), [{ type: 'transcriptFinal', data: 'late muted noise' }]);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(calls.filter(c => c.cmd === 'stream_chat')).toHaveLength(1);
+  });
+
+  it('muting while the session is still starting sends muted mode once it goes live', async () => {
+    let resolveStart!: (id: string) => void;
+    let channel: unknown = null;
+    const { calls, store } = setup({
+      voice_start: args => {
+        channel = args.channel;
+        return new Promise<string>(resolve => { resolveStart = resolve; });
+      },
+    });
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().status).toBe('starting'));
+    await setVoiceMuted(store, true);
+    expect(useVoiceStore.getState().muted).toBe(true);
+    resolveStart('voice-1');
+    await waitFor(() => expect(useVoiceStore.getState().status).toBe('live'));
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'muted')).toBe(true));
+    expect(useVoiceStore.getState().backendState).toBe('idle');
+    emit(channel, [{ type: 'transcriptFinal', data: 'muted echo' }]);
+    expect(calls.some(c => c.cmd === 'stream_chat')).toBe(false);
+  });
+
+  it('stopping dictation while starting also stops a session that resolves during the flush window', async () => {
+    let resolveStart!: (id: string) => void;
+    const { calls, store } = setup({
+      voice_start: () => new Promise<string>(resolve => { resolveStart = resolve; }),
+    });
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().status).toBe('starting'));
+    toggleDictation(store); // stop while starting
+    await waitFor(() => expect(useVoiceStore.getState().dictating).toBe(false));
+    resolveStart('voice-late');
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_stop' && c.args.sessionId === 'voice-late')).toBe(true));
+    expect(useVoiceStore.getState().sessionId).toBeNull();
+    expect(useVoiceStore.getState().status).toBe('closed');
+  });
 });

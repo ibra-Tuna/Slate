@@ -1054,6 +1054,10 @@ pub enum VoiceEvent {
     /// Full current partial; replace, never append.
     TranscriptionDelta(String),
     TranscriptFinal(String),
+    /// Hands-free speech onset while Slate is generating or speaking. The backend has already
+    /// stopped its own TTS/playback (if any); the frontend stops the owner conversation's active
+    /// response and keeps listening for the new request.
+    BargeIn,
     SpeechAudioChunk(AudioChunk),
     /// ~30 Hz, 24 normalized values.
     AudioLevel(Vec<f32>),

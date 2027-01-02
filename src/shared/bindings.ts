@@ -1428,7 +1428,13 @@ export type VoiceError = {
 /**  One frame of `Channel<VoiceEvent>` (§4.3; Task 4.7 implements the producer). */
 export type VoiceEvent = { type: "state"; data: string } | 
 /**  Full current partial; replace, never append. */
-{ type: "transcriptionDelta"; data: string } | { type: "transcriptFinal"; data: string } | { type: "speechAudioChunk"; data: AudioChunk } | 
+{ type: "transcriptionDelta"; data: string } | { type: "transcriptFinal"; data: string } | 
+/**
+ *  Hands-free speech onset while Slate is generating or speaking. The backend has already
+ *  stopped its own TTS/playback (if any); the frontend stops the owner conversation's active
+ *  response and keeps listening for the new request.
+ */
+{ type: "bargeIn" } | { type: "speechAudioChunk"; data: AudioChunk } | 
 /**  ~30 Hz, 24 normalized values. */
 { type: "audioLevel"; data: (number | null)[] } | { type: "error"; data: VoiceError } | 
 /**

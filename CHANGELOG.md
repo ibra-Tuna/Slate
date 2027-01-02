@@ -35,20 +35,31 @@ fixes. No model files, Ollama aliases, voice downloads or user data are changed 
   local-inference gate for LLM turns and TTS synthesis (STT stays outside so barge-in can
   transcribe), and TTS cancellation that stops generation as well as playback. Playback state stays
   `talking` until the queue drains; failed phrases are non-fatal and dismissible; microphone gain
-  updates live. Hands-free speech while Slate is speaking remains echo-suppressed (the mic pauses);
-  Space / Interrupt / push-to-talk stops speech first, and the UI says so.
+  updates live. Hands-free barge-in works while Slate is generating or speaking: a rolling noise
+  floor, a sustained speech attack and an echo probe (brief playback pause with resume on false
+  alarm) reject Slate's own voice and ordinary noise, stop the owner conversation's response and
+  playback, and feed the captured onset into the new request. Space / Interrupt / push-to-talk remain
+  manual alternatives; push-to-talk release accepts its one flushed transcript while muted.
 - **Compact visualizer-first voice composer.** The voice panel is a compact visualizer-led panel
   with an accessible transcript disclosure, owner/status label, scoped approvals, non-fatal notices,
   controls and concise key hints. The canvas visualizer uses DPR-correct sizing
   (`devicePixelContentBoxSize` when available), color batching, visibility/context-loss/DPR
   listeners and a 30 fps idle cap; reduced motion now follows `html[data-motion="reduce"]`
   (System with OS reduce also pulses), replacing the v0.5.4 explicit-Reduced-only deviation.
-- **Local voice performance.** TTS splits text into short clause-sized chunks (target ~48 chars) so
-  first audio and cancellation arrive sooner; a vendored `chatterbox-rs` 0.2.0 patch adds a DirectML
-  KV-cache allocator (`KvCacheDevice::Dml`) with upstream MIT/Apache licences retained and a
-  `SLATE-PATCH.md` note. Live measurements moved cold first chunk from ~37.5 s to ~12–17 s, warm RTF
-  from ~1.44 to ~1.38–1.63, and cancellation response to ~1.4 s on the owner's GTX 1060 6 GB (debug
-  DirectML build); full numbers and limitations are in `docs/PERF.md`.
+- **Local voice performance.** TTS uses sentence-level chunks with a short first chunk (prosody and
+  continuity across chunks improved; first audio kept prompt), a soft limiter instead of per-chunk
+  peak gain (no loudness pumping) and a continuous resampler. The Chatterbox language model and
+  token embedder run on the ORT CPU EP (measured ~13 ms/token vs ~38 ms/token on DirectML's per-node
+  dispatch path on the GTX 1060) while the convolutional encoder/decoder stay on DirectML; this also
+  keeps ~659 MiB more VRAM free for Ollama. The vendored `chatterbox-rs` patch adds a per-token
+  cancellation hook plus the optional DirectML KV-cache allocator (`KvCacheDevice::Dml`); the DML
+  KV cache improved the GPU-LM path ~25% (RTF 1.36 vs 1.83 on the warm reply) but CPU LM + CPU KV is
+  faster still, so the DML variant is retained only as an optional path. Debug live measurements
+  (same hardware/text): warm 2.80 s reply RTF 1.40 → 0.62–0.67; realistic 9.0 s reply RTF 1.40 →
+  0.54–0.71 with first audio 2.7–3.8 s; cancellation from synthesis dropped from ~780 ms after the
+  cancel request (the old 1.4 s figure included the 600 ms test delay) to ~4 ms (0 ms after the first
+  audio callback); cold first chunk remains load-bound (~12–18 s debug). Full numbers and limitations
+  are in `docs/PERF.md`.
 - **Quality and safety fixes.** Approvals leave the Settings view when focused; approval cards are
   removed only after the backend accepts the response, with a failure toast otherwise; closing a tab
   cleans per-tab maps; replacing a tab copies the full composer and remaps per-tab state; persistence
@@ -56,6 +67,19 @@ fixes. No model files, Ollama aliases, voice downloads or user data are changed 
   confirming, flushes pending writes before backing up, and asks Rust to restart via the new
   allowlisted `restart_app` command; the Models panel explains Ollama's store versus the Model folder,
   shows local voice model readiness and disables delete/unload during active runs.
+- **Follow-up audit fixes.** Capture/playback transient cpal errors (buffer overrun/underrun,
+  route change, real-time denial) are logged instead of ending a live session (discovered by the
+  real-device smoke); push-to-talk release no longer loses its flushed phrase; muting while starting
+  is applied when live; stopping dictation while starting stops a session that resolves in the flush
+  window; `agent_abort` is sent synchronously for barge-in; Settings "Open voice mode" does not
+  retarget a live owner; Ctrl+M/"Use voice" from another tab returns to the owner before unmuting;
+  approval Review mutes the mic; the live voice owner conversation is protected from LRU eviction;
+  folder repair/relocate (`replaceTab`) keeps voice/dictation bound; suppressed replies can be
+  spoken again after Regenerate; auto-compaction retries after voice closes and targets the evaluated
+  conversation; cancelled compaction never clears a newer run; variant switches clear stale
+  summaries; persistence skips queued writes after a backup-restore freeze and deletion waits for an
+  in-flight save; visualizer context restore re-applies the DPR transform and top alpha bucket is
+  1.0; approval notices use alert semantics.
 
 ### Changed
 
@@ -84,13 +108,17 @@ fixes. No model files, Ollama aliases, voice downloads or user data are changed 
 
 ### Known limitations (verified scope)
 
-- No physical microphone/audio-device interaction, packaged GUI interactive smoke, packaged installer
-  smoke or Chromium Playwright e2e run was performed in this pass (see `docs/PERF.md` §13 and
-  `docs/RELEASE-PLAN.md`).
+- Physical microphone/speaker smoke was run on the owner's `fifine SC3` devices (capture levels,
+  real playback, own-voice echo rejection); a *human* speaking into the microphone to barge-in,
+  packaged GUI interactive exercise and Chromium Playwright e2e were not automated here (see
+  `docs/PERF.md` §14 and `docs/RELEASE-PLAN.md`).
 - Cloud-model compaction is intentionally unsupported; local compaction needs a local model.
-- TTS on the GTX 1060 remains slower than real time when warm (RTF ~1.38–1.63) and still misses the
-  v0.5.0 targets (first chunk ≤ 700 ms, RTF ≤ 1.0); cold start is dominated by graph loading.
-- Hands-free barge-in while Slate speaks is echo-suppressed; use Space, Interrupt or push-to-talk.
+- Warm TTS now keeps up with playback in the measured debug runs (RTF 0.54–0.71 for the realistic
+  reply), though cold first audio is still dominated by loading the four graphs (~12–18 s debug) and
+  the v0.5.0 first-chunk target (≤ 700 ms) is not met without a pre-warmed engine.
+- Hands-free barge-in uses an adaptive echo/noise gate and a playback echo probe rather than a
+  dedicated AEC; loud open speakers or a noisy room can make a quiet interruption less reliable than
+  headphones or a close microphone. Space, Interrupt and push-to-talk remain manual alternatives.
 - The vendored `chatterbox-rs` patch must be re-applied when updating upstream.
 
 ## [0.5.4] - 2026-12-28

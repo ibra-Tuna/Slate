@@ -341,6 +341,8 @@ describe('VoicePanel (composer voice mode)', () => {
     const { user } = renderWithStore(<Harness />, { store });
     expect(screen.getByTestId('voice-approvals')).toHaveTextContent('Slate needs your approval');
     await user.click(within(await screen.findByTestId('voice-approvals')).getByRole('button', { name: 'Review' }));
+    await waitFor(() => expect(useVoiceStore.getState().muted).toBe(true));
+    expect(useVoiceStore.getState().typing).toBe(true);
     expect(useVoiceStore.getState().minimized).toBe(true);
     expect(screen.queryByTestId('voice-panel')).toBeNull();
     expect(screen.getByTestId('voice-pill')).toBeInTheDocument();

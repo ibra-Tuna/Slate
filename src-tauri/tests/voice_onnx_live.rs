@@ -175,10 +175,14 @@ fn real_voice_engines_roundtrip_on_directml() {
         // Interruption latency with a long multi-clause reply: cancel shortly after starting.
         let cancel_live = CancellationToken::new();
         let started = Instant::now();
-        let cancel_at = cancel_live.clone();
+        let cancel_time: Arc<std::sync::Mutex<Option<Instant>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let cancel_time_thread = cancel_time.clone();
+        let cancel_token = cancel_live.clone();
         let canceller = std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_millis(600));
-            cancel_at.cancel();
+            *cancel_time_thread.lock().unwrap() = Some(Instant::now());
+            cancel_token.cancel();
         });
         let long = "First, Slate checks the context window carefully. Second, it summarizes the older messages while keeping the complete history. Third, the local model answers the newest question, and speech continues without pausing the rest of the conversation.";
         let long_chunks = slate_lib::services::voice::tts::split_text_for_tts(long);
@@ -199,8 +203,45 @@ fn real_voice_engines_roundtrip_on_directml() {
         let result = tts.speak(long, &cancel_live, &mut |_chunk| Ok(()));
         let response_ms = started.elapsed().as_millis();
         let _ = canceller.join();
+        let cancel_latency_ms = cancel_time
+            .lock()
+            .ok()
+            .and_then(|at| *at)
+            .map(|at| at.elapsed().as_millis())
+            .unwrap_or(response_ms);
         eprintln!(
-            "SLATE_VOICE tts_cancel_response_ms={response_ms} outcome={:?}",
+            "SLATE_VOICE tts_cancel_response_ms={response_ms} tts_cancel_latency_ms={cancel_latency_ms} outcome={:?}",
+            result.as_ref().err().map(|e| e.kind())
+        );
+    }
+    {
+        // Cancel triggered from the first audio callback (mid-utterance streaming/playback phase).
+        let cancel_audio = CancellationToken::new();
+        let started = Instant::now();
+        let cancel_time: Arc<std::sync::Mutex<Option<Instant>>> =
+            Arc::new(std::sync::Mutex::new(None));
+        let mut first = true;
+        let result = tts.speak(
+            "This is a longer streaming reply that continues after the first audio frame, so cancel marks the rest as superseded.",
+            &cancel_audio,
+            &mut |_chunk| {
+                if first {
+                    first = false;
+                    *cancel_time.lock().unwrap() = Some(Instant::now());
+                    cancel_audio.cancel();
+                }
+                Ok(())
+            },
+        );
+        let response_ms = started.elapsed().as_millis();
+        let cancel_latency_ms = cancel_time
+            .lock()
+            .ok()
+            .and_then(|at| *at)
+            .map(|at| at.elapsed().as_millis())
+            .unwrap_or(response_ms);
+        eprintln!(
+            "SLATE_VOICE tts_cancel_after_audio_total_ms={response_ms} tts_cancel_after_audio_latency_ms={cancel_latency_ms} outcome={:?}",
             result.as_ref().err().map(|e| e.kind())
         );
     }
@@ -248,12 +289,36 @@ fn real_voice_engines_roundtrip_on_directml() {
             llm,
             "Reply with one short sentence about context compaction.",
         );
-        // Evict cached voice graphs, then compare warm LLM speed without the voice stack loaded.
+        // Active together: synthesize a long reply on the CPU language model + DirectML decoder
+        // while an Ollama turn runs, then compare with the idle-voice LLM numbers above.
+        {
+            let tts_busy = provider.tts(&config).expect("tts for concurrency test");
+            let cancel = CancellationToken::new();
+            let long_reply = "When the local model answers, Slate keeps the complete conversation history while sending a compacted summary and recent turns to fit the context window. Speech is synthesized sentence by sentence on the local voice pipeline so playback stays responsive. This paragraph is intentionally long enough that synthesis continues while the language model is asked for a short reply at the same time.";
+            let started = Instant::now();
+            let worker = std::thread::spawn(move || {
+                let mut samples = 0usize;
+                let result = tts_busy.speak(long_reply, &cancel, &mut |chunk| {
+                    samples += chunk.len();
+                    Ok(())
+                });
+                (result.is_ok(), samples, started.elapsed().as_millis())
+            });
+            std::thread::sleep(std::time::Duration::from_millis(350));
+            eprintln!("SLATE_VOICE concurrent_tts_start vram={}", nvidia_vram());
+            measure_ollama(llm, "Reply with one short sentence about speech playback.");
+            let (ok, samples, tts_ms) = worker.join().expect("tts worker");
+            eprintln!(
+                "SLATE_VOICE concurrent_tts_done ok={ok} samples={samples} tts_ms={tts_ms} vram={}",
+                nvidia_vram()
+            );
+        }
+        // Evict cached voice graphs, then compare LLM speed with the voice stack released.
         VoiceEngineProvider::evict(&*provider);
         std::thread::sleep(std::time::Duration::from_millis(500));
         eprintln!("SLATE_VOICE vram_after_evict={}", nvidia_vram());
-        measure_ollama(llm, "Reply with one short sentence about speech playback.");
         measure_ollama(llm, "Reply with one short sentence about warm models.");
+        measure_ollama(llm, "Reply with one short sentence about local inference.");
     }
 }
 

@@ -264,16 +264,42 @@ generation, `cancel(key)` backs `abort_stream` / `agent_abort`.
   the owner when needed and flushes pending dictation on send; `ChatController` targets the explicit
   conversation and guards stale settle. `VoicePanel`/`VoicePill` show the owner, scope approval
   cards and errors to it, and keep voice controls accessible while minimized.
-- **Interruption and local inference gate.** `src-tauri/src/services/voice/mod.rs` owns the session
-  actor, invalidates TTS generations on cancel/interrupt, keeps the state `talking` until playback
-  drains, discards STT while Slate speaks unless barge-in is requested, and uses the shared
-  `llm_gate` permit (in `src-tauri/src/services/voice/mod.rs` / `state.rs`) so LLM turns and TTS
-  synthesis do not overlap on the same GPU; STT stays outside the gate so manual barge-in can
-  transcribe. `services/voice/tts.rs` splits speech into clause-sized chunks (target ~48 chars),
-  and the vendored `src-tauri/vendor/chatterbox-rs` patch adds `KvCacheDevice::Dml` so the language
-  model's KV cache lives on the DirectML device. `PcmPlayer` handles poison/cancel/silence safely.
-  Hands-free barge-in while Slate is speaking is intentionally echo-suppressed; Space/Interrupt/PTT
-  cuts speech off first (documented in the panel hints and `docs/SHORTCUTS.md`).
+- **Interruption, hands-free barge-in and local inference gate.** `src-tauri/src/services/voice/mod.rs`
+  owns the session actor and invalidates TTS generations on cancel/interrupt; it keeps `talking` until
+  playback drains and uses the shared `llm_gate` permit so LLM turns and TTS utterances do not overlap
+  (the permit is held for the whole spoken utterance so a chat turn cannot preempt between chunks; STT
+  stays outside the gate for barge-in). `services/voice/barge_in.rs` is a pure, unit-tested detector
+  fed every 16 kHz frame in hands-free mode: a rolling low-percentile noise floor plus a 3-frame
+  (~90 ms) attack rejects clicks and steady room noise. During audible playback it runs a half-duplex
+  **echo probe**: `PcmPlayer::pause()` briefly silences the output without dropping queued samples
+  (`fast` atomic flag in the cpal callback), the detector checks whether sustained speech remains after
+  the echo tail decays, and either commits barge-in (cancels TTS/playback, emits `VoiceEvent::BargeIn`,
+  replays the captured onset through the normal VAD/STT pipeline so the new request is not lost) or
+  resumes playback and raises an adaptive echo guard. During LLM generation (no audible playback) a
+  confirmed onset emits `BargeIn` immediately so the frontend stops the owner conversation's run while
+  the mic captures the new request; the detector stays disarmed until quiet and push-to-talk/muted
+  modes never auto-barge-in. `services/voice/tts.rs` runs the Chatterbox language model and token
+  embedder on the ORT CPU EP (faster per token on this hardware and outside the shared 6 GB VRAM) and
+  the convolutional speech encoder/decoder on DirectML; speech is split into sentence-level chunks with
+  a short first chunk (`split_text_for_tts`), soft-limited without per-chunk gain pumping, and the
+  vendored `chatterbox-rs` patch adds an early cancellation callback checked before every autoregressive
+  token plus an optional DirectML KV-cache allocator. `PcmPlayer` handles poison/cancel/silence safely.
+  Manual Space/Interrupt and push-to-talk remain available; echo-probe limits (speaker bleed vs
+  headphones, loud rooms) are documented in `docs/SHORTCUTS.md` and `docs/PERF.md`.
+- **Follow-up hardening (post-audit).** `VoicePanel` "Review" now mutes via typing mode for the
+  approval; push-to-talk release allows its one flushed transcript while muted; muting during
+  `starting` is applied when the session goes live; stopping dictation during `starting` stops a
+  session that resolves during the flush window; `agentClient.cancel` issues `agent_abort` synchronously
+  when the run id is known; `openVoiceStage` no longer retargets a live owner; `resumeVoice`/Ctrl+M
+  return to the owner before unmuting; `evictInactiveBodies` protects the live voice owner
+  conversation; tab replacement (`replaceTab`) notifies the voice runtime so dictation/ownership
+  survive folder repair; suppressed replies are consumed once so Regenerate can speak again.
+  Auto-compaction retries after voice closes and targets only the evaluated conversation; cancelled
+  compaction no longer clears a newer run; variant switches invalidate stale summaries. Persistence
+  chains skip writes after `freezePersistence`; the visualizer re-applies its DPR transform after
+  context restore and maps the top alpha bucket to 1.0. Capture/playback transient cpal errors
+  (`Xrun`, `DeviceChanged`, `DeviceBusy`, `RealtimeDenied`) are logged instead of killing a live
+  session; real-device disconnect errors remain fatal.
 - **Context compaction data flow.** `Conversation.compaction` persists
   `{ summary, throughMessageId, createdAt, model?, source }`; messages themselves are never removed.
   `src/chat/compactionCore.ts` holds the synchronous cutoff/injection helpers used by the entry

@@ -314,10 +314,23 @@ pub fn start_capture(
                 let sample_rate = config.sample_rate;
                 let err_tx = tx.clone();
                 let err_fn = move |err: cpal::Error| {
-                    log::warn!("voice capture stream error: {err}");
-                    let _ = err_tx.try_send(CaptureMessage::Error(format!(
-                        "microphone stream error: {err}"
-                    )));
+                    match err.kind() {
+                        cpal::ErrorKind::Xrun
+                        | cpal::ErrorKind::DeviceChanged
+                        | cpal::ErrorKind::DeviceBusy
+                        | cpal::ErrorKind::RealtimeDenied => {
+                            // WASAPI/USB microphones commonly report an overrun/route change while
+                            // the stream keeps delivering audio; killing the session here would
+                            // drop the microphone on a single glitch.
+                            log::warn!("voice capture stream transient error (continuing): {err}");
+                        }
+                        _ => {
+                            log::warn!("voice capture stream error: {err}");
+                            let _ = err_tx.try_send(CaptureMessage::Error(format!(
+                                "microphone stream error: {err}"
+                            )));
+                        }
+                    }
                 };
                 match sample_format {
                     SampleFormat::F32 => build_input_stream_typed::<f32>(
@@ -444,6 +457,7 @@ pub fn start_capture(
 struct OutputState {
     queue: Arc<Mutex<VecDeque<f32>>>,
     stop: Arc<AtomicBool>,
+    paused: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
     device_rate: u32,
     resampler: Mutex<LinearResampler>,
@@ -470,8 +484,10 @@ impl PcmPlayer {
         let on_error: Arc<dyn Fn(String) + Send + Sync> = Arc::new(on_error);
         let queue: Arc<Mutex<VecDeque<f32>>> = Arc::new(Mutex::new(VecDeque::new()));
         let stop = Arc::new(AtomicBool::new(false));
+        let paused = Arc::new(AtomicBool::new(false));
         let queue_thread = queue.clone();
         let stop_thread = stop.clone();
+        let paused_thread = paused.clone();
         let requested = device_id.map(str::to_string);
         let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<u32, String>>();
         let join = thread::Builder::new()
@@ -493,6 +509,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::I16 => build_output_stream_typed::<i16>(
@@ -500,6 +517,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::U16 => build_output_stream_typed::<u16>(
@@ -507,6 +525,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::I32 => build_output_stream_typed::<i32>(
@@ -514,6 +533,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::U32 => build_output_stream_typed::<u32>(
@@ -521,6 +541,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::I8 => build_output_stream_typed::<i8>(
@@ -528,6 +549,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::U8 => build_output_stream_typed::<u8>(
@@ -535,6 +557,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         SampleFormat::F64 => build_output_stream_typed::<f64>(
@@ -542,6 +565,7 @@ impl PcmPlayer {
                             &config,
                             channels,
                             queue_thread.clone(),
+                            paused_thread.clone(),
                             on_error.clone(),
                         ),
                         other => Err(AppError::Config(format!(
@@ -587,6 +611,7 @@ impl PcmPlayer {
             state: OutputState {
                 queue,
                 stop,
+                paused,
                 join: Some(join),
                 device_rate,
                 resampler: Mutex::new(LinearResampler::new(SAMPLE_RATE_24K, device_rate)),
@@ -618,6 +643,7 @@ impl PcmPlayer {
     }
 
     pub fn clear(&self) {
+        self.state.paused.store(false, Ordering::SeqCst);
         let mut queue = self
             .state
             .queue
@@ -631,6 +657,20 @@ impl PcmPlayer {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         *resampler = LinearResampler::new(SAMPLE_RATE_24K, self.state.device_rate);
+    }
+
+    /// Temporarily silence output without dropping queued samples (echo-probe barge-in check).
+    pub fn pause(&self) {
+        self.state.paused.store(true, Ordering::SeqCst);
+    }
+
+    /// Resume output after a false-alarm probe; queued audio continues where it paused.
+    pub fn resume(&self) {
+        self.state.paused.store(false, Ordering::SeqCst);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.state.paused.load(Ordering::SeqCst)
     }
 
     pub fn queued_samples(&self) -> usize {
@@ -694,6 +734,7 @@ fn build_output_stream_typed<T>(
     config: &cpal::StreamConfig,
     channels: usize,
     queue: Arc<Mutex<VecDeque<f32>>>,
+    paused: Arc<AtomicBool>,
     on_error: Arc<dyn Fn(String) + Send + Sync>,
 ) -> Result<cpal::Stream, AppError>
 where
@@ -704,6 +745,13 @@ where
         .build_output_stream(
             *config,
             move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
+                if paused.load(Ordering::Relaxed) {
+                    let silence = T::from_sample(0.0);
+                    for slot in data.iter_mut() {
+                        *slot = silence;
+                    }
+                    return;
+                }
                 let Ok(mut queue) = queue.try_lock() else {
                     // Never reuse the previous buffer when the producer holds the lock briefly:
                     // write explicit silence so the device cannot replay stale audio.
@@ -713,19 +761,25 @@ where
                     }
                     return;
                 };
+                let silence = T::from_sample(0.0);
                 for frame in data.chunks_mut(channels) {
-                    // Buffer is pre-filled with silence; only overwrite frames we have audio for.
-                    if let Some(sample) = queue.pop_front() {
-                        let value = T::from_sample(sample);
-                        for slot in frame.iter_mut() {
-                            *slot = value;
-                        }
+                    let value = queue.pop_front().map(T::from_sample).unwrap_or(silence);
+                    for slot in frame.iter_mut() {
+                        *slot = value;
                     }
                 }
             },
-            move |err| {
-                log::warn!("voice playback stream error: {err}");
-                on_error(format!("speaker stream error: {err}"));
+            move |err| match err.kind() {
+                cpal::ErrorKind::Xrun
+                | cpal::ErrorKind::DeviceChanged
+                | cpal::ErrorKind::DeviceBusy
+                | cpal::ErrorKind::RealtimeDenied => {
+                    log::warn!("voice playback stream transient error (continuing): {err}");
+                }
+                _ => {
+                    log::warn!("voice playback stream error: {err}");
+                    on_error(format!("speaker stream error: {err}"));
+                }
             },
             None,
         )

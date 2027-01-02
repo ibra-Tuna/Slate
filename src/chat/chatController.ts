@@ -600,11 +600,19 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     if (!msg) return;
     if (msg.role === 'assistant') {
       const sw = switchReplyVariant(msg, index, list.slice(idx + 1));
-      if (sw) { S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]); save(conversationId); }
+      if (sw) {
+        if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
+        S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]);
+        save(conversationId);
+      }
       return;
     }
     const sw = switchPromptVariant(msg, list.slice(idx + 1), index);
-    if (sw) { S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]); save(conversationId); }
+    if (sw) {
+      if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
+      S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]);
+      save(conversationId);
+    }
   }
 
   /** Edit & resend a prompt; the old prompt and its replies stay as a version (CHAT-11). */

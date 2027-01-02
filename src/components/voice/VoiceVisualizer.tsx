@@ -13,7 +13,7 @@ const TWO_PI = Math.PI * 2;
 const LUM_LEVELS = 5;
 const ALPHA_LEVELS = 6;
 const BUCKET_COUNT = LUM_LEVELS * ALPHA_LEVELS;
-const ALPHA_VALUES = Array.from({ length: ALPHA_LEVELS }, (_, i) => (i + 0.5) / ALPHA_LEVELS);
+const ALPHA_VALUES = Array.from({ length: ALPHA_LEVELS }, (_, i) => (i + 1) / ALPHA_LEVELS);
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -192,9 +192,14 @@ function createRenderer(
     canvas.width = devW;
     canvas.height = devH;
     // Map CSS coordinates to exact device pixels; handles fractional display scaling sharply.
-    ctx.setTransform(devW / cssW, 0, 0, devH / cssH, 0, 0);
+    applyTransform();
     if (wasEmpty) placeOrb();
     return true;
+  };
+
+  const applyTransform = () => {
+    if (!ctx || cw <= 0 || ch <= 0 || canvas.width <= 0 || canvas.height <= 0) return;
+    ctx.setTransform(canvas.width / cw, 0, 0, canvas.height / ch, 0, 0);
   };
 
   const placeOrb = () => {
@@ -499,6 +504,7 @@ function createRenderer(
 
   const refresh = () => {
     if (disposed) return;
+    applyTransform();
     palette = readPalette();
     bucketColors = paletteBuckets(palette);
     lastReducedDraw = 0;

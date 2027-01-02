@@ -32,6 +32,9 @@ pub enum Error {
     /// One of the four ONNX components failed to load or run.
     #[error("A model error occurred: {0}")]
     Model(#[from] crate::models::model::Error),
+    /// Generation was cancelled by the caller's cancellation check.
+    #[error("speech generation was cancelled")]
+    Cancelled,
 }
 
 static DEFAULT_ENVIRONMENT: Mutex<Option<Environment>> = Mutex::new(None);
@@ -419,6 +422,23 @@ where
         voice: &VoiceConditioning,
         options: GenerateOptions,
     ) -> Result<Vec<f32>, Error> {
+        self.generate_with_voice_cancellable(text, voice, options, &|| false)
+    }
+
+    /// Like [`Self::generate_with_voice`], but calls `cancelled` before every autoregressive
+    /// token step and around the decoder run, returning [`Error::Cancelled`] as soon as it
+    /// reports `true`. Used by Slate so a barge-in/cancel stops long utterances promptly
+    /// instead of waiting for the current sentence to finish.
+    pub fn generate_with_voice_cancellable(
+        &mut self,
+        text: &str,
+        voice: &VoiceConditioning,
+        options: GenerateOptions,
+        cancelled: &dyn Fn() -> bool,
+    ) -> Result<Vec<f32>, Error> {
+        if cancelled() {
+            return Err(Error::Cancelled);
+        }
         let mut input_ids = self.prepare_text_input(text)?;
 
         let mut generate_tokens = array![[Self::START_SPEECH_TOKEN]].into_dyn();
@@ -427,6 +447,9 @@ where
         let mut batch_size = 0;
 
         for tokens_generated in 0..options.max_new_tokens.get() {
+            if cancelled() {
+                return Err(Error::Cancelled);
+            }
             // token_embedder's output is typed T; normalized to f32 immediately
             // since that's what language_model's inputs_embeds always needs
             let mut input_embeds = if tokens_generated == 0 {
@@ -457,6 +480,9 @@ where
                 &attention_mask,
                 &position_ids,
             )?;
+            if cancelled() {
+                return Err(Error::Cancelled);
+            }
             input_ids =
                 Self::sample_next_token(&generate_tokens, logits, options.repetition_penalty);
             generate_tokens = concatenate![Axis(1), generate_tokens, input_ids];
@@ -471,6 +497,9 @@ where
                 Array2::<i64>::ones(Ix2(batch_size, 1))
             ];
             position_ids = position_ids.slice(s![.., -1..]).to_owned() + 1;
+        }
+        if cancelled() {
+            return Err(Error::Cancelled);
         }
         // decode_audio unconditionally strips the last token, assuming it's the
         // stop token. If we hit max_new_tokens without ever sampling one,
@@ -493,6 +522,9 @@ where
             model::from_f32(voice.speaker_embeddings.clone()),
             model::from_f32(voice.speaker_features.clone()),
         )?;
+        if cancelled() {
+            return Err(Error::Cancelled);
+        }
         Ok(model::to_f32(wav).into_iter().collect())
     }
 

@@ -264,7 +264,7 @@ export function VoicePanel() {
           )}
 
           {approvals.length > 0 && (
-            <div className={s.approvalPanel} role="status" data-testid="voice-approvals">
+            <div className={s.approvalPanel} role="alert" data-testid="voice-approvals">
               <div className={s.approvalText}>
                 <Icon name="shield" size={14} />
                 <span>Slate needs your approval{approvals.length > 1 ? ` (${approvals.length})` : ''}</span>
@@ -274,8 +274,10 @@ export function VoicePanel() {
                   size="sm"
                   variant="secondary"
                   onClick={() => {
+                    // Leaving voice to review an approval must mute the live microphone; a noisy
+                    // transcript could otherwise stop the run that is waiting for approval.
+                    typeInstead(store);
                     // UI-4: minimize the panel first so the approval card is visible, then focus it.
-                    useVoiceStore.setState({ minimized: true });
                     void focusOldestApproval(store, oldestApproval);
                   }}
                 >
@@ -345,7 +347,7 @@ export function VoicePanel() {
           </div>
           <p
             className={s.hints}
-            title="While Slate speaks, the microphone pauses to avoid echo. Press Space or Interrupt (or hold push-to-talk) to stop it and speak."
+            title="Speak over Slate to interrupt hands-free; the echo check pauses playback briefly to reject Slate's own voice. Space, Interrupt or push-to-talk also stops speech."
           >
             Space interrupt while Slate speaks · M mute · Esc end
           </p>

@@ -255,11 +255,17 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
       if (settled || stoppedByUser) return;
       stoppedByUser = true;
       ctl.dispose();
-      if (id) S().clearApprovals(id);
-      void runIdP.then(r => {
-        S().clearApprovals(r);
-        return deps.cancel(r);
-      }).catch(() => {});
+      const sendCancel = (runId: string) => {
+        S().clearApprovals(runId);
+        return deps.cancel(runId).catch(() => {});
+      };
+      // Send the abort synchronously once the run id is known so a follow-up barge-in turn cannot
+      // race the old run's active slot and be rejected as Busy.
+      if (id) {
+        void sendCancel(id);
+      } else {
+        void runIdP.then(sendCancel).catch(() => {});
+      }
     },
   };
 }

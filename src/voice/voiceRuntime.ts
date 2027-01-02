@@ -11,7 +11,7 @@ import { toSpeechText } from './speechText';
 import {
   initialVoiceState, normalizeVoiceStageState, resetVoiceLevels, useVoiceStore, voiceLevels,
 } from './voiceStore';
-import { onVoiceConversationRemoved } from './voiceOwnerEvents';
+import { onVoiceConversationRemoved, onVoiceTabReplaced } from './voiceOwnerEvents';
 
 /**
  * Voice runtime: owns the single live `voice_start` session, translates `Channel<VoiceEvent>`
@@ -36,6 +36,9 @@ let speechPending = false;
 /** Incremented on every speech cancel/start; late async callbacks compare against it. */
 let speechEpoch = 0;
 let expectedChunkSeq = 0;
+/** One-shot allowance for the flushed phrase emitted when push-to-talk is released to muted. */
+let allowMutedFinal = false;
+let allowMutedFinalTimer: ReturnType<typeof setTimeout> | null = null;
 /** The assistant message started by the latest voice transcript; only it may be auto-spoken. */
 let pendingReply: { tabId: string; conversationId: string; messageId: string } | null = null;
 const suppressedReplyIds = new Set<string>();
@@ -98,9 +101,31 @@ function suppressPendingReply(): void {
   pendingReply = null;
 }
 
+function allowMutedTranscriptOnce(): void {
+  allowMutedFinal = true;
+  if (allowMutedFinalTimer) clearTimeout(allowMutedFinalTimer);
+  allowMutedFinalTimer = setTimeout(() => {
+    allowMutedFinal = false;
+    allowMutedFinalTimer = null;
+  }, 2000);
+}
+
+function clearMutedTranscriptAllowance(): void {
+  allowMutedFinal = false;
+  if (allowMutedFinalTimer) {
+    clearTimeout(allowMutedFinalTimer);
+    allowMutedFinalTimer = null;
+  }
+}
+
 function ensureOwnerListener(): void {
   if (ownerListenerRegistered) return;
   ownerListenerRegistered = true;
+  onVoiceTabReplaced((oldId, newId) => {
+    const voice = useVoiceStore.getState();
+    if (voice.ownerTabId !== oldId || (!voice.open && !voice.dictating)) return;
+    useVoiceStore.setState({ ownerTabId: newId });
+  });
   onVoiceConversationRemoved(conversationId => {
     const store = activeStore;
     if (!store) return;
@@ -208,10 +233,9 @@ function speakCompletedReply(store: AppStore, tabId: string, conversationId: str
     if (pendingReply.tabId !== tabId || pendingReply.conversationId !== conversationId || pendingReply.messageId !== messageId) return;
     pendingReply = null;
   }
-  if (suppressedReplyIds.has(messageId)) {
-    spokenIds.add(messageId);
-    return;
-  }
+  // A suppressed reply stays unspeakable only for that completion; Regenerate/Continue on the
+  // same message id must be able to speak again.
+  if (suppressedReplyIds.delete(messageId)) return;
   const reply = messagesOf(state, conversationId).find(m => m.id === messageId);
   if (!reply || reply.role !== 'assistant' || reply.status !== 'complete') return;
   const text = messageText(reply).trim();
@@ -261,7 +285,18 @@ function sendVoiceTranscript(store: AppStore, text: string): void {
   st = store.getState();
   voice = useVoiceStore.getState();
   let conversationId = voice.ownerConversationId;
-  if (!conversationId || !st.convMeta[conversationId]) {
+  if (conversationId && !st.convMeta[conversationId]) {
+    // The bound conversation may have been hydrated away (LRU) or is still loading; reopen the
+    // existing thread instead of silently binding the voice session to a new empty one.
+    const known = st.conversations.some(c => c.id === conversationId);
+    if (known) {
+      useVoiceStore.setState({ notice: 'That conversation is still loading. Try speaking again in a moment.' });
+      void store.getState().openConversation(tabId, conversationId);
+      return;
+    }
+    conversationId = null;
+  }
+  if (!conversationId) {
     const active = activeConversationId(st, tabId);
     conversationId = active && st.convMeta[active] ? active : st.ensureConversation(tabId);
   }
@@ -372,11 +407,38 @@ function handleVoiceEvent(store: AppStore, event: VoiceEvent, token: number): vo
       useVoiceStore.setState({ partial: voice.typing || voice.muted ? '' : (typeof raw.data === 'string' ? raw.data : '') });
       break;
     }
+    case 'bargeIn': {
+      // Hands-free speech onset detected by Rust while Slate was generating/speaking (or while an
+      // owner LLM turn is running). Rust already cancelled its own TTS/playback; stop the owner
+      // conversation's response and reopen the speech gate so the user's new request is accepted.
+      const voice = useVoiceStore.getState();
+      if (voice.dictating || voice.typing || voice.muted) break;
+      stopPlaybackLocal();
+      suppressPendingReply();
+      useVoiceStore.setState({
+        playbackActive: false,
+        partial: '',
+        backendState: 'listening',
+      });
+      const ownerTab = voice.ownerTabId;
+      const ownerConversation = voice.ownerConversationId;
+      if (ownerTab && store.getState().tabs.some(t => t.id === ownerTab)) {
+        const stream = streamOf(store.getState(), ownerTab);
+        if (isBusy(stream) && (!ownerConversation || stream.conversationId === ownerConversation)) {
+          chatControllerFor(store).stop(ownerTab);
+        }
+      }
+      break;
+    }
     case 'transcriptFinal': {
       // CODE-11: while Slate is speaking, microphone text can only be echo of its own voice.
-      // Typing instead or a muted mic must also stop feeding transcripts sent to the chat.
+      // Typing instead or a muted mic must also stop feeding transcripts sent to the chat. The
+      // only exception is the flushed phrase emitted right after push-to-talk is released.
       const voice = useVoiceStore.getState();
-      if (voice.playbackActive || voice.typing || voice.muted || speechPending || voice.backendState === 'talking') {
+      const mutedAllowed = voice.muted && allowMutedFinal;
+      if (mutedAllowed) clearMutedTranscriptAllowance();
+      if (voice.playbackActive || voice.typing || speechPending
+        || voice.backendState === 'talking' || (voice.muted && !mutedAllowed)) {
         useVoiceStore.setState({ partial: '' });
         break;
       }
@@ -448,6 +510,7 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
   speechAccepting = true;
   speechPending = false;
   expectedChunkSeq = 0;
+  clearMutedTranscriptAllowance();
   pendingReply = null;
   suppressedReplyIds.clear();
   const dictating = current.dictating;
@@ -505,8 +568,8 @@ export async function startVoiceSession(store: AppStore): Promise<void> {
     // Re-read the live store: opening the voice window while starting promotes dictation.
     const live = useVoiceStore.getState();
     const applyPushToTalk = !live.dictating && store.getState().settings.voice.pushToTalk;
-    // Typing instead while the session starts keeps the microphone muted until the user returns.
-    const mustMute = applyPushToTalk || live.typing;
+    // Typing instead or muting while the session starts must mute the backend too.
+    const mustMute = applyPushToTalk || live.typing || live.muted;
     useVoiceStore.setState(s => ({
       sessionId,
       status: 'live',
@@ -547,6 +610,7 @@ function stopSessionInternal(sessionId?: string | null): void {
   clearPlaybackTimer();
   stopPlaybackLocal();
   resetVoiceLevels();
+  clearMutedTranscriptAllowance();
   pendingReply = null;
   if (id) void commands.voiceStop(id, false).catch(() => {});
   activeStore = null;
@@ -695,6 +759,12 @@ export function finishVoiceSession(): Promise<void> {
     // voice_stop(finish)) a bounded window to arrive before retiring the token.
     await new Promise(resolve => setTimeout(resolve, 100));
     if (token === sessionToken) {
+      // voice_start may have resolved during the flush window: stop that session too instead of
+      // leaving Rust capturing with no frontend handle.
+      const liveId = useVoiceStore.getState().sessionId;
+      if (liveId && liveId !== sessionId) {
+        await commands.voiceStop(liveId, false).catch(() => {});
+      }
       sessionToken += 1;
       activeStore = null;
       useVoiceStore.setState({ ...initialVoiceState });
@@ -751,6 +821,7 @@ export async function setVoiceMuted(store: AppStore, muted: boolean): Promise<vo
     return;
   }
   if (state.muted === muted && state.backendState === (muted ? 'idle' : 'listening')) return;
+  if (muted) clearMutedTranscriptAllowance();
   const mode: VoiceMode = muted ? 'muted' : 'handsFree';
   const token = sessionToken;
   // Mute controls the microphone only; spoken replies keep playing and can be stopped with
@@ -800,11 +871,17 @@ export async function endPushToTalk(): Promise<void> {
   const { sessionId } = useVoiceStore.getState();
   if (!sessionId) return;
   const token = sessionToken;
+  // Rust flushes the unfinished phrase on PushToTalk -> Muted; accept that one transcript even
+  // though the UI already marks the mic muted.
+  allowMutedTranscriptOnce();
   useVoiceStore.setState({ muted: true, backendState: 'idle' });
   try {
     await commands.voiceSetMode(sessionId, 'muted');
   } catch (error) {
-    if (token === sessionToken) useVoiceStore.setState({ error: messageOf(error, 'Could not pause push-to-talk.') });
+    if (token === sessionToken) {
+      clearMutedTranscriptAllowance();
+      useVoiceStore.setState({ error: messageOf(error, 'Could not pause push-to-talk.') });
+    }
   }
 }
 
@@ -838,6 +915,7 @@ export function resetVoiceRuntime(): void {
   clearPlaybackTimer();
   stopPlaybackLocal();
   resetVoiceLevels();
+  clearMutedTranscriptAllowance();
   pendingReply = null;
   suppressedReplyIds.clear();
   spokenIds.clear();

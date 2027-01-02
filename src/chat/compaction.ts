@@ -164,6 +164,8 @@ export function isCompacting(store: AppStore, tabId: string): boolean {
 
 export interface CompactOptions {
   source: 'auto' | 'manual';
+  /** Conversation evaluated when an automatic timer was armed; prevents compacting the wrong chat. */
+  conversationId?: string | null;
 }
 
 /**
@@ -175,7 +177,9 @@ export function compactConversation(store: AppStore, tabId: string, options: Com
   const existingRun = map.get(tabId);
   if (existingRun && !existingRun.cancelled) return existingRun.promise;
   const st = store.getState();
-  const conversationId = activeConversationId(st, tabId);
+  const activeId = activeConversationId(st, tabId);
+  if (options.conversationId && options.conversationId !== activeId) return Promise.resolve(false);
+  const conversationId = options.conversationId ?? activeId;
   const source = options.source;
   if (!conversationId) {
     if (source === 'manual') st.pushToast({ message: 'Nothing to compact yet.', tone: 'neutral' });
@@ -280,8 +284,9 @@ export function compactConversation(store: AppStore, tabId: string, options: Com
       });
       return false;
     } finally {
-      if (map.get(tabId) === entry) map.delete(tabId);
-      if (store.getState().compactionRuns[tabId]?.conversationId === conversationId) {
+      const isCurrentRun = map.get(tabId) === entry;
+      if (isCurrentRun) map.delete(tabId);
+      if (isCurrentRun && store.getState().compactionRuns[tabId]?.conversationId === conversationId) {
         store.getState().setCompactionRun(tabId, null);
       }
     }
@@ -298,18 +303,28 @@ export function scheduleAutoCompactionNow(store: AppStore, tabId: string, conver
   }
   const previous = timers.get(tabId);
   if (previous) clearTimeout(previous);
-  const timer = setTimeout(() => {
-    timers!.delete(tabId);
+  const evaluate = () => {
     const st = store.getState();
     const cid = conversationId ?? activeConversationId(st, tabId);
     if (!cid || !messagesOf(st, cid).length || isBusy(streamOf(st, tabId))) return;
     if (compactionRunsOf(store).has(tabId)) return;
-    // Never compete with a live voice session on the limited GPU; next turn or manual action
-    // will compact when voice is closed.
+    // Never compete with a live voice session on the limited GPU; retry shortly so the turn is
+    // compacted once voice mode closes instead of losing the trigger for the whole session.
     const voice = useVoiceStore.getState();
-    if (voice.open || voice.dictating || voice.status === 'starting') return;
+    if (voice.open || voice.dictating || voice.status === 'starting') {
+      const retry = setTimeout(() => {
+        timers!.delete(tabId);
+        evaluate();
+      }, 1500);
+      timers!.set(tabId, retry);
+      return;
+    }
     if (!needsAutoCompaction(store, tabId, cid)) return;
-    void compactConversation(store, tabId, { source: 'auto' });
+    void compactConversation(store, tabId, { source: 'auto', conversationId: cid });
+  };
+  const timer = setTimeout(() => {
+    timers!.delete(tabId);
+    evaluate();
   }, 350);
   timers.set(tabId, timer);
 }

@@ -14,6 +14,7 @@
 //!   partial (replace, never append); audio chunks are ephemeral and never written to disk by
 //!   the session (TTS audio goes out over `Channel<VoiceEvent>` + cpal playback only).
 
+pub mod barge_in;
 pub mod devices;
 pub mod ort_env;
 pub mod stt;
@@ -33,6 +34,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
 use crate::models::{VoiceError, VoiceEvent, VoiceMode, VoicePrefs, VoiceSessionRequest};
+use crate::services::voice::barge_in::{BargeEvent, BargeInDetector};
 use crate::services::voice::devices::{CaptureHandle, CaptureMessage, PcmPlayer};
 use crate::services::voice::stt::{ParakeetStt, SttBackend, VadSegmenter, VadUpdate, rms};
 use crate::services::voice::tts::{ChatterboxTts, TtsBackend};
@@ -1145,6 +1147,57 @@ async fn run_session_actor(
     // short grace period after the playback queue drains.
     let mut echo_until: Option<tokio::time::Instant> = None;
     let mut playback_was_active = false;
+    let mut barge_detector =
+        BargeInDetector::new(VadSegmenter::new(config.vad_sensitivity).threshold());
+    let mut probe_buffer: Vec<Vec<f32>> = Vec::new();
+
+    // Stops the current spoken reply (if any), clears playback, tells the frontend to stop the
+    // owner's chat run, then feeds the captured speech onset into the normal VAD/STT pipeline so
+    // the user's new request is not lost.
+    macro_rules! commit_barge_in {
+        ($audio:expr) => {{
+            let audio_frames: Vec<Vec<f32>> = $audio;
+            let mut had_speech = false;
+            speak_active.fetch_add(1, Ordering::SeqCst);
+            if let Some(previous) = speak_state.take() {
+                previous.cancel.cancel();
+                had_speech = true;
+            }
+            if let Some(player) = &player {
+                player.clear();
+            }
+            stt_runner.discard();
+            pipeline.reset();
+            echo_until = None;
+            playback_was_active = false;
+            probe_buffer.clear();
+            let _ = had_speech;
+            sink(VoiceEvent::BargeIn);
+            emit_state(
+                &sink,
+                &mut current_state,
+                if mode == VoiceMode::Muted {
+                    "idle"
+                } else {
+                    "listening"
+                },
+            );
+            for frame in audio_frames {
+                let signals = pipeline.push_frame(&frame, false);
+                for signal in signals {
+                    match signal {
+                        PipelineSignal::AudioLevel(levels) => sink(VoiceEvent::AudioLevel(levels)),
+                        PipelineSignal::SpeechStarted => {}
+                        PipelineSignal::Partial(audio) => stt_runner.try_partial(audio),
+                        PipelineSignal::Final(audio) => {
+                            emit_state(&sink, &mut current_state, "thinking");
+                            stt_runner.push_final(audio);
+                        }
+                    }
+                }
+            }
+        }};
+    }
 
     emit_state(
         &sink,
@@ -1175,6 +1228,8 @@ async fn run_session_actor(
                         pipeline.reset();
                         echo_until = None;
                         playback_was_active = true;
+                        barge_detector.reset();
+                        probe_buffer.clear();
                         generation = generation.wrapping_add(1);
                         speak_active.store(generation, Ordering::SeqCst);
                         let speak_cancel = CancellationToken::new();
@@ -1230,6 +1285,8 @@ async fn run_session_actor(
                         pipeline.reset();
                         echo_until = None;
                         playback_was_active = false;
+                        barge_detector.reset();
+                        probe_buffer.clear();
                         emit_state(
                             &sink,
                             &mut current_state,
@@ -1239,6 +1296,13 @@ async fn run_session_actor(
                     SessionCommand::SetMode(next_mode) => {
                         if next_mode != mode {
                             let was_push_to_talk = mode == VoiceMode::PushToTalk;
+                            if let Some(player) = &player
+                                && player.is_paused()
+                            {
+                                player.resume();
+                            }
+                            barge_detector.reset();
+                            probe_buffer.clear();
                             mode = next_mode;
                             if was_push_to_talk && next_mode == VoiceMode::Muted {
                                 // Releasing push-to-talk finalizes the unfinished phrase instead of
@@ -1264,6 +1328,8 @@ async fn run_session_actor(
                         if let Some(player) = &player {
                             player.clear();
                         }
+                        barge_detector.reset();
+                        probe_buffer.clear();
                         capture_stop.store(true, Ordering::SeqCst);
                         for audio in flush_pending_audio(&mut pipeline, &mut frame_rx, &sink) {
                             stt_runner.push_final(audio);
@@ -1340,27 +1406,79 @@ async fn run_session_actor(
                                     sink(VoiceEvent::AudioLevel(levels));
                                 }
                             }
-                        } else if playback_active || echo_until.is_some() {
-                            // Keep the level meter alive but do not recognize Slate's own voice (CODE-11).
-                            sink(VoiceEvent::AudioLevel(compute_audio_level(&frame)));
                         } else {
-                            let signals = pipeline.push_frame(&frame, false);
-                            for signal in signals {
-                                match signal {
-                                    PipelineSignal::AudioLevel(levels) => {
-                                        sink(VoiceEvent::AudioLevel(levels));
-                                    }
-                                    PipelineSignal::SpeechStarted => {
-                                        if speak_state.is_none() {
-                                            emit_state(&sink, &mut current_state, "listening");
+                            let mut barge_handled = false;
+                            if mode == VoiceMode::HandsFree {
+                                if barge_detector.is_probing() {
+                                    sink(VoiceEvent::AudioLevel(compute_audio_level(&frame)));
+                                    probe_buffer.push(frame.clone());
+                                    match barge_detector.on_frame(&frame, true) {
+                                        BargeEvent::ProbeContinue => {}
+                                        BargeEvent::ProbeFalseAlarm => {
+                                            if let Some(player) = &player {
+                                                player.resume();
+                                            }
+                                            probe_buffer.clear();
                                         }
+                                        BargeEvent::ProbeConfirmed => {
+                                            let audio = std::mem::take(&mut probe_buffer);
+                                            commit_barge_in!(audio);
+                                        }
+                                        _ => {}
                                     }
-                                    PipelineSignal::Partial(audio) => {
-                                        stt_runner.try_partial(audio);
+                                    barge_handled = true;
+                                } else {
+                                    let echo_risk =
+                                        player.is_some() && (player_busy || echo_until.is_some());
+                                    match barge_detector.on_frame(&frame, echo_risk) {
+                                        BargeEvent::ProbeStart { audio } => {
+                                            if let Some(player) = &player {
+                                                player.pause();
+                                            }
+                                            probe_buffer = audio;
+                                            sink(VoiceEvent::AudioLevel(compute_audio_level(&frame)));
+                                            barge_handled = true;
+                                        }
+                                        BargeEvent::Confirmed { audio } => {
+                                            if playback_active || echo_until.is_some() {
+                                                commit_barge_in!(audio);
+                                                sink(VoiceEvent::AudioLevel(compute_audio_level(&frame)));
+                                                barge_handled = true;
+                                            } else {
+                                                // Listening normally: notify the frontend so an active
+                                                // LLM reply for the owner can be stopped; this frame
+                                                // still flows through the normal VAD/STT pipeline.
+                                                sink(VoiceEvent::BargeIn);
+                                            }
+                                        }
+                                        _ => {}
                                     }
-                                    PipelineSignal::Final(audio) => {
-                                        emit_state(&sink, &mut current_state, "thinking");
-                                        stt_runner.push_final(audio);
+                                }
+                            }
+                            if barge_handled {
+                                // Probe/cancel handled this frame; levels already emitted.
+                            } else if playback_active || echo_until.is_some() {
+                                // Keep the level meter alive but do not recognize Slate's own voice (CODE-11).
+                                sink(VoiceEvent::AudioLevel(compute_audio_level(&frame)));
+                            } else {
+                                let signals = pipeline.push_frame(&frame, false);
+                                for signal in signals {
+                                    match signal {
+                                        PipelineSignal::AudioLevel(levels) => {
+                                            sink(VoiceEvent::AudioLevel(levels));
+                                        }
+                                        PipelineSignal::SpeechStarted => {
+                                            if speak_state.is_none() {
+                                                emit_state(&sink, &mut current_state, "listening");
+                                            }
+                                        }
+                                        PipelineSignal::Partial(audio) => {
+                                            stt_runner.try_partial(audio);
+                                        }
+                                        PipelineSignal::Final(audio) => {
+                                            emit_state(&sink, &mut current_state, "thinking");
+                                            stt_runner.push_final(audio);
+                                        }
                                     }
                                 }
                             }
@@ -1460,34 +1578,33 @@ async fn run_tts_job(
     let superseded = || active_generation.load(Ordering::SeqCst) != job_generation;
     let stop = |cancel: &CancellationToken| cancel.is_cancelled() || superseded();
 
+    // Hold the shared local-inference permit for the whole utterance so a chat/agent turn
+    // cannot preempt between chunks and leave gaps in speech; acquisition is cancellable.
+    let _llm_permit = match llm_gate.as_ref() {
+        Some(llm) => {
+            let llm = llm.clone();
+            match tokio::select! {
+                _ = cancel.cancelled() => {
+                    return Err(aborted());
+                }
+                permit = llm.acquire_owned() => permit,
+            } {
+                Ok(permit) => Some(permit),
+                Err(_) => return Err(AppError::Internal("inference queue closed".into())),
+            }
+        }
+        None => None,
+    };
+
     'sentences: for sentence in sentences {
         if stop(&cancel) {
             outcome = Err(aborted());
             break;
         }
-        // TTS synthesis shares the local LLM permit so speech generation never overlaps a chat
-        // turn on the GPU; acquisition is cancellable while queued.
-        let llm_permit = match llm_gate.as_ref() {
-            Some(llm) => {
-                let llm = llm.clone();
-                match tokio::select! {
-                    _ = cancel.cancelled() => {
-                        outcome = Err(aborted());
-                        break 'sentences;
-                    }
-                    permit = llm.acquire_owned() => permit,
-                } {
-                    Ok(permit) => Some(permit),
-                    Err(_) => {
-                        outcome = Err(AppError::Internal("inference queue closed".into()));
-                        break 'sentences;
-                    }
-                }
-            }
-            None => None,
-        };
-        // One permit per sentence: it is released between sentences and while waiting for
-        // playback room, so recognition and controls are not blocked by a long reply (CODE-33).
+        // One voice permit per sentence: it is released between sentences and while waiting for
+        // playback room, so recognition/control jobs are not blocked by a long reply (CODE-33).
+        // The TTS language model itself runs on the CPU EP, keeping the GPU free for the decoder
+        // and Ollama.
         let permit = tokio::select! {
             _ = cancel.cancelled() => {
                 outcome = Err(aborted());
@@ -1509,7 +1626,6 @@ async fn run_tts_job(
         let synth_provider = provider.clone();
         let synth_config = config.clone();
         let synthesis = tokio::task::spawn_blocking(move || -> Result<Vec<i16>, AppError> {
-            let _llm_permit = llm_permit;
             let _permit = permit;
             if synth_cancel.is_cancelled() {
                 return Err(AppError::StreamAborted("voice cancelled".into()));
@@ -1519,7 +1635,7 @@ async fn run_tts_job(
                 return Err(AppError::StreamAborted("voice cancelled".into()));
             }
             let mut pcm: Vec<i16> = Vec::new();
-            backend.speak(&sentence, &synth_cancel, &mut |frame| {
+            backend.speak_prepared(&sentence, &synth_cancel, &mut |frame| {
                 if synth_cancel.is_cancelled() {
                     return Err(AppError::StreamAborted("voice cancelled".into()));
                 }
@@ -1529,7 +1645,7 @@ async fn run_tts_job(
             Ok(pcm)
         })
         .await;
-        // Both permits were dropped when the synthesis task finished.
+        // The voice permit was dropped when the synthesis task finished.
         if stop(&cancel) {
             outcome = Err(aborted());
             break 'sentences;
@@ -2627,6 +2743,114 @@ mod tests {
                     .iter()
                     .any(|e| matches!(e, VoiceEvent::SpeechAudioChunk(_))),
                 "superseded TTS output must not be emitted after cancel: {guard:?}"
+            );
+        }
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn hands_free_speech_interrupts_slow_tts_and_captures_the_new_request() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith {
+            stt: stt.clone(),
+            tts_error: None,
+            tts: None, // SlowTts: stays in synthesis until cancelled
+            tts_calls: Arc::new(Mutex::new(0)),
+        });
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        // Calibrate the room floor (warmup frames) before the reply starts.
+        send_frames(&frame_tx, 0, 20).await;
+        command_tx
+            .send(SessionCommand::Speak {
+                text: "hello slow reply".into(),
+                voice_id: None,
+            })
+            .await
+            .unwrap();
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "talking"))
+        })
+        .await;
+        // User starts speaking over the generating reply: 3 frame attack confirms barge-in.
+        send_frames(&frame_tx, 5, 0).await;
+        wait_until(&events, |evs| {
+            evs.iter().any(|e| matches!(e, VoiceEvent::BargeIn))
+        })
+        .await;
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        // The captured onset + rest of the phrase reaches recognition and emits a transcript.
+        send_frames(&frame_tx, 20, 25).await;
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::TranscriptFinal(t) if t.contains("hello")))
+        })
+        .await;
+        // The interrupted synthesis must never emit audio.
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        {
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(
+                !guard
+                    .iter()
+                    .any(|e| matches!(e, VoiceEvent::SpeechAudioChunk(_))),
+                "cancelled TTS must not emit chunks: {guard:?}"
+            );
+            assert!(guard.iter().any(|e| matches!(e, VoiceEvent::BargeIn)));
+        }
+        cancel.cancel();
+        let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
+    }
+
+    #[tokio::test]
+    async fn push_to_talk_and_mute_do_not_auto_barge_in() {
+        let stt: Arc<dyn SttBackend> = Arc::new(FakeStt);
+        let provider: Arc<dyn VoiceEngineProvider> = Arc::new(ProviderWith::new(stt.clone()));
+        let (events, frame_tx, command_tx, cancel, handle) =
+            spawn_test_actor(stt, provider, VoiceMode::HandsFree);
+        wait_until(&events, |evs| {
+            evs.iter()
+                .any(|e| matches!(e, VoiceEvent::State(s) if s == "listening"))
+        })
+        .await;
+        send_frames(&frame_tx, 0, 20).await;
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::PushToTalk))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        send_frames(&frame_tx, 8, 0).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        {
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(
+                !guard.iter().any(|e| matches!(e, VoiceEvent::BargeIn)),
+                "push-to-talk never auto-barges in: {guard:?}"
+            );
+        }
+        command_tx
+            .send(SessionCommand::SetMode(VoiceMode::Muted))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        send_frames(&frame_tx, 8, 0).await;
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        {
+            let guard = events.lock().unwrap_or_else(|p| p.into_inner());
+            assert!(
+                !guard.iter().any(|e| matches!(e, VoiceEvent::BargeIn)),
+                "muted microphone never auto-barges in: {guard:?}"
             );
         }
         cancel.cancel();

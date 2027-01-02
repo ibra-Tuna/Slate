@@ -77,6 +77,46 @@ describe('workspace auto-save', () => {
     expect(settingsWrites).toBe(0);
   });
 
+  it('deleteConversation waits for an in-flight save before deleting the file', async () => {
+    const order: string[] = [];
+    let releaseSave!: () => void;
+    const store = makeStore({
+      backend: {
+        saveConversation: () => {
+          order.push('save-start');
+          return new Promise<void>(resolve => { releaseSave = resolve; }).then(() => { order.push('save-end'); });
+        },
+        deleteConversation: () => { order.push('delete'); },
+      },
+    });
+    const tab = store.getState().addTab({ title: 'alpha' });
+    const cid = store.getState().ensureConversation(tab);
+    store.getState().appendMessages(cid, msg('u1', 'hello'));
+    const ctl = attachPersistence(store, { listen: false });
+    const saving = ctl.saveConversationNow(cid);
+    const deleting = store.getState().deleteConversation(cid);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(order).toEqual(['save-start']);
+    releaseSave();
+    await Promise.all([saving, deleting]);
+    expect(order).toEqual(['save-start', 'save-end', 'delete']);
+  });
+
+  it('freezePersistence prevents an already-queued conversation save from writing', async () => {
+    const saved: Conversation[] = [];
+    const store = makeStore({
+      backend: { saveConversation: c => { saved.push(c); } },
+    });
+    const tab = store.getState().addTab({ title: 'alpha' });
+    const cid = store.getState().ensureConversation(tab);
+    store.getState().appendMessages(cid, msg('u1', 'hello'));
+    const ctl = attachPersistence(store, { listen: false });
+    const pending = ctl.saveConversationNow(cid);
+    freezePersistence(store);
+    await pending;
+    expect(saved).toHaveLength(0);
+  });
+
   it('flushes immediately when a tab switches conversation', async () => {
     vi.useFakeTimers();
     const snapshots: WorkspaceSnapshot[] = [];

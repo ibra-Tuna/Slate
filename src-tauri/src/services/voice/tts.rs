@@ -3,15 +3,18 @@
 //! - [`discover_voices`] lists ready Chatterbox model folders under `<modelRoot>/tts` as
 //!   selectable voice/model options (catalog ids `tts-<folder>`);
 //! - [`ChatterboxTts`] loads the four FP32 graphs (`speech_encoder`, `embed_tokens`,
-//!   `language_model`, `conditional_decoder`) + `tokenizer.json` with `chatterbox-rs` on the
-//!   DirectML GPU provider, conditioned with the built-in default reference voice;
+//!   `language_model`, `conditional_decoder`) + `tokenizer.json` with `chatterbox-rs`; the large
+//!   convolutional speech encoder/decoder run on the DirectML GPU while the autoregressive
+//!   language model and token embedder use the ORT CPU EP (faster per-token on this hardware and
+//!   keeps their weights out of the 6 GB VRAM budget shared with Ollama), conditioned with the
+//!   built-in default reference voice;
 //! - Markdown/code/emoji are stripped into clean spoken text before synthesis, then the text is
 //!   synthesized sentence-by-sentence so audio starts earlier and cancellation is checked between
-//!   sentences;
+//!   and during sentences;
 //! - [`AudioChunkEmitter`] turns the 24 kHz mono PCM stream into `AudioChunk` frames (≤ 32 KB
 //!   base64 payloads).
 //!
-//! No cloud TTS, Piper executable, Python runtime, or CPU inference path exists here.
+//! No cloud TTS, Piper executable, Python runtime, or downloaded replacement model exists here.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -38,6 +41,24 @@ pub const SAMPLE_RATE_24K: u32 = 24_000;
 pub const MAX_CHUNK_SAMPLES: usize = 12_000;
 const DSP_CALLBACK_FRAMES: usize = 2_400; // 100 ms at 24 kHz
 const MAX_TTS_CHARS: usize = 220;
+/// Soft limiter knee/ceiling: values below the knee pass unchanged so loudness stays consistent
+/// between chunks instead of applying a per-chunk peak-normalisation gain; peaks above it are
+/// smoothly saturated below full scale (no hard clipping, no volume pumping).
+const LIMITER_KNEE: f32 = 0.90;
+const LIMITER_CEIL: f32 = 0.985;
+
+fn soft_limit_sample(sample: f32) -> f32 {
+    if !sample.is_finite() {
+        return 0.0;
+    }
+    let level = sample.abs();
+    if level <= LIMITER_KNEE {
+        return sample;
+    }
+    let room = LIMITER_CEIL - LIMITER_KNEE;
+    let limited = LIMITER_KNEE + room * ((level - LIMITER_KNEE) / room).tanh();
+    sample.signum() * limited.min(LIMITER_CEIL)
+}
 /// Upper bound on spoken text per reply; longer replies are cut at a sentence boundary.
 pub const MAX_SPEECH_CHARS: usize = 1000;
 
@@ -57,6 +78,17 @@ pub trait TtsBackend: Send + Sync {
         cancel: &CancellationToken,
         on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
     ) -> Result<(), AppError>;
+
+    /// Synthesize one already-split, already-sanitized speech chunk without splitting it again.
+    /// Backends that split internally override this; simple/fake backends can reuse `speak`.
+    fn speak_prepared(
+        &self,
+        chunk: &str,
+        cancel: &CancellationToken,
+        on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        self.speak(chunk, cancel, on_pcm24)
+    }
 
     /// Loads/caches the synthesis graphs ahead of the first reply (best effort).
     fn warm(&self) -> Result<(), AppError> {
@@ -550,13 +582,18 @@ pub fn prepare_speech_text(text: &str) -> String {
 }
 
 /// Split text into speech synthesis chunks (≤ [`MAX_TTS_CHARS`]) without breaking words where
-/// avoidable. Sentences are the primary unit; longer sentences are further split at clause
-/// punctuation or word boundaries (target ~90 chars) so the first audio chunk starts earlier and
-/// a cancelled utterance waits on at most one short clause. Spoken text is sanitized first.
+/// avoidable. Sentences are the primary unit (prosody stays continuous and adjacent short
+/// sentences combine after the first chunk); a short first chunk keeps time-to-first-audio low,
+/// and longer sentences split at clause punctuation or word boundaries. Spoken text is sanitized
+/// first.
 pub fn split_text_for_tts(text: &str) -> Vec<String> {
-    // Short clauses keep time-to-first-audio and interruption latency bounded on the GPU while
-    // still leaving prosody intact (splits prefer punctuation and never break words).
-    const TARGET_CLAUSE_CHARS: usize = 48;
+    // Sentence-level chunks preserve natural prosody and avoid resetting the model context on
+    // every comma. The first chunk is capped shorter so first audio arrives promptly; later
+    // chunks may combine adjacent short sentences up to a larger cap to keep decoder invocations
+    // (and boundary gaps) low. Longer sentences split at clause punctuation or word boundaries.
+    const FIRST_CHUNK_MAX_CHARS: usize = 110;
+    const NEXT_CHUNK_MAX_CHARS: usize = 200;
+
     fn push_words(out: &mut Vec<String>, piece: &str, max_chars: usize) {
         let mut chunk = String::new();
         for word in piece.split_whitespace() {
@@ -572,13 +609,13 @@ pub fn split_text_for_tts(text: &str) -> Vec<String> {
             out.push(chunk);
         }
     }
-    fn push_piece(out: &mut Vec<String>, piece: &str) {
+    fn push_piece(out: &mut Vec<String>, piece: &str, max_chars: usize) {
         let piece = piece.trim();
         if piece.is_empty() {
             return;
         }
         let chars: Vec<char> = piece.chars().collect();
-        if chars.len() <= TARGET_CLAUSE_CHARS {
+        if chars.len() <= max_chars {
             out.push(piece.to_string());
             return;
         }
@@ -596,17 +633,18 @@ pub fn split_text_for_tts(text: &str) -> Vec<String> {
                 continue;
             }
             let candidate: String = chars[start..end].iter().collect();
-            if candidate.chars().count() > MAX_TTS_CHARS {
-                push_words(out, &candidate, TARGET_CLAUSE_CHARS);
-            } else {
-                out.push(candidate.trim().to_string());
+            let candidate = candidate.trim();
+            if candidate.chars().count() > max_chars {
+                push_words(out, candidate, max_chars);
+            } else if !candidate.is_empty() {
+                out.push(candidate.to_string());
             }
             start = end;
         }
         if start < chars.len() {
             let rest: String = chars[start..].iter().collect();
             if !rest.trim().is_empty() {
-                push_words(out, &rest, TARGET_CLAUSE_CHARS);
+                push_words(out, &rest, max_chars);
             }
         }
     }
@@ -615,30 +653,53 @@ pub fn split_text_for_tts(text: &str) -> Vec<String> {
     if trimmed.is_empty() {
         return Vec::new();
     }
-    let mut out = Vec::new();
+    let mut sentences: Vec<String> = Vec::new();
     for paragraph in trimmed.split('\n') {
         let mut buf = String::new();
         let mut chars = paragraph.chars().peekable();
         while let Some(c) = chars.next() {
             buf.push(c);
             if matches!(c, '.' | '!' | '?') && chars.peek().is_none_or(|n| n.is_whitespace()) {
-                push_piece(&mut out, &buf);
+                let piece = buf.trim();
+                if !piece.is_empty() {
+                    sentences.push(piece.to_string());
+                }
                 buf.clear();
             }
         }
-        push_piece(&mut out, &buf);
+        let piece = buf.trim();
+        if !piece.is_empty() {
+            sentences.push(piece.to_string());
+        }
     }
-    // Merge tiny fragments back into a neighbour so we do not synthesize single words alone.
+    let first_cap = FIRST_CHUNK_MAX_CHARS.min(MAX_TTS_CHARS);
+    let next_cap = NEXT_CHUNK_MAX_CHARS.min(MAX_TTS_CHARS);
+    let mut pieces: Vec<String> = Vec::new();
+    for sentence in sentences {
+        let cap = if pieces.is_empty() {
+            first_cap
+        } else {
+            next_cap
+        };
+        push_piece(&mut pieces, &sentence, cap);
+    }
     let mut merged: Vec<String> = Vec::new();
-    for piece in out {
+    for piece in pieces {
         let piece = piece.trim().to_string();
         if piece.is_empty() {
             continue;
         }
+        let is_first_chunk = merged.len() == 1;
         if let Some(last) = merged.last_mut() {
             let combined_len = last.chars().count() + 1 + piece.chars().count();
-            let last_small = last.chars().count() < 18;
-            if last_small && combined_len <= TARGET_CLAUSE_CHARS {
+            // Keep the first chunk short for time-to-first-audio; combine later short
+            // sentences while they stay under the larger cap.
+            let can_merge = if is_first_chunk {
+                last.chars().count() < 18 && combined_len <= first_cap
+            } else {
+                combined_len <= next_cap
+            };
+            if can_merge {
                 last.push(' ');
                 last.push_str(&piece);
                 continue;
@@ -679,7 +740,23 @@ impl ChatterboxTts {
     }
 
     fn load_options(env: &Environment) -> Result<LoadOptions<f32, f32, f32, f32>, AppError> {
-        let builder = |label: &str| -> Result<
+        use chatterbox_rs::ort::session::Session;
+        use chatterbox_rs::ort::session::builder::GraphOptimizationLevel;
+        // The two small token/text graphs run far faster on the ORT CPU EP for single-token
+        // autoregressive steps than through DirectML's per-node dispatch overhead on this class
+        // of GPU (measured ~13 ms vs ~38 ms per speech token on a GTX 1060), and keep their
+        // weights out of the 6 GB VRAM budget shared with Ollama. The encoder/decoder stay on
+        // DirectML, where their convolutional workloads are much faster.
+        let cpu_builder = |label: &str| -> Result<
+            chatterbox_rs::ort::session::builder::SessionBuilder,
+            AppError,
+        > {
+            let s = Session::builder(env)
+                .map_err(|e| AppError::Config(format!("Chatterbox {label}: {e}")))?;
+            s.with_optimization_level(GraphOptimizationLevel::Level3)
+                .map_err(|e| AppError::Config(format!("Chatterbox {label}: {e}")))
+        };
+        let dml_builder = |label: &str| -> Result<
             chatterbox_rs::ort::session::builder::SessionBuilder,
             AppError,
         > {
@@ -690,22 +767,22 @@ impl ChatterboxTts {
             speech_encoder: speech_encoder::Metadata {
                 variant: model::Variant::<f32>::FP32,
             },
-            speech_encoder_session_builder: Some(builder("speech_encoder")?),
+            speech_encoder_session_builder: Some(dml_builder("speech_encoder")?),
             token_embedder: token_embedder::Metadata {
                 variant: model::Variant::<f32>::FP32,
             },
-            token_embedder_session_builder: Some(builder("embed_tokens")?),
+            token_embedder_session_builder: Some(cpu_builder("token_embedder")?),
             language_model: language_model::Metadata {
                 variant: model::Variant::<f32>::FP32,
             },
-            language_model_session_builder: Some(builder("language_model")?),
-            // FP32 graphs run on DirectML with the KV cache kept in DirectML device memory;
-            // Chatterbox Nano v2 has 12 layers with 12 KV heads and head_dim 64.
-            language_model_kv_device: language_model::KvCacheDevice::Dml { device_id: 0 },
+            language_model_session_builder: Some(cpu_builder("language_model")?),
+            // Chatterbox Nano v2 has 12 layers with 12 KV heads and head_dim 64; the CPU EP
+            // keeps the KV cache in host memory alongside the language model.
+            language_model_kv_device: language_model::KvCacheDevice::Cpu,
             conditional_decoder: conditional_decoder::Metadata {
                 variant: model::Variant::<f32>::FP32,
             },
-            conditional_decoder_session_builder: Some(builder("conditional_decoder")?),
+            conditional_decoder_session_builder: Some(dml_builder("conditional_decoder")?),
             sample_rate: SAMPLE_RATE_24K,
             num_kv_heads: 12,
             head_dim: 64,
@@ -773,6 +850,81 @@ impl ChatterboxTts {
     }
 }
 
+impl ChatterboxTts {
+    fn speak_chunks(
+        &self,
+        chunks: &[String],
+        cancel: &CancellationToken,
+        on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        if chunks.is_empty() {
+            return Ok(());
+        }
+        if cancel.is_cancelled() {
+            return Err(AppError::StreamAborted("voice cancelled".into()));
+        }
+        let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let loaded = self.ensure_loaded(&mut guard)?;
+        let sample_rate = loaded.model.sample_rate;
+        // One resampler across all chunks keeps boundary phases continuous (and is a no-op for
+        // the 24 kHz model output).
+        let mut resampler = LinearResampler::new(sample_rate, SAMPLE_RATE_24K);
+        for chunk in chunks {
+            if cancel.is_cancelled() {
+                return Err(AppError::StreamAborted("voice cancelled".into()));
+            }
+            let options = GenerateOptions {
+                max_new_tokens: NonZeroU32::new(1024).expect("non-zero"),
+                ..GenerateOptions::default()
+            };
+            let cancelled = || cancel.is_cancelled();
+            let samples = match loaded.model.generate_with_voice_cancellable(
+                chunk,
+                &loaded.voice,
+                options,
+                &cancelled,
+            ) {
+                Ok(samples) => samples,
+                Err(chatterbox_rs::ChatterboxError::Cancelled) => {
+                    return Err(AppError::StreamAborted("voice cancelled".into()));
+                }
+                Err(e) => {
+                    return Err(AppError::Internal(format!(
+                        "Chatterbox synthesis failed: {e}"
+                    )));
+                }
+            };
+            if cancel.is_cancelled() {
+                return Err(AppError::StreamAborted("voice cancelled".into()));
+            }
+            if samples.is_empty() {
+                continue;
+            }
+            let mut pcm: Vec<i16> = Vec::with_capacity(
+                samples.len() * SAMPLE_RATE_24K as usize / sample_rate.max(1) as usize + 8,
+            );
+            resampler.process(&samples, |s| {
+                pcm.push(f32_to_i16(soft_limit_sample(s)));
+            });
+            for frame in pcm.chunks(DSP_CALLBACK_FRAMES) {
+                if cancel.is_cancelled() {
+                    return Err(AppError::StreamAborted("voice cancelled".into()));
+                }
+                on_pcm24(frame)?;
+            }
+        }
+        let mut tail: Vec<i16> = Vec::new();
+        resampler.flush(|s| tail.push(f32_to_i16(soft_limit_sample(s))));
+        for frame in tail.chunks(DSP_CALLBACK_FRAMES) {
+            if cancel.is_cancelled() {
+                return Err(AppError::StreamAborted("voice cancelled".into()));
+            }
+            on_pcm24(frame)?;
+        }
+        Ok(())
+    }
+}
+
 impl TtsBackend for ChatterboxTts {
     fn warm(&self) -> Result<(), AppError> {
         let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
@@ -795,52 +947,24 @@ impl TtsBackend for ChatterboxTts {
         if chunks.is_empty() {
             return Ok(());
         }
-        let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        let loaded = self.ensure_loaded(&mut guard)?;
-        let sample_rate = loaded.model.sample_rate;
-        for chunk in chunks {
-            if cancel.is_cancelled() {
-                return Err(AppError::StreamAborted("voice cancelled".into()));
-            }
-            let options = GenerateOptions {
-                max_new_tokens: NonZeroU32::new(1024).expect("non-zero"),
-                ..GenerateOptions::default()
-            };
-            let samples = loaded
-                .model
-                .generate_with_voice(&chunk, &loaded.voice, options)
-                .map_err(|e| AppError::Internal(format!("Chatterbox synthesis failed: {e}")))?;
-            if cancel.is_cancelled() {
-                return Err(AppError::StreamAborted("voice cancelled".into()));
-            }
-            if samples.is_empty() {
-                continue;
-            }
-            let peak =
-                samples.iter().fold(
-                    0.0f32,
-                    |acc, &s| if s.is_finite() { acc.max(s.abs()) } else { acc },
-                );
-            let scale = if peak > 0.98 { 0.98 / peak } else { 1.0 };
-            let mut resampler = LinearResampler::new(sample_rate, SAMPLE_RATE_24K);
-            let mut pcm: Vec<i16> = Vec::with_capacity(
-                samples.len() * SAMPLE_RATE_24K as usize / sample_rate.max(1) as usize + 8,
-            );
-            resampler.process(&samples, |s| pcm.push(f32_to_i16(s * scale)));
-            resampler.flush(|s| pcm.push(f32_to_i16(s * scale)));
-            for frame in pcm.chunks(DSP_CALLBACK_FRAMES) {
-                if cancel.is_cancelled() {
-                    return Err(AppError::StreamAborted("voice cancelled".into()));
-                }
-                on_pcm24(frame)?;
-            }
+        self.speak_chunks(&chunks, cancel, on_pcm24)
+    }
+
+    fn speak_prepared(
+        &self,
+        chunk: &str,
+        cancel: &CancellationToken,
+        on_pcm24: &mut dyn FnMut(&[i16]) -> Result<(), AppError>,
+    ) -> Result<(), AppError> {
+        if chunk.trim().is_empty() {
+            return Ok(());
         }
-        Ok(())
+        self.speak_chunks(&[chunk.to_string()], cancel, on_pcm24)
     }
 
     fn description(&self) -> String {
         format!(
-            "Chatterbox Nano v2 ONNX ({}, {} Hz, {})",
+            "Chatterbox Nano v2 ONNX (CPU language model, {} encoder/decoder, {} Hz, {})",
             ort_env::ACCELERATION_LABEL,
             SAMPLE_RATE_24K,
             self.model_dir.display()
@@ -988,6 +1112,47 @@ mod tests {
     fn split_text_for_tts_returns_nothing_for_emoji_only_text() {
         assert!(split_text_for_tts("🎉 🎉").is_empty());
         assert_eq!(prepare_speech_text("  "), "");
+    }
+
+    #[test]
+    fn split_text_for_tts_keeps_sentence_prosody_and_short_first_chunk() {
+        let reply = "I found the parser issue and updated the tokenizer, so long chats keep their context. The regression test passes now, and the full history stays in the thread.";
+        let chunks = split_text_for_tts(reply);
+        assert_eq!(
+            chunks.len(),
+            2,
+            "two sentences should not be split at commas: {chunks:?}"
+        );
+        assert!(chunks[0].chars().count() <= 110, "first chunk {chunks:?}");
+        assert!(
+            chunks[0].ends_with("context."),
+            "sentence boundary kept: {chunks:?}"
+        );
+        assert!(chunks.iter().all(|c| c.chars().count() <= MAX_TTS_CHARS));
+
+        let long = "First, Slate checks the context window carefully. Second, it summarizes the older messages while keeping the complete history. Third, the local model answers the newest question, and speech continues without pausing the rest of the conversation.";
+        let chunks = split_text_for_tts(long);
+        assert_eq!(
+            chunks.len(),
+            2,
+            "later short sentences combine under the larger cap: {chunks:?}"
+        );
+        assert!(chunks[0].chars().count() <= 110);
+        assert!(chunks.iter().all(|c| c.chars().count() <= MAX_TTS_CHARS));
+    }
+
+    #[test]
+    fn soft_limiter_preserves_quiet_audio_and_bounds_peaks() {
+        for sample in [-0.8, -0.2, 0.0, 0.2, 0.8, 0.9] {
+            assert!((soft_limit_sample(sample) - sample).abs() < 1e-6);
+        }
+        for sample in [-10.0, -1.5, 1.5, 10.0] {
+            let out = soft_limit_sample(sample);
+            assert!(out.is_finite());
+            assert!(out.abs() <= LIMITER_CEIL);
+            assert_eq!(out.signum(), sample.signum());
+        }
+        assert_eq!(soft_limit_sample(f32::NAN), 0.0);
     }
 
     #[test]

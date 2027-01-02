@@ -5,7 +5,7 @@ import { createAppStore } from '../store/createAppStore';
 import { activeConversationId, messagesOf } from '../store/slices/chat';
 import { emitToChannel, mockBackend } from '../test/ipc';
 import { interruptVoice, openVoiceStage, resetVoiceRuntime } from './voiceRuntime';
-import { moveVoiceHere } from './voiceActions';
+import { moveVoiceHere, openVoiceStage as openVoiceStageAction, resumeVoice, toggleDictation } from './voiceActions';
 import { useVoiceStore } from './voiceStore';
 
 const DONE: OllamaStreamChunk = { type: 'done', data: { promptEvalCount: 1, evalCount: 1, totalDurationNs: 1, evalDurationNs: 1 } };
@@ -218,6 +218,95 @@ describe('voice session ownership', () => {
     await chatControllerFor(store).regenerate(tabA, reply.id);
     await waitFor(() => expect(calls.filter(c => c.cmd === 'voice_speak')).toHaveLength(2));
     expect(messagesOf(store.getState(), convA).filter(m => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('opening voice mode from Settings never silently retargets a live session owner', async () => {
+    const { store, tabA, tabB, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emitVoice(channel(), [{ type: 'transcriptFinal', data: 'bind owner A' }]);
+    await waitFor(() => expect(useVoiceStore.getState().ownerConversationId).not.toBeNull());
+    const convA = useVoiceStore.getState().ownerConversationId;
+    store.getState().setActiveTab(tabB);
+    openVoiceStageAction(store);
+    await waitFor(() => expect(useVoiceStore.getState().open).toBe(true));
+    expect(useVoiceStore.getState().ownerTabId).toBe(tabA);
+    expect(useVoiceStore.getState().ownerConversationId).toBe(convA);
+  });
+
+  it('Ctrl+M / Use voice from another tab returns to the owner before resuming the mic', async () => {
+    const { calls, store, tabA, tabB, channel } = setup({ voice_set_mode: () => null });
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    store.getState().updateSettings({ voice: { pushToTalk: false } });
+    // Type instead (mutes) while on A, then switch to B.
+    useVoiceStore.setState({ typing: true, muted: true, backendState: 'idle' });
+    store.getState().setActiveTab(tabB);
+    calls.length = 0;
+    resumeVoice(store);
+    await waitFor(() => expect(store.getState().activeTabId).toBe(tabA));
+    await waitFor(() => expect(calls.some(c => c.cmd === 'voice_set_mode' && c.args.mode === 'handsFree')).toBe(true));
+    expect(useVoiceStore.getState().typing).toBe(false);
+    expect(useVoiceStore.getState().muted).toBe(false);
+    void channel;
+  });
+
+  it('a suppressed reply can be spoken again after Regenerate', async () => {
+    let streamCalls = 0;
+    const { calls, store, tabA, channel, channels } = setup({
+      stream_chat: args => {
+        streamCalls += 1;
+        if (streamCalls === 1) return new Promise<null>(() => { /* held open */ });
+        emitToChannel(args.channel, [{ type: 'textDelta', data: 'regenerated answer' }, DONE]);
+        return null;
+      },
+    });
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emitVoice(channel(), [{ type: 'transcriptFinal', data: 'first question' }]);
+    await waitFor(() => expect(channels).toHaveLength(1));
+    const convA = activeConversationId(store.getState(), tabA)!;
+    emitVoice(channel(), [{ type: 'bargeIn' } as unknown as VoiceEvent]);
+    await waitFor(() => expect(store.getState().streams[tabA]?.status ?? 'idle').not.toBe('streaming'));
+    const reply = messagesOf(store.getState(), convA).find(m => m.role === 'assistant')!;
+    const { chatControllerFor } = await import('../chat/chatController');
+    await chatControllerFor(store).regenerate(tabA, reply.id);
+    await waitFor(() => expect(calls.filter(c => c.cmd === 'voice_speak')).toHaveLength(1));
+    expect(messagesOf(store.getState(), convA).filter(m => m.role === 'assistant')).toHaveLength(1);
+  });
+
+  it('keeps the voice owner conversation hydrated when other tabs cycle threads', async () => {
+    const { store, tabB, channel } = setup();
+    store.getState().updateSettings({ memoryProfile: 'low' });
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    emitVoice(channel(), [{ type: 'transcriptFinal', data: 'owner prompt' }]);
+    await waitFor(() => expect(useVoiceStore.getState().ownerConversationId).not.toBeNull());
+    const convA = useVoiceStore.getState().ownerConversationId!;
+    // Age every conversation past the 10 s recent-write grace, then cycle threads in tab B.
+    const old = new Date(Date.now() - 60_000).toISOString();
+    store.setState(s => ({
+      convMeta: Object.fromEntries(Object.entries(s.convMeta).map(([id, meta]) => [id, { ...meta, updatedAt: old }])),
+    }));
+    store.getState().setActiveTab(tabB);
+    for (let i = 0; i < 5; i += 1) {
+      store.getState().ensureConversation(tabB);
+      store.getState().newConversation(tabB);
+    }
+    expect(store.getState().messages[convA]).toBeDefined();
+    expect(store.getState().convMeta[convA]).toBeDefined();
+  });
+
+  it('keeps dictation bound when a tab is replaced (folder repair/relocate)', async () => {
+    const { store, tabA, channel } = setup();
+    toggleDictation(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const prev = store.getState().tabs.find(t => t.id === tabA)!;
+    store.getState().replaceTab(tabA, { ...prev, id: 'tab-relocated', workspaceRoot: 'C:\\relocated' });
+    await waitFor(() => expect(useVoiceStore.getState().ownerTabId).toBe('tab-relocated'));
+    emitVoice(channel(), [{ type: 'transcriptFinal', data: 'still dictating' }]);
+    expect(store.getState().composers['tab-relocated']?.draft).toBe('still dictating');
+    expect(useVoiceStore.getState().dictating).toBe(true);
   });
 
   it('ignores delayed speech chunks after an interrupt and guards the TTS synthesis window', async () => {
