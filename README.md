@@ -10,7 +10,7 @@
   a file or runs a command unless you approve that action. Cloud models are optional and chat-only
   for now.
   <br><br>
-  <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4"><strong>Download Slate 0.5.4 Beta</strong></a>
+  <a href="https://github.com/ibra-Tuna/Slate/releases/tag/v0.6.0"><strong>Download Slate 0.6.0 Beta</strong></a>
   &nbsp;·&nbsp; <a href="https://ibra-tuna.github.io/Slate/">Website</a>
   &nbsp;·&nbsp; <a href="#get-slate-windows">Get started</a>
   &nbsp;·&nbsp; <a href="docs/SHORTCUTS.md">Keyboard shortcuts</a>
@@ -32,26 +32,27 @@
 
 <br>
 
-## Before you download (v0.5.4 Beta)
+## Before you download (v0.6.0 Beta)
 
-> **Upcoming v0.6.0 (branch, not yet published):** the `release/v0.6.0-audit-voice-context` branch
-> hardens voice ownership/interruption across tabs and conversations, adds hands-free barge-in while
-> Slate generates or speaks (with an echo-probe gate against its own voice), adds local context
-> compaction with inspectable summaries, redesigns the voice composer around a compact visualizer
-> with an accessible transcript disclosure, improves local voice latency and natural pacing
-> (sentence chunks, CPU language model + DirectML encoder/decoder, per-token cancellation; see
-> `docs/PERF.md` §14), and fixes settings/restore/model-manager QoL issues. Nothing below changes for
-> the published v0.5.4 download until this branch is approved, merged and released.
-
-**Release status:** this repository is on **v0.5.4 Beta** (tag `v0.5.4`), the unified local model and quieter UI pass recorded in [CHANGELOG.md](CHANGELOG.md), published as a beta pre-release while `releases/latest` remains on v0.5.3. Earlier releases remain available on the [releases page](https://github.com/ibra-Tuna/Slate/releases). Download v0.5.4 from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4). Back up your data before upgrading and keep a copy of files you edit.
+**Release status:** this repository is on **v0.6.0 Beta** (tag `v0.6.0`), the voice ownership, context compaction, hands-free barge-in, local voice performance and quality-of-life release recorded in [CHANGELOG.md](CHANGELOG.md) and [docs/RELEASE-NOTES-v0.6.0.md](docs/RELEASE-NOTES-v0.6.0.md), published as a beta pre-release while `releases/latest` remains on v0.5.4. Earlier releases remain available on the [releases page](https://github.com/ibra-Tuna/Slate/releases). Download v0.6.0 from its [release page](https://github.com/ibra-Tuna/Slate/releases/tag/v0.6.0) (`SlateSetup.exe` 66,199,552 bytes, unsigned; SHA-256 `088dc629d67eccd0271d3b62fb9fbe011ce1e0fadecdc91d3b1abd31863b610a`; `SlateSetup.exe.sha256`). Back up your data before upgrading and keep a copy of files you edit.
 
 - **System:** Windows 10 or 11 x64 with the Microsoft Edge WebView2 runtime (included in current Windows; the setup checks for it).
 - **Graphics card:** local Ollama models need a graphics card that Ollama supports (CUDA on an NVIDIA card is recommended). Without one, only cloud models work, and those are chat-only for now.
 - **Ollama:** 0.9.0 or newer; older versions show an error with a download link. Local model folders are optional; assigning a model folder enables the local model catalog, manifest verification and local voice.
 - **Local voice:** Parakeet Ultra ONNX speech-to-text and Chatterbox Nano v2 ONNX text-to-speech run in Rust through ONNX Runtime DirectML; the installer ships `DirectML.dll`. The voice models are a separate download (about 3.2 GB).
-- **Installer:** `SlateSetup.exe` is a custom per-user bootstrapper, about **66 MB** in v0.5.4, and **unsigned** (Windows SmartScreen may warn). Each published release also ships `SlateSetup.exe.sha256` and a GitHub build provenance attestation; check the hash before running. Setup checks for WebView2 and Ollama, updates in place and keeps user data, asks before downgrading, installs `LICENSE` and `THIRD-PARTY-NOTICES.txt` beside `slate.exe`, and removes its files cleanly (uninstall `--purge-data` also removes Slate settings, history and saved API keys; workspaces, models and Ollama data are never touched).
+- **Installer:** `SlateSetup.exe` is a custom per-user bootstrapper, about **66 MB** in v0.6.0, and **unsigned** (Windows SmartScreen may warn). Each published release also ships `SlateSetup.exe.sha256` and a GitHub build provenance attestation; check the hash before running. Setup checks for WebView2 and Ollama, updates in place and keeps user data, asks before downgrading, installs `LICENSE` and `THIRD-PARTY-NOTICES.txt` beside `slate.exe`, and removes its files cleanly (uninstall `--purge-data` also removes Slate settings, history and saved API keys; workspaces, models and Ollama data are never touched).
 - **Models are separate:** local Ollama models are imported from your own GGUF files as one multimodal `slate-unified` model (Qwen3.5-4B Q4_K_M + HauhauCS BF16 projector, about 3.4 GB in Ollama's store) plus the 230M `slate-router` gatekeeper; the two ONNX voice model folders are also separate (about 3.2 GB). Slate never downloads models for you and never falls back to official Ollama library models.
 - **Cloud is opt-in and chat-only:** keys stay in the OS keychain (Windows Credential Manager) and are read only by the Rust core; saved keys are host-bound, and the window sees only the last four characters. The agent and image input need a local model.
+
+### Voice ownership, compaction, hands-free barge-in and faster local voice in v0.6.0 Beta
+
+**v0.6.0 Beta** hardens voice ownership and interruption, adds inspectable local context compaction, redesigns the voice composer/visualizer, and makes local Chatterbox speech substantially faster while preserving natural sentence pacing:
+
+- **Voice ownership & hands-free barge-in.** Voice sessions stay bound to their tab and conversation across switches, minimize, Settings and restart, with scoped approvals and explicit **Move here** ownership transfer. Hands-free barge-in while Slate generates or speaks uses an adaptive noise-floor/sustained-attack detector plus a brief playback echo probe (pause, verify, resume on false alarm) so Slate's own voice and ordinary noise do not repeatedly interrupt; it stops the owner reply/playback and captures the new request. Manual Space/Interrupt and push-to-talk remain available, and push-to-talk release flushes its last phrase.
+- **Context compaction.** Long local chats can be compacted into a persisted summary with a cutoff while full history stays visible. The Rust request builder injects the summary as untrusted reference data after the frozen system prompt, bounds it to the context budget, keeps tool-call/result pairs valid, and rejects oversized requests clearly. `/compact`, Session menu, runtime popover, automatic compaction, Cancel and inspect/Recompact/Remove are included; cloud-model compaction is refused. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- **Faster, more natural local TTS.** Sentence-level chunks with a short first chunk preserve prosody and cut decoder invocations; the Chatterbox language model and token embedder run on the ORT CPU EP while speech encoder/decoder stay on DirectML, per-token cancellation stops synthesis promptly, and a soft limiter avoids per-chunk loudness pumping. Measured debug warm reply RTF improved from 1.40 to 0.62–0.67 (realistic 9 s reply total 4.9–6.4 s, first audio 2.7–3.8 s) and voice-stack VRAM dropped by ~659 MiB; see [docs/PERF.md](docs/PERF.md) section 14 for full measurements and limits.
+- **Visualizer & composer.** The compact visualizer-first panel includes accessible transcript disclosure, owner/status, scoped approvals/errors, DPR-correct orb/wave/pillars canvases with visibility/context-restore handling, 30 fps idle cap and reduced-motion support.
+- **Release and QoL fixes.** Approvals, Review mute, backup/restore safety, persistence freeze/delete ordering, model-manager clarity, tab replacement voice binding, compaction edge cases, visualizer DPR restore and transient WASAPI overrun handling are fixed; `zbus`/`zbus_macros` were updated to 5.19.3 for RUSTSEC-2026-0752.
 
 ### Unified local model and quieter UI in v0.5.4 Beta
 
@@ -108,7 +109,7 @@ Because this is a beta, back up your data before upgrading (**Settings → About
 ## Get Slate (Windows)
 
 1. Install [Ollama](https://ollama.com/download/windows) (0.9.0 or newer) and start it.
-2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4) and its `SlateSetup.exe.sha256` from the [v0.5.4 Beta release](https://github.com/ibra-Tuna/Slate/releases/tag/v0.5.4). The installer is **unsigned**, so Windows SmartScreen may warn. In PowerShell, next to the download, check the hash before running it:
+2. Download [`SlateSetup.exe`](https://github.com/ibra-Tuna/Slate/releases/tag/v0.6.0) and its `SlateSetup.exe.sha256` from the [v0.6.0 Beta release](https://github.com/ibra-Tuna/Slate/releases/tag/v0.6.0). The installer is **unsigned**, so Windows SmartScreen may warn. In PowerShell, next to the download, check the hash before running it:
 
    ```powershell
    Get-FileHash .\SlateSetup.exe -Algorithm SHA256

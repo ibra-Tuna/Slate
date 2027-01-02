@@ -23,10 +23,23 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
-## v0.6.0 - voice ownership, context compaction, local voice performance and QoL (unreleased branch)
+## v0.6.0 - voice ownership, context compaction, local voice performance and QoL (2027-01-02)
 
-Branch: `release/v0.6.0-audit-voice-context` (not merged or published; merging to `main`, tagging
-and publishing require explicit approval). Base: `6040668` (`v0.5.4`). Plan/result summary:
+Branch: `release/v0.6.0-audit-voice-context` (merged into `main` via PR #5 at merge commit
+`63cbc74` on 2027-01-02; published as a **beta pre-release**, tag `v0.6.0`, release title
+`Slate v0.6.0 (Beta)`, `--latest=false`, `isPrerelease: true`, at 2027-01-02T10:10:51Z:
+https://github.com/ibra-Tuna/Slate/releases/tag/v0.6.0). Base: `6040668` (`v0.5.4`).
+
+Release assets: `SlateSetup.exe` (66,199,552 bytes, unsigned; SHA-256
+`088dc629d67eccd0271d3b62fb9fbe011ce1e0fadecdc91d3b1abd31863b610a`) plus
+`SlateSetup.exe.sha256` (80 bytes; content matches the recorded asset SHA-256). Releases API asset
+digest matches the checksum file; build provenance attestation exists for the same subject digest
+(workflow `release.yml` at `refs/tags/v0.6.0`, commit `63cbc74`). `releases/latest` remains v0.5.4.
+CI: PR #5 run `53278912969` and main push run `53279585551` succeeded; Release run `53279689725`
+succeeded for all checks, `windows-installer` and `publish`. `zbus`/`zbus_macros` were updated to
+5.19.3 for RUSTSEC-2026-0752 before merge. Full asset download was not completed locally in this
+environment; the checksum asset was downloaded with curl and matched, and provenance was verified
+through the GitHub attestation API + payload digest. Plan/result summary:
 
 - [x] Voice ownership/interruption: session bound to `(ownerTabId, ownerConversationId)`; switching
   tabs/chats keeps speech with the owner; auto-speak suppressed off-owner; explicit Move here;
@@ -70,10 +83,13 @@ and publishing require explicit approval). Base: `6040668` (`v0.5.4`). Plan/resu
   live debug ONNX voice round-trip with before/after metrics and concurrent LLM/TTS smoke; real
   fifine SC3 mic/speaker hardware smoke; packaged release build + silent install + launch
   screenshot + voice pill/panel (Orb) check. Details in `docs/PERF.md` §14.
-- [ ] Before publishing: human-speaking-into-microphone barge-in check, packaged GUI interactive
-  chat/approval/voice-turn smoke, Wave/Pillars in the packaged window, optional release-build voice
-  timing re-measure; review the vendored `chatterbox-rs` patch on upstream updates. Not required for
-  this branch hand-off.
+- [x] Release completed (2027-01-02): PR #5 merged (`63cbc74`), tag `v0.6.0` pushed, Release
+  workflow `53279689725` green, beta pre-release published with `SlateSetup.exe` +
+  `SlateSetup.exe.sha256` and build provenance attestation; `releases/latest` remains v0.5.4.
+- [ ] Remaining manual checks (not release blockers): human-speaking-into-microphone barge-in,
+  packaged GUI interactive chat/approval/voice-turn smoke, Wave/Pillars in the packaged window,
+  optional release-build voice timing re-measure; review the vendored `chatterbox-rs` patch on
+  upstream updates.
 
 Known limitations are listed in `CHANGELOG.md` and `docs/PERF.md` §14 (human physical barge-in and
 packaged GUI interactions not automated; cold TTS load still dominates first audio; echo-probe

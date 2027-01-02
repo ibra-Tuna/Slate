@@ -4,11 +4,13 @@ Notable changes to Slate, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use
 [Semantic Versioning](https://semver.org/).
 
-## [0.6.0] - 2027-01-01 (unreleased branch `release/v0.6.0-audit-voice-context`)
+## [0.6.0] - 2027-01-02
 
 Release audit and hardening pass focused on reliable voice ownership/interruption, local voice and
 model performance, context compaction, a compact voice composer/visualizer, and practical quality
 fixes. No model files, Ollama aliases, voice downloads or user data are changed by upgrading.
+
+Published as a beta pre-release (tag `v0.6.0`) on 2027-01-02: https://github.com/ibra-Tuna/Slate/releases/tag/v0.6.0 (`SlateSetup.exe` 66,199,552 bytes, unsigned, SHA-256 `088dc629d67eccd0271d3b62fb9fbe011ce1e0fadecdc91d3b1abd31863b610a`; `SlateSetup.exe.sha256` matches; `releases/latest` remains v0.5.4).
 
 ### Added
 
