@@ -14,6 +14,7 @@
 pub mod agent;
 pub mod attachments;
 pub mod changes;
+pub mod compaction;
 pub mod conversations;
 pub mod diagnostics;
 pub mod files;
@@ -80,6 +81,11 @@ pub async fn stream_chat(
             }
         }
     }
+    if state.has_agent_run(&request.tab_id) {
+        return Err(AppError::Busy("this tab already has an agent run".into()));
+    }
+    // A new user turn takes priority over background auto-compaction for this tab.
+    state.cancel(&format!("compact:{}", request.tab_id));
     let run = state.begin(request.tab_id.clone());
     let env = Some(env_context(store.tab_root(&request.tab_id).as_deref()));
     let result = stream_chat_turn_with(&state, &request, false, env, &run, &mut |chunk| {

@@ -41,6 +41,7 @@ fn request(model: &str) -> ChatRequest {
         context_length: 8192,
         think: Some(json!("on")),
         cloud: None,
+        compaction: None,
     }
 }
 

@@ -116,6 +116,7 @@ export interface AgentRunParams {
   tabId: string; conversationId: string; messageId: string; model: string;
   userMessage: ApiMessage; history?: ApiMessage[]; mentions?: string[]; think?: AgentRunRequest['think'];
   planMode?: boolean;
+  compaction?: { summary: string } | null;
   scheduler?: FrameScheduler; now?: () => number;
   onSettle: (status: MessageStatus, error: AppErrorView | null) => void;
 }
@@ -240,7 +241,7 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
   const channel = deps.makeChannel();
   channel.onmessage = handle;
   const think = p.think == null || p.think === '' ? 'off' : p.think;
-  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: p.mentions ?? [], think, planMode: !!p.planMode };
+  const request: AgentRunRequest = { tabId: p.tabId, conversationId: p.conversationId, model: p.model, userMessage: p.userMessage, history: p.history ?? [], mentions: p.mentions ?? [], think, planMode: !!p.planMode, compaction: p.compaction ?? null };
   const runIdP = deps.run(request, channel).then(r => { id = r; return r; });
   runIdP.catch(err => { const e = toErr(err); finish(e.kind === 'StreamAborted' ? 'stopped' : 'error', e.kind === 'StreamAborted' ? null : e); });
   // `agent_run` that resolves without a `finished` frame still ends the turn.
@@ -254,17 +255,34 @@ export function startAgentRun(store: AppStore, p: AgentRunParams): AgentHandle {
       if (settled || stoppedByUser) return;
       stoppedByUser = true;
       ctl.dispose();
-      if (id) S().clearApprovals(id);
-      void runIdP.then(r => {
-        S().clearApprovals(r);
-        return deps.cancel(r);
-      }).catch(() => {});
+      const sendCancel = (runId: string) => {
+        S().clearApprovals(runId);
+        return deps.cancel(runId).catch(() => {});
+      };
+      // Send the abort synchronously once the run id is known so a follow-up barge-in turn cannot
+      // race the old run's active slot and be rejected as Busy.
+      if (id) {
+        void sendCancel(id);
+      } else {
+        void runIdP.then(sendCancel).catch(() => {});
+      }
     },
   };
 }
 
-/** Allow once / Deny / Always (this session). Removes the card at once; Rust owns the real decision. */
+/** Allow once / Deny / Always: remove the card only after Rust accepts the decision. */
 export async function respondApproval(store: AppStore, runId: string, callId: string, decision: ApprovalDecision): Promise<void> {
-  store.getState().removeApproval(runId, callId);
-  try { await deps.respond(runId, callId, decision); } catch { /* the run may have ended */ }
+  try {
+    await deps.respond(runId, callId, decision);
+    store.getState().removeApproval(runId, callId);
+  } catch (error) {
+    const message = error && typeof error === 'object' && 'message' in error
+      ? String((error as { message: unknown }).message)
+      : 'The approval could not be delivered.';
+    store.getState().pushToast({
+      message: `Could not send that approval: ${message || 'the run may have ended.'}`,
+      tone: 'danger',
+      ms: 7000,
+    });
+  }
 }

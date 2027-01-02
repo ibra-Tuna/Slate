@@ -12,13 +12,14 @@ import { filterSlashCommands } from '../../chat/slashCommands';
 import type { MentionCandidate } from '../../shared/uiTypes';
 import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
+import { Button } from '../../primitives/Button';
 import { focusOldestApproval } from '../../lib/approvalFocus';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { composerOf } from '../../store/slices/composer';
 import { isBusy, streamOf } from '../../store/slices/stream';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { closeVoiceStage, resumeVoice, toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
-import { useVoiceStore } from '../../voice/voiceStore';
+import { expandVoice, finishDictation, moveVoiceHere, resumeVoice, toggleDictation, toggleVoiceStage } from '../../voice/voiceActions';
+import { useVoiceStore, voiceOwnsContext } from '../../voice/voiceStore';
 import { AttachmentChips } from './composer/AttachmentChips';
 import { AttachmentPreviewLazy } from './composer/attachmentPreviewLazy';
 import { previewFromPending } from './composer/attachmentPreviewData';
@@ -40,6 +41,7 @@ export const preloadVoicePanel = VoicePanelLazy.preload;
 export function PromptCapsule() {
   const store = useAppStoreApi();
   const tabId = useAppStore(st => st.activeTabId);
+  const activeConvId = useAppStore(st => activeConversationId(st, st.activeTabId));
   const draft = useAppStore(st => composerOf(st, st.activeTabId).draft);
   const attachments = useAppStore(st => composerOf(st, st.activeTabId).attachments);
   const queued = useAppStore(st => composerOf(st, st.activeTabId).queued);
@@ -49,12 +51,26 @@ export function PromptCapsule() {
   const voiceOpen = useVoiceStore(st => st.open);
   const voiceMinimized = useVoiceStore(st => st.minimized);
   const voiceTyping = useVoiceStore(st => st.open && st.typing && !st.minimized);
-  const showVoicePanel = voiceOpen && !voiceMinimized && !voiceTyping;
+  const voiceOwnerTab = useVoiceStore(st => st.ownerTabId);
+  const voiceOwnerConversation = useVoiceStore(st => st.ownerConversationId);
+  const voiceOwnerHere = voiceOwnsContext(
+    { ownerTabId: voiceOwnerTab, ownerConversationId: voiceOwnerConversation, dictating: false },
+    tabId, activeConvId,
+  );
+  const showVoicePanel = voiceOpen && !voiceMinimized && !voiceTyping && voiceOwnerHere;
   const dictatingAny = useVoiceStore(st => st.dictating);
   const dictatingOwner = useVoiceStore(st => st.dictating && st.ownerTabId === tabId);
-  const dictationPartial = useVoiceStore(st => st.partial);
+  const dictatingPartial = useVoiceStore(st => st.partial);
   const voiceError = useVoiceStore(st => st.error);
   const showVoiceError = !voiceOpen && !!voiceError;
+  const ownerTitle = useAppStore(st => {
+    const conv = voiceOwnerConversation ? st.convMeta[voiceOwnerConversation] ?? st.conversations.find(c => c.id === voiceOwnerConversation) : undefined;
+    const tab = voiceOwnerTab ? st.tabs.find(t => t.id === voiceOwnerTab) : undefined;
+    return conv?.title || tab?.title || 'another chat';
+  });
+  const voiceElsewhere = voiceOpen && !voiceMinimized && !voiceTyping && !voiceOwnerHere && !dictatingAny;
+  const dictationElsewhere = dictatingAny && !dictatingOwner;
+  const dictationSendingRef = useRef(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [capsule, setCapsule] = useState<HTMLDivElement | null>(null);
@@ -165,12 +181,29 @@ export function PromptCapsule() {
   const allReady = attachments.every(a => a.status === 'ready');
   const canSend = (draft.trim().length > 0 || attachments.length > 0) && allReady;
   const submit = () => {
+    // Sending while dictating flushes the unfinished phrase into the draft first so no spoken
+    // words are lost, then sends whatever the draft contains.
+    if (dictatingOwner) {
+      if (dictationSendingRef.current) return;
+      dictationSendingRef.current = true;
+      void finishDictation().then(() => {
+        const cur = composerOf(store.getState(), tabId);
+        const ready = cur.attachments.every(a => a.status === 'ready');
+        if ((cur.draft.trim().length > 0 || cur.attachments.length > 0) && ready) {
+          const r = ctl.send(tabId);
+          setNote(r === 'blocked' ? 'The selected model cannot read images. Pick a vision model or remove the images.' : '');
+        }
+      }).catch(() => {
+        setNote('Could not finish dictation. Your draft was kept.');
+      }).finally(() => {
+        dictationSendingRef.current = false;
+      });
+      return;
+    }
     if (!canSend) return;
     const r = ctl.send(tabId);
     setNote(r === 'blocked' ? 'The selected model cannot read images. Pick a vision model or remove the images.' : '');
     if (voiceError) useVoiceStore.setState({ error: null });
-    // UI-9: sending turns the microphone off instead of leaving dictation listening.
-    if (dictatingOwner) closeVoiceStage();
   };
   const pick = (index: number) => {
     const el = ref.current; const it = items[index];
@@ -248,8 +281,29 @@ export function PromptCapsule() {
     if (fl.length) void attachFiles(store, tabId, fl);
   };
 
+  const voiceReturning = voiceOpen && (voiceMinimized || !voiceOwnerHere);
+  const voiceBtnLabel = !voiceOpen
+    ? 'Voice mode'
+    : voiceMinimized
+      ? 'Show voice panel'
+      : voiceReturning
+        ? 'Return to voice chat'
+        : 'Close voice mode';
   return (
     <div className={s.wrap}>
+      {voiceElsewhere && (
+        <div className={s.voiceElsewhere} role="status" data-testid="voice-elsewhere">
+          <span className={s.voiceElsewhereText}>Voice is active in <strong>{ownerTitle}</strong></span>
+          <Button size="sm" variant="ghost" onClick={() => expandVoice(store)}>Return</Button>
+          <Button size="sm" variant="secondary" onClick={() => moveVoiceHere(store)}>Move here</Button>
+        </div>
+      )}
+      {dictationElsewhere && (
+        <div className={s.voiceElsewhere} role="status" data-testid="dictation-elsewhere">
+          <span className={s.voiceElsewhereText}>Dictation is listening in <strong>{ownerTitle}</strong></span>
+          <Button size="sm" variant="ghost" onClick={() => toggleDictation(store)}>Move dictation here</Button>
+        </div>
+      )}
       {showVoicePanel ? (
         <Suspense fallback={null}><VoicePanel /></Suspense>
       ) : (
@@ -272,7 +326,7 @@ export function PromptCapsule() {
         {dictatingOwner && (
           <p className={s.listenStatus} role="status" data-testid="dictation-status">
             <span className={s.listenLabel}>Listening…</span>
-            {dictationPartial && <span className={s.listenPartial}>{dictationPartial}</span>}
+            {dictatingPartial && <span className={s.listenPartial}>{dictatingPartial}</span>}
           </p>
         )}
         {(note || showVoiceError || attachments.some(a => a.status === 'error')) && (
@@ -334,11 +388,14 @@ export function PromptCapsule() {
                 <button
                   type="button"
                   className={s.voiceBtn}
-                  aria-label="Voice mode"
-                  aria-pressed={voiceOpen}
+                  aria-label={voiceBtnLabel}
+                  aria-pressed={voiceOpen && voiceOwnerHere}
                   aria-keyshortcuts="Control+M Meta+M"
-                  title={voiceOpen ? 'Close voice mode (Ctrl M)' : 'Voice mode (Ctrl M)'}
-                  onClick={() => toggleVoiceStage(store)}
+                  title={voiceBtnLabel}
+                  onClick={() => {
+                    if (voiceReturning) expandVoice(store);
+                    else toggleVoiceStage(store);
+                  }}
                 >
                   <AnimatedIcon name={voiceOpen ? 'voice-wave' : 'voice-orb'} size={16} paused={!voiceOpen} />
                 </button>

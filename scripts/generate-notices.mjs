@@ -125,10 +125,13 @@ function cargoPackages(manifest) {
 
 for (const manifest of ['src-tauri/Cargo.toml', 'installer/Cargo.toml']) {
   for (const pkg of cargoPackages(manifest)) {
-    // Local workspace crates are Slate itself, not third-party packages.
-    if (!pkg.source) continue;
+    // Local workspace crates are Slate itself, not third-party packages. Vendored third-party
+    // crates under src-tauri/vendor (Slate's chatterbox-rs patch) keep their upstream licence.
     const dir = pkg.manifest_path ? join(pkg.manifest_path, '..') : '';
-    addPackage('cargo', pkg.name, pkg.version, pkg.license, pkg.repository || pkg.homepage || '', readLicenseText(dir));
+    const vendored = dir.replaceAll('\\', '/').includes('/src-tauri/vendor/');
+    if (!pkg.source && !vendored) continue;
+    const repo = pkg.repository || pkg.homepage || (vendored ? 'vendored; see src-tauri/vendor/ and SLATE-PATCH.md' : '');
+    addPackage('cargo', pkg.name, pkg.version, pkg.license, repo, readLicenseText(dir));
   }
 }
 

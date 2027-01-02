@@ -308,7 +308,12 @@ impl Run<'_, '_> {
         // SEC-2: tool output carried in from earlier turns gets its untrusted label back, and
         // ANY tool from a non-Edit category keeps the run tainted (unknown/missing counts too).
         let mut history = req.history.clone();
-        let mut history_tainted = false;
+        // A compacted summary may contain text from tool outputs; keep the run tainted so
+        // approval cards continue to flag untrusted context.
+        let mut history_tainted = req
+            .compaction
+            .as_ref()
+            .is_some_and(|c| !c.summary.trim().is_empty());
         for m in history.iter_mut().filter(|m| m.role == "tool") {
             let tool_name = m.tool_name.clone().unwrap_or_default();
             let category = (!tool_name.is_empty())
@@ -327,7 +332,6 @@ impl Run<'_, '_> {
         let mut messages = history;
         let turn_start = messages.len();
         messages.push(req.user_message.clone());
-        let per_tool_chars = (history_budget(deps.settings.context_length, true) / 4).max(64) * 3;
         let mut call_history: Vec<(String, String)> = Vec::new();
         let (mut steps, mut consecutive_json_failures, mut tainted) = (0u32, 0u32, history_tainted);
         // Last few prior turns and the environment block for the directed tool helper (AI-2).
@@ -423,6 +427,34 @@ impl Run<'_, '_> {
                 return self.finish(MessageStatus::Error);
             }
         };
+        // Size the agent turn from the effective context the request builder will actually send
+        // (model max + VRAM auto-fit), not the raw setting ceiling.
+        let fit = if deps.state.auto_fit_context() {
+            caps.fit_context
+        } else {
+            None
+        };
+        let effective_cap = crate::services::request_builder::resolve_context_cap(
+            deps.settings.context_length,
+            caps.max_context_length,
+            None,
+            fit,
+            deps.settings.context_safety.as_ref(),
+        );
+        let effective_ctx = effective_cap.effective;
+        let summary_tokens = req
+            .compaction
+            .as_ref()
+            .filter(|c| !c.summary.trim().is_empty())
+            .map(|c| {
+                crate::services::request_builder::estimate_text_tokens(&c.summary)
+                    .min((effective_ctx as usize) / 16)
+                    .max(32)
+                    + 80
+            })
+            .unwrap_or(0);
+        let per_tool_chars =
+            (history_budget(effective_ctx, true).saturating_sub(summary_tokens) / 4).max(64) * 3;
         let native_tools = caps.supports_tools();
         // Keep the legacy native agent behaviour when no router model answered (no extra
         // hidden classification gating tools); a real router response decides `tools`.
@@ -551,10 +583,10 @@ impl Run<'_, '_> {
             );
             // Keep the current turn within the model's history budget; older tool outputs are
             // shortened first and the user's task is never dropped (AI-1).
-            let budget = history_budget(deps.settings.context_length, use_tools);
+            let budget = history_budget(effective_ctx, use_tools).saturating_sub(summary_tokens);
             if !shrink_current_turn(&mut messages, turn_start, budget, dynamic.as_deref()) {
                 let e = AppError::Config(
-                    "The conversation is too large for this model's context window. Increase Context size or start a new thread.".into(),
+                    "The conversation is too large for this model's context window. Compact the chat, increase Context size or start a new thread.".into(),
                 );
                 self.emit(AgentEvent::Stream(OllamaStreamChunk::Error(e.view())));
                 return self.finish(MessageStatus::Error);
@@ -567,6 +599,7 @@ impl Run<'_, '_> {
                 context_length: deps.settings.context_length,
                 think: think_value.clone(),
                 cloud: None,
+                compaction: req.compaction.clone(),
             };
             let (mut text, mut thinking) = (String::new(), String::new());
             let mut calls: Vec<(String, String, String)> = Vec::new();
@@ -1119,15 +1152,30 @@ async fn execute(
         tool_call_id: Some(call_id.to_string()),
     };
     let (name, args) = (name.to_string(), args.clone());
+    // Wire agent cancellation into blocking tools so aborting a long grep/write stops promptly.
+    let cancel_flag = Arc::new(AtomicBool::new(deps.cancel.is_cancelled()));
+    let watcher = {
+        let flag = cancel_flag.clone();
+        let token = deps.cancel.clone();
+        tokio::spawn(async move {
+            token.cancelled().await;
+            flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        })
+    };
+    let flag = cancel_flag.clone();
     let joined = tokio::task::spawn_blocking(move || match name.as_str() {
         "read_file" => fs::read_file(&sb, &args),
         "list_directory" => fs::list_dir(&sb, &args),
-        "grep_search" => fs::grep(&sb, &args, &AtomicBool::new(false)),
+        "grep_search" => fs::grep(&sb, &args, &flag),
         "write_file" => fs::write_file(&sb, &snaps, &ctx, &args),
         "edit_file" => fs::edit_file(&sb, &snaps, &ctx, &args),
         other => ToolOutput::error(format!("unknown tool `{other}`")),
     })
     .await;
+    watcher.abort();
+    if deps.cancel.is_cancelled() {
+        return ToolOutput::error("The run was cancelled before this tool finished.");
+    }
     joined.unwrap_or_else(|e| ToolOutput::error(format!("tool crashed: {e}")))
 }
 

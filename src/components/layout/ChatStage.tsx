@@ -6,10 +6,6 @@ import { SlateMotionMark } from '../brand/SlateMotionMark';
 import { useMainView } from '../settings/viewStore';
 import { MessageList } from '../chat/MessageList';
 import { PromptCapsule, preloadVoicePanel } from '../chat/PromptCapsule';
-import { ActivityTray } from '../chat/ActivityTray';
-import { ChatHeader } from '../chat/ChatHeader';
-import { SetupNotice } from '../chat/SetupNotice';
-import { WorkspaceStrip } from './WorkspaceStrip';
 import { activeConversationId, messagesOf } from '../../store/slices/chat';
 import { panelMode } from '../../store/slices/layout';
 import { isBusy, streamOf } from '../../store/slices/stream';
@@ -20,6 +16,20 @@ import dock from '../chat/Composer.module.css';
 const SettingsViewLazy = lazyPreload(() => import('../settings/SettingsView').then(m => ({ default: m.SettingsView })));
 const SettingsView = SettingsViewLazy.Component;
 export const preloadSettingsView = SettingsViewLazy.preload;
+const CompactionBannerLazy = lazyPreload(() => import('../chat/CompactionBanner').then(m => ({ default: m.CompactionBanner })));
+const CompactionBanner = CompactionBannerLazy.Component;
+const SetupNoticeLazy = lazyPreload(() => import('../chat/SetupNotice').then(m => ({ default: m.SetupNotice })));
+const SetupNotice = SetupNoticeLazy.Component;
+export const preloadSetupNotice = SetupNoticeLazy.preload;
+const WorkspaceStripLazy = lazyPreload(() => import('./WorkspaceStrip').then(m => ({ default: m.WorkspaceStrip })));
+const WorkspaceStrip = WorkspaceStripLazy.Component;
+export const preloadWorkspaceStrip = WorkspaceStripLazy.preload;
+const ActivityTrayLazy = lazyPreload(() => import('../chat/ActivityTray').then(m => ({ default: m.ActivityTray })));
+const ActivityTray = ActivityTrayLazy.Component;
+export const preloadActivityTray = ActivityTrayLazy.preload;
+const ChatHeaderLazy = lazyPreload(() => import('../chat/ChatHeader').then(m => ({ default: m.ChatHeader })));
+const ChatHeader = ChatHeaderLazy.Component;
+export const preloadChatHeader = ChatHeaderLazy.preload;
 export { preloadVoicePanel };
 
 /** Center stage: chat header, transcript (or the empty hero), first-run notice and composer. */
@@ -71,10 +81,11 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
   return (
     <m.main ref={ref} className={s.center} aria-label="Chat" id="chat-main" tabIndex={-1} data-has-messages={hasMessages ? '' : undefined} data-empty={hasMessages ? undefined : ''} animate={stageAnimate} inert={overlayCovering || undefined}>
       <div className={s.chatHead}>
-        <ChatHeader title={title} />
+        <Suspense fallback={null}><ChatHeader title={title} /></Suspense>
       </div>
       {hasMessages && (
         <div className={s.transcript}>
+          <Suspense fallback={null}><CompactionBanner /></Suspense>
           <MessageList />
         </div>
       )}
@@ -92,13 +103,14 @@ export const ChatStage = forwardRef<HTMLElement>(function ChatStage(_, ref) {
 });
 
 /** Notice + composer share one bottom dock so the notice sits above the capsule. */
-function SetupDock({ empty }: { empty: boolean }) {
+interface SetupDockProps { empty: boolean }
+function SetupDock({ empty }: SetupDockProps) {
   return (
     <div className={dock.dock} data-empty={empty ? '' : undefined}>
-      <SetupNotice />
-      <ActivityTray />
+      <Suspense fallback={null}><SetupNotice /></Suspense>
+      <Suspense fallback={null}><ActivityTray /></Suspense>
       <PromptCapsule />
-      <WorkspaceStrip />
+      <Suspense fallback={null}><WorkspaceStrip /></Suspense>
     </div>
   );
 }

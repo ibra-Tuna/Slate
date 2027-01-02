@@ -115,6 +115,19 @@
 .localFolders { color: var(--text-muted); font-family: var(--font-sans); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
 .localText { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-body); text-wrap: pretty; }
 .path { font-family: var(--font-sans); font-size: var(--fs-meta); color: var(--text-secondary); overflow-wrap: anywhere; }
+.voiceReadiness { display: flex; flex-direction: column; gap: var(--size-2); align-self: stretch; padding-top: var(--size-2); border-top: 1px solid var(--border-subtle); }
+.voiceReadinessTitle { color: var(--text-secondary); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.voiceList { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-1); background: var(--surface-inset); overflow: clip; }
+.voiceRow {
+  display: flex; align-items: center; gap: var(--size-2); flex-wrap: wrap;
+  min-height: var(--control-h); padding: var(--size-1) var(--size-2);
+  border-bottom: 1px solid var(--border-subtle); font-size: var(--fs-micro);
+}
+.voiceRow:last-child { border-bottom: 0; }
+.voiceName { color: var(--text-primary); font-weight: var(--fw-medium); }
+.voiceRole { color: var(--text-muted); }
+.voiceState { display: inline-flex; align-items: center; gap: var(--size-1); margin-inline-start: auto; color: var(--text-secondary); }
+.voiceDetail { flex-basis: 100%; color: var(--status-danger); overflow-wrap: anywhere; }
 
 /* Re-verify (MANIFEST.json): flat rows inside the local panel. */
 .verify { display: flex; flex-direction: column; gap: var(--size-2); align-items: flex-start; align-self: stretch; }

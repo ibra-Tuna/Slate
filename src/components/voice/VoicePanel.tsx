@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Icon } from '../../design/icons/Icon';
 import { focusOldestApproval } from '../../lib/approvalFocus';
 import { Button } from '../../primitives/Button';
 import { IconButton } from '../../primitives/IconButton';
 import { useLayer } from '../../primitives/LayerStackProvider';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
-import { isBusy } from '../../store/slices/stream';
+import { isBusy, streamOf } from '../../store/slices/stream';
 import {
   beginPushToTalk, closeVoiceStage, endPushToTalk, interruptVoice,
   retryVoiceSession, setVoiceMuted,
@@ -25,11 +25,10 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * In-flow composer voice panel: replaces the text composer while voice mode is active on Chat.
- * Transport only — status, visualizer, transcript when there is text, approval/notice/error
- * panels with one action each, Listen/Mute/Interrupt + End, minimize, tiny key hints.
- * Microphone gain, auto-speak, push-to-talk, visualizer style, devices, VAD and engine/model
- * choices live in Settings → Voice only.
+ * In-flow composer voice panel: replaces the text composer while voice mode is active on its
+ * owning chat. A compact visualizer is the primary presentation; transcripts live behind a
+ * disclosure so the panel stays quiet, while status, approvals, errors and essential transport
+ * controls remain immediately readable and keyboard accessible.
  */
 export function VoicePanel() {
   const store = useAppStoreApi();
@@ -44,12 +43,26 @@ export function VoicePanel() {
   const lastReply = useVoiceStore(st => st.lastReply);
   const notice = useVoiceStore(st => st.notice);
   const error = useVoiceStore(st => st.error);
+  const ownerTabId = useVoiceStore(st => st.ownerTabId);
+  const ownerConversationId = useVoiceStore(st => st.ownerConversationId);
 
+  // Visual "thinking" reflects only the conversation voice owns, never another tab's run.
   const chatBusy = useAppStore(st => {
-    for (const stream of Object.values(st.streams)) if (isBusy(stream)) return true;
-    return false;
+    if (!ownerTabId) return false;
+    const stream = streamOf(st, ownerTabId);
+    if (!isBusy(stream)) return false;
+    return !ownerConversationId || stream.conversationId === ownerConversationId;
   });
-  const approvals = useAppStore(st => st.approvals);
+  const ownerTitle = useAppStore(st => {
+    const conv = ownerConversationId ? st.convMeta[ownerConversationId] ?? st.conversations.find(c => c.id === ownerConversationId) : undefined;
+    const tab = ownerTabId ? st.tabs.find(t => t.id === ownerTabId) : undefined;
+    return conv?.title || tab?.title || '';
+  });
+  const allApprovals = useAppStore(st => st.approvals);
+  const approvals = useMemo(
+    () => allApprovals.filter(a => a.tabId === ownerTabId && (!ownerConversationId || a.conversationId === ownerConversationId)),
+    [allApprovals, ownerTabId, ownerConversationId],
+  );
   const oldestApproval = useMemo(
     () => (approvals.length ? [...approvals].sort((a, b) => a.requestedAt - b.requestedAt)[0] : undefined),
     [approvals],
@@ -58,11 +71,15 @@ export function VoicePanel() {
   const pushToTalk = useAppStore(st => st.settings.voice.pushToTalk);
 
   const pttRef = useRef(false);
+  const [held, setHeld] = useState(false);
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const visual = resolveVoiceVisualState({ open, status, backendState, muted, playbackActive, chatBusy });
   const live = status === 'live' && Boolean(sessionId);
   const canInterrupt = live && (visual === 'thinking' || visual === 'talking');
+  const fatalError = status === 'error' || !sessionId;
+  const hasTranscript = Boolean(partial || lastTranscript || lastReply);
 
   useLayer(true, { kind: 'voiceStage', onEscape: () => closeVoiceStage(store) });
 
@@ -96,6 +113,24 @@ export function VoicePanel() {
     return () => window.removeEventListener('keydown', onKey);
   }, [store]);
 
+  // Releasing focus or hiding the window while holding push-to-talk must not leave the mic open.
+  useEffect(() => {
+    const release = () => {
+      if (!pttRef.current) return;
+      pttRef.current = false;
+      setHeld(false);
+      void endPushToTalk();
+    };
+    const onVisibility = () => { if (document.visibilityState === 'hidden') release(); };
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('blur', release);
+      document.removeEventListener('visibilitychange', onVisibility);
+      release();
+    };
+  }, []);
+
   if (!open) return null;
 
   const statusWord = status === 'error'
@@ -112,16 +147,16 @@ export function VoicePanel() {
               ? 'Paused'
               : 'Ready';
 
-  const transcript = visual === 'talking' ? lastReply : partial || lastTranscript;
-
   const startPtt = () => {
     if (pttRef.current) return;
     pttRef.current = true;
+    setHeld(true);
     void beginPushToTalk();
   };
   const stopPtt = () => {
     if (!pttRef.current) return;
     pttRef.current = false;
+    setHeld(false);
     void endPushToTalk();
   };
   const pttPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
@@ -153,6 +188,7 @@ export function VoicePanel() {
     // Keep the session running; Settings/Models show the title-bar pill so the user can return.
     useMainView.getState().setView('settings', 'voice');
   };
+  const liveCaption = !transcriptOpen && visual !== 'talking' ? partial : '';
 
   return (
     <div className={s.wrap}>
@@ -170,9 +206,22 @@ export function VoicePanel() {
           <div className={s.topLeft}>
             <span className={s.statusDot} data-live={live && visual !== 'idle' ? '' : undefined} aria-hidden="true" />
             <span className={s.heading} role="status" data-testid="voice-status">{statusWord}</span>
+            {ownerTitle && <span className={s.owner} title={`Voice is bound to ${ownerTitle}`}>in {ownerTitle}</span>}
           </div>
           <div className={s.topRight}>
+            <Button
+              size="sm" variant="ghost" className={s.transcriptToggle}
+              aria-expanded={transcriptOpen} aria-controls="voice-transcript-panel"
+              onClick={() => setTranscriptOpen(v => !v)}
+            >
+              <Icon name="chevron-down" size={12} className={s.toggleChevron} data-open={transcriptOpen ? '' : undefined} />
+              Transcript
+            </Button>
             <Button size="sm" variant="ghost" onClick={() => typeInstead(store)}>Type instead</Button>
+            <IconButton
+              label="Open voice settings" icon="settings" size="sm"
+              onClick={openSettings}
+            />
             <IconButton
               label="Minimize voice mode" icon="minimize" size="sm"
               onClick={() => useVoiceStore.setState({ minimized: true })}
@@ -182,10 +231,40 @@ export function VoicePanel() {
 
         <div className={s.stage}>
           <VoiceVisualizer state={visual} style={style} />
-          {transcript && <p className={s.transcript} data-testid="voice-transcript">{transcript}</p>}
+          {liveCaption && <p className={s.liveCaption} data-testid="voice-partial">{liveCaption}</p>}
+          {hasTranscript && (
+            <div
+              id="voice-transcript-panel"
+              className={s.transcriptPanel}
+              data-testid="voice-transcript"
+              hidden={!transcriptOpen}
+            >
+              {lastTranscript && (
+                <p className={s.transcriptRow}>
+                  <span className={s.transcriptWho}>You</span>
+                  <span className={s.transcriptText}>{lastTranscript}</span>
+                </p>
+              )}
+              {(lastReply || (visual === 'talking' && lastReply)) && (
+                <p className={s.transcriptRow}>
+                  <span className={s.transcriptWho}>Slate</span>
+                  <span className={s.transcriptText}>{lastReply}</span>
+                </p>
+              )}
+              {partial && (
+                <p className={s.transcriptRow}>
+                  <span className={s.transcriptWho}>Hearing</span>
+                  <span className={s.transcriptText}>{partial}</span>
+                </p>
+              )}
+              {!lastTranscript && !lastReply && !partial && (
+                <p className={s.transcriptEmpty}>Nothing said yet in this chat.</p>
+              )}
+            </div>
+          )}
 
           {approvals.length > 0 && (
-            <div className={s.approvalPanel} role="status" data-testid="voice-approvals">
+            <div className={s.approvalPanel} role="alert" data-testid="voice-approvals">
               <div className={s.approvalText}>
                 <Icon name="shield" size={14} />
                 <span>Slate needs your approval{approvals.length > 1 ? ` (${approvals.length})` : ''}</span>
@@ -195,8 +274,10 @@ export function VoicePanel() {
                   size="sm"
                   variant="secondary"
                   onClick={() => {
+                    // Leaving voice to review an approval must mute the live microphone; a noisy
+                    // transcript could otherwise stop the run that is waiting for approval.
+                    typeInstead(store);
                     // UI-4: minimize the panel first so the approval card is visible, then focus it.
-                    useVoiceStore.setState({ minimized: true });
                     void focusOldestApproval(store, oldestApproval);
                   }}
                 >
@@ -219,13 +300,15 @@ export function VoicePanel() {
           )}
 
           {error && (
-            <div className={s.errorPanel} role="alert" data-testid="voice-error">
+            <div className={s.errorPanel} role="alert" data-testid="voice-error" data-fatal={fatalError ? '' : undefined}>
               <div className={s.errorText}>
                 <Icon name="alert" size={14} />
                 <span>{error}</span>
               </div>
               <div className={s.panelActions}>
-                <Button size="sm" variant="secondary" icon="refresh" onClick={() => retryVoiceSession(store)}>Retry</Button>
+                {fatalError
+                  ? <Button size="sm" variant="secondary" icon="refresh" onClick={() => retryVoiceSession(store)}>Retry</Button>
+                  : <Button size="sm" variant="ghost" icon="x" onClick={() => useVoiceStore.setState({ error: null })}>Dismiss</Button>}
               </div>
             </div>
           )}
@@ -239,7 +322,7 @@ export function VoicePanel() {
                 icon="mic"
                 className={s.primary}
                 data-testid="voice-ptt"
-                data-held={pttRef.current ? '' : undefined}
+                data-held={held ? '' : undefined}
                 onPointerDown={pttPointerDown}
                 onPointerUp={stopPtt}
                 onPointerLeave={stopPtt}
@@ -262,7 +345,12 @@ export function VoicePanel() {
             )}
             <Button variant="ghost" size="sm" icon="phone-off" onClick={() => closeVoiceStage(store)}>End</Button>
           </div>
-          <p className={s.hints}>Space interrupt · M mute · Esc end</p>
+          <p
+            className={s.hints}
+            title="Speak over Slate to interrupt hands-free; the echo check pauses playback briefly to reject Slate's own voice. Space, Interrupt or push-to-talk also stops speech."
+          >
+            Space interrupt while Slate speaks · M mute · Esc end
+          </p>
         </footer>
       </div>
     </div>

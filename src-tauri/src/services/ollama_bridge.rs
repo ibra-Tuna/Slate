@@ -22,8 +22,8 @@ use crate::services::provider::{
     read_body_limited,
 };
 use crate::services::request_builder::{
-    AttachmentSource, BuildOptions, build_payload_with_trim, context_cap_warning, dropped_turns,
-    history_budget, history_start, resolve_context_cap,
+    AttachmentSource, BuildOptions, build_payload_with_trim, context_cap_warning, history_budget,
+    prepare_history_for_request, resolve_context_cap,
 };
 use crate::state::AppState;
 
@@ -430,6 +430,18 @@ async fn run_turn(
         }
         return run_cloud_turn(state, request, target, tools, cancel, sink).await;
     }
+    // One local LLM generation at a time across tabs, agent runs, router calls and compaction.
+    // Cancellation while queued releases immediately; the permit is dropped when the turn ends.
+    let gate = state.llm_gate();
+    let _llm_permit = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(TurnError::Aborted),
+        permit = gate.acquire_owned() => permit
+            .map_err(|_| AppError::Internal("local inference queue is closed".into()))?,
+    };
+    if cancel.is_cancelled() {
+        return Err(TurnError::Aborted);
+    }
     // Local Ollama turns (plain chat and agent runs) get priority over cached voice engines
     // when no voice session is live, unless the user chose the Keep loaded memory profile.
     // Cloud turns returned above and remote endpoints do not compete for local GPU VRAM.
@@ -549,8 +561,12 @@ async fn run_cloud_turn(
         tracing::warn!("{warning}");
     }
     let budget = history_budget(cap.effective, false);
-    let start = history_start(&request.messages, budget, None);
-    let dropped = dropped_turns(&request.messages, start);
+    let (cloud_messages, dropped) = prepare_history_for_request(
+        &request.messages,
+        request.compaction.as_ref().map(|c| c.summary.as_str()),
+        budget,
+        None,
+    );
     let stored = or_cancelled(
         cancel,
         tokio::task::spawn_blocking(move || secrets.get_for_host(&provider_id, &base_url)),
@@ -570,7 +586,7 @@ async fn run_cloud_turn(
         }
         Err(e) => return Err(e.into()),
     };
-    let built = provider.build(target, &request.messages[start..], &key)?;
+    let built = provider.build(target, &cloud_messages, &key)?;
 
     let mut egress = (*state.ollama.egress()).clone();
     egress.allow_provider(&target.base_url)?;

@@ -338,7 +338,27 @@ describe('chat controller', () => {
     expect(h.store.getState().planModeTabs[h.tabId]).toBeUndefined();
   });
 
-  it('/compact collapses older messages and keeps the newest eight', () => {
+  it('/compact summarizes older messages without deleting the full history', async () => {
+    const { waitFor } = await import('@testing-library/react');
+    const { mockBackend } = await import('../test/ipc');
+    mockBackend({
+      compact_conversation: args => {
+        const req = args.request as { model: string; entries: Array<{ messageId: string; content: string }> };
+        const cut = Math.max(1, req.entries.length - 2);
+        return {
+          summary: `Mock summary of ${cut} earlier messages`,
+          throughMessageId: req.entries[cut - 1]!.messageId,
+          summarizedMessages: cut,
+          keptMessages: req.entries.length - cut,
+          tokensBefore: 100,
+          tokensAfter: 30,
+          model: req.model,
+          inputBounded: false,
+          summaryTruncated: false,
+          changed: true,
+        };
+      },
+    });
     const h = harness();
     for (let i = 0; i < 5; i++) {
       h.ctl.send(h.tabId, { text: `turn ${i}` });
@@ -347,11 +367,22 @@ describe('chat controller', () => {
     expect(h.msgs()).toHaveLength(10);
     h.store.getState().setDraft(h.tabId, '/compact');
     expect(h.ctl.send(h.tabId)).toBe('sent');
-    const compacted = h.msgs();
-    expect(compacted).toHaveLength(9);
-    expect(messageText(compacted[0]!)).toContain('compacted');
-    expect(compacted.some(m => messageText(m).includes('turn 4'))).toBe(true);
-    expect(h.store.getState().toasts[0]!.message).toContain('Compacted 2');
+    await waitFor(() => {
+      const cid = activeConversationId(h.store.getState(), h.tabId)!;
+      expect(h.store.getState().compactions[cid]).toBeDefined();
+    });
+    const cid = activeConversationId(h.store.getState(), h.tabId)!;
+    // Full history stays in the conversation; only the request view is compacted.
+    expect(h.msgs()).toHaveLength(10);
+    expect(messageText(h.msgs()[0]!)).toContain('turn 0');
+    expect(h.store.getState().compactions[cid]!.summary).toContain('Mock summary');
+    expect(h.store.getState().toasts.some(t => t.message.includes('Context compacted'))).toBe(true);
+    // The next request carries the summary and only the messages after the cutoff.
+    h.ctl.send(h.tabId, { text: 'after compact' });
+    const req = h.requests[h.requests.length - 1]!;
+    expect(req.compaction?.summary).toContain('Mock summary');
+    expect(req.messages.some(m => m.content.includes('turn 0'))).toBe(false);
+    expect(req.messages[req.messages.length - 1]!.content).toContain('after compact');
   });
 
   it('slash commands with trailing text are sent as normal prompts; /init refuses in Plan mode', () => {

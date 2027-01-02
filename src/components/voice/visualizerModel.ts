@@ -39,12 +39,18 @@ export interface VisualizerDot {
  * Builds the ~920-dot circular lattice plus the spatial reshuffle targets ported from the
  * voice prototype: 46x15 waveform columns and five height-weighted capsule pillars.
  */
-export function createDots(): VisualizerDot[] {
+/**
+ * The compact composer visualizer is ~88px tall; a 13-cell lattice (~530 dots) stays crisp and
+ * cuts per-frame canvas work versus the full 17-cell prototype lattice while keeping all styles.
+ */
+export const COMPACT_ORB_GRID_HALF = 13;
+
+export function createDots(gridHalf: number = ORB_GRID_HALF): VisualizerDot[] {
   const dots: VisualizerDot[] = [];
   let id = 0;
-  for (let gy = -ORB_GRID_HALF; gy <= ORB_GRID_HALF; gy += 1) {
-    for (let gx = -ORB_GRID_HALF; gx <= ORB_GRID_HALF; gx += 1) {
-      const dist = Math.sqrt(gx * gx + gy * gy) / ORB_GRID_HALF;
+  for (let gy = -gridHalf; gy <= gridHalf; gy += 1) {
+    for (let gx = -gridHalf; gx <= gridHalf; gx += 1) {
+      const dist = Math.sqrt(gx * gx + gy * gy) / gridHalf;
       if (dist > 1.03) continue;
       const angle = Math.atan2(gy, gx);
       const seed = Math.abs(Math.sin(gx * 12.9898 + gy * 78.233) * 43758.5453) % 1;

@@ -64,7 +64,7 @@ export interface PendingAttachment {
   /** blob: URL for image thumbnails (revoked when the chip is removed or sent). */
   previewUrl?: string;
 }
-export interface QueuedMessage { text: string; attachments: PendingAttachment[]; queuedAt: number; conversationId?: string; mentions?: string[]; }
+export interface QueuedMessage { text: string; attachments: PendingAttachment[]; queuedAt: number; conversationId?: string; mentions?: string[]; source?: 'typed' | 'voice'; }
 export interface ComposerState {
   draft: string; attachments: PendingAttachment[]; trigger: ComposerTrigger | null; queued: QueuedMessage | null;
   /** Paths explicitly picked from the @ menu (FEAT-1); never scraped from draft text. */

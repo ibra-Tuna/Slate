@@ -22,6 +22,7 @@ import { inspectorVisible } from '../store/slices/layout';
 import { startAgentRun, toAgentHistory, type AgentHandle } from '../agent/agentClient';
 import { thinkingSettingOf } from './thinking';
 import { canAttachImages, canUseAgentTools } from './modelRoles';
+import { cancelCompaction, compactedMessages, runCompaction, scheduleAutoCompaction } from './compactionCore';
 
 export interface ChatDeps {
   streamChat: (request: ChatRequest, channel: Channel<OllamaStreamChunk>) => Promise<unknown>;
@@ -56,7 +57,14 @@ const withVoiceGuidance = (message: ApiMessage): ApiMessage => ({
   content: message.content.trim() ? `${message.content}\n\n${VOICE_TURN_GUIDANCE}` : VOICE_TURN_GUIDANCE,
 });
 
-export interface SendInput { text?: string; attachments?: PendingAttachment[]; source?: 'typed' | 'voice'; mentions?: string[] }
+export interface SendInput {
+  text?: string;
+  attachments?: PendingAttachment[];
+  source?: 'typed' | 'voice';
+  mentions?: string[];
+  /** Target conversation (voice stays bound to its owner even when another chat is active). */
+  conversationId?: string;
+}
 export type SendResult = 'sent' | 'queued' | 'empty' | 'blocked';
 
 /** Fenced block with a fence longer than any backtick run in the body. */
@@ -138,7 +146,9 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       return storeActiveReply(next);
     });
     const final = messagesOf(S(), run.conversationId).find(m => m.id === run.messageId);
-    S().resetStream(run.tabId);
+    const activeStream = streamOf(S(), run.tabId);
+    // A late chunk from an older run must never reset the stream of a newer run in this tab.
+    if (activeStream.runId === run.id || activeStream.messageId === run.messageId) S().resetStream(run.tabId);
     // After Stop, a write may still have completed; refresh Review so the change is visible (CODE-105).
     if (status === 'stopped') {
       void commands.listChanges(run.tabId, null).then(list => S().setChanges(run.tabId, list), () => {});
@@ -147,6 +157,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     S().setMessages(run.conversationId, messagesOf(S(), run.conversationId));
     save(run.conversationId);
     settleQueue(run.tabId, run.conversationId, final?.status !== 'complete');
+    if (status === 'complete') scheduleAutoCompaction(store, run.tabId, run.conversationId);
   }
 
   function startRun(tabId: string, conversationId: string, messageId: string, opts: { continuation?: boolean; forceAgent?: boolean; continueText?: string; mentions?: string[] } = {}) {
@@ -157,6 +168,10 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const mentions = opts.mentions ?? [];
     const model = msg.model ?? activeModelOf(S());
     const history = list.slice(0, opts.continuation || opts.forceAgent ? idx + 1 : idx);
+    const rawCompaction = S().compactions[conversationId] ?? null;
+    const compactedHistory = compactedMessages(history, rawCompaction);
+    const historyForRequest = compactedHistory.messages;
+    const compaction = compactedHistory.compaction ? { summary: compactedHistory.compaction.summary } : null;
     const clock: RunClock = { thinkingStartedAt: null };
     const runId = newId('run');
     const startedAt = now();
@@ -224,13 +239,16 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
         : (lastUser ? toApiMessages([lastUser]).slice(-1)[0] : undefined);
       const userMessage = baseMessage && voiceTurn ? withVoiceGuidance(baseMessage) : baseMessage;
       // Earlier turns (visible variants only); for a continuation the partial reply is included.
-      const prior = opts.forceAgent
-        ? toAgentHistory(list.slice(0, idx + 1))
-        : toAgentHistory(list.slice(0, lastUser ? list.indexOf(lastUser) : idx));
+      const priorSource = opts.forceAgent
+        ? list.slice(0, idx + 1)
+        : list.slice(0, lastUser ? list.indexOf(lastUser) : idx);
+      const priorCompacted = compactedMessages(priorSource, rawCompaction);
+      const prior = toAgentHistory(priorCompacted.messages);
       if (userMessage) {
         run.agent = startAgentRun(store, {
           tabId, conversationId, messageId, model, userMessage, history: prior, think, now, scheduler: d.scheduler,
           mentions,
+          compaction: priorCompacted.compaction ? { summary: priorCompacted.compaction.summary } : null,
           planMode: !!S().planModeTabs[tabId],
           onSettle: (status, error) => settle(run, status, error),
         });
@@ -243,7 +261,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const request: ChatRequest = {
       tabId, conversationId, model,
       messages: (() => {
-        const messages = toApiMessages(history);
+        const messages = toApiMessages(historyForRequest);
         if (!voiceTurn) return messages;
         for (let i = messages.length - 1; i >= 0; i -= 1) {
           if (messages[i]!.role === 'user') { messages[i] = withVoiceGuidance(messages[i]!); break; }
@@ -253,6 +271,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       contextLength: S().settings.contextLength,
       think,
       cloud: cloud ? toCloudTarget(cloud) : null,
+      compaction,
     };
     const launch = (req: ChatRequest) => d.streamChat(req, channel).then(
       () => { if (!run.settled) { ctl.flush(); settle(run, 'complete'); } },
@@ -305,7 +324,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       const cur = composerOf(S(), tabId).queued;
       if (!cur || isBusy(streamOf(S(), tabId))) return;
       if (activeConversationId(S(), tabId) !== conversationId) { restoreQueued(tabId); return; }
-      const r = send(tabId, { text: cur.text, attachments: cur.attachments, mentions: cur.mentions });
+      const r = send(tabId, { text: cur.text, attachments: cur.attachments, mentions: cur.mentions, source: cur.source });
       if (r === 'sent') S().setQueued(tabId, null);
       else if (r === 'empty') S().setQueued(tabId, null);
       else restoreQueued(tabId);
@@ -325,30 +344,18 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     for (const m of q.mentions ?? []) S().addMention(tabId, m);
   }
 
-  function queue(tabId: string, text: string, attachments: PendingAttachment[], mentions: string[] = []) {
+  function queue(tabId: string, text: string, attachments: PendingAttachment[], mentions: string[] = [], conversationId?: string, source?: 'typed' | 'voice') {
     const prev = composerOf(S(), tabId).queued;
-    const conversationId = activeConversationId(S(), tabId) ?? undefined;
+    const target = conversationId ?? activeConversationId(S(), tabId) ?? undefined;
     const q: QueuedMessage = prev
-      ? { text: [prev.text, text].filter(Boolean).join('\n\n'), attachments: [...prev.attachments, ...attachments], queuedAt: prev.queuedAt, conversationId: prev.conversationId ?? conversationId, mentions: [...new Set([...(prev.mentions ?? []), ...mentions])] }
-      : { text, attachments, queuedAt: now(), conversationId, mentions };
+      ? { text: [prev.text, text].filter(Boolean).join('\n\n'), attachments: [...prev.attachments, ...attachments], queuedAt: prev.queuedAt, conversationId: prev.conversationId ?? target, mentions: [...new Set([...(prev.mentions ?? []), ...mentions])], source: prev.source ?? source }
+      : { text, attachments, queuedAt: now(), conversationId: target, mentions, source: source ?? 'typed' };
     S().setQueued(tabId, q);
   }
 
   /* ---------------- public actions ---------------- */
 
-  /** Collapse older turns into one local note; keeps the newest `keep` messages verbatim. */
-  function compactConversation(conversationId: string, keep = 8): number {
-    const list = messagesOf(S(), conversationId);
-    if (list.length <= keep) return 0;
-    const removed = list.length - keep;
-    const kept = list.slice(-keep);
-    const note = makeAssistantMessage(null);
-    note.blocks = [{ type: 'text', id: newId('b'), content: `Earlier ${removed} ${removed === 1 ? 'message was' : 'messages were'} compacted locally to save context.` }];
-    note.status = 'complete';
-    S().setMessages(conversationId, [note, ...kept]);
-    save(conversationId);
-    return removed;
-  }
+  /* ---------------- compaction ---------------- */
 
   function availableModelIds(): string[] {
     const st = S();
@@ -373,6 +380,9 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
 
   function send(tabId: string, input?: SendInput): SendResult {
     const fromComposer = !input || (input.text === undefined && input.attachments === undefined);
+    const explicitConversationId = !fromComposer && input?.conversationId && S().convMeta[input.conversationId]
+      ? input.conversationId
+      : undefined;
     const comp = composerOf(S(), tabId);
     let rawText = (fromComposer ? comp.draft : input?.text ?? '').trim();
     const attachments = fromComposer ? comp.attachments : input?.attachments ?? [];
@@ -381,9 +391,11 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const mentions = rawMentions.filter(m => rawText.includes(`@${m}`));
     if (!rawText && attachments.length === 0) return 'empty';
     if (attachments.some(a => a.status !== 'ready')) return 'blocked';
+    // A new user turn takes priority over an in-flight summarization for this tab.
+    cancelCompaction(store, tabId);
 
     // Built-in slash actions reuse the composer without invoking an external skill host.
-    const slash = attachments.length === 0 ? /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rawText) : null;
+    const slash = !explicitConversationId && attachments.length === 0 ? /^\/([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rawText) : null;
     if (slash) {
       const name = slash[1]!.toLowerCase();
       const arg = (slash[2] ?? '').trim();
@@ -429,9 +441,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
           return 'empty';
         }
         if (name === 'compact') {
-          const cid = activeConversationId(S(), tabId);
-          const removed = cid ? compactConversation(cid, 8) : 0;
-          S().pushToast({ message: removed ? `Compacted ${removed} older ${removed === 1 ? 'message' : 'messages'}.` : 'Nothing to compact yet.', tone: 'neutral' });
+          void runCompaction(store, tabId, 'manual');
         } else {
           S().newConversation(tabId);
           S().pushToast({ message: 'Started a new session.', tone: 'neutral' });
@@ -460,7 +470,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const images = attachments.filter(a => a.kind === 'image');
     if (images.length && !canAttachImages(S(), model)) return 'blocked';
     if (isBusy(streamOf(S(), tabId))) {
-      queue(tabId, rawText, attachments, mentions);
+      queue(tabId, rawText, attachments, mentions, explicitConversationId, input?.source);
       if (fromComposer) {
         S().clearComposer(tabId);
         void flushPersistence(store);
@@ -487,7 +497,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     const imageIds = blocks
       .filter((b): b is Extract<MessageBlock, { type: 'imageAttachment' }> => b.type === 'imageAttachment' && b.mimeType.startsWith('image/'))
       .map(b => b.attachmentId);
-    const conversationId = S().ensureConversation(tabId);
+    const conversationId = explicitConversationId ?? S().ensureConversation(tabId);
     const first = messagesOf(S(), conversationId).length === 0;
     const user = makeUserMessage(text, { blocks, attachmentIds: imageIds, source: input?.source });
     const assistant = makeAssistantMessage(model);
@@ -536,6 +546,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     if (!msg || msg.role !== 'assistant') return false;
     const later = list.slice(idx + 1);
     const apply = () => {
+      if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
       const next = beginReplyVariant(msg, activeModelOf(S()), later);
       S().setMessages(conversationId, [...list.slice(0, idx), next]);
       startRun(tabId, conversationId, msg.id);
@@ -589,11 +600,19 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     if (!msg) return;
     if (msg.role === 'assistant') {
       const sw = switchReplyVariant(msg, index, list.slice(idx + 1));
-      if (sw) { S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]); save(conversationId); }
+      if (sw) {
+        if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
+        S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]);
+        save(conversationId);
+      }
       return;
     }
     const sw = switchPromptVariant(msg, list.slice(idx + 1), index);
-    if (sw) { S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]); save(conversationId); }
+    if (sw) {
+      if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
+      S().setMessages(conversationId, [...list.slice(0, idx), sw.message, ...sw.tail]);
+      save(conversationId);
+    }
   }
 
   /** Edit & resend a prompt; the old prompt and its replies stay as a version (CHAT-11). */
@@ -608,6 +627,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     S().setEditing(null);
     if (!trimmed && msg.attachmentIds.length === 0 && !msg.blocks.some(b => b.type === 'imageAttachment')) return;
     if (trimmed === messageText(msg)) return;
+    if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
     const next = beginPromptVariant(msg, list.slice(idx + 1), trimmed);
     const assistant = makeAssistantMessage(activeModelOf(S()));
     S().setMessages(conversationId, [...list.slice(0, idx), next, assistant]);
@@ -627,7 +647,11 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       body: `The ${list.length - idx - 1 === 1 ? 'turn' : `${list.length - idx - 1} messages`} after it will be removed.`,
       verb: 'Rewind',
       doneMessage: 'Rewound to this reply',
-      run: () => { S().setMessages(conversationId, list.slice(0, idx + 1)); save(conversationId); },
+      run: () => {
+        if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
+        S().setMessages(conversationId, list.slice(0, idx + 1));
+        save(conversationId);
+      },
       undo: () => { S().setMessages(conversationId, before); save(conversationId); },
     });
   }
@@ -643,6 +667,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
       doneMessage: 'Thread cleared',
       run: () => {
         if (isBusy(streamOf(S(), tabId))) stop(tabId);
+        if (S().compactions[conversationId]) S().setCompaction(conversationId, null);
         S().setMessages(conversationId, []);
         save(conversationId);
       },
@@ -671,7 +696,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
     S().setQueued(tabId, null);
     if (isBusy(streamOf(S(), tabId))) stop(tabId);
     // stop() restores a queued message to the composer only while one is queued; it was cleared above.
-    const r = send(tabId, { text: q.text, attachments: q.attachments, mentions: q.mentions });
+    const r = send(tabId, { text: q.text, attachments: q.attachments, mentions: q.mentions, source: q.source });
     if (r === 'blocked') S().setQueued(tabId, q);
   };
 
@@ -684,6 +709,7 @@ export function createChatController(store: AppStore, deps: Partial<ChatDeps> = 
 
   /** Thread switch / new session: a queued follow-up goes back to the composer. */
   function onConversationChange(tabId: string) {
+    cancelCompaction(store, tabId);
     if (!isBusy(streamOf(S(), tabId))) restoreQueued(tabId);
   }
 

@@ -4,7 +4,7 @@ import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 // Build-time version constant injected by vite.config.ts (plain Vitest runs keep a default).
-(globalThis as { __APP_VERSION__?: string }).__APP_VERSION__ ??= '0.5.4';
+(globalThis as { __APP_VERSION__?: string }).__APP_VERSION__ ??= '0.6.0';
 
 afterEach(() => {
   // Node-environment tests (scripts/*.test.ts) have no DOM and no Tauri internals to reset.

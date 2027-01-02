@@ -32,10 +32,11 @@ pub(crate) fn environment() -> Result<Environment, AppError> {
 pub(crate) fn dml_session_builder(env: &Environment) -> Result<SessionBuilder, AppError> {
     let builder = Session::builder(env)
         .map_err(|e| AppError::Config(format!("could not create a DirectML ONNX session: {e}")))?;
-    // Basic graph optimization keeps cold-load time short for the large speech graphs; the
-    // DirectML execution provider still partitions and compiles the compute-heavy nodes.
+    // Full graph optimization (Level3) fuses layers/ops for the DirectML speech graphs and
+    // measurably reduces per-chunk decoder latency; cold load remains dominated by reading and
+    // compiling the large graphs on first use (hidden by boot/session warm-up).
     builder
-        .with_optimization_level(GraphOptimizationLevel::Level1)
+        .with_optimization_level(GraphOptimizationLevel::Level3)
         .map_err(|e| AppError::Config(format!("could not configure ONNX graph optimization: {e}")))?
         .with_execution_providers([DirectML::default()
             .with_device_id(0)

@@ -61,6 +61,10 @@ pub struct AppState {
     pub voice: Arc<VoiceService>,
     /// Single-flight launch model warm-up result, awaited across reloads/re-invocations.
     pub warmup: tokio::sync::Mutex<Option<Vec<String>>>,
+    /// Serializes local LLM HTTP turns (across tabs, agent runs, router calls and compaction) so
+    /// only one generation runs on the local GPU at a time. Voice STT stays outside this gate so
+    /// barge-in can still transcribe while a reply is generating; TTS synthesis shares it.
+    llm_gate: Arc<tokio::sync::Semaphore>,
 }
 
 impl Default for AppState {
@@ -101,6 +105,7 @@ impl AppState {
             HttpEgress::from_settings(&AppSettings::default())
                 .expect("the default Ollama URL is loopback and valid")
         });
+        let llm_gate = Arc::new(tokio::sync::Semaphore::new(1));
         Self {
             ollama: OllamaMeta::new(egress),
             daemon: Arc::new(OllamaDaemon::new(DaemonConfig::default())),
@@ -117,9 +122,15 @@ impl AppState {
             approvals: Arc::default(),
             agent_runs: DashMap::new(),
             secrets: Secrets::os(),
-            voice: Arc::new(VoiceService::new()),
+            voice: Arc::new(VoiceService::with_llm_gate(llm_gate.clone())),
             warmup: tokio::sync::Mutex::new(None),
+            llm_gate,
         }
+    }
+
+    /// Shared single-permit gate for local LLM turns and TTS synthesis.
+    pub fn llm_gate(&self) -> Arc<tokio::sync::Semaphore> {
+        self.llm_gate.clone()
     }
 
     /// Replaces the secret store (tests use an in-memory one; production keeps the OS keychain).
@@ -435,6 +446,22 @@ mod tests {
         assert!(state.has_agent_run("tab-1"));
         assert!(!next.is_cancelled());
         assert!(!state.abort_agent_run("unknown"));
+    }
+
+    #[test]
+    fn llm_gate_serializes_local_inference() {
+        let state = AppState::default();
+        let gate = state.llm_gate();
+        let first = gate.clone().try_acquire_owned().expect("first permit");
+        assert!(
+            gate.clone().try_acquire_owned().is_err(),
+            "only one local turn may run"
+        );
+        drop(first);
+        assert!(
+            gate.clone().try_acquire_owned().is_ok(),
+            "permit releases after the turn"
+        );
     }
 
     #[test]

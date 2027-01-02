@@ -42,6 +42,7 @@ fn conversation(id: &str, tab: &str, updated: &str, text: &str) -> Conversation 
         updated_at: updated.into(),
         pinned: false,
         workspace_root: None,
+        compaction: None,
         messages: vec![ChatMessage {
             id: format!("{id}-m1"),
             role: MessageRole::Assistant,
@@ -394,6 +395,46 @@ fn conversation_ids_cannot_escape() {
         c.id = id.into();
         assert!(p.save_conversation(&c).is_err(), "{id}");
     }
+}
+
+#[test]
+fn older_conversations_without_compaction_load_and_compaction_roundtrips() {
+    let (_d, p) = setup();
+    // A v1 conversation written before compaction existed (no `compaction` key).
+    let old = json!({
+        "schemaVersion": 1,
+        "id": "old-conv",
+        "tabId": "tab-1",
+        "title": "Old thread",
+        "createdAt": "2026-12-01T00:00:00Z",
+        "updatedAt": "2026-12-01T00:00:00Z",
+        "pinned": false,
+        "messages": []
+    });
+    let path = p.conversation_path("old-conv").unwrap();
+    fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+    let loaded = p
+        .load_conversation("old-conv")
+        .expect("old file still loads");
+    assert_eq!(loaded.id, "old-conv");
+    assert!(loaded.compaction.is_none());
+
+    let mut c = conversation("compacted", "tab-1", "2026-12-02T00:00:00Z", "reply");
+    c.compaction = Some(ConversationCompaction {
+        summary: "Goals and decisions summary".into(),
+        through_message_id: "compacted-m1".into(),
+        summarized_messages: 4,
+        created_at: "2026-12-02T00:00:00Z".into(),
+        model: Some("slate-unified".into()),
+        source: "auto".into(),
+    });
+    p.save_conversation(&c).unwrap();
+    let again = p.load_conversation("compacted").unwrap();
+    assert_eq!(again.messages.len(), 1, "full history is kept");
+    assert_eq!(
+        again.compaction.unwrap().summary,
+        "Goals and decisions summary"
+    );
 }
 
 #[test]

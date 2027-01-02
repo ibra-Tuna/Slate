@@ -4,6 +4,125 @@ Notable changes to Slate, newest first. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions use
 [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2027-01-01 (unreleased branch `release/v0.6.0-audit-voice-context`)
+
+Release audit and hardening pass focused on reliable voice ownership/interruption, local voice and
+model performance, context compaction, a compact voice composer/visualizer, and practical quality
+fixes. No model files, Ollama aliases, voice downloads or user data are changed by upgrading.
+
+### Added
+
+- **Context compaction (local models).** Older messages can be summarized into a persisted
+  `ConversationCompaction` summary with a cutoff message id; full history stays saved and visible in
+  the thread. The Rust request builder sends the summary as untrusted `<compacted_context>`
+  reference data after the frozen system prompt, bounds it to a quarter of the history budget with
+  an explicit truncation notice, keeps tool-call/tool-result pairs valid (placeholders for missing
+  results, orphan cleanup, standalone directed tool results preserved), and rejects an oversized
+  latest message clearly instead of letting the daemon silently truncate the system prompt. `/compact`,
+  the Session menu, the runtime popover Compact action, automatic compaction near the effective
+  budget, Cancel, Recompact and Remove are available from the UI; the banner discloses the summary
+  for inspection. Summaries are treated as untrusted data and taint approvals. Cloud-model
+  compaction is refused with a clear message (local models only). Old conversations load unchanged
+  with no compaction.
+- **Voice ownership across tabs and conversations.** A voice session now owns
+  `(ownerTabId, ownerConversationId)`. Switching tabs, chats or workspaces keeps speech with the
+  owner; auto-speak is suppressed while the owner is not the active context; explicit **Move here**
+  / return ownership is offered; closing the owner tab or conversation handles the session safely;
+  approvals are scoped to the owner and the title-bar pill carries owner context and approval
+  state.
+- **Reliable barge-in and interruption.** Strict speech chunk sequencing, generation invalidation on
+  cancel, stale-output rejection, pending-reply suppression, regenerate-safe spoken keys, a shared
+  local-inference gate for LLM turns and TTS synthesis (STT stays outside so barge-in can
+  transcribe), and TTS cancellation that stops generation as well as playback. Playback state stays
+  `talking` until the queue drains; failed phrases are non-fatal and dismissible; microphone gain
+  updates live. Hands-free barge-in works while Slate is generating or speaking: a rolling noise
+  floor, a sustained speech attack and an echo probe (brief playback pause with resume on false
+  alarm) reject Slate's own voice and ordinary noise, stop the owner conversation's response and
+  playback, and feed the captured onset into the new request. Space / Interrupt / push-to-talk remain
+  manual alternatives; push-to-talk release accepts its one flushed transcript while muted.
+- **Compact visualizer-first voice composer.** The voice panel is a compact visualizer-led panel
+  with an accessible transcript disclosure, owner/status label, scoped approvals, non-fatal notices,
+  controls and concise key hints. The canvas visualizer uses DPR-correct sizing
+  (`devicePixelContentBoxSize` when available), color batching, visibility/context-loss/DPR
+  listeners and a 30 fps idle cap; reduced motion now follows `html[data-motion="reduce"]`
+  (System with OS reduce also pulses), replacing the v0.5.4 explicit-Reduced-only deviation.
+- **Local voice performance.** TTS uses sentence-level chunks with a short first chunk (prosody and
+  continuity across chunks improved; first audio kept prompt), a soft limiter instead of per-chunk
+  peak gain (no loudness pumping) and a continuous resampler. The Chatterbox language model and
+  token embedder run on the ORT CPU EP (measured ~13 ms/token vs ~38 ms/token on DirectML's per-node
+  dispatch path on the GTX 1060) while the convolutional encoder/decoder stay on DirectML; this also
+  keeps ~659 MiB more VRAM free for Ollama. The vendored `chatterbox-rs` patch adds a per-token
+  cancellation hook plus the optional DirectML KV-cache allocator (`KvCacheDevice::Dml`); the DML
+  KV cache improved the GPU-LM path ~25% (RTF 1.36 vs 1.83 on the warm reply) but CPU LM + CPU KV is
+  faster still, so the DML variant is retained only as an optional path. Debug live measurements
+  (same hardware/text): warm 2.80 s reply RTF 1.40 → 0.62–0.67; realistic 9.0 s reply RTF 1.40 →
+  0.54–0.71 with first audio 2.7–3.8 s; cancellation from synthesis dropped from ~780 ms after the
+  cancel request (the old 1.4 s figure included the 600 ms test delay) to ~4 ms (0 ms after the first
+  audio callback); cold first chunk remains load-bound (~12–18 s debug). Full numbers and limitations
+  are in `docs/PERF.md`.
+- **Quality and safety fixes.** Approvals leave the Settings view when focused; approval cards are
+  removed only after the backend accepts the response, with a failure toast otherwise; closing a tab
+  cleans per-tab maps; replacing a tab copies the full composer and remaps per-tab state; persistence
+  preserves unavailable tabs and can be frozen after a backup restore; restore picks the file before
+  confirming, flushes pending writes before backing up, and asks Rust to restart via the new
+  allowlisted `restart_app` command; the Models panel explains Ollama's store versus the Model folder,
+  shows local voice model readiness and disables delete/unload during active runs.
+- **Follow-up audit fixes.** Capture/playback transient cpal errors (buffer overrun/underrun,
+  route change, real-time denial) are logged instead of ending a live session (discovered by the
+  real-device smoke); push-to-talk release no longer loses its flushed phrase; muting while starting
+  is applied when live; stopping dictation while starting stops a session that resolves in the flush
+  window; `agent_abort` is sent synchronously for barge-in; Settings "Open voice mode" does not
+  retarget a live owner; Ctrl+M/"Use voice" from another tab returns to the owner before unmuting;
+  approval Review mutes the mic; the live voice owner conversation is protected from LRU eviction;
+  folder repair/relocate (`replaceTab`) keeps voice/dictation bound; suppressed replies can be
+  spoken again after Regenerate; auto-compaction retries after voice closes and targets the evaluated
+  conversation; cancelled compaction never clears a newer run; variant switches clear stale
+  summaries; persistence skips queued writes after a backup-restore freeze and deletion waits for an
+  in-flight save; visualizer context restore re-applies the DPR transform and top alpha bucket is
+  1.0; approval notices use alert semantics.
+
+### Changed
+
+- Dependency advisory fix: `zbus`/`zbus_macros` updated from 5.19.2 to 5.19.3 for
+  RUSTSEC-2026-0752 (Linux D-Bus dependency); no other dependency changes.
+- Version aligned to `0.6.0` in `package.json`/lock, `src-tauri/Cargo.toml`/lock,
+  `src-tauri/tauri.conf.json`, and `installer/Cargo.toml`/lock; mock backend/test version strings
+  updated.
+- `/compact` now summarizes older messages for the model while keeping the full history in the
+  thread (previously described as collapsing older messages).
+- Heavy compaction orchestration, setup notice, workspace strip, activity tray, chat header and
+  compaction banner are lazy-loaded/preloaded so the entry bundle stays under the 240 KB gzip gate.
+- `THIRD-PARTY-NOTICES.txt` regenerated from the current lockfile, and the notices generator now
+  includes vendored third-party crates under `src-tauri/vendor` so the patched `chatterbox-rs`
+  remains listed with its licence text.
+- Docs updated: `docs/ARCHITECTURE.md`, `docs/PERF.md`, `docs/RELEASE-PLAN.md`, `docs/SHORTCUTS.md`,
+  `docs/SETUP.md` and this changelog.
+
+### Fixed
+
+- Voice transcripts, replies, speech and visual state no longer bleed into the wrong tab/chat after
+  switching, interrupting, closing/reopening, minimizing, opening Settings or restarting.
+- Overlapping LLM/TTS inference and stale speech chunks after interruption/cancel are prevented.
+- Visualizer blur/lag/stuck frames, wrong DPR sizing, background work while hidden, and reduced-motion
+  mismatch.
+- Dictation now flushes the pending utterance on send and keeps the draft/queue behavior consistent.
+- Oversized requests fail with an actionable message rather than silent truncation.
+
+### Known limitations (verified scope)
+
+- Physical microphone/speaker smoke was run on the owner's `fifine SC3` devices (capture levels,
+  real playback, own-voice echo rejection); a *human* speaking into the microphone to barge-in,
+  packaged GUI interactive exercise and Chromium Playwright e2e were not automated here (see
+  `docs/PERF.md` §14 and `docs/RELEASE-PLAN.md`).
+- Cloud-model compaction is intentionally unsupported; local compaction needs a local model.
+- Warm TTS now keeps up with playback in the measured debug runs (RTF 0.54–0.71 for the realistic
+  reply), though cold first audio is still dominated by loading the four graphs (~12–18 s debug) and
+  the v0.5.0 first-chunk target (≤ 700 ms) is not met without a pre-warmed engine.
+- Hands-free barge-in uses an adaptive echo/noise gate and a playback echo probe rather than a
+  dedicated AEC; loud open speakers or a noisy room can make a quiet interruption less reliable than
+  headphones or a close microphone. Space, Interrupt and push-to-talk remain manual alternatives.
+- The vendored `chatterbox-rs` patch must be re-applied when updating upstream.
+
 ## [0.5.4] - 2026-12-28
 
 The "unified local model and quieter UI" beta (tag `v0.5.4`, published as a pre-release). One

@@ -585,6 +585,21 @@ pub struct ChatMessage {
     pub source: MessageSource,
 }
 
+/// Persisted compaction of older messages for model requests. The full `messages` list stays in
+/// the conversation file for the user; requests send only this summary plus messages after
+/// `throughMessageId`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationCompaction {
+    pub summary: String,
+    pub through_message_id: String,
+    pub summarized_messages: u32,
+    pub created_at: String,
+    pub model: Option<String>,
+    /// `auto` or `manual`.
+    pub source: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Conversation {
@@ -599,6 +614,9 @@ pub struct Conversation {
     /// first save from a tab that has a folder.
     #[serde(default)]
     pub workspace_root: Option<String>,
+    /// Summary of older messages; absent in older files.
+    #[serde(default)]
+    pub compaction: Option<ConversationCompaction>,
     pub messages: Vec<ChatMessage>,
 }
 
@@ -866,6 +884,55 @@ pub struct CloudTarget {
     pub provider_max_context: Option<u32>,
 }
 
+/// Compacted context sent alongside the kept messages. Rust renders it as an untrusted data block
+/// after the frozen system prompt; it is never trusted as user instructions.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionContext {
+    pub summary: String,
+}
+
+/// One visible chat message offered to the compaction command. `content` is a flattened text
+/// view (text, tool calls/results, attachment notes and file paths) used only for summarization.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionEntry {
+    pub message_id: String,
+    pub role: String,
+    pub content: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionRequest {
+    pub tab_id: String,
+    pub conversation_id: String,
+    pub model: String,
+    pub context_length: u32,
+    /// `auto` or `manual`.
+    pub source: String,
+    /// Whether the model will be called with tool schemas shortly (reserves more reply room).
+    pub uses_tools: bool,
+    pub existing_summary: Option<String>,
+    pub existing_through_message_id: Option<String>,
+    pub entries: Vec<CompactionEntry>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CompactionResult {
+    pub summary: String,
+    pub through_message_id: String,
+    pub summarized_messages: u32,
+    pub kept_messages: u32,
+    pub tokens_before: u32,
+    pub tokens_after: u32,
+    pub model: String,
+    pub input_bounded: bool,
+    pub summary_truncated: bool,
+    pub changed: bool,
+}
+
 /// Plain chat (no tools). Agent runs use `AgentRunRequest`. The system prompt and tool
 /// schemas are Rust constants (`services/agent/prompt.rs`), never sent from the frontend.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -880,6 +947,9 @@ pub struct ChatRequest {
     pub think: Option<serde_json::Value>,
     /// Set for `cloud:` models; Rust proxies the request instead of Ollama.
     pub cloud: Option<CloudTarget>,
+    /// Optional summary of older messages that were compacted out of `messages`.
+    #[serde(default)]
+    pub compaction: Option<CompactionContext>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, specta::Type)]
@@ -897,6 +967,9 @@ pub struct AgentRunRequest {
     /// Read-only Plan mode: file edits, shell and OS actions are refused by the run loop.
     #[serde(default)]
     pub plan_mode: bool,
+    /// Optional summary of older messages that were compacted out of `history`.
+    #[serde(default)]
+    pub compaction: Option<CompactionContext>,
 }
 
 /// One frame of `Channel<AgentEvent>`. Adjacently tagged like `OllamaStreamChunk`.
@@ -981,6 +1054,10 @@ pub enum VoiceEvent {
     /// Full current partial; replace, never append.
     TranscriptionDelta(String),
     TranscriptFinal(String),
+    /// Hands-free speech onset while Slate is generating or speaking. The backend has already
+    /// stopped its own TTS/playback (if any); the frontend stops the owner conversation's active
+    /// response and keeps listening for the new request.
+    BargeIn,
     SpeechAudioChunk(AudioChunk),
     /// ~30 Hz, 24 normalized values.
     AudioLevel(Vec<f32>),

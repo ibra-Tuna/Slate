@@ -1,5 +1,8 @@
-import { commands, type ChatMessage, type Conversation, type ConversationSummary } from '../../shared/bindings';
+import { commands, type ChatMessage, type Conversation, type ConversationCompaction, type ConversationSummary } from '../../shared/bindings';
 import { messageText, newId, nowIso } from '../../chat/messages';
+import { notifyVoiceConversationRemoved } from '../../voice/voiceOwnerEvents';
+import { useVoiceStore } from '../../voice/voiceStore';
+import { waitForBackendConversationSave } from '../persistence';
 import type { AppState, SliceCreator, StoreBackend } from '../types';
 import { makeTab } from './workspace';
 
@@ -23,9 +26,23 @@ export interface ConversationMeta {
  * Task 1.1); this slice is the in-memory view. Summaries for the threads pane live in the
  * workspace slice (`conversations`) and are kept in step here.
  */
+/** Ephemeral state of an in-flight/failed compaction for one tab (not persisted). */
+export interface CompactionRun {
+  conversationId: string;
+  source: 'auto' | 'manual';
+  status: 'running' | 'error';
+  error?: string | null;
+}
+
 export interface ChatSlice {
   messages: Record<string, ChatMessage[]>;
   convMeta: Record<string, ConversationMeta>;
+  /** Model-request compaction summaries by conversation id; full message history is untouched. */
+  compactions: Record<string, ConversationCompaction>;
+  /** In-flight/failed compaction UI state by tab id. */
+  compactionRuns: Record<string, CompactionRun>;
+  setCompaction: (conversationId: string, compaction: ConversationCompaction | null) => void;
+  setCompactionRun: (tabId: string, run: CompactionRun | null) => void;
   /** Active conversation of a tab, created on demand. */
   ensureConversation: (tabId: string) => string;
   /** Starts a fresh conversation in the tab and makes it active. Reuses an empty one. */
@@ -110,6 +127,12 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     const active = activeConversationId(st);
     const protectedIds = new Set<string>();
     if (active) protectedIds.add(active);
+    const voice = useVoiceStore.getState();
+    if (!voice.dictating && voice.ownerConversationId && (voice.open || voice.sessionId)) {
+      // A live voice session's conversation must stay hydrated even if the reader is browsing
+      // another tab; losing it would make the next spoken turn bind to a fresh empty thread.
+      protectedIds.add(voice.ownerConversationId);
+    }
     for (const stream of Object.values(st.streams)) {
       if ((stream.status === 'streaming' || stream.status === 'stopping') && stream.conversationId) {
         protectedIds.add(stream.conversationId);
@@ -127,11 +150,14 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     set(s => {
       const messages = { ...s.messages };
       const convMeta = { ...s.convMeta };
+      const compactions = { ...s.compactions };
       for (const id of drop) {
         delete messages[id];
         delete convMeta[id];
+        // The summary is persisted with the conversation; it is reloaded when hydrated again.
+        delete compactions[id];
       }
-      return { messages, convMeta };
+      return { messages, convMeta, compactions };
     });
   };
   /** Updates the summary row for a conversation whose body is not hydrated in memory. */
@@ -175,10 +201,21 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     const conversations = messages.length === 0
       ? list.filter(c => c.id !== conversationId)
       : has ? list.map(c => (c.id === conversationId ? summary : c)) : [summary, ...list];
+    // A compaction is only valid while its cutoff message still exists in the history.
+    const existingCompaction = get().compactions[conversationId];
+    const keepCompaction = existingCompaction && messages.some(m => m.id === existingCompaction.throughMessageId);
+    const compactions = existingCompaction && !keepCompaction
+      ? (() => {
+        const copy = { ...get().compactions };
+        delete copy[conversationId];
+        return copy;
+      })()
+      : undefined;
     set(s => ({
       messages: { ...s.messages, [conversationId]: messages },
       convMeta: { ...s.convMeta, [conversationId]: meta },
       conversations,
+      ...(compactions ? { compactions } : {}),
     }));
     // Do not evict here: callers save right after setMessages, and a just-written body must
     // stay alive until the save has captured it. Eviction runs on open/create/hydrate instead.
@@ -203,6 +240,20 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
   return {
     messages: {},
     convMeta: {},
+    compactions: {},
+    compactionRuns: {},
+    setCompaction: (conversationId, compaction) => set(s => {
+      const compactions = { ...s.compactions };
+      if (compaction) compactions[conversationId] = compaction;
+      else delete compactions[conversationId];
+      return { compactions };
+    }),
+    setCompactionRun: (tabId, run) => set(s => {
+      const compactionRuns = { ...s.compactionRuns };
+      if (run) compactionRuns[tabId] = run;
+      else delete compactionRuns[tabId];
+      return { compactionRuns };
+    }),
     ensureConversation: tabId => {
       const cur = activeConversationId(get(), tabId);
       if (cur && get().convMeta[cur]) return cur;
@@ -308,15 +359,21 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
         ?? (st.tabs.find(t => t.id === c.tabId)?.workspaceRoot || null);
       const meta: ConversationMeta = { id: c.id, tabId: c.tabId, title: c.title, createdAt: c.createdAt, updatedAt: c.updatedAt, pinned: c.pinned, workspaceRoot: root || null };
       const summary = summaryOf(meta, c.messages);
-      set(s => ({
-        messages: { ...s.messages, [c.id]: c.messages },
-        convMeta: { ...s.convMeta, [c.id]: meta },
-        conversations: c.messages.length === 0
-          ? s.conversations.filter(x => x.id !== c.id)
-          : s.conversations.some(x => x.id === c.id)
-            ? s.conversations.map(x => (x.id === c.id ? { ...x, tabId: c.tabId, title: c.title, updatedAt: c.updatedAt, pinned: c.pinned, preview: summary.preview, workspaceRoot: root || null } : x))
-            : [summary, ...s.conversations],
-      }));
+      set(s => {
+        const compactions = { ...s.compactions };
+        if (c.compaction) compactions[c.id] = c.compaction;
+        else delete compactions[c.id];
+        return {
+          messages: { ...s.messages, [c.id]: c.messages },
+          convMeta: { ...s.convMeta, [c.id]: meta },
+          compactions,
+          conversations: c.messages.length === 0
+            ? s.conversations.filter(x => x.id !== c.id)
+            : s.conversations.some(x => x.id === c.id)
+              ? s.conversations.map(x => (x.id === c.id ? { ...x, tabId: c.tabId, title: c.title, updatedAt: c.updatedAt, pinned: c.pinned, preview: summary.preview, workspaceRoot: root || null } : x))
+              : [summary, ...s.conversations],
+        };
+      });
       touchHydrated(c.id);
       evictInactiveBodies();
     },
@@ -354,6 +411,8 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
     deleteConversation: async conversationId => {
       const known = !!get().convMeta[conversationId] || get().conversations.some(c => c.id === conversationId);
       if (!known) return;
+      // Let an in-flight save finish before deleting so it cannot recreate the file afterwards.
+      await waitForBackendConversationSave(backend, conversationId);
       if (backend.deleteConversation) await backend.deleteConversation(conversationId);
       const idx = hydratedOrder.indexOf(conversationId);
       if (idx >= 0) hydratedOrder.splice(idx, 1);
@@ -362,21 +421,30 @@ export const createChatSlice = (backend: StoreBackend): SliceCreator<ChatSlice> 
         delete messages[conversationId];
         const convMeta = { ...s.convMeta };
         delete convMeta[conversationId];
+        const compactions = { ...s.compactions };
+        delete compactions[conversationId];
         return {
           messages,
           convMeta,
+          compactions,
           conversations: s.conversations.filter(c => c.id !== conversationId),
           // Deleting the active session leaves the tab ready for a fresh one.
           tabs: s.tabs.map(t => (t.activeConversationId === conversationId ? { ...t, activeConversationId: null } : t)),
         };
       });
+      notifyVoiceConversationRemoved(conversationId);
     },
     editingMessageId: null,
     setEditing: editingMessageId => set({ editingMessageId }),
     conversationOf: conversationId => {
       const meta = get().convMeta[conversationId];
       if (!meta) return null;
-      return { schemaVersion: 1, ...meta, messages: messagesOf(get(), conversationId) };
+      return {
+        schemaVersion: 1,
+        ...meta,
+        compaction: get().compactions[conversationId] ?? null,
+        messages: messagesOf(get(), conversationId),
+      };
     },
   };
 };

@@ -5,7 +5,7 @@ import { AnimatedIcon } from '../../design/icons/AnimatedIcon';
 import { Icon } from '../../design/icons/Icon';
 import { Button } from '../../primitives/Button';
 import { Odometer } from '../../primitives/Odometer';
-import type { ManifestFileStatus, ModelCapabilities, ModelSummary, RunningModel } from '../../shared/bindings';
+import { commands, type LocalModelDescriptor, type ManifestFileStatus, type ModelCapabilities, type ModelSummary, type RunningModel } from '../../shared/bindings';
 import { useAppStore, useAppStoreApi } from '../../store/StoreProvider';
 
 import { formatVramBytes, gpuAdapterLabel, gpuMemoryLabel, offloadBytesOf, residencyOf } from '../../chat/telemetry';
@@ -122,9 +122,10 @@ function PullRow({ model, pull, morphTarget }: { model: string; pull: PullState;
 interface RowProps {
   model: ModelSummary; caps: ModelCapabilities | undefined; running: RunningModel | undefined;
   isDefault: boolean; busy: 'delete' | 'unload' | undefined;
+  busyRun?: boolean;
   onUnload: () => void; onDelete: () => void;
 }
-function ModelRow({ model: m, caps, running, isDefault, busy, onUnload, onDelete }: RowProps) {
+function ModelRow({ model: m, caps, running, isDefault, busy, busyRun, onUnload, onDelete }: RowProps) {
   const local = isLocalImport(m.name);
   const category = modelCategory(m.name, caps?.capabilities);
   const detail = [m.details.family, m.details.parameterSize, m.details.quantizationLevel, gb(m.sizeBytes)].filter(Boolean).join(' · ');
@@ -168,8 +169,8 @@ function ModelRow({ model: m, caps, running, isDefault, busy, onUnload, onDelete
         </div>
       </div>
       <div className={s.actions}>
-        {running && <Button size="sm" variant="ghost" disabled={busy === 'unload'} onClick={onUnload} aria-label={`Unload ${m.name}`}>Unload</Button>}
-        <Button size="sm" variant="ghost" className={s.deleteBtn} icon="trash" disabled={busy === 'delete'} onClick={onDelete} aria-label={`Delete ${m.name}`}>Delete</Button>
+        {running && <Button size="sm" variant="ghost" disabled={busy === 'unload' || busyRun} title={busyRun ? 'Stop the active reply or agent run first' : undefined} onClick={onUnload} aria-label={`Unload ${m.name}`}>Unload</Button>}
+        <Button size="sm" variant="ghost" className={s.deleteBtn} icon="trash" disabled={busy === 'delete' || busyRun} title={busyRun ? 'Stop the active reply or agent run before deleting a model' : undefined} onClick={onDelete} aria-label={`Delete ${m.name}`}>Delete</Button>
       </div>
     </li>
   );
@@ -185,12 +186,28 @@ export function ModelsPanel() {
   const loading = useAppStore(st => st.modelsLoading);
   const defaultModel = useAppStore(st => st.settings.defaultModel ?? st.models[0]?.name ?? null);
   const modelRoot = useAppStore(st => st.settings.modelRoot);
+  const activeRun = useAppStore(st => Object.values(st.streams).some(stream => stream.status === 'streaming' || stream.status === 'stopping'));
   const { running, gpu, busy, pulls, lastDone, error } = useModelsRuntime();
   const [name, setName] = useState('');
   const [doneModel, setDoneModel] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<LocalModelDescriptor[] | null>(null);
+  const [catalogErrors, setCatalogErrors] = useState<string[]>([]);
   const [installedRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
   const [downloadsRef] = useAutoAnimate<HTMLUListElement>({ duration: 150, easing: 'ease-out' });
+  const loadCatalog = () => {
+    void commands.modelCatalog(false).then(
+      result => {
+        setCatalog(result.models.filter(m => m.roles.includes('stt') || m.roles.includes('tts')));
+        setCatalogErrors(result.errors);
+      },
+      e => {
+        setCatalog([]);
+        setCatalogErrors([e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : 'Could not scan the model folder']);
+      },
+    );
+  };
   useEffect(() => { void refreshAll(store); }, [store]);
+  useEffect(() => { loadCatalog(); }, [modelRoot]);
   useEffect(() => {
     if (!lastDone) return;
     setDoneModel(lastDone.model);
@@ -230,7 +247,7 @@ export function ModelsPanel() {
             <span className={s.statusDot} data-state={healthState} aria-hidden="true" />
             {health === 'ok' ? 'Ollama running' : health === 'down' ? 'Ollama not running' : 'Checking Ollama'}
           </span>
-          <Button size="sm" variant="ghost" icon="refresh" disabled={loading} onClick={() => void refreshAll(store)}>Refresh</Button>
+          <Button size="sm" variant="ghost" icon="refresh" disabled={loading} onClick={() => { void refreshAll(store); loadCatalog(); }}>Refresh</Button>
         </div>
       </header>
       <div className={s.body}>
@@ -295,7 +312,7 @@ export function ModelsPanel() {
               {models.map(m => (
                 <ModelRow
                   key={m.name} model={m} caps={caps[m.name]} running={running.find(r => r.name === m.name)}
-                  isDefault={m.name === defaultModel} busy={busy[m.name]}
+                  isDefault={m.name === defaultModel} busy={busy[m.name]} busyRun={activeRun}
                   onUnload={() => void unloadModel(store, m.name)}
                   onDelete={() => void deleteModel(store, m.name)}
                 />
@@ -310,9 +327,43 @@ export function ModelsPanel() {
             <span className={s.localFolders}>Folders: llm · router · stt · tts</span>
           </div>
           <p className={s.localText}>
+            <strong>Chat and tool models</strong> live in Ollama&rsquo;s own model store (<code>ollama list</code>; <code>~/.ollama/models</code> or <code>OLLAMA_MODELS</code>). The import script below copies your local GGUF files into that store — raw files stay untouched.
+          </p>
+          <p className={s.localText}>
+            <strong>Slate&rsquo;s Model folder</strong> is read-only: it verifies <code>MANIFEST.json</code> and holds local voice models under <code>stt/</code> and <code>tts/</code>. It does not configure Ollama.
+          </p>
+          <p className={s.localText}>
             Use <code>scripts/import-local-models.ps1</code> (or <code>.sh</code>) and <code>docs/LOCAL_MODELS.md</code> to import your local GGUFs as <code>slate-unified</code> (with <code>slate-chat</code>, <code>slate-tool</code> and <code>slate-vision</code> compatibility aliases) and <code>slate-router</code>. Pulling an official model from the Model field above is optional.
           </p>
           <p className={s.localText}>Models folder: <code className={s.path}>{modelRoot || DEFAULT_MODEL_ROOT}</code></p>
+          <div className={s.voiceReadiness} data-testid="local-voice-models">
+            <span className={s.voiceReadinessTitle}>Local voice engines (Parakeet STT · Chatterbox TTS)</span>
+            {catalog === null ? (
+              <span className={s.localText}>Scanning the model folder…</span>
+            ) : catalog.length === 0 ? (
+              <span className={s.localText}>
+                No local speech models found under the model folder&rsquo;s <code>stt/</code> and <code>tts/</code> folders.
+                {catalogErrors[0] ? ` ${catalogErrors[0]}` : ''}
+              </span>
+            ) : (
+              <ul className={s.voiceList}>
+                {catalog.map(item => (
+                  <li key={item.id} className={s.voiceRow} data-state={item.status === 'ready' ? 'ok' : 'warn'}>
+                    <span className={s.voiceName}>{item.name}</span>
+                    <span className={s.voiceRole}>{item.roles.join(' / ')}</span>
+                    <span className={s.voiceState}>
+                      <span className={s.statusDot} data-state={item.status === 'ready' ? 'ok' : 'error'} aria-hidden="true" />
+                      {item.status === 'ready' ? 'Ready' : item.status === 'missingFiles' ? 'Missing files' : 'Invalid'}
+                    </span>
+                    {item.detail && item.status !== 'ready' && <span className={s.voiceDetail}>{item.detail}</span>}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {catalogErrors.length > 0 && catalog && catalog.length > 0 && (
+              <span className={s.localText} role="status">{catalogErrors[0]}</span>
+            )}
+          </div>
           <ReverifyPanel root={modelRoot || null} />
         </aside>
       </div>

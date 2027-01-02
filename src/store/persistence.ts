@@ -1,7 +1,7 @@
 import type { WorkspaceSnapshot } from '../shared/bindings';
 import { isTauri } from '../lib/platform';
 import type { AppStore } from './createAppStore';
-import type { AppState } from './types';
+import type { AppState, StoreBackend } from './types';
 
 /** Debounce for `save_workspace` (tabs, active tab and drafts). */
 export const AUTOSAVE_DELAY_MS = 400;
@@ -28,10 +28,13 @@ export interface PersistenceController {
   flushAll(force?: boolean): Promise<void>;
   /** Write one conversation immediately, serialized behind earlier writes for its id. */
   saveConversationNow(id: string): Promise<void>;
+  /** Resolve once any queued/in-flight save chain for this conversation has settled. */
+  waitForConversation(id: string): Promise<void>;
   dispose(): void;
 }
 
 const controllers = new WeakMap<AppStore, PersistenceController>();
+const controllersByBackend = new WeakMap<StoreBackend, PersistenceController>();
 
 /** CODE-63: a queued follow-up is saved with the draft in restoreQueued's order (queued first). */
 function savedDraftOf(c: AppState['composers'][string] | undefined): string {
@@ -54,16 +57,18 @@ function snapshotOf(st: AppState): WorkspaceSnapshot {
     const text = savedDraftOf(composer);
     if (text.length > 0) drafts[tabId] = text;
   }
-  return {
+  const snapshot = {
     schemaVersion: WORKSPACE_SCHEMA_VERSION,
     tabs: st.tabs,
     activeTabId: st.activeTabId,
     settings: st.settings,
     drafts,
     conversations: st.conversations,
-    unavailableTabs: [],
+    // Preserve missing-folder markers so the recovery banner survives a restart.
+    unavailableTabs: Object.keys(st.unavailableTabs),
     notices: [],
   };
+  return snapshot;
 }
 
 function conversationStreaming(st: AppState, conversationId: string): boolean {
@@ -159,6 +164,7 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
     const persist = backend.persistWorkspace;
     const snapshot = snapshotOf(store.getState());
     const run = async () => {
+      if (disposed) return;
       try {
         await persist(snapshot);
         clearSaveFailure('workspace');
@@ -189,6 +195,8 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
     if (!save) return Promise.resolve();
     const prev = conversationChains.get(id) ?? Promise.resolve();
     const next = prev.catch(() => {}).then(async () => {
+      // Frozen/disposed (backup restore) or deleted: never write after the freeze.
+      if (disposed) return;
       // Read the latest state inside the chain: if the conversation was deleted while an
       // earlier save was queued, never resurrect it from a stale capture.
       const st = store.getState();
@@ -373,7 +381,12 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
   });
   const unsubMessages = store.subscribe(s => s.messages, (next, prev) => markConversationsChanged(prev, next));
   const unsubConvMeta = store.subscribe(s => s.convMeta, (next, prev) => markConversationsChanged(prev, next));
-  cleanups.push(unsubTabs, unsubActiveTab, unsubComposers, unsubMessages, unsubConvMeta);
+  // Accepting a compaction summary (or clearing one) must persist with the conversation.
+  const unsubCompactions = store.subscribe(
+    s => s.compactions,
+    (next, prev) => markConversationsChanged(prev as Record<string, unknown>, next as Record<string, unknown>),
+  );
+  cleanups.push(unsubTabs, unsubActiveTab, unsubComposers, unsubMessages, unsubConvMeta, unsubCompactions);
 
   if (options.listen !== false && typeof window !== 'undefined') {
     const onBlur = () => { void flushAll(false); };
@@ -414,6 +427,7 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
     flushSettings,
     flushAll,
     saveConversationNow,
+    waitForConversation: id => conversationChains.get(id) ?? Promise.resolve(),
     dispose: () => {
       if (disposed) return;
       disposed = true;
@@ -426,9 +440,11 @@ export function attachPersistence(store: AppStore, options: PersistenceOptions =
       failureTimers.clear();
       for (const fn of cleanups.splice(0)) fn();
       controllers.delete(store);
+      controllersByBackend.delete(backend);
     },
   };
   controllers.set(store, controller);
+  controllersByBackend.set(backend, controller);
   return controller;
 }
 
@@ -436,10 +452,30 @@ export function persistenceFor(store: AppStore): PersistenceController | null {
   return controllers.get(store) ?? null;
 }
 
+/**
+ * Stops every pending autosave/unload flush without writing anything. Used right after a backup
+ * restore so restarting the app cannot overwrite the restored data with the old in-memory state.
+ */
+export function freezePersistence(store: AppStore): void {
+  controllers.get(store)?.dispose();
+  const backend = store.backend;
+  backend.persistSettings = undefined;
+  backend.saveConversation = undefined;
+  backend.persistWorkspace = undefined;
+  backend.closeTab = undefined;
+  backend.deleteConversation = undefined;
+}
+
 /** Flush pending workspace/settings/conversation saves (used by send and close hooks). */
 export function flushPersistence(store: AppStore, force = false): Promise<void> {
   const controller = controllers.get(store);
   return controller ? controller.flushAll(force) : Promise.resolve();
+}
+
+/** Wait for any queued conversation save chain to settle (used before deleting a file). */
+export function waitForBackendConversationSave(backend: StoreBackend, conversationId: string): Promise<void> {
+  const controller = controllersByBackend.get(backend);
+  return controller ? controller.waitForConversation(conversationId) : Promise.resolve();
 }
 
 /** Save one conversation immediately when persistence is attached, else through the backend. */

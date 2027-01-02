@@ -341,6 +341,8 @@ describe('VoicePanel (composer voice mode)', () => {
     const { user } = renderWithStore(<Harness />, { store });
     expect(screen.getByTestId('voice-approvals')).toHaveTextContent('Slate needs your approval');
     await user.click(within(await screen.findByTestId('voice-approvals')).getByRole('button', { name: 'Review' }));
+    await waitFor(() => expect(useVoiceStore.getState().muted).toBe(true));
+    expect(useVoiceStore.getState().typing).toBe(true);
     expect(useVoiceStore.getState().minimized).toBe(true);
     expect(screen.queryByTestId('voice-panel')).toBeNull();
     expect(screen.getByTestId('voice-pill')).toBeInTheDocument();
@@ -418,6 +420,38 @@ describe('VoicePanel (composer voice mode)', () => {
     expect(useVoiceStore.getState().typing).toBe(false);
     expect(await screen.findByTestId('voice-error')).toHaveTextContent('microphone unplugged');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('keeps transcripts behind a disclosure while showing the live partial subtly', async () => {
+    const { store, channel } = setup();
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const { user } = renderWithStore(<Harness />, { store });
+    act(() => { emitVoice(channel(), [{ type: 'transcriptionDelta', data: 'hello wor' }]); });
+    expect(screen.getByTestId('voice-partial')).toHaveTextContent('hello wor');
+    expect(screen.getByTestId('voice-transcript')).not.toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Transcript' }));
+    expect(screen.getByTestId('voice-transcript')).toBeVisible();
+    expect(screen.getByTestId('voice-transcript')).toHaveTextContent('hello wor');
+    await user.click(screen.getByRole('button', { name: 'Transcript' }));
+    expect(screen.getByTestId('voice-transcript')).not.toBeVisible();
+  });
+
+  it('shows an ownership strip on another chat with Return and Move here', async () => {
+    const { store } = setup();
+    const tabA = store.getState().addTab({ title: 'Project A' });
+    store.getState().setActiveTab(tabA);
+    openVoiceStage(store);
+    await waitFor(() => expect(useVoiceStore.getState().sessionId).toBe('voice-1'));
+    const tabB = store.getState().addTab({ title: 'Project B' });
+    expect(store.getState().activeTabId).toBe(tabB);
+    const { user } = renderWithStore(<Harness />, { store });
+    expect(screen.queryByTestId('voice-panel')).toBeNull();
+    const strip = await screen.findByTestId('voice-elsewhere');
+    expect(strip).toHaveTextContent('Voice is active in');
+    await user.click(within(strip).getByRole('button', { name: 'Move here' }));
+    await waitFor(() => expect(useVoiceStore.getState().ownerTabId).toBe(tabB));
+    expect(await screen.findByTestId('voice-panel')).toBeInTheDocument();
   });
 
   it('Type instead via the facade keeps the session open', async () => {

@@ -8,7 +8,7 @@ export interface SlashCommand {
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: 'plan', detail: 'Toggle read-only Plan mode for this tab' },
-  { name: 'compact', detail: 'Compact older messages in this thread' },
+  { name: 'compact', detail: 'Summarize older messages for the model (full history stays)' },
   { name: 'new', detail: 'Start a new session in this tab' },
   { name: 'model', detail: 'Switch model for this tab: /model <name>' },
   { name: 'review', detail: 'Open the Review pane' },

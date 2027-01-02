@@ -46,7 +46,7 @@ then send. No external skill host or `list_skills` call is used.
 | Command | Action |
 |---|---|
 | `/plan` | Toggle Plan mode (read-only) for this tab; edits, shell and OS actions are refused |
-| `/compact` | Collapse older messages locally, keeping the newest eight |
+| `/compact` | Summarize older messages for the model (full history stays visible in the thread; local models only) |
 | `/new` | Start a new session in this tab |
 | `/model <name>` | Switch the model for this tab; `/model` lists the current/available models |
 | `/review` | Open the Review (Changes) inspector pane |
@@ -80,6 +80,28 @@ Inside it: `M` mutes/unmutes in hands-free mode, `Space` interrupts, `Esc` close
 session to the title-bar pill; on Settings/Models only the pill shows and clicking it returns to
 Chat and reopens the panel. Settings → Voice owns devices, gain, VAD, visualizer style, models and
 auto-speak. The composer microphone button (`Dictate into message`) starts dictation: finalized
-speech appends to the draft and never auto-sends; click `Stop dictation` to cancel without changing
-the draft. Voice needs local Parakeet Ultra ONNX (STT) and Chatterbox Nano v2 ONNX (TTS) models in
-the Model folder (see [SETUP.md](SETUP.md)); missing DirectML or models show a typed error with Retry.
+speech appends to the draft and never auto-sends; sending flushes any pending utterance; click
+`Stop dictation` to cancel without changing the draft. Voice needs local Parakeet Ultra ONNX (STT)
+and Chatterbox Nano v2 ONNX (TTS) models in the Model folder (see [SETUP.md](SETUP.md)); missing
+DirectML or models show a typed error with Retry.
+
+Voice sessions belong to the tab and conversation where they started. Switching tabs, chats or
+workspaces keeps speech with that owner; the panel/pill shows the owner and offers **Move here** to
+return ownership to the active chat. Auto-speak only plays while the owner conversation is active.
+Closing the owner tab/conversation stops or clears its voice session safely.
+
+Hands-free barge-in works while Slate is generating or speaking: start speaking and Slate stops the
+owner conversation's response and playback, then captures your new request through the same voice
+session. To reject Slate's own voice and ordinary noise, the backend watches a rolling noise floor
+and, while audio is audible, pauses playback briefly (echo probe) to verify that speech persists
+without the assistant's echo; a false alarm resumes playback and raises an echo guard. Practical
+limits: with open speakers at high volume or a very noisy room, a quiet user voice may not exceed the
+echo/noise gate; headphones or a close microphone give the most reliable hands-free interruption.
+`Space`, **Interrupt**, and push-to-talk remain manual alternatives. Push-to-talk release flushes
+the last phrase; muting or switching to `Type instead` never auto-interrupts.
+
+Context compaction: when a long chat nears the effective model budget, Slate can summarize older
+messages locally; `/compact` or **Compact context** in the Session menu/runtime popover runs it
+manually. The banner above the transcript lets you inspect the summary, recompact or remove it, and
+Cancel stops an in-flight run. Full messages are never deleted. Compaction uses a local model only;
+cloud-model compaction is refused with a clear message.

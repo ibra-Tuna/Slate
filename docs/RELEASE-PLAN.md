@@ -23,6 +23,63 @@ Known risks:
   accessibility CI job landed with the revamp. The `checkout@v5` / `setup-node@v5` bump is still
   open (the Node 20 deprecation warnings stay until it lands).
 
+## v0.6.0 - voice ownership, context compaction, local voice performance and QoL (unreleased branch)
+
+Branch: `release/v0.6.0-audit-voice-context` (not merged or published; merging to `main`, tagging
+and publishing require explicit approval). Base: `6040668` (`v0.5.4`). Plan/result summary:
+
+- [x] Voice ownership/interruption: session bound to `(ownerTabId, ownerConversationId)`; switching
+  tabs/chats keeps speech with the owner; auto-speak suppressed off-owner; explicit Move here;
+  owner close/restart/minimize/Settings handling; scoped approvals and owner context in panel/pill;
+  strict chunk sequencing + generation guards; pending-reply/regenerate handling; shared `llm_gate`
+  for LLM turns + TTS (STT outside for barge-in); TTS cancellation stops generation and playback;
+  playback state drains correctly; non-fatal phrase errors; live mic gain.
+- [x] Context compaction: persisted summary + cutoff, full history preserved; Rust injects untrusted
+  `<compacted_context>` after frozen system prompt, bounds summary, estimates tokens, repairs
+  tool-call/result pairs (missing placeholders/orphan drops/standalone directed results kept), clear
+  oversized-request error; `/compact`, Session menu, runtime popover, automatic trigger, Cancel,
+  inspect/Recompact/Remove banner; local models only (cloud refused); taints approvals; old
+  conversations load unchanged.
+- [x] Voice composer/visualizer: visualizer-first compact panel, accessible transcript disclosure,
+  scoped approvals/errors, DPR-correct/batched/visibility-aware canvas, 30 fps idle cap, reduced
+  motion follows `html[data-motion="reduce"]` (supersedes v0.5.4 explicit-Reduced-only deviation).
+- [x] Performance (initial audit): clause-split TTS (~48 chars), vendored `chatterbox-rs` DirectML
+  KV-cache patch, lazy/preloaded chunks keep entry gzip 239.6 KB / 240 KB. See `docs/PERF.md` §13.
+- [x] Follow-up (2027-01-01): hands-free barge-in while generating/speaking via adaptive noise-floor
+  and echo-probe detector (pauses/resumes playback without dropping audio; `VoiceEvent::BargeIn`;
+  frontend stops only the owner conversation and accepts the new request; PTT/mute excluded);
+  per-token Chatterbox cancellation hook (cancel latency ~4 ms during synthesis, 0 ms after first
+  audio); Chatterbox language model + token embedder moved to ORT CPU EP (~13 ms/token vs ~38 ms
+  DirectML dispatch; ~659 MiB less VRAM; DML KV evaluated and retained as optional path); sentence
+  chunks with short first chunk, soft limiter and continuous resampler; warm reply RTF 1.40 →
+  0.62–0.71 (debug); real fifine SC3 mic/speaker hardware smoke added (transient cpal Xrun now
+  non-fatal); follow-up regression fixes for PTT flush, starting mute/stop, agent abort race, owner
+  retarget/eviction, review mute, replaceTab binding, suppressed regenerate, compaction timer/cancel,
+  variant compaction, persistence freeze and visualizer transforms. See `docs/PERF.md` §14.
+- [x] Versions aligned to 0.6.0 (`package.json`/lock, `src-tauri/Cargo.toml`/lock,
+  `src-tauri/tauri.conf.json`, `installer/Cargo.toml`/lock, mock/test version strings); bindings,
+  allowlist, capabilities, permissions and `THIRD-PARTY-NOTICES.txt` regenerated.
+- [x] Local gates (final run recorded in the commit/PR summary): frontend typecheck/tests/tokens/
+  icons/secrets/build/check:size; `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D
+  warnings`, `cargo test --locked`; installer tests; live debug ONNX voice round-trip with metrics;
+  real fifine SC3 hardware smoke (capture, playback, no self-triggered barge-in).
+- [x] Follow-up local gates (2027-01-01/02): typecheck; 79 files / 606 unit tests (full run);
+  build + check:size **239.7 KB** / 240; tokens/icons/secrets; Chromium e2e via local Helium
+  **115 passed + 13 gallery-skipped**; cargo fmt/clippy `-D warnings`/test (lib 257 passed + 1
+  ignored, all integration suites, env-gated live/hardware skipped by default); installer tests;
+  live debug ONNX voice round-trip with before/after metrics and concurrent LLM/TTS smoke; real
+  fifine SC3 mic/speaker hardware smoke; packaged release build + silent install + launch
+  screenshot + voice pill/panel (Orb) check. Details in `docs/PERF.md` §14.
+- [ ] Before publishing: human-speaking-into-microphone barge-in check, packaged GUI interactive
+  chat/approval/voice-turn smoke, Wave/Pillars in the packaged window, optional release-build voice
+  timing re-measure; review the vendored `chatterbox-rs` patch on upstream updates. Not required for
+  this branch hand-off.
+
+Known limitations are listed in `CHANGELOG.md` and `docs/PERF.md` §14 (human physical barge-in and
+packaged GUI interactions not automated; cold TTS load still dominates first audio; echo-probe
+limits with loud open speakers/noisy rooms; cloud compaction unsupported; vendored patch needs
+re-applying on upstream updates).
+
 ## v0.5.4 Beta - unified local model and quieter UI (2026-12-28)
 
 Plan: `docs/plans/2026-12-28-unified-model-and-ui-overhaul.md`. Published as a **beta
