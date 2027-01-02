@@ -37,9 +37,7 @@ digest matches the checksum file; build provenance attestation exists for the sa
 (workflow `release.yml` at `refs/tags/v0.6.0`, commit `63cbc74`). `releases/latest` remains v0.5.4.
 CI: PR #5 run `53278912969` and main push run `53279585551` succeeded; Release run `53279689725`
 succeeded for all checks, `windows-installer` and `publish`. `zbus`/`zbus_macros` were updated to
-5.19.3 for RUSTSEC-2026-0752 before merge. Full asset download was not completed locally in this
-environment; the checksum asset was downloaded with curl and matched, and provenance was verified
-through the GitHub attestation API + payload digest. Plan/result summary:
+5.19.3 for RUSTSEC-2026-0752 before merge. The published `SlateSetup.exe` was downloaded in full locally (66,199,552 bytes); its SHA-256 matches both the `SlateSetup.exe.sha256` asset and the GitHub asset digest, and provenance was verified through the GitHub attestation API + payload digest. Plan/result summary:
 
 - [x] Voice ownership/interruption: session bound to `(ownerTabId, ownerConversationId)`; switching
   tabs/chats keeps speech with the owner; auto-speak suppressed off-owner; explicit Move here;
