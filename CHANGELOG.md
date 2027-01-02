@@ -83,6 +83,8 @@ fixes. No model files, Ollama aliases, voice downloads or user data are changed 
 
 ### Changed
 
+- Dependency advisory fix: `zbus`/`zbus_macros` updated from 5.19.2 to 5.19.3 for
+  RUSTSEC-2026-0752 (Linux D-Bus dependency); no other dependency changes.
 - Version aligned to `0.6.0` in `package.json`/lock, `src-tauri/Cargo.toml`/lock,
   `src-tauri/tauri.conf.json`, and `installer/Cargo.toml`/lock; mock backend/test version strings
   updated.
